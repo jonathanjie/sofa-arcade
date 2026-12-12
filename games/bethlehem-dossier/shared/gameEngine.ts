@@ -383,7 +383,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "SUBMIT_ESCAPE_PATH") {
-    const res = checkRoute(msg.pathNodes, state.escapeState.fogActive, state.escapeState.watch, state.pinnedFindings.A?.code);
+    const res = checkRoute(msg.pathNodes, state.escapeState.fogActive, state.escapeState.watch,
+      state.pinnedFindings.A?.code, msg.escort);
     if (!res.ok) {
       return {
         state,
@@ -396,6 +397,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
       escapeState: {
         ...state.escapeState,
         pathLocked: true,
+        navigator: state.players[msg.playerId].name,
+        ...(msg.escort && { escort: msg.escort }),
         pathNodes: msg.pathNodes,
         previewPathNodes: msg.pathNodes
       },

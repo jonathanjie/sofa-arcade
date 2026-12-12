@@ -49,6 +49,8 @@ export interface EscapeState {
   pathLocked: boolean;
   pathNodes: string[];
   previewPathNodes: string[];
+  navigator?: string;
+  escort?: RecordId;
   giftSealLocked: boolean;
   giftSealCode: string | null;
   fogActive: boolean;
@@ -122,7 +124,7 @@ export type ClientMessage =
   | { type: "PIN_FINDING"; playerId: string; tray: TrayId; code: string; evidence: number }
   | { type: "SUBMIT_TWIST"; playerId: string; phrase: string }
   | { type: "SUBMIT_MAGI"; playerId: string; road: string; signal: string }
-  | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[] }
+  | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[]; escort?: RecordId }
   | { type: "SUBMIT_GIFT_SEAL"; playerId: string; gold: number; frankincense: number; myrrh: number }
   | { type: "LOG_HINT_USED"; playerId: string; stage: string; tier: 1 | 2 | 3 }
   | { type: "HOST_COMMAND"; action: HostAction };

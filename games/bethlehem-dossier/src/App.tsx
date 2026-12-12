@@ -2,7 +2,32 @@ import { useEffect, useRef, useState } from "react";
 import { HostBoard, hostUpdate, type PinToast } from "./components/HostBoard";
 import { MobilePlay } from "./components/MobilePlay";
 import { connectCase, validCode, type Feedback, type Platform, type Projection, type Request, type Send } from "./lib/roomClient";
+import { STORY_DECKS } from "../shared/puzzleData";
+import type { RoomPhase, StoryDeckId } from "../shared/types";
 import { sfx } from "./lib/sfx";
+
+// Phones can otherwise show a blank plate while every device requests the
+// same image at once. Only keep the next illustrations decoded for each act.
+const upcoming: Partial<Record<RoomPhase, StoryDeckId[]>> = {
+  LOBBY: ["INTRO"],
+  ACT_2_DOSSIER: ["ACT2_DISCOVERY"],
+  TWIST_CIPHER: ["TWIST_REVEAL"],
+  ACT_3_ESCAPE_MAP: ["MAGI_SAVED", "ESCAPE_VICTORY"]
+};
+
+function useNextPlates(phase?: RoomPhase) {
+  useEffect(() => {
+    if (!phase) return;
+    const images = upcoming[phase]?.flatMap(deck => STORY_DECKS[deck].map(plate => {
+      const image = new Image();
+      image.fetchPriority = "low";
+      image.src = plate.image;
+      void image.decode().catch(() => { /* The visible plate handles a missing image. */ });
+      return image;
+    }));
+    return () => { images?.splice(0); };
+  }, [phase]);
+}
 
 export function App({ platform }: { platform: Request & Platform }) {
   const [request, setRequest] = useState<Request | null>(platform);
@@ -13,6 +38,7 @@ export function App({ platform }: { platform: Request & Platform }) {
   const [offline, setOffline] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const client = useRef<ReturnType<typeof connectCase> | null>(null);
+  useNextPlates(seat?.state.game.phase);
 
   useEffect(() => {
     if (!pinToast) return;
@@ -36,7 +62,7 @@ export function App({ platform }: { platform: Request & Platform }) {
           setFeedback(null);
           setPinToast(null);
         }
-        if (playerId === "host" && previous && previous.matchId === state.matchId && !state.game.storySlide) {
+        if (playerId === "host" && previous && previous.matchId === state.matchId) {
           const toast = hostUpdate(previous.game, state.game);
           if (toast) setPinToast(toast);
         }

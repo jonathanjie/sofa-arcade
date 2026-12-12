@@ -1,0 +1,144 @@
+import type { RecordId, RoomState } from "../../shared/types";
+import { STORY_DECKS } from "../../shared/puzzleData";
+import { escortRoad } from "../../shared/patrols";
+import { DeskDialog } from "./DeskDialog";
+import { DawnCrossing } from "./art/DawnCrossing";
+import { WaxSeal } from "./art/Packet";
+import { passes, roadStory } from "../lib/roads";
+
+// The final plate is a shared landscape. Each clerk has a different witness
+// to read aloud. Derive the letters from the locked case, including on rejoin.
+export function crossingFor(state: RoomState) {
+  const e = state.escapeState;
+  if (!e.pathLocked || !e.giftSealLocked || !e.magiRerouted) return null;
+  return roadStory(e.pathNodes);
+}
+
+type Crossing = NonNullable<ReturnType<typeof crossingFor>>;
+
+export function isArrival(state: RoomState) {
+  return state.storySlide?.deckId === "ESCAPE_VICTORY"
+    && state.storySlide.index === STORY_DECKS.ESCAPE_VICTORY.length - 1;
+}
+
+export function RoadNotes({ state }: { state: RoomState }) {
+  const { watch, escort, pathLocked, navigator } = state.escapeState;
+  const records = (["shelter", "cache"] as RecordId[]).filter(key => state.archive?.[key]);
+  if (pathLocked) return (
+    <p className="text-lg">
+      {navigator ? <><bdi className="font-semibold text-[#F6C573]">{navigator}</bdi> plotted the road. </> : "The road is marked. "}
+      {escort ? passes[escort].credit + "." : "The family travels on its own."}
+    </p>
+  );
+  if (!records.length) return <p className="text-lg italic">A safe house or a load of grain could earn you a guide. Check the Archive on your phone.</p>;
+  return (
+    <div className="flex flex-wrap items-baseline justify-center gap-x-8 text-lg">
+      <span className="italic">Guides can take you past patrols</span>
+      {records.map(record => (
+        <span key={record}>
+          <strong className="text-[#F6C573]">{passes[record].name}</strong> via {escortRoad(record, watch).join(" → ")}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function Arrival({ state, crossing, previous, next }: {
+  state: RoomState; crossing: Crossing; previous: () => void; next: () => void;
+}) {
+  const { navigator, escort } = state.escapeState;
+  const author = escort && state.archive?.[escort];
+  return (
+    <section className="panel-reveal arrival mx-auto w-full text-center" aria-labelledby="road-title">
+      <div className="relative">
+        <DawnCrossing road={crossing.road} />
+        <div className="riso-grain pointer-events-none absolute inset-0" />
+      </div>
+      <article className="folio-sheet px-6 pb-4 pt-5">
+        <h2 className="font-serif text-4xl font-semibold leading-none text-[#802719]" id="road-title">{crossing.title}</h2>
+        <p className="mx-auto mt-2 max-w-[68ch] text-[21px] leading-tight">{crossing.text}</p>
+        <div className="mt-3 flex items-baseline justify-center gap-3 border-t border-[#845627]/30 pt-2 text-lg italic leading-tight text-[#633815]">
+          <span className="truncate">{crossing.place}{navigator && <> · Route by <bdi>{navigator}</bdi></>}</span>
+          {escort && <span className="truncate border-l border-[#845627]/50 pl-3">{passes[escort].credit}{author && <> thanks to <bdi>{author}</bdi></>}.</span>}
+        </div>
+      </article>
+      <div className="mt-3 flex items-center justify-between gap-4 font-serif text-lg">
+        <button type="button" onClick={previous} className="min-h-11 px-2 text-[#F1C77B]">← Previous</button>
+        <p className="italic">Open the letters on your phones and read them to one another.</p>
+        <button type="button" onClick={next} className="min-h-11 px-2 font-semibold text-[#F1C77B]">Story &amp; history →</button>
+      </div>
+    </section>
+  );
+}
+
+function witnesses(crossing: Crossing, state: RoomState) {
+  return [
+    crossing,
+    {
+      witness: "The carpenter",
+      letter: "I have made doors for twenty years. Tonight I could hear every bolt slide home behind us. This morning my boy slept through the sound of a hammer."
+    },
+    {
+      witness: "The shepherd",
+      letter: "You asked what hour I came in. I remember the straw on my cloak and the little grey beast nosing my hand. I had forgotten the hour until you lit the lamp."
+    },
+    {
+      witness: "The star reader",
+      letter: "We watched the ridge for your fire. When the amber came, our youngest pointed east before I could give the word. We took the long road home."
+    },
+    {
+      witness: "The baker",
+      letter: state.archive?.shelter
+        ? "Four strangers came to my oven with the little brass key. I let them sleep in the flour room. I have never seen anyone fall asleep so fast."
+        : "I kept a lamp in the flour room window. Nobody came for the key. Tomorrow I shall go down to the gate and ask after the runners."
+    },
+    {
+      witness: "The miller",
+      letter: state.archive?.cache
+        ? "Six sacks between three stores, and the scales came level every time. My daughter took the first bowl out to the men on the night shift."
+        : "I waited for the carts at the mill, then split my own loaf among the night crew. We ate the crumbs off the table with wet fingers."
+    }
+  ];
+}
+
+type LetterProps = { crossing: Crossing; state: RoomState; seat: number; name: string };
+
+export function SealedLetter({ crossing, state, seat, name, open }: LetterProps & { open: () => void }) {
+  const { witness } = witnesses(crossing, state)[seat];
+  return (
+    <section className="mx-auto max-w-sm text-center">
+      <h2 className="mb-3 text-2xl font-semibold">{crossing.title}</h2>
+      <button type="button" onClick={open} aria-label={'Open letter from ' + witness}
+        className="folio-sheet panel-reveal w-full overflow-hidden">
+        <img className="aspect-[2.25] w-full object-cover" src="/assets/bethlehem-dossier/comic-08-dawn-egypt.webp" alt="Crossing into Egypt" />
+        <span className="relative block px-4 pb-6">
+          <span aria-hidden="true" className="letter-flap absolute inset-0" />
+          <WaxSeal wax={seat % 2 ? "Cobalt" : "Crimson"} glyph={seat % 2 ? "Crescent" : "Star-8"} className="relative mx-auto -mt-1 w-20" />
+          <span className="relative block text-2xl font-semibold italic leading-tight text-[#73271B] [overflow-wrap:anywhere]">
+            For <bdi className={name.length > 18 ? "block text-lg" : "text-2xl"}>{name}</bdi>
+          </span>
+          <span className="relative mt-2 block text-base">{witness}</span>
+        </span>
+      </button>
+      <p className="mt-5 text-lg italic text-[#F1C77B]">Break the seal to read your letter.</p>
+    </section>
+  );
+}
+
+export function OpenLetter({ crossing, state, seat, name, close }: LetterProps & { close: () => void }) {
+  const { letter, witness } = witnesses(crossing, state)[seat];
+  return (
+    <DeskDialog label={'Letter from ' + witness} onClose={close}
+      className="folio-sheet fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-sm overflow-y-auto overscroll-contain p-0 backdrop:bg-[#060D18]/95">
+      <article className="panel-reveal">
+        <DawnCrossing road={crossing.road} />
+        <div className="px-5 pb-3 pt-5 font-serif text-xl leading-[1.32]">
+          <p className="mb-3 font-semibold italic text-[#84281A] [overflow-wrap:anywhere]"><bdi>{name}</bdi>,</p>
+          <p>{letter}</p>
+          <p className="mt-3 text-right italic text-[#84281A]">— {witness}</p>
+          <button type="button" onClick={close} className="mt-4 min-h-12 w-full border-t border-[#916D44]/40 pt-1 text-lg font-semibold">Fold letter</button>
+        </div>
+      </article>
+    </DeskDialog>
+  );
+}

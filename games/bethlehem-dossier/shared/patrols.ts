@@ -1,4 +1,5 @@
 import { ESCAPE_NODES, type EscapeNode } from "./puzzleData";
+import type { RecordId } from "./types";
 
 // Repeat cases change the sentries' shifts, never the roads or travel times.
 // A quiet first gate can still turn a traveller back for the wrong folio.
@@ -24,6 +25,26 @@ export function patrolSchedule(watch: number = 0) {
   }));
 }
 
+// Exactly one road is unpatrolled on each watch. If that is the couriers'
+// coast road or the grain carts' well road, that escort takes the wadi instead.
+export function escortRoad(record: RecordId, watch = 0): string[] {
+  const preferred = record === "shelter" ? ["N5", "N7"] : ["N6", "N8"];
+  const guarded = patrolNodes(watch).some(node =>
+    preferred.includes(node.id) && node.patrolledHoras.includes(node.hora)
+  );
+  return guarded ? preferred : ["N5", "N8"];
+}
+
+export function escortFor(pathNodes: string[], watch = 0): RecordId | undefined {
+  if (pathNodes.length !== 5 || pathNodes[0] !== "N0" || pathNodes[1] !== "N3" || pathNodes[4] !== "N9") {
+    return undefined;
+  }
+  return (["shelter", "cache"] as const).find(record => {
+    const [stop, crossing] = escortRoad(record, watch);
+    return pathNodes[2] === stop && pathNodes[3] === crossing;
+  });
+}
+
 function admits(band: string, folio: string) {
   const range = /^F-(\d+)–F-(\d+)$/.exec(band);
   const number = Number(/^F-(\d+)$/.exec(folio)?.[1]);
@@ -31,12 +52,16 @@ function admits(band: string, folio: string) {
 }
 
 /** The server checks each leg using the same map and rota shown to players. */
-export function checkRoute(pathNodes: string[], fogActive: boolean, watch: number = 0, folio = "F-47") {
+export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, folio = "F-47", escort?: RecordId) {
   const nodes = patrolNodes(watch);
   const start = nodes.find(node => node.layer === 0)!;
   const border = nodes.find(node => !node.next.length)!;
   if (pathNodes.length !== border.layer + 1 || pathNodes[0] !== start.id || pathNodes[border.layer] !== border.id) {
     return { ok: false, message: `Plot every leg from ${start.id} to ${border.id} before sending the route.` };
+  }
+  const guides = escort === "shelter" ? "couriers" : "grain carts";
+  if (escort !== undefined && escortFor(pathNodes, watch) !== escort) {
+    return { ok: false, message: `The ${guides} don’t travel that road. Check their route in the archive.` };
   }
 
   let current = start;
@@ -50,7 +75,7 @@ export function checkRoute(pathNodes: string[], fogActive: boolean, watch: numbe
       return { ok: false, message: `${next.id} refused folio ${folio}. Match Ledger A to the band at the first gate.` };
     }
     // Each layer is exactly one hour from the last, starting at Hora VIII.
-    if (next.patrolledHoras.includes(next.hora)) {
+    if (!escort && next.patrolledHoras.includes(next.hora)) {
       if (!fogActive || hiddenFrom) {
         const hint = hiddenFrom
           ? `The mist already hid you at ${hiddenFrom}. It covers only one crossing.`
@@ -60,6 +85,9 @@ export function checkRoute(pathNodes: string[], fogActive: boolean, watch: numbe
       hiddenFrom = next.id;
     }
     current = next;
+  }
+  if (escort) {
+    return { ok: true, message: `The family reached the ${border.name} with the ${guides} at ${border.hora}.` };
   }
   return {
     ok: true,

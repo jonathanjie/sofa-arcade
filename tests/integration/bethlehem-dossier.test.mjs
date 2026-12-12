@@ -163,8 +163,8 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
   assert.equal((await submit(resumed, live, 'p2', delayed)).value.code, 'stale_match');
 });
 
-async function openLedgers(t) {
-  const desk = await openDesk(t);
+async function openLedgers(t, databasePath) {
+  const desk = await openDesk(t, databasePath);
   await desk.seat('Ada');
   const lobby = await desk.seat('Grace');
   const intro = await desk.act('host', lobby, hostCommand('START_GAME'));
@@ -236,4 +236,113 @@ test('Dossier simultaneous claims have one winner and an old owner cannot pin af
   const filed = await act(other, takeover, pin);
   assert.equal(filed.revision, takeover.revision + 1);
   assert.equal(filed.state.game.pinnedFindings.A.pinnedBy, filed.state.game.players[other].name);
+});
+
+const clearRoad = ['N0', 'N3', 'N5', 'N8', 'N9'];
+const coastRoad = ['N0', 'N3', 'N5', 'N7', 'N9'];
+const wellRoad = ['N0', 'N3', 'N6', 'N8', 'N9'];
+
+async function openEscapeMap(t, databasePath) {
+  const desk = await openLedgers(t, databasePath);
+  let map = desk.ledgers;
+  for (const action of ['COURIER_BURST_IN', 'STORY_DISMISS', 'ADVANCE_PHASE', 'STORY_DISMISS']) {
+    map = await desk.act('host', map, hostCommand(action));
+  }
+  assert.equal(map.state.game.phase, 'ACT_3_ESCAPE_MAP');
+  return { ...desk, map };
+}
+
+for (const [escort, answer, pathNodes] of [
+  ['shelter', 'PRJDJ', coastRoad],
+  ['cache', '132645', wellRoad],
+]) {
+  test('Dossier restores the ' + escort + ' route and its receipt after a LAN restart', async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'sofa-dossier-route-'));
+    const databasePath = join(dir, 'rooms.sqlite');
+    const { host, route, live, act, map, close } = await openEscapeMap(t, databasePath);
+    let resumed;
+    t.after(async () => {
+      await resumed?.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    const assisted = { type: 'SUBMIT_ESCAPE_PATH', pathNodes, escort };
+    const missing = await submit(host, live, 'p2', packet(map, assisted));
+    assert.equal(missing.status, 400);
+    assert.equal(missing.value.code, 'invalid_action');
+
+    const restored = await act('p1', map, { type: 'RESTORE_RECORD', record: escort, answer });
+    assert.equal(restored.state.game.archive[escort], 'Ada');
+    const unaided = await act('p2', restored, { type: 'SUBMIT_ESCAPE_PATH', pathNodes });
+    assert.equal(unaided.feedback.ok, false, 'Restoring the archive alone does not bypass a patrol');
+    const wrongRoad = await act('p2', unaided, { ...assisted, pathNodes: clearRoad });
+    assert.equal(wrongRoad.feedback.ok, false);
+    assert.equal(wrongRoad.state.game.escapeState.pathLocked, false);
+
+    const plotted = await act('p2', wrongRoad, { type: 'PREVIEW_ESCAPE_PATH', pathNodes });
+    const direct = { type: 'SUBMIT_ESCAPE_PATH', pathNodes: clearRoad };
+    const delayed = await submit(host, live, 'p1', packet(wrongRoad, direct));
+    assert.equal(delayed.value.code, 'stale_revision');
+    const conflicting = await submit(host, live, 'p1', packet(plotted, direct));
+    assert.equal(conflicting.value.code, 'invalid_action', 'Refreshing the revision cannot replace a plotted leg');
+
+    // An unrelated action can advance the revision while the same road is still plotted.
+    const order = packet(plotted, assisted);
+    const seal = await act('p1', plotted, { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: 13, myrrh: 26 });
+    const locked = await submit(host, live, 'p2', order);
+    assert.equal(locked.status, 200);
+    assert.equal(locked.value.revision, seal.revision + 1);
+    assert.equal(locked.value.feedback.ok, true);
+    const escape = locked.value.state.game.escapeState;
+    assert.equal(escape.giftSealLocked, true);
+    assert.equal(escape.pathLocked, true);
+    assert.deepEqual(escape.pathNodes, pathNodes);
+    assert.equal(escape.escort, escort);
+    assert.equal(escape.navigator, 'Grace');
+
+    await close();
+    resumed = await startFixtureServer({ databasePath });
+    const recovered = await request(resumed, route, { token: live.tokens.host });
+    assert.deepEqual(recovered.value.state.game.escapeState, escape);
+    assert.equal(recovered.value.feedback, undefined);
+    const retry = await submit(resumed, live, 'p2', order);
+    assert.equal(retry.status, 200);
+    assert.equal(retry.value.revision, locked.value.revision);
+    assert.deepEqual(retry.value.feedback, locked.value.feedback);
+    // Same ID and same road. Dropping the escort still changes the order.
+    const changed = { ...order, action: { ...order.action } };
+    delete changed.action.escort;
+    assert.equal((await submit(resumed, live, 'p2', changed)).value.code, 'action_id_reused');
+  });
+}
+
+test('Dossier accepts only one simultaneous direct or escorted route and broadcasts that choice', async t => {
+  const { host, live, act, watch, map } = await openEscapeMap(t);
+  const ready = await act('p2', map, { type: 'RESTORE_RECORD', record: 'shelter', answer: 'PRJDJ' });
+  const viewers = ['host', 'p1', 'p2'].map(watch);
+  for (const read of viewers) assert.equal((await read(ready.revision)).escapeState.pathLocked, false);
+  const orders = [
+    packet(ready, { type: 'SUBMIT_ESCAPE_PATH', pathNodes: clearRoad }),
+    packet(ready, { type: 'SUBMIT_ESCAPE_PATH', pathNodes: coastRoad, escort: 'shelter' }),
+  ];
+  const race = () => Promise.all(orders.map((order, i) => submit(host, live, 'p' + (i + 1), order)));
+  const responses = await race();
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+  const winner = responses.findIndex(r => r.status === 200);
+  const { action } = orders[winner];
+  const locked = responses[winner].value;
+  assert.equal(locked.revision, ready.revision + 1);
+  assert.equal(locked.feedback.ok, true);
+  assert.equal(responses[1 - winner].value.code, 'stale_revision');
+  for (const read of viewers) {
+    const { escapeState } = await read(locked.revision);
+    assert.equal(escapeState.pathLocked, true);
+    assert.deepEqual(escapeState.pathNodes, action.pathNodes);
+    assert.deepEqual(escapeState.previewPathNodes, action.pathNodes);
+    assert.equal(escapeState.escort, action.escort);
+    assert.equal(escapeState.navigator, winner === 0 ? 'Ada' : 'Grace');
+  }
+  const retries = await race();
+  assert.equal(retries[winner].value.revision, locked.revision);
+  assert.deepEqual(retries[winner].value.feedback, locked.feedback);
+  assert.equal(retries[1 - winner].value.code, 'stale_revision');
 });

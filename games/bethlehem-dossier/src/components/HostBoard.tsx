@@ -11,6 +11,8 @@ import {
   cipherFor
 } from "../../shared/puzzleData";
 import { patrolSchedule } from "../../shared/patrols";
+import { passes } from "../lib/roads";
+import { Arrival, crossingFor, isArrival, RoadNotes } from "./Crossing";
 import { ArchiveOutcome } from "./ArchiveOutcome";
 import type { Send } from "../lib/roomClient";
 import { ComicSlideshow } from "./ComicSlideshow";
@@ -40,7 +42,7 @@ function PhoneLink({ url }: { url: string }) {
     return qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true });
   }, [url]);
   return (
-    <a aria-label="Open phone link" href={url} target="_blank" rel="noopener" className="my-5 block max-w-full border border-[#0B1628]/25 bg-white p-1">
+    <a aria-label="Open phone link" href={url} target="_blank" rel="noopener" className="my-3 block max-w-full border border-[#0B1628]/25 bg-white p-1">
       {svg ? <div className="w-[208px] max-w-full" dangerouslySetInnerHTML={{__html: svg}} /> : "Open phone link"}
     </a>
   );
@@ -80,9 +82,10 @@ export interface PinToast {
 // Compute announcements only on a new host snapshot. Reopening a saved case
 // should not replay every historical stamp and sound at once.
 export function hostUpdate(previous: RoomState, next: RoomState): PinToast | undefined {
-  if (previous.phase !== next.phase) {
-    sfx.play(next.phase === "DEBRIEF_HISTORICITY" ? "victory" : "twist");
+  if (next.storySlide?.deckId === "MAGI_SAVED" && !previous.escapeState.magiRerouted) {
+    sfx.play("beacon");
   }
+  if (next.storySlide) return;
   if (!previous.act1Solved && next.act1Solved) {
     return { title: "DISPATCH LOGGED", subtitle: `Verified by ${next.act1PinnedBy ?? "Clerk"}` };
   }
@@ -102,17 +105,13 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
   }
   const before = previous.escapeState;
   const after = next.escapeState;
-  if (after.magiRerouted && !before.magiRerouted) {
-    sfx.play("beacon");
-    return { title: "BEACON LIT · CARAVAN DIVERTED", subtitle: after.magiCode ?? "Verified" };
-  }
   if (after.pathLocked && !before.pathLocked) {
     sfx.play("stamp");
-    return { title: "ESCAPE CORRIDOR LOCKED", subtitle: "Bethlehem → Brook of Egypt" };
+    return { title: "Route locked", subtitle: after.escort ? passes[after.escort].credit + "." : "Bethlehem → Brook of Egypt" };
   }
   if (after.giftSealLocked && !before.giftSealLocked) {
     sfx.play("stamp");
-    return { title: "PROVISION SEAL CLEARED", subtitle: after.giftSealCode ?? "Verified" };
+    return { title: "Provisions cleared", subtitle: after.giftSealCode ?? "Verified" };
   }
 }
 
@@ -124,11 +123,26 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   const [musicMuted, setMusicMuted] = useState(() => !audio.getSettings().music);
   const [musicVolume, setMusicVolume] = useState(() => audio.getSettings().volume);
   const { clock, inGraceTime } = useWatch(state);
-  const cue = cueForPhase(state.phase);
+  const crossing = isArrival(state) ? crossingFor(state) : null;
+  const cue: MusicCue = state.phase === "DEBRIEF_HISTORICITY" && state.storySlide ? "crossing"
+    : state.paused && state.phase !== "DEBRIEF_HISTORICITY" ? "silent" : cueForPhase(state.phase);
+  const lastPhase = useRef(state.phase);
   useEffect(() => {
     setCue(cue);
     return () => setCue("silent");
   }, [cue]);
+  // Changing scores stops all voices. Play the punctuation on the new score
+  // and never replay it when a host reloads a saved case.
+  useEffect(() => {
+    if (lastPhase.current === state.phase) return;
+    lastPhase.current = state.phase;
+    switch (state.phase) {
+      case "DEBRIEF_HISTORICITY": sfx.play("victory"); break;
+      case "ACT_1_ONBOARDING": sfx.play("slide"); break;
+      case "ACT_2_DOSSIER": sfx.play("stamp"); break;
+      case "ACT_3_ESCAPE_MAP": case "TWIST_CIPHER": sfx.play("twist"); break;
+    }
+  }, [state.phase]);
 
   useLayoutEffect(() => {
     const dialog = controls.current;
@@ -214,13 +228,14 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
 
   return (
     <div className="tv-desk relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-[#070E1A] text-[#EFE3C8]">
-      {state.phase === "LOBBY" || state.phase === "ACT_1_ONBOARDING" ? (
+      {crossing ? <div aria-hidden="true" className="arrival-sky pointer-events-none fixed inset-0" />
+        : state.phase === "LOBBY" || state.phase === "ACT_1_ONBOARDING" ? (
         <div aria-hidden="true" className="tv-sky pointer-events-none fixed inset-0" />
       ) : <WarRoomBackdrop isTwist={isTwist} />}
       <div className="riso-grain pointer-events-none fixed inset-0" />
 
       {/* Archival dispatch slip toast — anchored cleanly above footer */}
-      {pinToast && (
+      {pinToast && !state.storySlide && state.phase !== "ACT_3_ESCAPE_MAP" && (
         <div
           key={pinToast.title}
           className="anim-toast-in pointer-events-none fixed bottom-16 left-1/2 z-50 max-w-md border border-[#D89B2B]/70 border-l-4 border-l-[#A62127] bg-[#060C16]/96 px-5 py-2.5 text-center shadow-[0_12px_32px_rgba(4,9,18,0.85)]"
@@ -389,7 +404,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
 
       {/* Main Projector Stage */}
       <main className="relative z-10 mx-auto grid w-full max-w-[1440px] flex-1 items-center px-7 py-3">
-        {state.storySlide ? (
+        {crossing ? (
+          <Arrival state={state} crossing={crossing} previous={() => sendHost("STORY_PREV")} next={() => sendHost("STORY_NEXT")} />
+        ) : state.storySlide ? (
           <ComicSlideshow
             slideState={state.storySlide}
             onPrev={() => sendHost("STORY_PREV")}
@@ -399,84 +416,54 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         ) : (
           <>
             {state.phase === "LOBBY" && (
-              <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 pt-2 md:grid-cols-12">
-                {/* Physical Parchment Summons */}
-                <div className="folio-sheet md:col-span-6 flex -rotate-1 flex-col items-center justify-between p-6 text-center">
-                  <div className="w-full border-b border-[#0B1628]/20 pb-2 font-serif text-2xl font-semibold text-[#73271B]">
-                    Join on the same Wi-Fi as the TV
+              <div className="summons mx-auto w-full max-w-[60rem]">
+                <div className="folio-sheet grid grid-cols-1 md:grid-cols-2">
+                  <div className="flex flex-col items-center justify-between px-7 py-5 text-center">
+                    <h2 className="font-serif text-[26px] font-semibold text-[#73271B]">Join the night watch</h2>
+                    <div className="text-lg italic leading-tight">Scan on the same Wi-Fi as the TV.</div>
+                    <PhoneLink url={joinUrl} />
+                    <div>
+                      <p className="text-lg italic">Or enter this code in <strong>Join a party</strong></p>
+                      <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] tabular-nums">{state.roomCode}</div>
+                      <div className="mt-3 break-all font-mono text-xs text-[#594532]">{joinUrl}</div>
+                    </div>
                   </div>
 
-                  <PhoneLink url={joinUrl} />
-
-                  <div>
-                    <div className="font-serif text-lg italic text-[#273040]">
-                      Scan with your phone or enter this code
+                  <section className="register relative flex flex-col justify-between px-8 py-5">
+                    <div className="mb-2 flex items-baseline justify-between border-b-2 border-[#923521]/70 pb-2">
+                      <h2 className="font-serif text-3xl font-semibold text-[#73271B]">Seated clerks</h2>
+                      <span className="text-lg italic tabular-nums text-[#704726]">{playerList.length} of 6</span>
                     </div>
-                    <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] text-[#121B2B] tabular-nums">
-                      {state.roomCode}
-                    </div>
-                    <div className="mt-2 break-all font-mono text-xs text-[#121B2B]/75">{joinUrl}</div>
-                  </div>
-
-                </div>
-
-                {/* Seated clerks Ledger */}
-                <div className="md:col-span-6 flex flex-col justify-between bg-[#091828]/90 p-6 shadow-xl">
-                  <div>
-                    <div className="flex items-baseline justify-between border-b border-[#D89B2B]/25 pb-3">
-                      <h2 className="font-serif text-3xl font-semibold text-[#F3E8CE]">
-                        Seated clerks
-                      </h2>
-                      <span className="font-mono text-xs text-[#D89B2B] tabular-nums">
-                        {playerList.length} / 6 at Table
-                      </span>
-                    </div>
-
-                    <div className="mt-4">
-                      {playerList.length === 0 ? (
-                        <p className="py-8 font-serif text-base italic text-[#DFCFAF]/75">
-                          Waiting for 2–6 clerks to scan the summons sheet on their phones...
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-[#D89B2B]/15">
-                          {playerList.map((p, idx) => (
-                            <div key={p.id} className="flex items-center justify-between py-2.5">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <span className="font-mono text-xs text-[#D89B2B]/70 tabular-nums">
-                                  {String(idx + 1).padStart(2, "0")}
+                    <ol aria-live="polite" className="flex-1">
+                      {Array.from({ length: 6 }, (_, idx) => {
+                        const player = playerList[idx];
+                        return (
+                          <li key={idx} className="flex min-h-12 items-center gap-3 border-b border-[#6D482B]/25">
+                            <span className="w-5 shrink-0 font-mono text-sm tabular-nums text-[#835C36]">{String(idx + 1).padStart(2, "0")}</span>
+                            {player ? (
+                              <>
+                                <bdi className="min-w-0 flex-1 truncate text-xl font-semibold">{player.name}</bdi>
+                                <span className="shrink-0 text-base italic text-[#78402F]">
+                                  {player.connected ? (assignedSlip(state, player) === "gate" ? "Gate" : "Wax") : "Rejoining…"}
                                 </span>
-                                <span
-                                  className={`h-2 w-2 rounded-full ${
-                                    p.connected ? "bg-[#D89B2B]" : "bg-[#A62127]"
-                                  }`}
-                                  title={p.connected ? "Connected" : "Reconnecting"}
-                                />
-                                <span className="truncate font-serif text-lg font-medium text-[#F3E8CE]">{p.name}</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => kickPlayer(p.id)}
-                                title={`Remove ${p.name}`}
-                                aria-label={`Remove ${p.name}`}
-                                className="border border-[#EFE3C8]/20 px-2 py-0.5 font-mono text-xs text-[#DFCFAF] hover:border-[#A62127] hover:bg-[#A62127] hover:text-[#F3E8CE]"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={playerList.length < 2}
-                    onClick={() => sendHost("START_GAME")}
-                    className="wax-btn mt-5 w-full py-3.5"
-                  >
-                    Open the dossier   →
-                  </button>
+                                <button type="button" onClick={() => kickPlayer(player.id)} title={'Remove ' + player.name}
+                                  aria-label={'Remove ' + player.name}
+                                  className="min-h-11 w-9 shrink-0 text-xl text-[#695132] hover:text-[#A62127]">×</button>
+                              </>
+                            ) : (
+                              <span className="italic text-[#816848]">{idx < 2 ? "Awaiting a clerk" : ""}</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <button type="button" disabled={playerList.length < 2} onClick={() => sendHost("START_GAME")}
+                      className="group mt-3 flex min-h-[72px] items-center justify-end gap-3 px-2 font-serif text-2xl font-semibold italic text-[#862719] disabled:text-[#736049]">
+                      <span className="group-hover:underline">Open the dossier</span>
+                      <WaxSeal wax="Crimson" glyph="Star-8"
+                        className="h-[72px] w-[72px] -rotate-6 transition-transform group-hover:rotate-6 group-active:scale-90 group-disabled:opacity-60 group-disabled:grayscale" />
+                    </button>
+                  </section>
                 </div>
               </div>
             )}
@@ -898,12 +885,21 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         )}
       </main>
 
-      {/* Recessed Lower-Third Chronicle Strip */}
-      <footer className="relative z-10 bg-[#060C16]/85 px-7 py-2 text-center">
-        <p className="mx-auto max-w-[1440px] font-serif text-base italic text-[#EFE3C8] md:text-lg">
-          {state.lastCaption}
-        </p>
-      </footer>
+      {!state.storySlide && (
+        <footer className="relative z-10 bg-[#060C16]/85 px-7 py-2 text-center">
+          {state.phase === "ACT_3_ESCAPE_MAP" && pinToast ? (
+            <p role="status" className="text-lg">
+              <strong className="text-[#F6C573]">{pinToast.title}</strong> · {pinToast.subtitle}
+            </p>
+          ) : state.phase === "ACT_3_ESCAPE_MAP" ? <RoadNotes state={state} /> : (
+            <p className="mx-auto max-w-[1440px] font-serif text-base italic text-[#EFE3C8] md:text-lg">
+              {state.phase === "LOBBY" ? (playerList.length < 2
+                ? "Gather two to six players. Each clerk needs a phone. Allow about an hour."
+                : "Read your notes aloud. The Gate and Wax clerks each hold half the story.") : state.lastCaption}
+            </p>
+          )}
+        </footer>
+      )}
 
       {/* Discreet Host Control Drawer */}
       {panel === "host" && (

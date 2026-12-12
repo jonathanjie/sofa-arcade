@@ -259,17 +259,37 @@ function patrolNodes(watch = 0) {
     (node) => changes[node.id] ? { ...node, patrolledHoras: changes[node.id] } : node
   );
 }
+function escortRoad(record, watch = 0) {
+  const preferred = record === "shelter" ? ["N5", "N7"] : ["N6", "N8"];
+  const guarded = patrolNodes(watch).some(
+    (node) => preferred.includes(node.id) && node.patrolledHoras.includes(node.hora)
+  );
+  return guarded ? preferred : ["N5", "N8"];
+}
+function escortFor(pathNodes, watch = 0) {
+  if (pathNodes.length !== 5 || pathNodes[0] !== "N0" || pathNodes[1] !== "N3" || pathNodes[4] !== "N9") {
+    return void 0;
+  }
+  return ["shelter", "cache"].find((record) => {
+    const [stop, crossing] = escortRoad(record, watch);
+    return pathNodes[2] === stop && pathNodes[3] === crossing;
+  });
+}
 function admits(band, folio) {
   const range = /^F-(\d+)–F-(\d+)$/.exec(band);
   const number = Number(/^F-(\d+)$/.exec(folio)?.[1]);
   return Boolean(range && Number(range[1]) <= number && number <= Number(range[2]));
 }
-function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47") {
+function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47", escort) {
   const nodes = patrolNodes(watch);
   const start = nodes.find((node) => node.layer === 0);
   const border = nodes.find((node) => !node.next.length);
   if (pathNodes.length !== border.layer + 1 || pathNodes[0] !== start.id || pathNodes[border.layer] !== border.id) {
     return { ok: false, message: `Plot every leg from ${start.id} to ${border.id} before sending the route.` };
+  }
+  const guides = escort === "shelter" ? "couriers" : "grain carts";
+  if (escort !== void 0 && escortFor(pathNodes, watch) !== escort) {
+    return { ok: false, message: `The ${guides} don\u2019t travel that road. Check their route in the archive.` };
   }
   let current = start;
   let hiddenFrom;
@@ -281,7 +301,7 @@ function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47") {
     if (next.band && !admits(next.band, folio)) {
       return { ok: false, message: `${next.id} refused folio ${folio}. Match Ledger A to the band at the first gate.` };
     }
-    if (next.patrolledHoras.includes(next.hora)) {
+    if (!escort && next.patrolledHoras.includes(next.hora)) {
       if (!fogActive || hiddenFrom) {
         const hint = hiddenFrom ? `The mist already hid you at ${hiddenFrom}. It covers only one crossing.` : "Compare your arrival at each stop with the patrol schedule.";
         return { ok: false, message: `Patrol at ${next.id} during ${next.hora}. ${hint}` };
@@ -289,6 +309,9 @@ function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47") {
       hiddenFrom = next.id;
     }
     current = next;
+  }
+  if (escort) {
+    return { ok: true, message: `The family reached the ${border.name} with the ${guides} at ${border.hora}.` };
   }
   return {
     ok: true,
@@ -619,7 +642,13 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
     };
   }
   if (msg.type === "SUBMIT_ESCAPE_PATH") {
-    const res = checkRoute(msg.pathNodes, state.escapeState.fogActive, state.escapeState.watch, state.pinnedFindings.A?.code);
+    const res = checkRoute(
+      msg.pathNodes,
+      state.escapeState.fogActive,
+      state.escapeState.watch,
+      state.pinnedFindings.A?.code,
+      msg.escort
+    );
     if (!res.ok) {
       return {
         state,
@@ -632,6 +661,8 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
       escapeState: {
         ...state.escapeState,
         pathLocked: true,
+        navigator: state.players[msg.playerId].name,
+        ...msg.escort && { escort: msg.escort },
         pathNodes: msg.pathNodes,
         previewPathNodes: msg.pathNodes
       },
@@ -958,6 +989,10 @@ function normalizeAction(raw) {
       for (let i = 1; i < nodes.length; i++) {
         check(ESCAPE_NODES.find((n) => n.id === nodes[i - 1])?.next.includes(nodes[i]));
       }
+      if (Object.hasOwn(raw, "escort")) {
+        check(type === "SUBMIT_ESCAPE_PATH" && (raw.escort === "shelter" || raw.escort === "cache"));
+        return finish({ type, pathNodes: [...nodes], escort: raw.escort });
+      }
       return finish({ type, pathNodes: [...nodes] });
     }
     case "SUBMIT_ACT1": {
@@ -1108,6 +1143,10 @@ function authorize(state, actor, action) {
     case "SUBMIT_ESCAPE_PATH":
     case "PREVIEW_ESCAPE_PATH":
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.pathLocked);
+      if (action.type === "SUBMIT_ESCAPE_PATH") {
+        if (action.escort) check(game.archive?.[action.escort]);
+        check((escape.previewPathNodes ?? []).every((node, index) => node === action.pathNodes[index]));
+      }
       break;
     case "SUBMIT_GIFT_SEAL":
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.giftSealLocked);
@@ -1118,6 +1157,10 @@ function authorize(state, actor, action) {
 function canRebaseAction(state, actor, action) {
   if (action.matchId !== state.matchId || action.phaseId !== state.phaseId || !hasPlayer(state, actor)) return false;
   if (action.type === "CLAIM_TRAY") return state.game.trayOwners[action.tray] === null;
+  if (action.type === "SUBMIT_ESCAPE_PATH") {
+    const { pathLocked, previewPathNodes } = state.game.escapeState;
+    return !pathLocked && previewPathNodes?.length === action.pathNodes.length && previewPathNodes.every((node, index) => node === action.pathNodes[index]);
+  }
   return [
     "RESTORE_RECORD",
     "TURN_RING",
@@ -1128,7 +1171,6 @@ function canRebaseAction(state, actor, action) {
     "SUBMIT_ACT1",
     "SUBMIT_MAGI",
     "SUBMIT_GIFT_SEAL",
-    "SUBMIT_ESCAPE_PATH",
     "SET_ASTROLABE_ROTATION",
     "PROJECT_BEARING"
   ].includes(action.type);

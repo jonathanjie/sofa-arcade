@@ -53,6 +53,10 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Each of 2–6 pla
 
 The opening needs a Gate report and a Wax report. Each group picks two envelopes from the TV. At the ledgers, use **Take desk** to work an instrument. You can read any other ledger without claiming it. The fifth and sixth phones suggest two different Archive puzzles, which anyone can try until the escape ends. Later, four people can turn the cipher rings together. You can tackle the beacon, route and provisions in any order.
 
+Each restored record earns a pass for a different road. Check **Patrol schedule** for tonight’s two stops. Plot the route on a phone, then tap the paper pass at the border to travel with its guides. **Send escape route** travels without a guide. There is always a clear road, even if the table skips the Archive. Once a clerk locks the route, later archive finds still count in the closing account.
+
+At the last crossing, advance the TV one page to see the road you chose. Tap the wax on each phone to open a different letter. **Your letter** in the discussion lets you read it again if the host has already turned the page.
+
 Press **H** for host controls or **Space** to pause and resume during puzzles. The clock starts at 55 minutes. You can finish in overtime. Reload the same browser tab to reconnect to a saved case. Filed work is shared. Unsubmitted notes stay on the phone while you switch tasks, but a reload clears those drafts. If a phone loses its session, the TV host can free its seat for a replacement.
 
 **Reset Table** clears puzzle progress after confirmation. It keeps the seated players and cycles through three versions of the dispatches, cipher and patrol schedule. The ledger evidence and optional records stay the same.

@@ -8,7 +8,9 @@ This pass uses the local Sofa Arcade server and separate Chromium sessions for t
 2. **Divide the work.** The [ledgers](ledgers.jpg) open at different desks by seat. Filing a code requires a matching reading. Clerks can read each other’s reference material, and the other two seats get separate optional assignments. Losing a desk locks its controls.
 3. **Turn the rings.** The [cipher](cipher.jpg) changes on all screens. Turning one drum preserves a teammate’s move on another. The red seal reveals the next assignment.
 4. **Plan together.** The [route board](route.jpg) and phones share a trail. The navigator can back up a leg after a failed attempt. Other players can read the manifest, signal or prepare provisions at the same time.
-5. **Compare the accounts.** The closing cards follow the TV. Each card separates a detail invented for the case from the passage it draws on and asks the table a question. Recovered records credit their solvers.
+5. **Choose a crossing.** Check both passes in the patrol schedule. One archive record sends the couriers and the other brings the grain carts. Each can shield the family along one specific road. Plotting those stops still requires the correct folio gate. Send the route alone to risk a patrol, or spend the matching pass. The first accepted submission locks the shared road.
+6. **Read the letters.** The [TV panorama](arrival.jpg) and the first witness change with the road. The other clerks hear from people they encountered during the case. Each phone can [open its letter](letter.jpg) while the table is still on that page or later during the discussion. The letters are fictional.
+7. **Compare the accounts.** The closing cards follow the TV. Each card separates a detail invented for the case from the passage it draws on and asks the table a question. Recovered records credit their solvers.
 
 ## Problems reproduced and checked
 
@@ -20,6 +22,8 @@ This pass uses the local Sofa Arcade server and separate Chromium sessions for t
 | A story panel interrupted an archivist mid-puzzle. | Preserve the draft while a panel is visible, the host pauses or the clerk consults a ledger. | Resume the interrupted cache, complete it and check both credits. Refresh still clears unfiled phone drafts. |
 | Old feedback covered a route button. A completed room said “PAUSED”. | Clear notices at phase boundaries and display “CLOSED” on all screens. | Try a rejected route, undo twice, reroute and finish. |
 | The first closing card ran 117 px below a 720p TV. | Place results beside each other, shorten the card and follow the TV’s current page on phones. | Measure all six cards at 1280 × 720. |
+| A delayed route could overwrite a teammate’s newer plan. | Check the shared trail on receipt. Only rebase a late submission if it matches the full preview. | Race two routes and confirm a single lock. Replay a committed request across a SQLite restart. |
+| A notice hid the eastern return roads when motion was reduced. | Use the bottom caption for route notices. | Check a 720p TV with long names and reduced motion. |
 
 ## Reproduce
 
@@ -31,7 +35,11 @@ node --test games/bethlehem-dossier/engine.test.mjs tests/integration/bethlehem-
 node --test tests/browser/bethlehem-dossier.browser.test.mjs
 ```
 
-The browser suite plays both a two-seat case with a 1440 × 900 TV and a full six-seat case at 1280 × 720. Phone viewports range from 320 to 412 pixels wide in that suite. The separate recorded run includes a 430-pixel phone. The engine suite covers three watches. For each watch the ten possible routes yield one clear path. The mist permits three, two and two paths respectively. The ledger evidence and optional records stay the same across watches.
+The browser suite plays both a two-seat case with a 1440 × 900 TV and a full six-seat case at 1280 × 720. Phone viewports range from 320 to 412 pixels wide in that suite. The separate recorded run includes a 430-pixel phone. The engine suite covers three watches. For each watch the ten possible routes yield one clear path. Without a guide, mist permits three, two and two paths respectively. Both archive passes together make all three roads available on every watch. The ledger evidence and optional records stay the same across watches.
+
+The two-seat browser case turns back after a patrol and joins the grain carts. The six-seat case tries the couriers on the same road that just rejected the family. Both check distinct letters, reopening after a reload, and a TV page turn while a phone is reading. A separate unassisted run tested the wadi ending with reduced motion, 24-character names and an empty archive.
+
+The TV music uses the shared arcade audio engine. Five movements cover the desk, cipher, flight, crossing and discussion. A browser check exercised the 184 bars, nine effects, mute controls and pause/resume. The seven-screen recording takes audio from the TV’s master output. Loudness is adjusted for the recording.
 
 Additional fault checks used a temporary SQLite database, delayed responses, offline browser contexts, a host process restart, and a phone that lost its seat while disconnected. These are simulated faults on a single computer.
 

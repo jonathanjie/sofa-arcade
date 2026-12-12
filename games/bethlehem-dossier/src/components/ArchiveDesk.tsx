@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CARAVAN_CHESTS, GATE_LOG_ROWS, HEBREW_WATCHES } from "../../shared/puzzleData";
 import type { RecordId, RoomState } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
+import { escortRoad } from "../../shared/patrols";
+import { passes } from "../lib/roads";
 import { sfx } from "../lib/sfx";
 import { UiActionIcon } from "./art/PhoneAssets";
 
@@ -15,8 +17,8 @@ interface Props {
 
 const records = {
   shelter: {
-    title: "Safe house",
-    result: "The baker turns the key. Four couriers have shelter until dawn.",
+    title: passes.shelter.source,
+    result: "Four couriers shelter beside the oven. The baker slips you a pass bearing the mark of a dove.",
     hints: [
       "Which end of the line can Dove take if Reed has already signed in?",
       "Leave one space between Palm and Jar. Fit them around the place you reserved for Dove.",
@@ -24,8 +26,8 @@ const records = {
     ]
   },
   cache: {
-    title: "Relief cache",
-    result: "Three stores receive equal rations. The night crews can eat.",
+    title: passes.cache.source,
+    result: "Three stores receive equal rations. The miller offers you a place among the grain carts.",
     hints: [
       "Add the six net weights. Divide by the number of stores to find one load.",
       "Begin with the heaviest sack. Find the one partner that brings it up to a full load.",
@@ -361,6 +363,12 @@ export function ArchiveDesk({ preferCache, state, send, open, onClose }: Props) 
                   <div className="ink-stamp anim-stamp-slam"><UiActionIcon name="verifiedStamp" /> Restored</div>
                   <h3 className="mt-4 text-xl font-bold">{records[id].title}</h3>
                   <p className="mt-2 text-lg leading-snug">{records[id].result}</p>
+                  {state.phase === "ACT_3_ESCAPE_MAP" && !state.escapeState.pathLocked && (
+                    <p className="mt-3 italic text-[#812A1E]">
+                      Plot {escortRoad(id, state.escapeState.watch).join(" → ")} after the first gate.
+                      At the border, choose “{passes[id].action}”.
+                    </p>
+                  )}
                   <p className="mt-4 border-t border-[#121B2B]/25 pt-3 text-base font-bold [overflow-wrap:anywhere]">Restored by {state.archive[id]}</p>
                 </div>
               ) : (

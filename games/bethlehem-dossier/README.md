@@ -8,14 +8,15 @@ Run `npm run lan` from the Sofa Arcade root or open `start-sofa.command` in the 
 
 The TV host can use **H** for controls and **Space** to pause during puzzles. Use the arrow keys to move through story panels and **Escape** to skip. Reload the same tab to return to the case. See the [LAN guide](../../docs/LAN.md#the-bethlehem-dossier) for setup and recovery.
 
-See the opening puzzle on the [TV](docs/tv.jpg) and [one phone](docs/phone.jpg). The [playtest notes](docs/PLAYTEST.md) cover the multiplayer checks and the remaining live-table questions.
+See the [opening book](docs/story.jpg), then the first puzzle on the [TV](docs/tv.jpg) and [one phone](docs/phone.jpg). The [playtest notes](docs/PLAYTEST.md) cover the multiplayer checks and the remaining live-table questions.
 
 ## At the table
 
 1. Divide the opening dispatches between Gate and Wax clerks. Each slip fits two envelopes. The pair of reports identifies a single packet.
-2. The first four phones open different ledgers. Share clues across desks and use each instrument to log a finding. Two extra clerks can recover the baker’s key and divide the emergency rations. Anyone can open **Archive** through the escape. Its results change the closing account.
-3. The cipher rings update on every screen. Then split the beacon, route and provisions between phones. The shared route can be corrected one leg at a time until locked.
-4. In the debrief, compare the fictional case with the source passages. **Reset Table** keeps the same players and cycles through three dispatch arrangements, cipher keys and patrol schedules. The ledgers, optional puzzles and story are shared across versions.
+2. The first four phones open different ledgers. Share clues across desks and use each instrument to log a finding. Two extra clerks can recover the baker’s key and divide the emergency rations. Anyone can open **Archive** through the escape. Each record earns a different road pass.
+3. The cipher rings update on every screen. Then split the beacon, route and provisions between phones. The shared route can be corrected one leg at a time until locked. Travel alone or use a pass at the border to take a road that would otherwise be guarded.
+4. At dawn, the route decides which of three illustrated endings you see. Each clerk can open a letter on their phone and read it aloud. Choose **Your letter** during the discussion to return to it.
+5. In the debrief, compare the fictional case with the source passages. **Reset Table** keeps the same players and cycles through three dispatch arrangements, cipher keys and patrol schedules. The ledger evidence, optional puzzles and central story repeat. The archive passes follow the new patrol schedule.
 
 ## How it fits into Sofa Arcade
 

@@ -92,7 +92,7 @@ async function prepareLedger(phone, desk) {
   return log;
 }
 
-async function correctRoute(navigator, partner) {
+async function correctRoute(navigator, partner, viaCoast) {
   for (const phone of [navigator, partner]) {
     await button(phone, /II\. Route/i).tap();
     assert.equal(await button(phone, /dismiss message/i).count(), 0, 'No feedback from a previous act covers the route');
@@ -110,8 +110,13 @@ async function correctRoute(navigator, partner) {
   await button(navigator, /send escape route/i).tap();
   await navigator.getByText(/patrol at N7 during Hora XI/i).waitFor();
   await button(navigator, /dismiss message/i).tap();
-  for (const node of ['Undo', 'Undo', 'N8', 'N9']) await step(node);
-  await button(navigator, /send escape route/i).tap();
+  if (!viaCoast) {
+    for (const node of ['Undo', 'Undo', 'Undo', 'N6', 'N8', 'N9']) await step(node);
+  }
+  // A route that failed unassisted is now possible with an earned pass.
+  const guide = viaCoast ? 'Call the couriers' : 'Join the grain carts';
+  for (const phone of [navigator, partner]) await button(phone, guide).waitFor();
+  await button(navigator, guide).tap();
   for (const phone of [navigator, partner]) await button(phone, /route locked/i).waitFor();
   await button(partner, /^I\. Magi/i).tap();
 }
@@ -243,7 +248,8 @@ async function finishCase({ tv, phones, leaveCase }) {
   }
   await button(ada, /break red seal.*seize child/i).tap();
   await skipPanel(tv);
-  await correctRoute(grace, ada);
+  const viaCoast = phones.length === 6;
+  await correctRoute(grace, ada, viaCoast);
   await ada.getByRole('combobox').selectOption('RD-3');
   await button(ada, /amber/i).tap();
   await ada.getByPlaceholder('2 digits').fill('13');
@@ -259,8 +265,35 @@ async function finishCase({ tv, phones, leaveCase }) {
     await grace.getByRole('spinbutton').nth(index).fill(amount);
   }
   await button(grace, /open border crossing/i).tap();
-  await skipPanel(tv);
+  await button(tv, /Next Plate/i).click();
+  const road = viaCoast ? 'The bell at Gaza' : 'The last jar';
+  const sender = viaCoast ? 'The bell keeper' : 'The water carrier';
+  await tv.getByRole('heading', { name: road }).waitFor();
+  await tv.getByText(/Route by Grace/).waitFor();
+  await tv.getByText(viaCoast ? /thanks to Iris/ : /thanks to Grace/).waitFor();
+  assert.ok(await tv.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'The full epilogue fits on the TV');
+  const letters = await Promise.all(phones.map(async phone => {
+    await phone.getByRole('heading', { name: road }).waitFor();
+    await button(phone, /^Open letter from/i).tap();
+    const opened = phone.getByRole('dialog', { name: /^Letter from/i });
+    await opened.waitFor();
+    assert.ok(await opened.evaluate(d => d.scrollWidth <= d.clientWidth), 'Letters fit on small phones');
+    return opened.getAttribute('aria-label');
+  }));
+  assert.equal(new Set(letters).size, phones.length, 'Each clerk gets a different account');
+  assert.equal(letters[0], 'Letter from ' + sender);
+
+  await button(tv, /story & history/i).click();
   await tv.getByText(/four couriers found shelter/i).waitFor();
+  // Readers keep their place as the table advances to the discussion.
+  for (const phone of phones) {
+    await button(phone, /^Fold letter/i).tap();
+    await button(phone, /Your letter/i).waitFor();
+  }
+  await ada.reload();
+  await button(ada, /Your letter/i).tap();
+  await ada.getByRole('dialog', { name: letters[0] }).waitFor();
+  await ada.keyboard.press('Escape');
   await tv.getByText(/three stores received supplies/i).waitFor();
   for (const card of [1, 2, 3, 4, 5, 6]) {
     const next = button(tv, new RegExp('Next \\(' + card + '/', 'i'));

@@ -49,13 +49,20 @@ const pin = (tray, code, evidence = { A: 4, B: 105, C: 8, D: 19 }[tray]) => ({ t
 const route = ['N0', 'N3', 'N5', 'N8', 'N9'];
 const viaWell = ['N0', 'N3', 'N6', 'N8', 'N9'];
 const viaCoast = ['N0', 'N3', 'N5', 'N7', 'N9'];
+const roads = { N1: ['N4', 'N6'], N2: ['N4', 'N5'], N3: ['N5', 'N6'], N4: ['N7', 'N8'], N5: ['N7', 'N8'], N6: ['N8'] };
+const paths = ['N1', 'N2', 'N3'].flatMap(gate => roads[gate].flatMap(stop =>
+  roads[stop].map(exit => ['N0', gate, stop, exit, 'N9'])));
+const restore = (record, answer) => ({ type: 'RESTORE_RECORD', record, answer });
 
 const rotas = [
   { gate: dispatch.dispatchIds, wax: wax.dispatchIds, genuine: 'DISP-53',
+    shelter: viaCoast, cache: viaWell,
     cipher: 'ZFOCL DNLSE GW KBCQ', key: [7, 1, 6, 3], clear: route, fog: [viaCoast, route, viaWell] },
   { gate: ['DISP-14', 'DISP-29'], wax: ['DISP-29', 'DISP-68'], genuine: 'DISP-29',
+    shelter: viaCoast, cache: route,
     cipher: 'YHJGK FIPRG BA JDXU', key: [6, 3, 1, 7], clear: viaWell, fog: [route, viaWell] },
   { gate: ['DISP-41', 'DISP-68'], wax: ['DISP-14', 'DISP-68'], genuine: 'DISP-68',
+    shelter: route, cache: viaWell,
     cipher: 'VLOAH JNJOK GU GHCO', key: [3, 7, 6, 1], clear: viaCoast, fog: [viaCoast, route] }
 ];
 
@@ -63,9 +70,6 @@ test('Dossier rematches rotate the two reports, cipher and patrols together, the
   const t = table();
   const ids = ['DISP-14', 'DISP-29', 'DISP-41', 'DISP-53', 'DISP-68'];
   const pairs = ids.flatMap((id, i) => ids.slice(i + 1).map(other => [id, other]));
-  const roads = { N1: ['N4', 'N6'], N2: ['N4', 'N5'], N3: ['N5', 'N6'], N4: ['N7', 'N8'], N5: ['N7', 'N8'], N6: ['N8'] };
-  const paths = ['N1', 'N2', 'N3'].flatMap(gate => roads[gate].flatMap(stop =>
-    roads[stop].map(exit => ['N0', gate, stop, exit, 'N9'])));
   assert.equal(paths.length, 10);
   const permitted = () => paths.filter(pathNodes => t.accepts('p1', { type: 'SUBMIT_ESCAPE_PATH', pathNodes }));
 
@@ -100,12 +104,103 @@ test('Dossier rematches rotate the two reports, cipher and patrols together, the
     t.host('TOGGLE_FOG');
     assert.deepEqual(permitted(), expected.fog, 'Mist hides one patrol but never changes the folio band');
     t.send('p1', { type: 'SUBMIT_ESCAPE_PATH', pathNodes: expected.clear });
+    assert.equal(t.state.game.escapeState.navigator, 'Clerk p1');
+    assert.equal(Object.hasOwn(t.state.game.escapeState, 'escort'), false);
     assert.throws(() => t.send('p2', { type: 'PREVIEW_ESCAPE_PATH', pathNodes: ['N0'] }));
     t.host('RESET_ROOM', { matchId: 'repeat-' + watch });
     assert.equal(t.state.game.escapeState.watch, (watch + 1) % rotas.length);
     assert.equal(t.state.game.escapeState.pathLocked, false);
     assert.deepEqual(t.state.game.reports, {});
   }
+});
+
+function openMap(t) {
+  const { gate, wax: seal } = rotas[t.state.game.escapeState.watch];
+  t.open();
+  t.send('p1', { ...dispatch, dispatchIds: gate });
+  t.send('p2', { ...wax, dispatchIds: seal });
+  t.host('COURIER_BURST_IN');
+  t.host('STORY_DISMISS');
+  t.host('ADVANCE_PHASE');
+  t.host('STORY_DISMISS');
+}
+
+test('Each recovered record opens precisely one guarded road on every watch, independently of mist', () => {
+  for (const escort of ['shelter', 'cache']) {
+    const t = table();
+    for (const [watch, expected] of rotas.entries()) {
+      openMap(t);
+      const request = { type: 'SUBMIT_ESCAPE_PATH', pathNodes: expected[escort], escort };
+      assert.throws(() => t.send('p2', request), { code: 'invalid_action' });
+      assert.equal(t.send('p1', restore(escort, escort === 'shelter' ? 'PRJDJ' : '132645')).ok, true);
+      const other = escort === 'shelter' ? 'cache' : 'shelter';
+      assert.throws(() => t.send('p2', { ...request, escort: other, pathNodes: expected[other] }), { code: 'invalid_action' });
+      assert.equal(t.accepts('p2', { ...request, pathNodes: request.pathNodes.slice(0, 4) }), false);
+      for (const mist of [false, true]) {
+        if (mist) t.host('TOGGLE_FOG');
+        const escorted = paths.filter(pathNodes => t.accepts('p2', { ...request, pathNodes }));
+        const plain = paths.filter(pathNodes => t.accepts('p2', { type: request.type, pathNodes }));
+        assert.deepEqual(escorted, [expected[escort]], 'The right guide covers every patrol on just one road');
+        assert.deepEqual(plain, mist ? expected.fog : [expected.clear], 'An archive entry is never spent implicitly');
+      }
+      t.host('TOGGLE_FOG');
+      const wrongFolio = structuredClone(t.state);
+      wrongFolio.game.pinnedFindings.A.code = 'F-24';
+      assert.equal(engine.apply(wrongFolio, 'p2', t.command(request), { now: 1_000 }).feedback.ok, false);
+
+      t.send('p1', { type: 'SUBMIT_MAGI', road: 'RD-3', signal: 'AMBER-13' });
+      t.host('STORY_DISMISS');
+      t.send('p1', { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: 13, myrrh: 26 });
+      assert.equal(t.send('p2', request).ok, true);
+      assert.equal(t.state.phase, 'finished');
+      const { escapeState, archive } = engine.project(JSON.parse(JSON.stringify(t.state)), { role: 'host' }).game;
+      assert.equal(archive[escort], 'Clerk p1');
+      assert.equal(escapeState.navigator, 'Clerk p2');
+      assert.equal(escapeState.escort, escort);
+      assert.deepEqual(escapeState.pathNodes, expected[escort]);
+      t.host('RESET_ROOM', { matchId: 'watch-' + watch });
+      assert.deepEqual(t.state.game.archive, {});
+      assert.equal(t.state.game.escapeState.navigator, undefined);
+      assert.equal(t.state.game.escapeState.escort, undefined);
+    }
+  }
+});
+
+test('Escorted routes respect cooldowns, stale previews, locks and player permissions', () => {
+  const t = table();
+  openMap(t);
+  const coast = { type: 'SUBMIT_ESCAPE_PATH', pathNodes: viaCoast, escort: 'shelter' };
+  const well = { type: 'SUBMIT_ESCAPE_PATH', pathNodes: viaWell, escort: 'cache' };
+  t.send('p1', restore('shelter', 'PRJDJ'));
+  t.send('p2', restore('cache', '132645'));
+  for (const actor of ['host', 'p3']) assert.throws(() => t.send(actor, coast));
+  t.host('TOGGLE_PAUSE');
+  assert.throws(() => t.send('p2', coast));
+  t.host('TOGGLE_PAUSE');
+
+  const wrong = { ...coast, escort: 'cache' };
+  assert.equal(t.send('p1', wrong).ok, false);
+  assert.equal(t.send('p2', { type: coast.type, pathNodes: viaWell }).ok, false);
+  assert.equal(t.send('p1', wrong).cooldownMs, 15_000);
+  assert.equal(t.send('p2', well).cooldownMs, 15_000);
+  assert.equal(t.state.game.escapeState.navigator, undefined);
+  t.advance(15_000);
+
+  const preview = pathNodes => t.send('p1', { type: 'PREVIEW_ESCAPE_PATH', pathNodes });
+  preview(viaCoast);
+  const old = t.command(coast);
+  assert.equal(engine.canRebaseAction(t.state, 'p2', old), true);
+  preview(viaCoast.slice(0, 2));
+  assert.equal(engine.canRebaseAction(t.state, 'p2', old), false);
+  preview(viaWell);
+  assert.equal(engine.canRebaseAction(t.state, 'p2', old), false);
+  assert.throws(() => t.send('p2', coast), { code: 'invalid_action' });
+  assert.equal(t.send('p2', well).ok, true);
+  assert.equal(engine.canRebaseAction(t.state, 'p1', t.command(well)), false);
+  assert.throws(() => t.send('p1', coast));
+  assert.throws(() => preview(route));
+  assert.equal(t.state.game.escapeState.escort, 'cache');
+  assert.deepEqual(t.state.game.escapeState.pathNodes, viaWell);
 });
 
 test('Dossier phones and TV complete the case, including the interactive instruments and debrief', () => {
@@ -123,7 +218,6 @@ test('Dossier phones and TV complete the case, including the interactive instrum
   assert.equal(t.send('p2', wax).ok, true);
   assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
   assert.equal(t.state.game.act1PinnedBy, 'Clerk p1 & Clerk p2');
-  const restore = (record, answer) => ({ type: 'RESTORE_RECORD', record, answer });
   assert.equal(t.send('p5', restore('shelter', 'PRJDP')).ok, false);
   assert.equal(t.send('p6', restore('cache', '123456')).ok, false);
   assert.deepEqual(t.state.game.archive, {});
@@ -376,12 +470,20 @@ test('Dossier actions have canonical identities, strict shapes, bounded values a
     { type: 'PIN_FINDING', tray: 'A', code: 'F-47' },
     { type: 'RESTORE_RECORD', record: 'shelter', answer: 'x'.repeat(100) },
     { type: 'PREVIEW_ESCAPE_PATH', pathNodes: ['N0', 'N9'] },
+    { type: 'PREVIEW_ESCAPE_PATH', pathNodes: viaCoast, escort: 'shelter' },
+    { type: 'SUBMIT_ESCAPE_PATH', pathNodes: ['N0', 'N3', 'N6', 'N7', 'N9'], escort: 'cache' },
+    { type: 'SUBMIT_ESCAPE_PATH', pathNodes: viaCoast, navigator: 'Another clerk' },
+    ...[null, '', 'SHELTER', 'cache ', 1, ['cache']].map(escort => ({ type: 'SUBMIT_ESCAPE_PATH', pathNodes: viaCoast, escort })),
     { type: 'SUBMIT_ESCAPE_PATH', pathNodes: ['N0', 'N3->N5->N8', 'N9'] },
     { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: '13', myrrh: 26 },
     { type: 'RENAME_PLAYER', name: 'x'.repeat(25) },
     pin('__proto__', 'F-47'),
   ]) assert.throws(() => t.command(bad));
   const key = payload => engine.actionKey(t.command(payload));
+  const path = { type: 'SUBMIT_ESCAPE_PATH', pathNodes: viaCoast };
+  assert.equal(key({ ...path, escort: 'cache' }), key({ escort: 'cache', ...path }));
+  assert.notEqual(key(path), key({ ...path, escort: 'shelter' }));
+  assert.notEqual(key({ ...path, escort: 'cache' }), key({ ...path, escort: 'shelter' }));
   assert.equal(key(dispatch), key({ ...dispatch, dispatchIds: [' disp-68 ', 'disp-53'] }));
   assert.notEqual(key(dispatch), key({ ...dispatch, dispatchIds: ['DISP-14', 'DISP-53'] }));
 });

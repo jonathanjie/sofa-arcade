@@ -1,8 +1,10 @@
 import React, { useState } from "react";
-import type { RoomState } from "../../shared/types";
+import type { RecordId, RoomState } from "../../shared/types";
 import { ESCAPE_NODES, MAGI_ROADS } from "../../shared/puzzleData";
-import { patrolSchedule } from "../../shared/patrols";
+import { escortFor, escortRoad, patrolSchedule } from "../../shared/patrols";
+import { passes } from "../lib/roads";
 import { sfx } from "../lib/sfx";
+import { EscortPass, RoadPasses } from "./DossierLocker";
 import { GiftChestIcon, RidgeBeaconSvg, UiActionIcon, type UiActionName } from "./art/PhoneAssets";
 
 interface Props {
@@ -11,7 +13,7 @@ interface Props {
   onOpenLocker: () => void;
   onPreviewPath: (nodes: string[]) => void;
   onSubmitMagi: (road: string, signal: string) => void;
-  onSubmitPath: (nodes: string[]) => void;
+  onSubmitPath: (nodes: string[], escort?: RecordId) => void;
   onSubmitGiftSeal: (gold: number, frankincense: number, myrrh: number) => void;
 }
 
@@ -122,10 +124,13 @@ export const Act3Mobile: React.FC<Props> = ({
 
   // Every phone edits the same TV trail. Rejoining, undoing or receiving
   // another clerk's edit must never leave a private, stale path to submit.
-  const { pathLocked, previewPathNodes, fogActive, watch = 0 } = state.escapeState;
+  const { pathLocked, previewPathNodes, fogActive, watch = 0, navigator, escort } = state.escapeState;
   const trailNodes = pathLocked ? state.escapeState.pathNodes : previewPathNodes ?? ["N0"];
   const trailEnd = ESCAPE_NODES.find(n => n.id === trailNodes[trailNodes.length - 1])!;
   const atBorder = trailEnd.id === FINAL_NODE_ID;
+  const matchingPass = atBorder && !pathLocked ? escortFor(trailNodes, watch) : undefined;
+  const availablePasses = (["shelter", "cache"] as const).filter(record => state.archive?.[record]);
+  const hasPass = matchingPass && availablePasses.includes(matchingPass);
 
   const selectedRoad = MAGI_ROADS.find(r => r.code === road);
   const beaconLit = state.escapeState.magiRerouted;
@@ -240,9 +245,11 @@ export const Act3Mobile: React.FC<Props> = ({
       {tab === "PATH" && (
         <>
           {!pathLocked && (
-            <p>Leave N0 at Ledger C’s hour. Match Ledger A’s folio to the first gate. Each road takes one hour. Avoid patrols when you arrive.</p>
+            <p>Leave N0 at Ledger C’s hour. Match Ledger A’s folio to the first gate. Each road takes one hour.{" "}
+              {availablePasses.length ? "Dodge patrols or use a pass from the schedule." : "Dodge patrols or earn a pass in the Archive."}
+            </p>
           )}
-          {fogActive && !pathLocked && (
+          {fogActive && !pathLocked && !hasPass && (
             <p role="status" className="italic text-[#F6D797]">Mist hides you from one patrol. The gate still checks your folio.</p>
           )}
           <div className="desk-plate space-y-2 py-3">
@@ -250,6 +257,18 @@ export const Act3Mobile: React.FC<Props> = ({
             <p aria-live="polite" className="px-2 text-center text-[15px]">
               Plotted: {trailNodes.join(" → ")} <span className="whitespace-nowrap">({trailEnd.hora})</span>
             </p>
+            {!atBorder && !showPatrolIntel && availablePasses.length > 0 && (
+              <div className="px-3 text-center text-[#F6D797]">
+                {availablePasses.map(record => (
+                  <p key={record}>{passes[record].name} · {escortRoad(record, watch).join(" → ")}</p>
+                ))}
+              </div>
+            )}
+            {pathLocked && navigator && (
+              <p className="px-3 text-center italic text-[#F6D797] [overflow-wrap:anywhere]">
+                {navigator} {escort === "shelter" ? "called the couriers." : escort === "cache" ? "joined the grain carts." : "charted the crossing."}
+              </p>
+            )}
           </div>
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-lg font-semibold text-[#F6D797]">
@@ -271,6 +290,7 @@ export const Act3Mobile: React.FC<Props> = ({
                   </div>
                 ))}
               </dl>
+              {!pathLocked && <RoadPasses state={state} />}
             </div>
           )}
           {!pathLocked && (
@@ -299,6 +319,19 @@ export const Act3Mobile: React.FC<Props> = ({
                 <button type="button" disabled={trailNodes.length < 2} onClick={() => editRoute(trailNodes.slice(0, 1))}
                   className="desk-key disabled:opacity-55">Reset</button>
               </div>
+              {matchingPass && (hasPass ? (
+                <>
+                  <EscortPass record={matchingPass} watch={watch} onSubmit={() => onSubmitPath(trailNodes, matchingPass)} />
+                  <p className="text-center italic">
+                    {fogActive ? "Or go alone. Mist hides you from one patrol." : "Or go alone and risk the patrols."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-[#F6D797]">
+                  For an escort on this road, restore “{passes[matchingPass].source}” in the Archive.
+                  Sending the route now means travelling alone.
+                </p>
+              ))}
             </>
           )}
           <button type="button" disabled={pathLocked || !atBorder} onClick={() => onSubmitPath(trailNodes)}

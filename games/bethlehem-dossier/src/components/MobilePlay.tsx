@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { RoomState, TrayId } from "../../shared/types";
-import { HISTORICITY_CARDS, STORY_DECKS, TRAY_META } from "../../shared/puzzleData";
+import { assignedSlip, HISTORICITY_CARDS, STORY_DECKS, TRAY_META } from "../../shared/puzzleData";
 import type { Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
 import { TrayB } from "./trays/TrayB";
@@ -8,6 +8,7 @@ import { TrayC } from "./trays/TrayC";
 import { TrayD } from "./trays/TrayD";
 import { DispatchReport } from "./DispatchReport";
 import { ArchiveDesk } from "./ArchiveDesk";
+import { crossingFor, isArrival, OpenLetter, SealedLetter } from "./Crossing";
 import { ArchiveOutcome } from "./ArchiveOutcome";
 import { Act3Mobile } from "./Act3Mobile";
 import { TwistCipher } from "./TwistCipher";
@@ -45,7 +46,7 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
           <ArchiveCrestSvg className="h-20 w-20 opacity-80" />
         </div>
       ) : (
-        <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        <img src={src} alt={alt} decoding="sync" onError={() => setFailed(true)} className="h-full w-full object-cover" />
       )}
       <span className="absolute bottom-2 right-2 border border-[#D89B2B]/60 bg-[#060C16]/90 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#D89B2B]">
         Inspect Plate
@@ -67,6 +68,13 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [reading, setReading] = useState(false);
+  const crossing = state.phase === "DEBRIEF_HISTORICITY" ? crossingFor(state) : null;
+  const arrival = crossing && isArrival(state);
+  const openLetter = () => {
+    sfx.play("wax");
+    setReading(true);
+  };
   const { clock, inGraceTime } = useWatch(state);
   const [profileOpen, setProfileOpen] = useState(false);
   const [draftName, setDraftName] = useState(displayName);
@@ -84,13 +92,14 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   const archiveCount = Object.keys(state.archive ?? {}).length;
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [activeTray, state.phase, state.storySlide?.deckId, state.debriefCardIdx]);
+  }, [activeTray, state.phase, state.storySlide?.deckId, state.storySlide?.index, state.debriefCardIdx]);
 
   const activeSlide = state.storySlide
     ? STORY_DECKS[state.storySlide.deckId][state.storySlide.index]
     : null;
 
   const note = HISTORICITY_CARDS[state.debriefCardIdx];
+  const slip = assignedSlip(state, state.players[playerId]);
   const showLockerButton = state.phase === "ACT_3_ESCAPE_MAP";
 
   return (
@@ -217,7 +226,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             </div>
           ) : (
             <span className="shrink-0 font-serif text-lg italic text-[#E3D3B1]">
-              {activeSlide ? "From the archive" : state.phase === "ACT_1_ONBOARDING" ? "The dispatches"
+              {arrival ? "First light" : activeSlide ? "From the archive" : state.phase === "ACT_1_ONBOARDING" ? "The dispatches"
                 : state.phase === "DEBRIEF_HISTORICITY" ? "Story & history" : "The Bethlehem Dossier"}
             </span>
           )}
@@ -258,7 +267,9 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
       {/* Main Mobile Workspace */}
       {paused && <p role="status" className="p-4 text-center text-[#D89B2B]">The TV host has paused the watch.</p>}
       <div className="mx-auto max-w-lg px-3 py-4 min-[380px]:px-4" inert={paused}>
-        {activeSlide ? (
+        {arrival ? (
+          <SealedLetter crossing={crossing} state={state} seat={seat} name={displayName} open={openLetter} />
+        ) : activeSlide ? (
           <div className="space-y-3 text-center">
             <div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
               Shared briefing
@@ -288,8 +299,21 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                 <p className="font-serif text-3xl font-semibold text-[#F7E8CC]">
                   Seated at the Desk
                 </p>
-                <p className="mx-auto mt-2 max-w-xs font-serif text-lg italic text-[#DFCFAF]">
-                  Watch the shared screen. Once the table gathers, the host will open the dossier.
+                <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
+                  <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
+                    {slip === "gate" ? "The Gate clerks" : "The Wax clerks"}
+                  </h2>
+                  <p className="mt-3 text-lg leading-snug">
+                    {slip === "gate"
+                      ? "Read out the gate, hour and weight on your slip. Ask the Wax clerks what was pressed into the seal."
+                      : "Look at the impression in the wax. The Gate clerks can tell you where and when the packet arrived."}
+                  </p>
+                  <p className="mt-3 text-lg font-semibold italic text-[#632F1C] [overflow-wrap:anywhere]" aria-live="polite">
+                    {Object.values(state.players).filter(p => assignedSlip(state, p) === slip).map(p => p.name).join(" · ")}
+                  </p>
+                </article>
+                <p className="mx-auto mt-6 max-w-xs font-serif text-lg italic text-[#DFCFAF]">
+                  The host will open the dossier on the TV.
                 </p>
               </div>
             )}
@@ -302,7 +326,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
               <div className="space-y-3">
                 {seat >= 4 && !isOwner && archiveCount < 2 && (
                   <button type="button" onClick={() => setArchiveOpen(true)} className="desk-plate block w-full border-l-2 border-[#D89B2B] p-3 text-left font-serif text-base leading-snug text-[#F3E8CE]">
-                    <span className="block font-serif text-lg font-bold text-[#F2C35F]">A note for the archivist ↗</span>
+                    <span className="block font-serif text-lg font-bold text-[#F2C35F]">A note for the archivist →</span>
                     {state.archive?.shelter || (seat === 5 && !state.archive?.cache)
                       ? "Divide the relief cache between three stores while the table works the ledgers."
                       : "Find the keeper of the safe house key while the table works the ledgers."}
@@ -402,8 +426,8 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   send({ type: "PREVIEW_ESCAPE_PATH", pathNodes })
                 }
                 onSubmitMagi={(road, signal) => send({ type: "SUBMIT_MAGI", road, signal })}
-                onSubmitPath={(pathNodes) =>
-                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes })
+                onSubmitPath={(pathNodes, escort) =>
+                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes, ...(escort && { escort }) })
                 }
                 onSubmitGiftSeal={(gold, frankincense, myrrh) =>
                   send({ type: "SUBMIT_GIFT_SEAL", gold, frankincense, myrrh })
@@ -421,6 +445,12 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   <p className="mt-3 font-serif text-lg leading-snug">{note.history}</p>
                   <p className="mt-3 border-l-2 border-[#8A2C23] pl-3 font-serif text-lg italic leading-snug">{note.meaning}</p>
                 </article>
+                {crossing && (
+                  <button type="button" onClick={openLetter} className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-[#F4C067]/30 py-2 text-lg text-[#F1C77B]">
+                    <span className="text-left italic">{crossing.title}</span>
+                    <span className="shrink-0 font-semibold">Your letter →</span>
+                  </button>
+                )}
                 <ArchiveOutcome state={state} />
               </div>
             )}
@@ -431,6 +461,11 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
         <ArchiveDesk preferCache={seat === 5} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
       )}
       <DossierLocker state={state} open={lockerOpen && showLockerButton && !paused && !activeSlide} onClose={() => setLockerOpen(false)} />
+
+      {/* A reader can finish while the TV turns to the discussion. */}
+      {reading && crossing && (
+        <OpenLetter crossing={crossing} state={state} name={displayName} seat={seat} close={() => setReading(false)} />
+      )}
 
       {/* Tap-to-Zoom Comic Plate Lightbox */}
       {activeSlide && zoomedSlide === activeSlide.image && (

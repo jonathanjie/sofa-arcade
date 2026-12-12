@@ -91,6 +91,10 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       for (let i = 1; i < nodes.length; i++) {
         check(ESCAPE_NODES.find(n => n.id === nodes[i - 1])?.next.includes(nodes[i]));
       }
+      if (Object.hasOwn(raw, "escort")) {
+        check(type === "SUBMIT_ESCAPE_PATH" && (raw.escort === "shelter" || raw.escort === "cache"));
+        return finish({ type, pathNodes: [...nodes], escort: raw.escort });
+      }
       return finish({ type, pathNodes: [...nodes] });
     }
     case "SUBMIT_ACT1": {
@@ -243,6 +247,12 @@ function authorize(state: State, actor: string, action: Action): Command {
     case "SUBMIT_ESCAPE_PATH":
     case "PREVIEW_ESCAPE_PATH":
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.pathLocked);
+      if (action.type === "SUBMIT_ESCAPE_PATH") {
+        if (action.escort) check(game.archive?.[action.escort]);
+        // Queued actions can receive a new room revision just before delivery.
+        // A direct submission may complete the preview, never replace a leg.
+        check((escape.previewPathNodes ?? []).every((node, index) => node === action.pathNodes[index]));
+      }
       break;
     case "SUBMIT_GIFT_SEAL":
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.giftSealLocked);
@@ -256,8 +266,13 @@ function canRebaseAction(state: State, actor: string, action: Action) {
   // Independent desk submissions can race. Never overwrite a new owner, a
   // newer path preview or locked submission. Relative ring turns commute.
   if (action.type === "CLAIM_TRAY") return state.game.trayOwners[action.tray] === null;
+  if (action.type === "SUBMIT_ESCAPE_PATH") {
+    const { pathLocked, previewPathNodes } = state.game.escapeState;
+    return !pathLocked && previewPathNodes?.length === action.pathNodes.length
+      && previewPathNodes.every((node, index) => node === action.pathNodes[index]);
+  }
   return ["RESTORE_RECORD", "TURN_RING", "STEP_ASTROLABE", "PIN_FINDING", "RELEASE_TRAY", "LOG_HINT_USED", "SUBMIT_ACT1", "SUBMIT_MAGI",
-    "SUBMIT_GIFT_SEAL", "SUBMIT_ESCAPE_PATH", "SET_ASTROLABE_ROTATION", "PROJECT_BEARING"].includes(action.type);
+    "SUBMIT_GIFT_SEAL", "SET_ASTROLABE_ROTATION", "PROJECT_BEARING"].includes(action.type);
 }
 
 function isHostAction(action: Action) {
