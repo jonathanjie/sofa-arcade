@@ -1,0 +1,37 @@
+{
+  "name": "the-bethlehem-dossier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:party": "partykit dev",
+    "build": "tsc && vite build",
+    "build:lan": "esbuild server/lan-server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/lan.mjs",
+    "build:all": "npm run build && npm run build:lan",
+    "lan": "npm run build:all && node scripts/lan.mjs",
+    "preview": "vite preview",
+    "deploy:party": "partykit deploy"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/newsreader": "^5.3.0",
+    "lucide-react": "^0.460.0",
+    "partysocket": "^1.0.1",
+    "qrcode.react": "^4.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "partykit": "^0.0.112",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.1"
+  }
+}

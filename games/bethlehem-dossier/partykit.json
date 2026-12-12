@@ -1,0 +1,5 @@
+{
+  "name": "the-bethlehem-dossier",
+  "main": "party/server.ts",
+  "compatibilityDate": "2024-11-01"
+}

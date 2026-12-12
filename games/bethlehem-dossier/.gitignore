@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-server/
+.partykit/
+.bethlehem-lan/
+.env
+.env.local
+.DS_Store
