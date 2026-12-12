@@ -126,14 +126,28 @@ async function loadRoom(db, code, { optional = false } = {}) {
  * serve HTTP and each authenticated SSE subscriber; never cache a shared view.
  * Resolvers are server configuration, never fields supplied by a request.
  */
-export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEngine, realtime = null } = {}) {
+export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEngine, realtime = null, local = false } = {}) {
   if (typeof resolveGame !== 'function' || typeof resolveEngine !== 'function') {
     throw new TypeError('Room engine resolvers must be functions.');
+  }
+
+  // Group rooms use the same durable seats and credentials as the original
+  // pair. Presence is transient and scoped to this LAN host, never to a URL.
+  const groupPresence = new Map();
+  function markPresent(seat) {
+    const now = Date.now();
+    for (const [hash, seen] of groupPresence) {
+      if (now - seen >= CONNECTED_WINDOW_MS) groupPresence.delete(hash);
+    }
+    groupPresence.set(seat.tokenHash, now);
   }
 
   function adapter(gameId) {
     const engine = resolveEngine(gameId);
     if (!engine) throw new ApiError(409, 'This game is not available yet.', 'game_not_available');
+    if (!local && resolveGame(gameId)?.status === 'local-only') {
+      throw new ApiError(409, 'Open this game on the local Sofa Arcade host.', 'local_host_required');
+    }
     if (engine.realtime === true) {
       if (gameId !== 'gravity-orchard' || !realtime
         || ['startRoom', 'ensureRoom', 'getPublicView'].some(method => typeof realtime[method] !== 'function')) {
@@ -146,22 +160,32 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     const legacy = gameId === SOFA_GAME_ID && engine === getGameEngine(SOFA_GAME_ID)
       && typeof engine.project !== 'function';
     const methods = legacy ? ['create', 'apply'] : ['create', 'apply', 'normalizeAction', 'actionKey', 'project', 'canRebaseAction'];
-    if (methods.some(method => typeof engine[method] !== 'function')
-        || !Array.isArray(engine.playerIds) || engine.playerIds.length !== PLAYER_IDS.length
-        || !PLAYER_IDS.every(id => engine.playerIds.includes(id))) {
+    const group = engine.group === true;
+    if (group) methods.push('join', 'hasPlayer', 'isHostAction', 'resetsMatch');
+    const ids = engine.playerIds;
+    const validSeats = Array.isArray(ids) && (group
+      ? local && ids.length >= 2 && ids.length <= 16 && new Set(ids).size === ids.length
+        && ids.every(id => /^p[1-9][0-9]?$/.test(id))
+      : ids.length === PLAYER_IDS.length && PLAYER_IDS.every(id => ids.includes(id)));
+    if (!validSeats || methods.some(method => typeof engine[method] !== 'function')) {
       throw new ApiError(503, 'This game is not ready for private room play.', 'invalid_engine');
     }
-    return { engine, legacy };
+    return { engine, legacy, group };
   }
 
   function envelope(room, viewer, now = Date.now()) {
     const gameId = room.data.gameId || SOFA_GAME_ID;
+    const players = Object.fromEntries(Object.entries(room.data.seats).map(([id, seat]) => {
+      const lastSeen = PLAYER_IDS.includes(id) ? Number(room[`${id}_seen`]) || 0
+        : groupPresence.get(seat?.tokenHash) || 0;
+      return [id, { joined: !!seat, connected: !!seat && lastSeen > 0 && now - lastSeen < CONNECTED_WINDOW_MS, lastSeen }];
+    }));
     let state = null;
     if (room.data.state !== null) {
       const { engine, legacy, realtime: isRealtime } = adapter(gameId);
       const fullState = structuredClone(room.data.state);
       const projected = isRealtime ? realtime.getPublicView(room.code, { role: viewer.role, playerId: viewer.playerId || null })
-        : legacy ? fullState : engine.project(fullState, Object.freeze({ ...viewer }));
+        : legacy ? fullState : engine.project(fullState, Object.freeze({ ...viewer }), players);
       if (!projected || typeof projected !== 'object' || Array.isArray(projected)) {
         if (isRealtime) throw new ApiError(503, 'The local harvest is recovering. Reconnect to the host.', 'realtime_unavailable');
         throw new Error('Invalid game projection.');
@@ -175,14 +199,7 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
       revision: room.revision,
       phase: gameId === 'gravity-orchard' && state ? (state.phase === 'finished' ? 'finished' : 'playing') : room.data.phase,
       state,
-      players: Object.fromEntries(PLAYER_IDS.map(id => {
-        const lastSeen = Number(room[`${id}_seen`]) || 0;
-        return [id, {
-          joined: room.data.seats[id] !== null,
-          connected: room.data.seats[id] !== null && lastSeen > 0 && now - lastSeen < CONNECTED_WINDOW_MS,
-          lastSeen,
-        }];
-      })),
+      players,
       expiresAt: room.expires_at,
     };
   }
@@ -194,11 +211,12 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     if (!match) throw new ApiError(403, 'That controller session is no longer valid. Rejoin the room.', 'invalid_token');
     const hash = await sha256(match[1]);
     const hostMatches = sameHash(hash, room.data.hostHash);
-    const jonMatches = sameHash(hash, room.data.seats.jon?.tokenHash);
-    const lydiaMatches = sameHash(hash, room.data.seats.lydia?.tokenHash);
+    let playerId;
+    for (const [id, seat] of Object.entries(room.data.seats)) {
+      if (sameHash(hash, seat?.tokenHash)) playerId = id;
+    }
     if (hostMatches) return { role: 'host' };
-    if (jonMatches) return { role: 'player', playerId: 'jon' };
-    if (lydiaMatches) return { role: 'player', playerId: 'lydia' };
+    if (playerId) return { role: 'player', playerId };
     throw new ApiError(403, 'That controller session is no longer valid. Rejoin the room.', 'invalid_token');
   }
 
@@ -230,7 +248,11 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
 
   async function heartbeat(db, room, playerId) {
     const now = Date.now();
-    const column = `${playerId}_seen`; // playerId comes only from authenticate's fixed two-player list.
+    if (!PLAYER_IDS.includes(playerId)) {
+      markPresent(room.data.seats[playerId]);
+      return room;
+    }
+    const column = `${playerId}_seen`; // Only the fixed pair has dedicated SQL columns.
     if (now - (Number(room[column]) || 0) < HEARTBEAT_INTERVAL_MS) return room;
     const result = await db.prepare(
       `UPDATE sofa_rooms SET ${column} = ? WHERE code = ? AND ${column} < ? AND expires_at > ?`,
@@ -271,12 +293,14 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     const hostToken = randomToken();
     const data = {
       gameId,
-      hostHash: await sha256(hostToken), seats: { jon: null, lydia: null },
+      hostHash: await sha256(hostToken),
+      seats: Object.fromEntries((selected.group ? selected.engine.playerIds : PLAYER_IDS).map(id => [id, null])),
       phase: 'lobby', state: null, recentActions: [],
       ...(options ? { options } : {}),
     };
     for (let attempt = 0; attempt < 8; attempt++) {
       const code = randomCode();
+      if (selected.group) data.state = selected.engine.create({ roomCode: code, matchId: randomToken() });
       const now = Date.now();
       const room = { code, revision: 0, data, created_at: now, updated_at: now, expires_at: now + ROOM_TTL_MS, jon_seen: 0, lydia_seen: 0 };
       try {
@@ -292,31 +316,52 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
   }
 
   async function joinRoom(db, request, code, body) {
-    if (!PLAYER_IDS.includes(body.playerId)) throw new ApiError(400, 'Choose Jon or Lydia.', 'invalid_player');
     if (typeof body.clientId !== 'string' || !TOKEN_PATTERN.test(body.clientId)) {
       throw new ApiError(400, 'This phone needs a new controller session. Reload the controller page.', 'invalid_client_id');
     }
     const clientHash = await sha256(body.clientId);
     const playerToken = randomToken();
     const tokenHash = await sha256(playerToken);
-    for (let attempt = 0; attempt < 4; attempt++) {
+    // All six phones may scan the QR at once. Let each earlier join win
+    // one compare-and-swap before reporting contention to the last guest.
+    for (let attempt = 0; attempt < 8; attempt++) {
       const room = await loadRoom(db, code);
       const auth = await authenticate(request, room);
-      const seat = room.data.seats[body.playerId];
-      const ownsSeat = seat && (sameHash(seat.clientHash, clientHash)
-        || (auth.role === 'player' && auth.playerId === body.playerId));
-      if (seat && !ownsSeat) {
-        throw new ApiError(409, `${body.playerId === 'jon' ? 'Jon' : 'Lydia'} already has a controller. Use that phone or choose the other player.`, 'seat_taken');
+      const { group, engine } = adapter(room.data.gameId || SOFA_GAME_ID);
+      let playerId = body.playerId;
+      if (group) {
+        // A retry from the same tab rotates its credential, never consuming a second seat.
+        if (playerId !== undefined || typeof body.name !== 'string' || !body.name.trim()
+          || body.name.length > 24 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(body.name)) {
+          throw new ApiError(400, 'Enter a name of up to 24 characters.', 'invalid_player');
+        }
+        playerId = engine.playerIds.find(id => sameHash(room.data.seats[id]?.clientHash, clientHash))
+          ?? engine.playerIds.find(id => !room.data.seats[id]);
+        if (!playerId) throw new ApiError(409, 'All seats are taken. Ask the host to free a seat.', 'room_full');
+      } else if (!PLAYER_IDS.includes(playerId)) {
+        throw new ApiError(400, 'Choose Jon or Lydia.', 'invalid_player');
       }
-      if (!seat && room.data.phase !== 'lobby') throw new ApiError(409, 'This game has already started.', 'game_started');
+      const seat = room.data.seats[playerId];
+      const ownsSeat = seat && (sameHash(seat.clientHash, clientHash)
+        || (auth.role === 'player' && auth.playerId === playerId));
+      if (seat && !ownsSeat) {
+        throw new ApiError(409, `${playerId === 'jon' ? 'Jon' : 'Lydia'} already has a controller. Use that phone or choose the other player.`, 'seat_taken');
+      }
+      if (!group && !seat && room.data.phase !== 'lobby') throw new ApiError(409, 'This game has already started.', 'game_started');
       const nextData = structuredClone(room.data);
-      nextData.seats[body.playerId] = { tokenHash, clientHash };
+      nextData.seats[playerId] = { tokenHash, clientHash };
+      if (group && !seat) {
+        try { nextData.state = engine.join(nextData.state, playerId, body.name.trim(), Date.now()); }
+        catch (error) { throw ruleError(error); }
+      }
+      const viewer = { role: 'player', playerId };
       // Reject a broken projection before rotating a live controller credential.
-      envelope({ ...room, data: nextData }, { role: 'player', playerId: body.playerId });
-      const committed = await commit(db, room, nextData, body.playerId);
-      // Seat ownership was verified above (or newly claimed in the lobby). This
-      // response belongs to the freshly issued credential, not a requested role.
-      if (committed) return json({ ...envelope(committed, { role: 'player', playerId: body.playerId }), playerToken });
+      envelope({ ...room, data: nextData }, viewer);
+      const committed = await commit(db, room, nextData, playerId);
+      if (committed) {
+        if (group) markPresent(nextData.seats[playerId]);
+        return json({ ...envelope(committed, viewer), playerToken, ...(group && { playerId }) });
+      }
     }
     throw new ApiError(409, 'Another controller just joined. Please try joining again.', 'room_changed');
   }
@@ -326,8 +371,11 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
       const room = await loadRoom(db, code);
       const auth = await authenticate(request, room);
       requireHost(auth);
-      if ((room.data.gameId || SOFA_GAME_ID) === 'gravity-orchard') {
-        adapter('gravity-orchard');
+      const { engine, legacy, group, realtime: isRealtime } = adapter(room.data.gameId || SOFA_GAME_ID);
+      if (group) {
+        throw new ApiError(409, 'Use the controls on the TV to start this game.', 'host_control_required');
+      }
+      if (isRealtime) {
         if (rematch) throw new ApiError(409, 'Use the connected TV to choose a new harvest.', 'realtime_required');
         if (!PLAYER_IDS.every(id => room.data.seats[id])) throw new ApiError(409, 'Both phones need to join before the game can start.', 'players_required');
         try { await realtime.startRoom({ roomCode: code, matchId: randomToken(), seed: `${code}-${randomToken().slice(0, 10)}`, options: room.data.options }); }
@@ -339,7 +387,6 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
       if (!rematch && room.data.phase === 'finished') throw new ApiError(409, 'Choose rematch to play another game.', 'game_finished');
       if (!PLAYER_IDS.every(id => room.data.seats[id])) throw new ApiError(409, 'Both phones need to join before the game can start.', 'players_required');
       const nextData = structuredClone(room.data);
-      const { engine, legacy } = adapter(room.data.gameId || SOFA_GAME_ID);
       const matchId = randomToken();
       nextData.state = engine.create({ seed: `${code}-${randomToken().slice(0, 10)}`, matchId });
       if (!legacy && (nextData.state?.matchId !== matchId || nextData.state.phase !== 'playing'
@@ -459,13 +506,13 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
       }
       throw staleRevision();
     }
-    return true;
+    return previous;
   }
 
-  function retainRecentActions(actions) {
-    const counts = { jon: 0, lydia: 0 };
+  function retainRecentActions(actions, actors = PLAYER_IDS) {
+    const counts = Object.fromEntries(actors.map(id => [id, 0]));
     return actions.slice().reverse().filter(item => {
-      if (!PLAYER_IDS.includes(item.playerId)) return false;
+      if (!Object.hasOwn(counts, item.playerId)) return false;
       counts[item.playerId]++;
       return counts[item.playerId] <= 64;
     }).reverse();
@@ -474,57 +521,81 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
   async function act(db, request, code, body) {
     validateActionBody(body);
     let room = await loadRoom(db, code);
-    // Authenticate before invoking the engine, including its normalization code.
-    requirePlayer(await authenticate(request, room));
+    // A group host can run the table, but can never submit a player's answer.
+    const initialAuth = await authenticate(request, room);
     const selected = adapter(room.data.gameId || SOFA_GAME_ID);
+    const hostAction = selected.group && initialAuth.role !== 'public' && selected.engine.isHostAction(body.action);
+    const requireActor = hostAction ? requireHost : requirePlayer;
+    requireActor(initialAuth);
     if (selected.realtime) throw new ApiError(409, 'Use the connected controller for this game.', 'realtime_required');
-    const { engine, legacy } = selected;
+    const { engine, legacy, group } = selected;
     const { action, actionKey } = normalizeAction(selected, body.action);
     for (let attempt = 0; attempt <= MAX_ACTION_ATTEMPTS; attempt++) {
-      const auth = await authenticate(request, room);
-      requirePlayer(auth);
+      const auth = attempt === 0 ? initialAuth : await authenticate(request, room);
+      requireActor(auth);
+      const actor = hostAction ? 'host' : auth.playerId;
       // A known ID never authorizes a fabricated future revision.
       if (body.revision > room.revision) throw staleRevision();
       // Lost responses, including the match-winning response, acknowledge current
       // projected authority without reapplying or requiring the old phase to exist.
-      if (alreadyApplied(room, auth.playerId, body, actionKey)) return json(envelope(room, auth));
+      const receipt = alreadyApplied(room, actor, body, actionKey);
+      if (receipt) return json({ ...envelope(room, auth), ...(receipt.feedback && { feedback: receipt.feedback }) });
       if (attempt === MAX_ACTION_ATTEMPTS) throw staleRevision();
-      if (room.data.phase !== 'playing' || !room.data.state) {
+      if ((!group && room.data.phase !== 'playing') || !room.data.state) {
         throw new ApiError(409, 'Wait for the TV host to start the game.', 'game_not_playing');
       }
       fenceAction(room, action, legacy);
       if (body.revision !== room.revision || attempt > 0) {
         // City turns are never rebased, even if an adapter accidentally opts in.
         let canRebase = false;
-        if (!legacy && action.type === 'commitCouncil') {
-          try { canRebase = engine.canRebaseAction(structuredClone(room.data.state), auth.playerId, structuredClone(action)) === true; }
+        if (group || (!legacy && action.type === 'commitCouncil')) {
+          try { canRebase = engine.canRebaseAction(structuredClone(room.data.state), actor, structuredClone(action)) === true; }
           catch (error) { throw ruleError(error); }
         }
         if (!canRebase) throw staleRevision();
       }
-      let nextState;
-      try { nextState = engine.apply(structuredClone(room.data.state), auth.playerId, structuredClone(action)); }
-      catch (error) {
+      const reset = hostAction && engine.resetsMatch(action);
+      const matchId = reset ? randomToken() : room.data.state.matchId;
+      let nextState, feedback;
+      try {
+        const result = engine.apply(structuredClone(room.data.state), actor, structuredClone(action),
+          ...(group ? [{ now: Date.now(), matchId }] : []));
+        nextState = group ? result.state : result;
+        if (group && result.feedback?.playerId === actor) feedback = result.feedback;
+      } catch (error) {
         if (legacy) throw new ApiError(400, error instanceof Error ? error.message : 'That move is not available.', 'invalid_action');
         throw ruleError(error);
       }
-      if (!nextState || !['playing', 'finished'].includes(nextState.phase)
-          || (!legacy && (nextState.matchId !== room.data.state.matchId || typeof nextState.phaseId !== 'string' || !nextState.phaseId))) {
+      if (!nextState || !(['playing', 'finished'].includes(nextState.phase) || (group && nextState.phase === 'lobby'))
+          || (!legacy && (nextState.matchId !== matchId || typeof nextState.phaseId !== 'string' || !nextState.phaseId))) {
         throw new Error('The engine returned an invalid transition.');
       }
       const nextData = structuredClone(room.data);
       nextData.state = nextState;
       nextData.phase = nextState.phase;
-      nextData.recentActions = retainRecentActions([
-        ...(nextData.recentActions || []), { playerId: auth.playerId, actionId: body.actionId, revision: body.revision, actionKey },
-      ]);
+      let actions = nextData.recentActions ?? [];
+      if (group) {
+        // Revoke removed seats in the same commit. A replacement player must
+        // never inherit an earlier player's submission receipts or feedback.
+        for (const id of engine.playerIds) {
+          if (nextData.seats[id] && !engine.hasPlayer(nextState, id)) {
+            nextData.seats[id] = null;
+            actions = actions.filter(item => item.playerId !== id);
+          }
+        }
+        if (reset) actions = actions.map(item => ({ ...item, previousMatch: true }));
+      }
+      actions.push({ playerId: actor, actionId: body.actionId, revision: body.revision, actionKey, ...(feedback && { feedback }) });
+      nextData.recentActions = retainRecentActions(actions, group ? ['host', ...engine.playerIds] : PLAYER_IDS);
       // A deterministic projector failure must not commit an otherwise invisible
       // move. Transport loss after a successful commit is recovered by its ID.
       envelope({ ...room, data: nextData }, auth);
-      // State, both revealed bids/payments, phase, and retry identity commit in one
-      // CAS. A loser reloads and must re-authenticate and pass every guard again.
+      // State, ownership, phase, and retry identity commit in one CAS.
       const committed = await commit(db, room, nextData, auth.playerId);
-      if (committed) return json(envelope(committed, auth));
+      if (committed) {
+        if (group && auth.playerId) markPresent(nextData.seats[auth.playerId]);
+        return json({ ...envelope(committed, auth), ...(feedback && { feedback }) });
+      }
       room = await loadRoom(db, code);
     }
     throw staleRevision();

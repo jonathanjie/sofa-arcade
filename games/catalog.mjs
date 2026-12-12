@@ -1,6 +1,7 @@
 /** Shared collection metadata. Only games with a registered server engine can create rooms. */
 export const SOFA_GAME_ID = 'sofa-kingdoms';
 export const ODD_LAWS_GAME_ID = 'odd-laws-society';
+export const DOSSIER_GAME_ID = 'bethlehem-dossier';
 export const TAP_RACE_GAME_ID = 'tap-race';
 export const WHITEOUT_DRIFT_GAME_ID = 'whiteout-drift';
 export const PAPER_SKIES_GAME_ID = 'paper-skies';
@@ -21,6 +22,12 @@ export const GAME_CATALOG = Object.freeze([
   { id: 'timber-rush', title: 'Timber Rush', tagline: 'Pick a side. Mind your head.', description: 'Chop through a forest of crooked branches, sling axes at rivals or pool logs with your crew.', mode: '2–16 players · 3 modes', duration: '90 sec rounds', status: 'local-only', category: 'party', accent: '#e6ad38', icon: 'race' },
   { id: 'head-hop', title: 'Head Hop', tagline: 'The floor is spikes. Borrow a head.', description: 'Hop between grey goons and rival jumpers. Outlast the brambles, chain your stomps or crown yourself king.', mode: '2–16 players · 3 modes', duration: '90 sec rounds', status: 'local-only', category: 'party', accent: '#e3ac38', icon: 'race' },
   { id: PAPER_SKIES_GAME_ID, title: 'Paper Skies', tagline: 'Folded wings. Golden rings. Whole-couch dogfight.', description: 'Bank sprite-stacked paper planes across a sunlit sky. Weave through rings, pop drifting balloons, or snatch the Sun Crown.', mode: '1–16 players · 3 modes', duration: '75 sec rounds', status: 'local-only', category: 'party', accent: '#5b8ec9', icon: 'race' },
+  {
+    id: DOSSIER_GAME_ID, title: 'The Bethlehem Dossier', tagline: 'Four ledgers. One midnight decree.',
+    description: 'Gather around the TV, compare clues on your phones and crack a royal cipher. Can you plot a way out of Judea before dawn?',
+    mode: 'Cooperative escape room · 2–6 players', duration: '45–60 min',
+    status: 'local-only', category: 'escape-room', accent: '#87532e', icon: 'search',
+  },
   { id: 'afterglow-market', title: 'Afterglow Market', tagline: 'A little stall. A big night.', description: 'Build a night-market stall, trade curious goods, and guess what the next wave of customers will crave.', mode: 'Trading & strategy', duration: '25–35 min', status: 'planned', accent: '#ad6f65', icon: 'market' },
   { id: ODD_LAWS_GAME_ID, title: 'The Odd Laws Society', tagline: 'Build the city. Rewrite its rules.', description: 'Build a nine-plot borough across six council sessions. Compete for a shared market, seal your influence bids, and shape the laws that score both cities.', mode: 'City-building strategy', duration: '35–45 min target', status: 'playable', accent: '#6d829b', icon: 'laws' },
   { id: 'last-ninety-seconds', title: 'The Last Ninety Seconds', tagline: 'Two witnesses. One missing minute and a half.', description: 'Compare the clues on your phones and reconstruct a tiny mystery together before the scene slips away.', mode: 'Cooperative mystery', duration: '15–25 min', status: 'planned', accent: '#8c7680', icon: 'mystery' },

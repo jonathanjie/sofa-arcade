@@ -11,6 +11,7 @@ import { getGame } from '../games/catalog.mjs';
 import { createGravityOrchardHost } from './gravity-orchard-host.mjs';
 import { GRAVITY_BROWSER_FILES, GRAVITY_ASSET_FILES } from './gravity-orchard-delivery.mjs';
 import { createRequestPolicy } from './runtime/gravity-orchard-dependencies.mjs';
+import { DOSSIER_ASSET_FILES, DOSSIER_BROWSER_FILES } from './bethlehem-delivery.mjs';
 import { PARTY_BROWSER_FILES } from './party-delivery.mjs';
 import { PARTY_ROOMS_PATH, handlePartyRequest } from './party/http.mjs';
 import { PARTY_ROOM_LIMITS } from './party/rooms.mjs';
@@ -91,7 +92,7 @@ function createPeerBudget(budget, windowMs) {
 
 const ROOM_CODE = '[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}';
 const SOURCES = new Map([
-  ...[...GRAVITY_BROWSER_FILES, ...PARTY_BROWSER_FILES].map(({ url, source }) => [url, source]),
+  ...[...GRAVITY_BROWSER_FILES, ...PARTY_BROWSER_FILES, ...DOSSIER_BROWSER_FILES].map(({ url, source }) => [url, source]),
   ['/app.js', 'ui/app.js'], ['/styles.css', 'ui/styles.css'],
   ['/shelf.mjs', 'ui/shelf.mjs'],
   ['/audio.js', 'ui/audio.js'], ['/score.mjs', 'ui/score.mjs'],
@@ -117,7 +118,7 @@ const SOURCES = new Map([
 ]);
 // Only declared delivery assets are public; authoring sources remain in the checkout.
 const ASSETS = new Set([
-  ...GRAVITY_ASSET_FILES.map(file => file.replace(/^public/, '')),
+  ...[...GRAVITY_ASSET_FILES, ...DOSSIER_ASSET_FILES].map(file => file.replace(/^public/, '')),
   '/assets/sofa-room.png',
   '/assets/odd-laws-cover.webp',
   '/assets/characters.png',

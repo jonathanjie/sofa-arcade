@@ -147,7 +147,10 @@ function references(text, kind) {
     for (const match of text.matchAll(/["'`](\/(?:assets|media|games)\/[A-Za-z0-9_./?=-]+\.(?:png|jpg|jpeg|webp|svg|json|mjs|js|css)(?:\?[^"'`\s]*)?)["'`]/g)) add(match[1]);
   }
   if (kind === 'css') {
-    for (const match of text.matchAll(/url\(\s*["']?([^\s"')]+)["']?\s*\)/g)) add(match[1]);
+    // Quoted data URLs may contain spaces and embedded SVG url(%23filter) references.
+    for (const match of text.matchAll(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^\s"')]+))\s*\)/g)) {
+      add(match[1] ?? match[2] ?? match[3]);
+    }
     for (const match of text.matchAll(/@import\s+["']([^"']+)["']/g)) add(match[1]);
   }
   if (kind === 'json') {
@@ -196,6 +199,7 @@ test('isolated ZIP runs its host and serves the complete local browser graph wit
     assert.ok(visited.has('/'), 'Rendered document entry crawled');
     for (const pathname of [
       '/server/rooms.mjs', '/server/lan.mjs', '/games/registry.mjs',
+      '/games/bethlehem-dossier/engine.mjs', '/games/bethlehem-dossier/shared/validation.ts',
       '/games/odd-laws-society/engine.mjs', '/games/odd-laws-society/projection.mjs', '/games/odd-laws-society/fixtures/private.json',
       '/games/odd-laws-society/harness/private-state.json',
       '/assets/odd-laws-society/sources/characters/generation-prompts.json',

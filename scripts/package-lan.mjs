@@ -14,7 +14,7 @@ const runtime = await runtimeFiles(root);
 
 const readme = `SOFA ARCADE — LOCAL PLAY
 
-One Mac and one TV. Party games support two to sixteen phones. Keep the devices on the same home Wi-Fi.
+One Mac and one TV. Party games support up to sixteen phones. The Bethlehem Dossier uses two to six. Keep the devices on the same home Wi-Fi.
 
 1. Install Node.js 22.13 or newer if needed: https://nodejs.org/
 2. Open start-sofa.command, or open Terminal in this folder and run:
@@ -31,8 +31,8 @@ No npm install, build, account, or internet connection is needed during play.
 If you prefer to start it directly:
    node scripts/lan-server.mjs
 
-Two-seat rooms are saved in .sofa-lan/rooms.sqlite and last 24 hours.
-Party rooms and seats live in memory. Use End party on the TV to close the room.
+Two-seat rooms and The Bethlehem Dossier are saved in .sofa-lan/rooms.sqlite and last 24 hours.
+Short arcade rounds and their seats live in memory. Use End party on the TV to close the room.
 Local rooms are separate from the public website's rooms.
 See docs/LAN.md for connection help and technical details.
 

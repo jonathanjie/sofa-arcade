@@ -118,6 +118,7 @@ export function createGravityOrchardHost({ sqlite, DB, validateUpgrade, onLifecy
   }
 
   authority = createRoomApi({
+    local: true,
     resolveGame: id => id === GAME_ID && enabled ? { ...getGame(id), status: 'playable' } : getGame(id),
     resolveEngine: id => id === GAME_ID ? (enabled ? gravityOrchardRoomEngine : null) : getGameEngine(id),
     realtime: {

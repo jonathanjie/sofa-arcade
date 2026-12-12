@@ -1,6 +1,6 @@
 # Play Sofa Arcade over your home Wi-Fi
 
-The local host runs on your Mac. Both phones open pages served directly by that Mac, and room changes are pushed to the TV and phones as they happen. The turn-based games share room authority, turn validation and retry protection with the hosted implementation. Gravity Orchard uses the local realtime coordinator. Internet access is not needed during a local game once the files and Node.js are available.
+The local host runs on your Mac. Phones open pages served directly by that Mac, and room changes are pushed to the TV and phones as they happen. The turn-based games share room authority, turn validation and retry protection with the hosted implementation. Gravity Orchard uses the local realtime coordinator. Internet access is not needed during a local game once the files and Node.js are available.
 
 ## Start
 
@@ -15,11 +15,11 @@ node scripts/lan-server.mjs
 No `npm install`, framework build, cloud account, or database setup is required for this mode. In a full checkout, `npm run lan` is an equivalent shortcut. On a Mac, you can also double-click `start-sofa.command` in the extracted folder.
 
 4. Open the local address printed in Terminal on the Mac, for example `http://192.168.1.20:4177/`. Keep Terminal open.
-5. Select an available game and host it on the TV. Scan the room QR code with both phones. All three devices should use the same home Wi-Fi/LAN. For Gravity Orchard, select **Enter the orchard** on the TV, then **Use touch controls** and **Ready** on both phones. For tilt, use a Mac app build with trusted phone access.
+5. Select an available game and host it on the TV. Scan the room QR code with each phone. All devices should use the same home Wi-Fi/LAN. For Gravity Orchard, select **Enter the orchard** on the TV, then **Use touch controls** and **Ready** on both phones. For tilt, use a Mac app build with trusted phone access.
 
 Cast the Mac browser to the TV as usual. The phone-to-Mac traffic stays on the LAN; casting itself can still add display delay. A direct cable or running the local page in the TV browser avoids a separate screencast step where supported.
 
-To stop, press **Control+C** in Terminal. Two-seat room state is saved in `.sofa-lan/rooms.sqlite`; keep this folder to resume within the normal 24-hour room lifetime. Phone credentials remain in each browser. These local rooms are separate from rooms created on the public Site.
+To stop, press **Control+C** in Terminal. Two-seat rooms and The Bethlehem Dossier are saved in `.sofa-lan/rooms.sqlite`; keep this folder to resume within the normal 24-hour room lifetime. Phone credentials remain in each browser. These local rooms are separate from rooms created on the public Site.
 
 ## Connecting the phones
 
@@ -46,6 +46,12 @@ Select **End party** on the TV to close the room and release its seats. Stopping
 The Mac app can show a second phone link when trusted local access is ready. Select **Show phone link with tilt** on the TV to use the HTTPS QR code. Games that offer tilt keep touch controls available until the phone sends a valid sensor sample.
 
 See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authoring.
+
+## The Bethlehem Dossier
+
+Choose **Party → The Bethlehem Dossier → Host on the TV**. Each of 2–6 players scans the QR code or enters the six-character code under **Join a party**. Enter a clerk name and tap **Sit Down**. After two players join, the host can select **Open the Dossier**. Compare phone clues out loud and watch the TV for the next step.
+
+Press **H** for host controls or **Space** to pause and resume during puzzles. The clock starts at 55 minutes. Reload the same browser tab to reconnect to a saved case. If a phone loses its session, the TV host can free its seat for a replacement. Resetting the case clears puzzle progress and keeps the seated players.
 
 ## Implementation and tests
 

@@ -1,9 +1,10 @@
 # Game designs
 
-Six design briefs cover two implemented games and four planned games. The [Sofa Kingdoms rules](sofa-kingdoms.md) cover the original game. Human balance and duration targets still need playtesting.
+These briefs cover implemented and planned games. The [Sofa Kingdoms rules](sofa-kingdoms.md) cover the original game. Human balance and duration targets still need playtesting.
 
 | Game | Core decision | Version or design scope | Platform dependency |
 | --- | --- | --- | --- |
+| Implemented — [The Bethlehem Dossier](../../games/bethlehem-dossier/README.md) | Combine clues across phones to solve the case | Three acts, 2–6 players, 45–60 minutes | Local persistent rooms, named seats and authenticated live updates |
 | Planned — [Borrowed Minutes](borrowed-minutes.md) | Spend an attempt to create useful echoes, then coordinate a better heist | Three loops of eight simultaneous beats; two authored missions | Private commitments and deterministic simultaneous resolution |
 | Implemented — [Gravity Orchard v0.2](gravity-orchard.md) | Steer separate garden trays, coordinate bridge transfers, and buffer fruit for shared picnic orders | Three 90-second real-time co-op stages; tilt or touch; 6–10-minute session target | Local authoritative simulation/WebSockets; optional trusted HTTPS/WSS for browser motion |
 | Planned — [Afterglow Market](afterglow-market.md) | Bid for stock, trade, and choose price versus sales probability | Six rounds; four recipes; bounded trades and one upgrade | Sealed bids/prices, private hints, atomic trades |

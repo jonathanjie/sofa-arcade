@@ -1,0 +1,117 @@
+export type TrayId = "A" | "B" | "C" | "D";
+
+export type RoomPhase =
+  | "LOBBY"
+  | "ACT_1_ONBOARDING"
+  | "ACT_2_DOSSIER"
+  | "TWIST_CIPHER"
+  | "ACT_3_ESCAPE_MAP"
+  | "DEBRIEF_HISTORICITY";
+
+export type StoryDeckId =
+  | "INTRO"
+  | "ACT2_DISCOVERY"
+  | "TWIST_REVEAL"
+  | "MAGI_SAVED"
+  | "ESCAPE_VICTORY";
+
+export interface StorySlideState {
+  deckId: StoryDeckId;
+  index: number;
+  resumePhase: RoomPhase;
+}
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  connected: boolean;
+  joinedAt: number;
+  seatIndex: number;
+}
+
+export interface PinnedFinding {
+  tray: TrayId;
+  code: string;
+  label: string;
+  pinnedBy: string;
+  pinnedAt: number;
+}
+
+export interface EscapeState {
+  magiRerouted: boolean;
+  magiCode: string | null;
+  pathLocked: boolean;
+  pathNodes: string[];
+  previewPathNodes: string[];
+  giftSealLocked: boolean;
+  giftSealCode: string | null;
+  fogActive: boolean;
+}
+
+export interface RoomState {
+  roomCode: string;
+  phase: RoomPhase;
+  paused: boolean;
+  timerEndsAt: number | null;
+  remainingMsWhenPaused: number;
+  players: Record<string, PlayerInfo>;
+  /** Maps TrayId -> playerId currently holding active control (null = Open on Desk) */
+  trayOwners: Record<TrayId, string | null>;
+  act1Solved: boolean;
+  act1PinnedBy: string | null;
+  pinnedFindings: Partial<Record<TrayId, PinnedFinding>>;
+  twistDecoded: boolean;
+  escapeState: EscapeState;
+  hintsUsedCount: number;
+  lastCaption: string;
+  /** Live cosmetic telemetry from Tray B astrolabe */
+  projectedBearingDeg: number | null;
+  astrolabeRotationDeg: number;
+  /** Live 4-dial cipher state mirrored on TV & mobile */
+  cipherDials: [number, number, number, number];
+  /** Active comic slideshow overlay */
+  storySlide: StorySlideState | null;
+  /** Synced index for closing Historicity Debrief */
+  debriefCardIdx: number;
+  /** Elapsed mission time (ms) captured when Act 3 completes */
+  completedElapsedMs: number | null;
+}
+
+export type HostAction =
+  | "START_GAME"
+  | "TOGGLE_PAUSE"
+  | "ADJUST_TIMER_PLUS5"
+  | "ADJUST_TIMER_MINUS5"
+  | "COURIER_BURST_IN"
+  | "TOGGLE_FOG"
+  | "ADVANCE_PHASE"
+  | "RESET_ROOM"
+  | "STORY_NEXT"
+  | "STORY_PREV"
+  | "STORY_DISMISS"
+  | "REPLAY_STORY"
+  | "DEBRIEF_NEXT"
+  | "DEBRIEF_PREV";
+
+export type ClientMessage =
+  | { type: "JOIN_ROOM"; playerId: string; name: string; role: "host" | "player" }
+  | { type: "RENAME_PLAYER"; playerId: string; name: string }
+  | { type: "HOST_KICK_PLAYER"; targetPlayerId: string }
+  | { type: "CLAIM_TRAY"; playerId: string; tray: TrayId }
+  | { type: "RELEASE_TRAY"; playerId: string; tray: TrayId }
+  | { type: "PROJECT_BEARING"; playerId: string; bearingDeg: number }
+  | { type: "SET_ASTROLABE_ROTATION"; playerId: string; rotationDeg: number }
+  | { type: "SET_CIPHER_DIALS"; playerId: string; dials: [number, number, number, number] }
+  | { type: "PREVIEW_ESCAPE_PATH"; playerId: string; pathNodes: string[] }
+  | { type: "SUBMIT_ACT1"; playerId: string; dispatchId: string }
+  | { type: "PIN_FINDING"; playerId: string; tray: TrayId; code: string }
+  | { type: "SUBMIT_TWIST"; playerId: string; phrase: string }
+  | { type: "SUBMIT_MAGI"; playerId: string; road: string; signal: string }
+  | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[] }
+  | { type: "SUBMIT_GIFT_SEAL"; playerId: string; gold: number; frankincense: number; myrrh: number }
+  | { type: "LOG_HINT_USED"; playerId: string; stage: string; tier: 1 | 2 | 3 }
+  | { type: "HOST_COMMAND"; action: HostAction };
+
+export type ServerMessage =
+  | { type: "STATE_SYNC"; state: RoomState }
+  | { type: "SUBMISSION_FEEDBACK"; playerId: string; ok: boolean; message: string; cooldownMs?: number };

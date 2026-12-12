@@ -2,6 +2,8 @@
 
 Use the [collection table](../README.md#the-collection) for availability in this source tree. Use the [GitHub and Sites workflow](GITHUB_WORKFLOW.md) for the public URL, project ID, Worker/D1 binding and publication procedure. Source merge dates below do not establish what is live.
 
+[The Bethlehem Dossier](../games/bethlehem-dossier/README.md) uses the local room API and the Party shelf. The game has its own persistent 2–6 player case, separate from the short round rotation. Desktop v0.3.6 predates this integration.
+
 ## Open verification
 
 Physical iOS and Android certificate trust, tilt permission, sensor readings, and phone-to-TV latency still need checks on Jon and Lydia’s setup. Measure home Wi-Fi and casting separately. Human balance, playtime and tilt comfort also remain open. Record the devices, build SHA and observations in the [hardware sign-off](LOCAL_RELEASE.md#hardware-and-distribution-sign-off).
