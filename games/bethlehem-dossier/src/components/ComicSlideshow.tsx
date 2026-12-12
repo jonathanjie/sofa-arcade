@@ -46,26 +46,8 @@ export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, on
     }
   }, [slideState.deckId, slideState.index]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (e.key === "ArrowRight" || e.key === "Enter") {
-        e.preventDefault();
-        onNext();
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        onPrev();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        onDismiss();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onNext, onPrev, onDismiss]);
-
   return (
-    <div className="panel-reveal mx-auto flex max-w-4xl flex-col gap-2.5">
+    <div className="panel-reveal mx-auto flex max-w-[clamp(38rem,calc(177.78dvh_-_29rem),56rem)] flex-col gap-2.5">
       <div
         onClick={onNext}
         role="button"
@@ -130,12 +112,12 @@ export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, on
       </div>
 
       {/* Archival Plate Control Strip */}
-      <div className="desk-plate flex items-center justify-between px-4 py-2.5">
+      <div className="flex items-center justify-between py-1">
         <button
           type="button"
           onClick={onPrev}
           disabled={slideState.index === 0}
-          className="border border-[#EFE3C8]/25 px-3.5 py-1.5 font-mono text-xs uppercase tracking-[0.14em] text-[#EFE3C8] hover:border-[#D89B2B] disabled:opacity-30"
+          className="min-h-11 px-3 font-serif text-lg text-[#F1DEBC] disabled:opacity-40"
         >
           ← Previous
         </button>
@@ -148,14 +130,14 @@ export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, on
           <button
             type="button"
             onClick={onDismiss}
-            className="px-3 py-1.5 font-mono text-xs uppercase tracking-[0.14em] text-[#DFCFAF] hover:text-[#F3E8CE]"
+            className="min-h-11 px-4 font-serif text-lg italic text-[#DFCFAF] hover:text-[#F3E8CE]"
           >
             Skip
           </button>
           <button
             type="button"
             onClick={onNext}
-            className="brass-btn px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.14em]"
+            className="brass-btn px-6"
           >
             {isLast ? "Continue →" : "Next Plate →"}
           </button>

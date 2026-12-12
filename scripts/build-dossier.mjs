@@ -52,7 +52,7 @@ async function bundle(entry, outfile, platform) {
   });
   if (browser) {
     for (const input of Object.keys(result.metafile.inputs)) {
-      if (input.startsWith(`${source}/shared/`) && input !== `${source}/shared/puzzleData.ts`) {
+      if (input.startsWith(`${source}/shared/`) && ![`${source}/shared/puzzleData.ts`, `${source}/shared/patrols.ts`].includes(input)) {
         throw new Error(`The browser must not import private game logic from ${input}`);
       }
     }

@@ -1,11 +1,12 @@
 import React from "react";
-import { ESCAPE_NODES } from "../../../shared/puzzleData";
+import { patrolNodes } from "../../../shared/patrols";
 
 interface Props {
   activePath: string[];
   pathLocked: boolean;
   currentHora: string;
   fogActive: boolean;
+  watch?: number;
 }
 
 /*
@@ -21,8 +22,6 @@ const LABEL_HALO = { stroke: "#060D18", strokeWidth: 3, paintOrder: "stroke" as 
 
 /** Offset of the watchtower glyph from its node centre. */
 const TOWER_OFFSET = { x: 17, y: -18 };
-
-const nodeById = new Map(ESCAPE_NODES.map((n) => [n.id, n]));
 
 function isConsecutiveStep(path: string[], fromId: string, toId: string) {
   const fromIdx = path.indexOf(fromId);
@@ -64,11 +63,17 @@ const compassTicks = Array.from({ length: 36 }, (_, i) => {
   };
 });
 
-export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, currentHora, fogActive }) => {
-  const patrolledNodes = ESCAPE_NODES.filter((n) => n.patrolledHoras.includes(currentHora));
+export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, currentHora, fogActive, watch }) => {
+  const nodes = patrolNodes(watch);
+  const nodeById = new Map(nodes.map(n => [n.id, n]));
+  const patrolledNodes = nodes.filter(n => n.patrolledHoras.includes(currentHora));
+  const current = nodeById.get(activePath[activePath.length - 1]);
+  const nextStops = pathLocked ? [] : current?.next ?? [];
+  const patrolList = patrolledNodes.map(n => n.id).join(", ") || "none";
 
   return (
-    <svg viewBox="0 0 860 360" className="w-full rounded-lg border-2 border-[#E5A024]/30 bg-[#060D18]">
+    <svg viewBox="0 0 860 360" role="img" aria-label={`Route ${activePath.join(" to ")}. Patrols at ${currentHora}: ${patrolList}.`}
+      className="w-full rounded-lg border-2 border-[#E5A024]/30 bg-[#060D18]">
       <defs>
         <linearGradient id="jm-sea" x1="0" y1="0" x2="0.4" y2="1">
           <stop offset="0%" stopColor="#040912" />
@@ -182,7 +187,7 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
 
       {/* ── Route edges ─────────────────────────────────────────────── */}
       <g strokeLinecap="round">
-        {ESCAPE_NODES.flatMap((n) =>
+        {nodes.flatMap((n) =>
           n.next.map((targetId) => {
             const target = nodeById.get(targetId)!;
             return (
@@ -199,6 +204,15 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
           })
         )}
       </g>
+
+      {/* Illuminate all options for the next hour, including guarded roads. */}
+      {current && nextStops.map(id => {
+        const target = nodeById.get(id)!;
+        return (
+          <line key={id} x1={current.x} y1={current.y} x2={target.x} y2={target.y}
+            stroke="#BFD7EE" strokeWidth="2.5" strokeDasharray="4 4" />
+        );
+      })}
 
       {/* Locked corridor: blurred gold underglow, solid core, cream hairline */}
       {pathLocked && (
@@ -221,7 +235,7 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
       {/* Preview trail: marching dashes over a soft gold bed */}
       {!pathLocked && (
         <g strokeLinecap="round">
-          {ESCAPE_NODES.flatMap((n) =>
+          {nodes.flatMap((n) =>
             n.next
               .filter((targetId) => isConsecutiveStep(activePath, n.id, targetId))
               .map((targetId) => {
@@ -251,7 +265,7 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
         <g key={`patrol-${n.id}`}>
           <g transform={`translate(${n.x}, ${n.y})`}>
             <g className="anim-alert">
-              <circle r="29" fill="none" stroke="#B8282E" strokeWidth="2" strokeDasharray="5 3" />
+              <circle r="29" fill="none" stroke="#F07373" strokeWidth="2" strokeDasharray="5 3" />
             </g>
           </g>
           <g transform={`translate(${n.x + TOWER_OFFSET.x}, ${n.y + TOWER_OFFSET.y}) rotate(28)`}>
@@ -289,11 +303,11 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
       )}
 
       {/* ── Waypoint nodes ──────────────────────────────────────────── */}
-      {ESCAPE_NODES.map((n) => {
+      {nodes.map((n) => {
         const active = activePath.includes(n.id);
         const patrolledNow = n.patrolledHoras.includes(currentHora);
         const isTerminal = n.next.length === 0 || n.layer === 0;
-        const ringColor = active ? "#F4E7CE" : patrolledNow ? "#B8282E" : "#4A648C";
+        const ringColor = active ? "#F4E7CE" : patrolledNow ? "#B8282E" : nextStops.includes(n.id) ? "#BFD7EE" : "#4A648C";
         return (
           <g key={n.id}>
             {active && <circle cx={n.x} cy={n.y} r={NODE_RADIUS + 14} fill="url(#jm-node-glow)" />}
@@ -314,7 +328,7 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
               y={n.y + 4}
               textAnchor="middle"
               fill={active ? "#060D18" : "#F4E7CE"}
-              fontSize="12"
+              fontSize="15"
               fontWeight="bold"
               fontFamily="ui-monospace, monospace"
             >
@@ -335,16 +349,31 @@ export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, cur
               </g>
             )}
 
-            <text x={n.x} y={n.y + 34} textAnchor="middle" fill="#F4E7CE" fontSize="10.5" fontWeight="bold" {...LABEL_HALO}>
+            <text x={n.x} y={n.y + 36} textAnchor="middle" fill="#F4E7CE" fontSize="13" fontWeight="bold" {...LABEL_HALO}>
               {n.name}
             </text>
-            <text x={n.x} y={n.y + 46} textAnchor="middle" fill="#DFCFAF" fontSize="9" opacity="0.85" {...LABEL_HALO}>
+            <text x={n.x} y={n.y + 51} textAnchor="middle" fill="#DFCFAF" fontSize="12" {...LABEL_HALO}>
               {n.hora}
               {n.band ? ` · ${n.band}` : ""}
             </text>
           </g>
         );
       })}
+
+      {/* Draw the key over the searchlights so the moving beams cannot obscure it. */}
+      <g transform="translate(18 18)" fontFamily="ui-monospace, monospace" fontWeight="bold" fontSize="11" fill="#F4E7CE">
+        <rect x="-9" y="-12" width={nextStops.length ? 322 : 201} height="24" fill="#060D18" fillOpacity="0.9" />
+        <line x2="22" stroke="#F7C65E" strokeWidth="3" />
+        <text x="29" y="4">{pathLocked ? "LOCKED" : "ROUTE"}</text>
+        <circle cx="102" r="6" fill="none" stroke="#F07373" strokeWidth="2" strokeDasharray="4 2" />
+        <text x="116" y="4">PATROL NOW</text>
+        {nextStops.length > 0 && (
+          <>
+            <line x1="208" x2="232" stroke="#BFD7EE" strokeWidth="2.5" strokeDasharray="4 3" />
+            <text x="239" y="4">NEXT ROADS</text>
+          </>
+        )}
+      </g>
 
       {/* ── Brass compass rose (north toward the upper left) ───────── */}
       <g transform="translate(812, 312)">

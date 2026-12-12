@@ -1,5 +1,9 @@
 export type TrayId = "A" | "B" | "C" | "D";
 
+export type Slip = "gate" | "wax";
+export type RecordId = "shelter" | "cache";
+export type Watch = 0 | 1 | 2;
+
 export type RoomPhase =
   | "LOBBY"
   | "ACT_1_ONBOARDING"
@@ -33,11 +37,13 @@ export interface PinnedFinding {
   tray: TrayId;
   code: string;
   label: string;
+  evidence?: number;
   pinnedBy: string;
   pinnedAt: number;
 }
 
 export interface EscapeState {
+  watch: Watch;
   magiRerouted: boolean;
   magiCode: string | null;
   pathLocked: boolean;
@@ -57,6 +63,13 @@ export interface RoomState {
   players: Record<string, PlayerInfo>;
   /** Maps TrayId -> playerId currently holding active control (null = Open on Desk) */
   trayOwners: Record<TrayId, string | null>;
+  reports?: Partial<Record<Slip, string>>;
+  archive?: Partial<Record<RecordId, string>>;
+  /** Each hint counts once for the table, even when another phone rereads it. */
+  openedHints?: string[];
+  /** Active play time survives adjustments to the countdown. */
+  activeSince?: number | null;
+  elapsedMs?: number;
   act1Solved: boolean;
   act1PinnedBy: string | null;
   pinnedFindings: Partial<Record<TrayId, PinnedFinding>>;
@@ -100,11 +113,13 @@ export type ClientMessage =
   | { type: "CLAIM_TRAY"; playerId: string; tray: TrayId }
   | { type: "RELEASE_TRAY"; playerId: string; tray: TrayId }
   | { type: "PROJECT_BEARING"; playerId: string; bearingDeg: number }
+  | { type: "STEP_ASTROLABE"; playerId: string; step: -1 | 1 }
   | { type: "SET_ASTROLABE_ROTATION"; playerId: string; rotationDeg: number }
-  | { type: "SET_CIPHER_DIALS"; playerId: string; dials: [number, number, number, number] }
+  | { type: "TURN_RING"; playerId: string; ring: number; step: -1 | 1 }
   | { type: "PREVIEW_ESCAPE_PATH"; playerId: string; pathNodes: string[] }
-  | { type: "SUBMIT_ACT1"; playerId: string; dispatchId: string }
-  | { type: "PIN_FINDING"; playerId: string; tray: TrayId; code: string }
+  | { type: "SUBMIT_ACT1"; playerId: string; slip: Slip; dispatchIds: [string, string] }
+  | { type: "RESTORE_RECORD"; playerId: string; record: RecordId; answer: string }
+  | { type: "PIN_FINDING"; playerId: string; tray: TrayId; code: string; evidence: number }
   | { type: "SUBMIT_TWIST"; playerId: string; phrase: string }
   | { type: "SUBMIT_MAGI"; playerId: string; road: string; signal: string }
   | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[] }

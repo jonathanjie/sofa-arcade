@@ -125,27 +125,33 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
   const intro = await act('host', lobby, hostCommand('START_GAME'));
   assert.equal((await phone(intro.revision)).storySlide.deckId, 'INTRO');
   const desk = await act('host', intro, hostCommand('STORY_DISMISS'));
-  const solve = packet(desk, { type: 'SUBMIT_ACT1', dispatchId: 'DISP-53' });
+  const gate = packet(desk, { type: 'SUBMIT_ACT1', slip: 'gate', dispatchIds: ['DISP-68', 'DISP-53'] });
+  const solve = packet(desk, { type: 'SUBMIT_ACT1', slip: 'wax', dispatchIds: ['DISP-41', 'DISP-53'] });
   assert.equal((await submit(host, live, 'host', solve)).status, 403);
   const forged = { ...solve, action: { ...solve.action, playerId: 'p2' } };
   assert.equal((await submit(host, live, 'p1', forged)).status, 400);
-  const answer = await submit(host, live, 'p1', solve);
+  assert.equal((await submit(host, live, 'p1', solve)).status, 400, 'A Gate clerk cannot file Wax');
+  const filed = await submit(host, live, 'p1', gate);
+  assert.equal(filed.value.state.game.reports.gate, 'p1');
+  assert.equal(filed.value.state.game.phase, 'ACT_1_ONBOARDING');
+  assert.doesNotMatch(JSON.stringify(filed.value.state.game), /DISP-53/);
+  const answer = await submit(host, live, 'p2', solve); // same starting revision as Gate
   assert.equal(answer.status, 200);
   assert.equal(answer.value.feedback.ok, true);
   const pushed = await phone(answer.value.revision);
   assert.equal(pushed.phase, 'ACT_2_DOSSIER');
-  assert.equal(pushed.act1PinnedBy, 'Ada');
+  assert.equal(pushed.act1PinnedBy, 'Ada & Grace');
   const claim = await act('p2', answer.value, { type: 'CLAIM_TRAY', tray: 'B' });
   const delayed = packet(claim, { type: 'RELEASE_TRAY', tray: 'B' });
 
   await close();
   resumed = await startFixtureServer({ databasePath });
-  const replay = await submit(resumed, live, 'p1', solve);
+  const replay = await submit(resumed, live, 'p2', solve);
   assert.equal(replay.status, 200);
   assert.equal(replay.value.revision, claim.revision);
   assert.equal(replay.value.state.game.trayOwners.B, 'p2');
   assert.deepEqual(replay.value.feedback, answer.value.feedback);
-  const changed = await submit(resumed, live, 'p1', { ...solve, action: { ...solve.action, dispatchId: 'DISP-14' } });
+  const changed = await submit(resumed, live, 'p2', { ...solve, action: { ...solve.action, dispatchIds: ['DISP-14', 'DISP-41'] } });
   assert.equal(changed.value.code, 'action_id_reused');
   const reset = await submit(resumed, live, 'host', packet(replay.value, hostCommand('RESET_ROOM')));
   assert.equal(reset.status, 200);
@@ -155,4 +161,79 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
   assert.equal(restored.value.state.game.players.p2.name, 'Grace');
   assert.equal(restored.value.state.game.trayOwners.B, null);
   assert.equal((await submit(resumed, live, 'p2', delayed)).value.code, 'stale_match');
+});
+
+async function openLedgers(t) {
+  const desk = await openDesk(t);
+  await desk.seat('Ada');
+  const lobby = await desk.seat('Grace');
+  const intro = await desk.act('host', lobby, hostCommand('START_GAME'));
+  const packets = await desk.act('host', intro, hostCommand('STORY_DISMISS'));
+  const reports = await Promise.all([
+    desk.act('p1', packets, { type: 'SUBMIT_ACT1', slip: 'gate', dispatchIds: ['DISP-53', 'DISP-68'] }),
+    desk.act('p2', packets, { type: 'SUBMIT_ACT1', slip: 'wax', dispatchIds: ['DISP-41', 'DISP-53'] }),
+  ]);
+  const ledgers = reports.find(room => room.revision === packets.revision + 2);
+  assert.equal(ledgers.state.game.phase, 'ACT_2_DOSSIER');
+  assert.deepEqual(ledgers.state.game.reports, { gate: 'p1', wax: 'p2' });
+  return { ...desk, ledgers };
+}
+
+test('Dossier simultaneous ring turns survive LAN retries exactly once on the TV and both phones', async t => {
+  const { host, live, act, watch, ledgers } = await openLedgers(t);
+  const story = await act('host', ledgers, hostCommand('COURIER_BURST_IN'));
+  let room = await act('host', story, hostCommand('STORY_DISMISS'));
+  const viewers = ['host', 'p1', 'p2'].map(watch);
+  const expectDials = async (revision, expected) => {
+    for (const read of viewers) assert.deepEqual((await read(revision)).cipherDials, expected);
+  };
+  await expectDials(room.revision, [0, 0, 0, 0]);
+
+  // Both phones turn from the same snapshot. Even matching IDs on different
+  // seats are distinct, while an exact retry on the original seat is a no-op.
+  for (const [a, b, expected] of [
+    [[0, -1], [3, 1], [9, 0, 0, 1]],
+    [[0, 1], [0, 1], [1, 0, 0, 1]],
+  ]) {
+    const [left, right] = [a, b].map(([ring, step]) => packet(room, { type: 'TURN_RING', ring, step }));
+    right.actionId = left.actionId;
+    const turn = () => Promise.all([submit(host, live, 'p1', left), submit(host, live, 'p2', right)]);
+    const responses = await turn();
+    assert.deepEqual(responses.map(r => r.status), [200, 200]);
+    const revision = room.revision + 2;
+    assert.deepEqual(responses.map(r => r.value.revision).sort((x, y) => x - y), [revision - 1, revision]);
+    await expectDials(revision, expected);
+    for (const retry of await turn()) {
+      assert.equal(retry.status, 200);
+      assert.equal(retry.value.revision, revision);
+      assert.deepEqual(retry.value.state.game.cipherDials, expected);
+    }
+    const changed = { ...left, action: { ...left.action, step: -left.action.step } };
+    assert.equal((await submit(host, live, 'p1', changed)).value.code, 'action_id_reused');
+    room = responses.find(r => r.value.revision === revision).value;
+  }
+  const paused = await act('host', room, hostCommand('TOGGLE_PAUSE'));
+  const delayed = packet(room, { type: 'TURN_RING', ring: 2, step: 1 });
+  assert.equal((await submit(host, live, 'p1', delayed)).value.code, 'stale_phase');
+  await expectDials(paused.revision, [1, 0, 0, 1]);
+});
+
+test('Dossier simultaneous claims have one winner and an old owner cannot pin after a takeover', async t => {
+  const { host, live, act, ledgers } = await openLedgers(t);
+  const phones = ['p1', 'p2'];
+  const claim = { type: 'CLAIM_TRAY', tray: 'A' };
+  const claims = await Promise.all(phones.map(id => submit(host, live, id, packet(ledgers, claim))));
+  assert.deepEqual(claims.map(r => r.status).sort(), [200, 409]);
+  const won = claims.findIndex(r => r.status === 200);
+  const owner = phones[won], other = phones[1 - won];
+  assert.equal(claims[1 - won].value.code, 'stale_revision');
+  const claimed = claims[won].value;
+  assert.equal(claimed.state.game.trayOwners.A, owner);
+  const pin = { type: 'PIN_FINDING', tray: 'A', code: 'F-47', evidence: 4 };
+  const takeover = await act(other, claimed, claim);
+  const delayed = await submit(host, live, owner, packet(claimed, pin));
+  assert.equal(delayed.value.code, 'invalid_action');
+  const filed = await act(other, takeover, pin);
+  assert.equal(filed.revision, takeover.revision + 1);
+  assert.equal(filed.state.game.pinnedFindings.A.pinnedBy, filed.state.game.players[other].name);
 });

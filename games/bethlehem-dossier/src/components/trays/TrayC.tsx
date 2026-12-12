@@ -1,13 +1,16 @@
 import React, { useRef, useState } from "react";
 import { GATE_LOG_ROWS } from "../../../shared/puzzleData";
+import type { PinnedFinding } from "../../../shared/types";
+import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
 
 interface Props {
   readOnly: boolean;
   solved: boolean;
+  finding?: PinnedFinding;
   guidedMode: boolean;
-  onPin: (code: string) => void;
+  onPin: (code: string, evidence: number) => void;
 }
 
 const HORAE = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
@@ -69,13 +72,17 @@ const StallArch: React.FC = () => {
   );
 };
 
-export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) => {
+export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, onPin }) => {
   const [lampPinned, setLampPinned] = useState(false);
   const [lampPos, setLampPos] = useState<{ x: number; y: number } | null>(null);
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
-  const [markedHora, setMarkedHora] = useState<string | null>(null);
+  const [markedHora, setMarkedHora] = useState<number | null>(null);
   const [selected, setSelected] = useState("");
   const marginRef = useRef<HTMLDivElement | null>(null);
+  const arrival = solved
+    ? HORAE.find(h => GATE_LOG_ROWS.some(row => row.id === finding?.code && row.hour === `Hora ${h}`))
+    : undefined;
+  const selectedHour = finding?.evidence ?? (arrival ? HORAE.indexOf(arrival) + 1 : readOnly || solved ? null : markedHora);
 
   const handleLampMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lampPinned || !marginRef.current) return;
@@ -88,18 +95,11 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
 
   return (
     <div className="space-y-4">
-      <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
-        <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
-          <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Shepherd Amos&apos;s Testimony
-          </h3>
-          {guidedMode && (
-            <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
-              Check Ledger B (Watch 2)
-            </span>
-          )}
-        </div>
-        <p className="mt-2 font-serif text-sm italic leading-relaxed">
+      <div className="folio-sheet p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight text-[#812d25]">
+          Shepherd Amos’s testimony
+        </h3>
+        <p className="mt-2 text-base italic leading-snug">
           &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>. Exactly{" "}
           <strong>two hours past the start of our watch</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
           arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
@@ -107,27 +107,37 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
         </p>
 
         {/* Night-Watch Timeline Strip */}
-        <div className="mt-3 border border-[#0B1628]/35 bg-[#E3D1AB] p-2.5">
-          <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-[#121B2B]">
-            <span>Night-Watch Time Strip</span>
-            {markedHora && <span className="text-[#A62127]">Marked: Hora {markedHora}</span>}
-          </div>
-          <div className="mt-1.5 grid grid-cols-6 gap-1">
-            {HORAE.map((h) => {
-              const active = markedHora === h;
+        <div className="mt-4 border-t border-[#795631]/35 pt-3">
+          <h4 className="text-lg font-bold">Night-watch tally</h4>
+          <p className="text-[15px] leading-snug">
+            {solved ? finding?.label : "Mark the Roman hour when the shepherds reached the gate. Log it with the matching stall."}
+            {!solved && guidedMode && <em className="text-[#693929]"> Check Watch 2 on the back of Ledger B’s astrolabe.</em>}
+          </p>
+          <div className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-sm bg-[#896942]/35 min-[390px]:grid-cols-6">
+            {HORAE.map((h, index) => {
+              const hora = index + 1;
+              const active = selectedHour === hora;
               return (
                 <button
                   key={h}
                   type="button"
+                  aria-label={`Mark Hora ${h}`}
+                  aria-pressed={active}
+                  disabled={readOnly || solved}
                   onClick={() => {
                     sfx.play("click");
-                    setMarkedHora(active ? null : h);
+                    setMarkedHora(active ? null : hora);
                   }}
-                  className={`py-1 font-mono text-[11px] font-bold transition ${
-                    active ? "bg-[#A62127] text-[#F3E8CE]" : "bg-[#0B1628] text-[#F3E8CE] hover:bg-[#12213A]"
+                  className={`relative min-h-11 bg-[#f5e8cc] text-lg font-bold tabular-nums hover:bg-[#efdab1] focus-visible:z-10 focus-visible:outline-offset-[-2px] ${
+                    active ? "text-[#85271b]" : "text-[#402c19]"
                   }`}
                 >
                   {h}
+                  {active && (
+                    <svg aria-hidden="true" viewBox="0 0 48 40" className="pointer-events-none absolute inset-0 m-auto h-10 w-full max-w-12">
+                      <path d="M38 7C25 1 3 7 3 21s23 18 36 9S42 3 23 4" fill="none" stroke="#962f20" strokeWidth="2.1" strokeLinecap="round" />
+                    </svg>
+                  )}
                 </button>
               );
             })}
@@ -136,16 +146,14 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
       </div>
 
       {/* South Gate & Lower Terrace Stalls */}
-      <div className="folio-sheet p-3.5 text-[#121B2B]">
-        <div className="mb-2 flex items-center justify-between border-b border-[#0B1628]/20 pb-1.5">
-          <p className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            South Gate &amp; Lower Terrace Stalls
-          </p>
-          <span className="font-serif text-xs italic text-[#121B2B]/70">Tap to strike out</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
+      <div className="folio-sheet p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight text-[#812d25]">South Gate stalls</h3>
+        {!readOnly && !solved && (
+          <p className="mt-1 text-[15px] italic leading-snug">Tap a stall on the lower terrace to strike it out.</p>
+        )}
+        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5">
           {GATE_LOG_ROWS.map((row) => {
-            const isOut = Boolean(crossed[row.id]);
+            const isOut = !readOnly && !solved && Boolean(crossed[row.id]);
             const isOil = row.lamp.includes("Olive-Oil");
             const isBarley = row.bedding.includes("Barley");
             const isDonkey = row.animal.includes("Grey Donkey");
@@ -153,25 +161,24 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
               <button
                 key={row.id}
                 type="button"
+                aria-pressed={isOut}
+                disabled={readOnly || solved}
                 onClick={() => {
-                  if (readOnly) return;
                   sfx.play("click");
                   setCrossed((p) => ({ ...p, [row.id]: !p[row.id] }));
                 }}
-                className={`border p-2.5 text-left text-xs transition ${
-                  isOut
-                    ? "border-[#0B1628]/20 bg-[#DFCFAF]/60 text-[#121B2B]/40 opacity-60 line-through"
-                    : "border-[#0B1628]/40 bg-[#F8F0DC]/80 hover:border-[#A62127]"
+                className={`flex flex-col text-left text-[15px] leading-tight transition ${
+                  isOut ? "opacity-55 line-through decoration-[#812d25]" : "hover:bg-[#795631]/5"
                 }`}
               >
                 <StallArch />
-                <div className="flex items-center justify-between border-b border-[#0B1628]/15 pb-1">
-                  <span className="font-mono font-bold text-[#A62127]">{row.id}</span>
-                  <span className="bg-[#0B1628] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
+                <div className="flex w-full flex-col items-center border-b border-[#795631]/35 pb-1">
+                  <span className="text-base font-bold text-[#812d25]">{row.id}</span>
+                  <span className="italic text-[#59361f]">
                     {row.hour}
                   </span>
                 </div>
-                <div className="mt-1.5 space-y-1 font-serif text-xs text-[#121B2B]">
+                <div className="mt-2 space-y-1.5 text-sm leading-tight">
                   <div className="flex items-center gap-1.5">
                     <StallLampIcon isOil={isOil} />
                     <span>{row.lamp}</span>
@@ -193,22 +200,22 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
 
       {/* Oil-Lamp Marginalia */}
       <div className="desk-plate p-3.5 text-[#EFE3C8]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#D89B2B]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-xl font-bold leading-tight">
             <AnimatedFlameBadge />
-            <span>
-              {guidedMode ? "Marginalia · Notes for Ledgers A & D" : "Faint Iron-Gall Marginalia"}
-            </span>
-          </div>
+            Faded ink
+          </h3>
           <button
             type="button"
             onClick={() => {
               sfx.play("click");
               setLampPinned((v) => !v);
             }}
-            className="brass-btn px-2.5 py-1 font-mono text-[10px] font-bold uppercase"
+            aria-pressed={lampPinned}
+            aria-label={lampPinned ? "Dim Lamp" : "Pin Lamp Open"}
+            className="brass-btn min-h-11 px-2.5 py-1"
           >
-            {lampPinned ? "Dim Lamp" : "Pin Lamp Open"}
+            {lampPinned ? "Dim lamp" : "Pin lamp open"}
           </button>
         </div>
 
@@ -217,10 +224,10 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
           onPointerDown={handleLampMove}
           onPointerMove={handleLampMove}
           onPointerLeave={() => !lampPinned && setLampPos(null)}
-          className="relative mt-2 touch-none select-none overflow-hidden border border-[#D89B2B]/35 bg-[#060C16] p-3"
+          className={`relative mt-2 select-none overflow-hidden py-2 ${lampPinned ? "" : "touch-none"}`}
         >
           <div
-            className="space-y-2 font-serif text-sm text-[#F3E8CE] transition-opacity duration-150"
+            className="space-y-3 font-serif text-base leading-snug text-[#F3E8CE] transition-opacity duration-150"
             style={
               lampPinned
                 ? { opacity: 1 }
@@ -233,13 +240,13 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
             }
           >
             <p>
-              <strong>Overflow Rule{guidedMode ? " (for Ledger A)" : ""}:</strong> Upper Inn (Zone N) filled at Sunset; all post-sunset
-              Galilean census arrivals were sent down to <strong>Zone S (Lower Terrace)</strong>.
+              <strong>Overflow rule{guidedMode && " for Ledger A"}. </strong>The upper inn (Zone N) filled at sunset. Clerks sent all later
+              Galilean census arrivals to <strong>Zone S (Lower Terrace)</strong>.
             </p>
             <p>
-              <strong>Customs Tare Rule{guidedMode ? " (for Ledger D)" : ""}:</strong> Empty Eastern cedar travel-chests weigh{" "}
-              <strong>4 minas</strong>, except iron-banded <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
-              Any chest whose Gross − Net exceeds standard tare holds a false bottom.
+              <strong>Customs tare{guidedMode && " for Ledger D"}. </strong>Empty Eastern cedar chests weigh{" "}
+              <strong>4 minas</strong>, except <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
+              If gross minus net exceeds the standard tare, the chest has a false bottom.
             </p>
           </div>
 
@@ -267,7 +274,7 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
           )}
 
           {!lampPinned && !lampPos && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center font-serif text-xs italic text-[#D89B2B]/85">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center font-serif text-base italic leading-snug text-[#edca88]">
               <svg viewBox="0 0 48 24" className="h-6 w-12" aria-hidden="true">
                 <path d="M 6 15 Q 7 10 16 10 L 30 12.5 L 40 13 L 40 15.5 L 30 16 Q 25 21 16 21 Q 7 21 6 15 Z" fill="#D89B2B" opacity="0.85" />
                 <g transform="translate(39, 12.5)">
@@ -276,40 +283,27 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
                   </g>
                 </g>
               </svg>
-              Sweep lamp warmth over the page (or tap Pin Lamp Open)
+              Sweep the lamp over the page or pin it open to read both notes.
             </div>
           )}
         </div>
       </div>
 
       {!solved && !readOnly && (
-        <div className="desk-plate p-3.5">
-          <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-            Log Verified Cave-Stall
-          </label>
-          <div className="mt-2 flex gap-2">
-            <select
-              value={selected}
-              onChange={(e) => setSelected(e.target.value)}
-              className="min-w-0 flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
-            >
-              <option value="">-- Select Cave-Stall --</option>
-              {GATE_LOG_ROWS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id} ({r.hour})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!selected}
-              onClick={() => onPin(selected)}
-              className="wax-btn px-5 py-2 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-            >
-              Log
-            </button>
-          </div>
-        </div>
+        <LedgerEntry
+          label="Cave stall"
+          code={selected}
+          onSelect={setSelected}
+          evidence={markedHora}
+          reading={markedHora === null ? "Mark the gate arrival on the time strip." : `Marked · Hora ${HORAE[markedHora - 1]}`}
+          onPin={onPin}
+        >
+          {GATE_LOG_ROWS.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.id} ({r.hour})
+            </option>
+          ))}
+        </LedgerEntry>
       )}
     </div>
   );

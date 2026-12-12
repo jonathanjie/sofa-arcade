@@ -1,4 +1,5 @@
-import type { TrayId } from "./types";
+import { CARAVAN_CHESTS, dispatchesFor } from "./puzzleData";
+import type { RecordId, Slip, TrayId } from "./types";
 
 // Only the server evaluates answers.
 export const FINDINGS: Record<TrayId, { code: string; label: string }> = {
@@ -8,36 +9,51 @@ export const FINDINGS: Record<TrayId, { code: string; label: string }> = {
   D: { code: "F-13", label: "Seal F-13 · CHEST-5 (Frankincense, +2m)" },
 };
 
-export function validateAct1(dispatchId: string): { ok: boolean; message: string } {
-  const code = dispatchId.trim().toUpperCase();
-  if (!code) {
-    return { ok: false, message: "Select a Dispatch ID from the Desk Blotter before pinning." };
+export function validateReport(slip: Slip, dispatchIds: string[], watch: number) {
+  const packets = dispatchesFor(watch);
+  const gate = packets.filter(d => d.gate === "Fish Gate" && d.hour === "Hora III (Night)" && d.weight === 12);
+  const wax = packets.filter(d => d.wax === "Crimson" && d.glyph === "Star-8");
+  const matches = slip === "gate" ? gate : wax;
+  const genuine = gate.find(d => wax.includes(d))!;
+  if (!matches.every(d => dispatchIds.includes(d.id))) {
+    return { ok: false, message: slip === "gate"
+      ? "Recheck gate, watch and weight. Both packets must match every line of your slip."
+      : "Recheck the wax and count the points of each seal. Both packets must match." };
   }
-  if (code === "DISP-53") {
-    return { ok: true, message: "Logged DISP-53: Fish Gate, crimson wax, Hora III, 12 drachmae, Star-8." };
-  }
-  return {
-    ok: false,
-    message: "Dispatch rejected — verify Gate, Wax, Watch Hour, Weight, and Seal Mark across both shift sheets."
-  };
+  return { ok: true, message: slip === "gate" ? "Gate report filed." : "Wax report filed.", genuine: genuine.id };
 }
 
-export function validateTrayPin(tray: TrayId, rawCode: string): { ok: boolean; message: string; label?: string } {
-  const code = rawCode.trim().toUpperCase();
-  if (!code) {
-    return { ok: false, message: `Select or enter a finding code for Tray ${tray} before pinning.` };
-  }
+const evidencePrompts = {
+  A: "Recheck your abacus against the moneychanger’s stamp in Ledger D.",
+  B: "Sight TA-2 with the ring aligned to the ridge on Ledger A. The beacon must sit on that bearing.",
+  C: "Mark the arrival hour on the watch strip. Allow time for the walk after the sighting.",
+  D: "Balance the chest bearing that seal. Compare its empty weight to the customs note in Ledger C."
+};
+
+export function validateTrayPin(tray: TrayId, code: string, evidence: number, rotation: number) {
   const meta = FINDINGS[tray];
-  if (code === meta.code) {
-    return { ok: true, message: `Logged: ${meta.label}`, label: meta.label };
-  }
-  const hints: Record<TrayId, string> = {
-    A: "Folio mismatch — reconcile the 24-Denarii warrant (Ledger D) and post-sunset billeting (Ledger C).",
-    B: "Beacon mismatch — sight 90° counter-clockwise from LE-5 set to Bethlehem's 195° bearing (Ledger A).",
-    C: "Watch mismatch — check when Hebrew Watch 2 begins on Ledger B's backplate, add 2h + 1h walk, and verify gear.",
-    D: "Seal mismatch — compare Gross − Net on the scale against Ledger C's tare weights (6m Gold, 4m cedar)."
+  const readings = {
+    A: evidence === 4,
+    B: evidence === (rotation + 30) % 360 && evidence === 105,
+    C: evidence === 8,
+    D: CARAVAN_CHESTS.some(c => c.seal === code && c.gross === evidence)
   };
-  return { ok: false, message: hints[tray] };
+  return code === meta.code && readings[tray]
+    ? { ok: true, message: `Logged · ${meta.label}`, label: meta.label }
+    : { ok: false, message: evidencePrompts[tray] };
+}
+
+// The archive is optional. Its two independent records can be recovered
+// concurrently while other players operate the four main instruments.
+export function validateRecord(record: RecordId, answer: string) {
+  if (record === "shelter") {
+    return answer === "PRJDJ"
+      ? { ok: true, message: "The baker turns the key. Four couriers have shelter until dawn." }
+      : { ok: false, message: "Check the relay order, then count one hour past the tallow lamp." };
+  }
+  return answer === "132645"
+    ? { ok: true, message: "Three stores receive equal rations. The night crews can eat." }
+    : { ok: false, message: "Check both the load totals and the marks each store accepts." };
 }
 
 export function validateTwist(rawPhrase: string): { ok: boolean; message: string } {
@@ -47,7 +63,7 @@ export function validateTwist(rawPhrase: string): { ok: boolean; message: string
   }
   return {
     ok: false,
-    message: "Cipher garbled — dial the final digit of Ledgers A, B, C, and D in sequence."
+    message: "Cipher garbled — match each ring to the last digit on the ledger stamped above it."
   };
 }
 
@@ -62,24 +78,7 @@ export function validateMagiReroute(road: string, signal: string): { ok: boolean
   }
   return {
     ok: false,
-    message: "Signal rejected — match the clear road for Beacon B-31 (105°) with the Flame and 2-digit Seal from Ledger D."
-  };
-}
-
-export function validateEscapePath(pathNodes: string[], fogActive: boolean): { ok: boolean; message: string } {
-  const joined = pathNodes.join("->");
-  if (joined === "N0->N3->N5->N8->N9") {
-    return { ok: true, message: "Route cleared: Bethlehem → Adullam → Marisa → Wadi Besor → Brook of Egypt." };
-  }
-  if (fogActive && (joined === "N0->N3->N6->N8->N9" || joined === "N0->N3->N5->N7->N9")) {
-    return { ok: true, message: "Under cover of mist, the family cleared patrol lines to the Brook of Egypt." };
-  }
-  if (pathNodes[1] && pathNodes[1] !== "N3") {
-    return { ok: false, message: `Checkpoint at ${pathNodes[1]} refused Folio F-47 — check Layer-1 Folio Bands.` };
-  }
-  return {
-    ok: false,
-    message: "Patrol ahead — depart N0 at Hora VIII, advance one hour per stage, and cross outside watch hours."
+    message: "Signal rejected — match the clear road to the beacon from Ledger B, then use the gift and seal in Ledger D."
   };
 }
 

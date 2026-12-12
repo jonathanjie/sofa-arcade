@@ -57,46 +57,107 @@ body {
   box-shadow: 0 8px 22px rgba(216, 155, 43, 0.22);
 }
 
-/* Archival tabletop surfaces: parchment folios, obsidian desk plates, corner ticks & stamps */
+/* Match the ink and uncoated paper in the illustrated story plates. */
 .folio-sheet {
-  background: linear-gradient(180deg, #F3E8CE 0%, #EAD9B7 100%);
-  color: #121B2B;
-  border: 1px solid #0B1628;
-  border-radius: 2px;
-  box-shadow:
-    0 12px 28px rgba(4, 9, 18, 0.56),
-    inset 0 0 0 3px rgba(11, 22, 40, 0.08);
-}
-
-.desk-plate {
-  background: rgba(10, 19, 34, 0.92);
-  color: #EFE3C8;
-  border: 1px solid rgba(216, 155, 43, 0.3);
-  border-radius: 2px;
-  box-shadow: 0 10px 26px rgba(3, 7, 15, 0.62);
-}
-
-.reg-corners {
+  color: #202434;
+  background-color: #f5e7c8;
   background-image:
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B),
-    linear-gradient(#D89B2B, #D89B2B);
-  background-repeat: no-repeat;
-  background-size:
-    10px 1.5px, 1.5px 10px,
-    10px 1.5px, 1.5px 10px,
-    10px 1.5px, 1.5px 10px,
-    10px 1.5px, 1.5px 10px;
-  background-position:
-    top 6px left 6px, top 6px left 6px,
-    top 6px right 6px, top 6px right 6px,
-    bottom 6px left 6px, bottom 6px left 6px,
-    bottom 6px right 6px, bottom 6px right 6px;
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath d='M0 0h150v150H0z' filter='url(%23f)' opacity='.12'/%3E%3C/svg%3E"),
+    linear-gradient(102deg, #e8d4ad 0%, #f8edcf 5%, #f6e9cb 75%, #ebd9b6 100%);
+  background-size: 150px, cover;
+  border-radius: 1px 3px 2px 1px;
+  box-shadow: 0 1px #b9a27a, 0 3px #60533e, 0 12px 22px #0309187d;
+}
+.desk-plate {
+  color: #f6e6c4;
+  background: #101f30;
+  border-radius: 5px;
+  box-shadow: inset 0 1px #ffffff13, 0 3px 8px #0207134f;
+}
+.clerk-desk {
+  background:
+    radial-gradient(ellipse at 0 0, #2b3741 0%, transparent 65%),
+    linear-gradient(165deg,#132337,#07111f 78%);
+  background-attachment: fixed;
+  background-size: 100% 100dvh;
+}
+.clerk-bar {
+  background: #0a1523;
+  box-shadow: 0 2px 0 #dcb67763, 0 5px 12px #060d174a;
+  padding-top: env(safe-area-inset-top);
+}
+.clerk-tools button {
+  display: flex;
+  min-width: 3.4rem;
+  min-height: 3rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding-inline: .45rem;
+  font: 500 14px/1.1 var(--font-serif);
+}
+.clerk-tools small { color: #fcc974; font: 500 11px var(--font-mono); }
+.clerk-tools button:active, .clerk-tools button[aria-expanded=true] { color: #ffcd7d; }
+.ledger-index {
+  gap: 3px;
+  padding: 0 9px;
+  border-bottom: 3px solid #e8cd97;
+}
+.ledger-index button {
+  min-width: 0;
+  min-height: 46px;
+  background: #203246;
+  border-radius: 4px 10px 0 0;
+  padding: 4px;
+  box-shadow: inset 0 1px #e7d5b324;
+}
+.ledger-index button[aria-pressed=true] {
+  color: #16253b;
+  background: linear-gradient(#f6e5bf,#e8cd97);
+  box-shadow: inset 0 1px #ffefce;
+}
+.ledger-index button:not([aria-pressed=true]) > span:last-child { color: #e4c799; }
+
+.tv-sky {
+  background:
+    linear-gradient(#05111feb 0%, #071627d9 26%, #071627a8 54%, #081222fa 86%),
+    url("/assets/bethlehem-dossier/cover.webp") center / cover;
+}
+.tv-tools button {
+  color: #f8e7c8;
+  min-height: 44px;
+  padding: 0 .4rem;
+  font: 500 17px var(--font-serif);
+}
+.tv-tools kbd {
+  padding: 2px 5px;
+  font: 500 12px var(--font-mono);
+  color: #f0c784;
+  border-radius: 3px;
+  background: #f7ce851f;
+}
+.tv-tools :is(button,a):hover { color: #ffd589; }
+.packet-fold::before {
+  content: "";
+  position: absolute;
+  inset: 0 -1rem;
+  background: linear-gradient(154deg,transparent 49%, #92765370 50%, #f9edcc 51%,transparent 56%) left / 51% 100% no-repeat,
+    linear-gradient(-154deg,transparent 49%, #92765370 50%, #f9edcc 51%,transparent 56%) right / 51% 100% no-repeat;
+}
+.packet dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  line-height: 1.15;
+  padding-top: .43em;
+  padding-bottom: .25em;
+}
+.packet dt { color: #665032; font-style: italic; }
+.packet dd { font-weight: 600; }
+.tv-tumbler {
+  background: linear-gradient(#785025, #e3bc72 6%, #f9e1a7 34%, #d9ab5c 74%, #86542c 94%, #54351e);
+  box-shadow: inset 0 0 0 2px #eac77888, inset 0 0 0 5px #7046194f, 0 6px 14px #06090faa;
 }
 
 .ink-stamp {
@@ -115,38 +176,59 @@ body {
   border-radius: 2px;
 }
 
-.wax-btn {
-  background-color: #A62127;
-  color: #F4E7CE;
-  border: 1px solid #6E1217;
-  border-radius: 2px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(4, 9, 18, 0.45);
-  transition: background-color 140ms ease, transform 90ms ease;
+/* Controls have different materials and a shared three-pixel travel.
+   Only committing a decision gets a red key. */
+.wax-btn, .brass-btn, .desk-key {
+  --rim: #e88e6a;
+  --foot: #6b1b19;
+  min-height: 44px;
+  border-radius: 5px;
+  border: 1px solid #170c0c47;
+  font: 600 17px/1.15 var(--font-serif);
+  text-transform: none;
+  letter-spacing: 0;
+  background: linear-gradient(#b84430, #98281f);
+  color: #fff4d8;
+  box-shadow: inset 0 1px var(--rim), 0 3px var(--foot), 0 5px 8px #02060e55;
+  transition: transform 100ms ease, box-shadow 100ms ease, filter 160ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-
-.wax-btn:hover:not(:disabled) {
-  background-color: #8E1A20;
-}
-
-.wax-btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
+.wax-btn { font-size: 18px; text-shadow: 0 1px #681517; }
 .brass-btn {
-  background-color: #D89B2B;
-  color: #070E1A;
-  border: 1px solid #F2C35F;
-  border-radius: 2px;
-  box-shadow: 0 4px 12px rgba(4, 9, 18, 0.4);
-  transition: background-color 140ms ease, transform 90ms ease;
+  --rim: #fbe6ae;
+  --foot: #93652e;
+  background: linear-gradient(#f7d589,#dca04c);
+  color: #261b12;
 }
-
-.brass-btn:hover:not(:disabled) {
-  background-color: #E7AE3E;
+.desk-key {
+  --rim: #49627b;
+  --foot: #07101e;
+  background: linear-gradient(#2b4158, #1e3146);
+  color: #fff0cf;
+  font-size: 16px;
 }
-
-.brass-btn:active:not(:disabled) {
-  transform: translateY(1px);
+@media (hover:hover) {
+  :is(.wax-btn,.brass-btn,.desk-key):enabled:hover { filter: brightness(1.12); }
+}
+:is(.wax-btn,.brass-btn,.desk-key):disabled {
+  color: #c8c3b8;
+  background: #384048;
+  box-shadow: inset 0 1px 3px #0005;
+  text-shadow: none;
+  opacity: 1;
+}
+:is(.wax-btn,.brass-btn,.desk-key):active:enabled {
+  transform: translateY(3px);
+  box-shadow: inset 0 2px 4px #13090542;
+}
+:where(button, a, input, select, summary):focus-visible {
+  outline: 3px solid #f7c46d;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #07111f;
+}
+@media (prefers-reduced-motion:reduce) {
+  .brass-btn, .wax-btn, .desk-key { transition: none; }
 }
 
 .tabular-nums {
@@ -351,6 +433,8 @@ svg [class*="anim-"] {
    -------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
+  .clerk-desk *, .tv-desk * { transition: none !important; }
+  .animate-pulse,
   .riso-grain::before,
   .comic-ken-burns,
   .panel-reveal,

@@ -51,7 +51,11 @@ See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authori
 
 Choose **Party → The Bethlehem Dossier → Host on the TV**. Each of 2–6 players scans the QR code or enters the six-character code under **Join a party**. Enter a clerk name and tap **Sit Down**. After two players join, the host can select **Open the Dossier**. Compare phone clues out loud and watch the TV for the next step.
 
-Press **H** for host controls or **Space** to pause and resume during puzzles. The clock starts at 55 minutes. Reload the same browser tab to reconnect to a saved case. If a phone loses its session, the TV host can free its seat for a replacement. Resetting the case clears puzzle progress and keeps the seated players.
+The opening needs a Gate report and a Wax report. Each group picks two envelopes from the TV. At the ledgers, use **Take desk** to work an instrument. You can read any other ledger without claiming it. The fifth and sixth phones suggest two different Archive puzzles, which anyone can try until the escape ends. Later, four people can turn the cipher rings together. You can tackle the beacon, route and provisions in any order.
+
+Press **H** for host controls or **Space** to pause and resume during puzzles. The clock starts at 55 minutes. You can finish in overtime. Reload the same browser tab to reconnect to a saved case. Filed work is shared. Unsubmitted notes stay on the phone while you switch tasks, but a reload clears those drafts. If a phone loses its session, the TV host can free its seat for a replacement.
+
+**Reset Table** clears puzzle progress after confirmation. It keeps the seated players and cycles through three versions of the dispatches, cipher and patrol schedule. The ledger evidence and optional records stay the same.
 
 ## Implementation and tests
 

@@ -2,13 +2,14 @@ import { HISTORICITY_CARDS, SCRIPTS, STORY_DECKS } from "./puzzleData";
 import type { ClientMessage, RoomPhase, RoomState, StoryDeckId, TrayId } from "./types";
 import {
   FINDINGS,
-  validateAct1,
-  validateEscapePath,
+  validateReport,
+  validateRecord,
   validateGiftSeal,
   validateMagiReroute,
   validateTrayPin,
   validateTwist
 } from "./validation";
+import { checkRoute } from "./patrols";
 
 export const DEFAULT_DURATION_MS = 55 * 60 * 1000;
 
@@ -34,11 +35,17 @@ export function createInitialState(roomCode: string): RoomState {
     remainingMsWhenPaused: DEFAULT_DURATION_MS,
     players: {},
     trayOwners: { A: null, B: null, C: null, D: null },
+    reports: {},
+    archive: {},
+    elapsedMs: 0,
+    activeSince: null,
+    openedHints: [],
     act1Solved: false,
     act1PinnedBy: null,
     pinnedFindings: {},
     twistDecoded: false,
     escapeState: {
+      watch: 0,
       magiRerouted: false,
       magiCode: null,
       pathLocked: false,
@@ -67,6 +74,17 @@ function getDeckForPhase(phase: RoomPhase): StoryDeckId | null {
   return null;
 }
 
+// The countdown is a pacing aid. Time spent solving keeps advancing through
+// overtime and stays independent of the host adding or removing minutes.
+function elapsedAt(state: RoomState, now: number) {
+  if (state.elapsedMs === undefined) {
+    // Rooms saved before active time was tracked have only a countdown.
+    const remaining = state.timerEndsAt == null ? state.remainingMsWhenPaused : state.timerEndsAt - now;
+    return Math.max(0, DEFAULT_DURATION_MS - remaining);
+  }
+  return state.elapsedMs + (state.activeSince == null ? 0 : Math.max(0, now - state.activeSince));
+}
+
 function completeAct3IfReady(state: RoomState, now = Date.now()): RoomState {
   const e = state.escapeState;
   if (e.magiRerouted && e.pathLocked && e.giftSealLocked) {
@@ -75,7 +93,7 @@ function completeAct3IfReady(state: RoomState, now = Date.now()): RoomState {
       : state.timerEndsAt
         ? Math.max(0, state.timerEndsAt - now)
         : 0;
-    const completedElapsedMs = Math.max(0, DEFAULT_DURATION_MS - remainingMs);
+    const completedElapsedMs = elapsedAt(state, now);
     return {
       ...state,
       phase: "DEBRIEF_HISTORICITY",
@@ -83,6 +101,8 @@ function completeAct3IfReady(state: RoomState, now = Date.now()): RoomState {
       remainingMsWhenPaused: remainingMs,
       timerEndsAt: null,
       completedElapsedMs,
+      activeSince: null,
+      elapsedMs: completedElapsedMs,
       lastCaption: SCRIPTS.closingVictory,
       storySlide: { deckId: "ESCAPE_VICTORY", index: 0, resumePhase: "DEBRIEF_HISTORICITY" },
       debriefCardIdx: 0
@@ -138,6 +158,13 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!state.players[msg.targetPlayerId]) return { state };
     const nextPlayers = { ...state.players };
     delete nextPlayers[msg.targetPlayerId];
+    // If a clerk leaves before the second signature, a new occupant must
+    // never inherit authorship of an earlier player's report.
+    const reports = { ...state.reports };
+    if (state.phase === "ACT_1_ONBOARDING") {
+      if (reports.gate === msg.targetPlayerId) delete reports.gate;
+      if (reports.wax === msg.targetPlayerId) delete reports.wax;
+    }
     // Keep the two halves of the Act I clue distributed after a seat is freed.
     Object.values(nextPlayers).forEach((player, seatIndex) => {
       nextPlayers[player.id] = { ...player, seatIndex };
@@ -152,6 +179,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
       state: {
         ...state,
         players: nextPlayers,
+        reports,
         trayOwners: nextOwners
       },
       sfx: "click"
@@ -179,8 +207,13 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     };
   }
 
-  if (msg.type === "SET_ASTROLABE_ROTATION") {
-    const norm = ((Math.round(msg.rotationDeg / 15) * 15) % 360 + 360) % 360;
+  if (msg.type === "SET_ASTROLABE_ROTATION" || msg.type === "STEP_ASTROLABE") {
+    // A held or rapidly tapped key can have several queued turns in flight.
+    // Only direct manipulation of the dial supplies an absolute bearing.
+    const angle = msg.type === "STEP_ASTROLABE"
+      ? state.astrolabeRotationDeg + msg.step * 15
+      : Math.round(msg.rotationDeg / 15) * 15;
+    const norm = (angle + 360) % 360;
     return {
       state: {
         ...state,
@@ -199,19 +232,12 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     };
   }
 
-  if (msg.type === "SET_CIPHER_DIALS") {
-    const dials: [number, number, number, number] = [
-      ((msg.dials[0] % 10) + 10) % 10,
-      ((msg.dials[1] % 10) + 10) % 10,
-      ((msg.dials[2] % 10) + 10) % 10,
-      ((msg.dials[3] % 10) + 10) % 10
-    ];
-    return {
-      state: {
-        ...state,
-        cipherDials: dials
-      }
-    };
+  if (msg.type === "TURN_RING") {
+    // Apply a detent to the current drum. A second clerk turning a different
+    // ring at the same time cannot restore the other three to an old setting.
+    const cipherDials: RoomState["cipherDials"] = [...state.cipherDials];
+    cipherDials[msg.ring] = (cipherDials[msg.ring] + msg.step + 10) % 10;
+    return { state: { ...state, cipherDials } };
   }
 
   if (msg.type === "PREVIEW_ESCAPE_PATH") {
@@ -227,40 +253,44 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "LOG_HINT_USED") {
+    const key = `${msg.stage}-${msg.tier}`;
+    const opened = state.openedHints ?? [];
+    if (opened.includes(key)) return { state };
+    return { state: { ...state, openedHints: [...opened, key], hintsUsedCount: state.hintsUsedCount + 1 } };
+  }
+
+  if (msg.type === "RESTORE_RECORD") {
+    const result = validateRecord(msg.record, msg.answer);
+    const archive = { ...state.archive, [msg.record]: state.players[msg.playerId].name };
     return {
-      state: {
-        ...state,
-        hintsUsedCount: state.hintsUsedCount + 1
-      }
+      state: result.ok ? { ...state, archive } : state,
+      feedback: { playerId: msg.playerId, ...result },
+      sfx: result.ok ? "stamp" : "error"
     };
   }
 
   if (msg.type === "SUBMIT_ACT1") {
-    const res = validateAct1(msg.dispatchId);
-    if (!res.ok) {
-      return {
-        state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
-        sfx: "error"
-      };
-    }
-    const actor = state.players[msg.playerId]?.name ?? "Analyst";
+    const result = validateReport(msg.slip, msg.dispatchIds, state.escapeState.watch);
+    const feedback = { playerId: msg.playerId, ok: result.ok, message: result.message };
+    if (!result.ok) return { state, feedback, sfx: "error" };
+    const reports = { ...state.reports, [msg.slip]: msg.playerId };
+    if (!reports.gate || !reports.wax) return { state: { ...state, reports }, feedback, sfx: "wax" };
+    const signers = [...new Set([reports.gate, reports.wax])].map(id => state.players[id].name);
     return {
       state: {
-        ...state,
+        ...state, reports,
         act1Solved: true,
-        act1PinnedBy: actor,
+        act1PinnedBy: signers.join(" & "),
         phase: "ACT_2_DOSSIER",
-        storySlide: null,
-        lastCaption: "DISP-53 verified. Four ledgers unsealed on the desk."
+        lastCaption: `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
       },
-      feedback: { playerId: msg.playerId, ok: true, message: res.message },
+      feedback: { ...feedback, message: `${result.genuine} matches both reports. The ledgers are open.` },
       sfx: "pin"
     };
   }
 
   if (msg.type === "PIN_FINDING") {
-    const res = validateTrayPin(msg.tray, msg.code);
+    const res = validateTrayPin(msg.tray, msg.code, msg.evidence, state.astrolabeRotationDeg);
     if (!res.ok) {
       return {
         state,
@@ -275,6 +305,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
         tray: msg.tray,
         code: msg.code.trim().toUpperCase(),
         label: res.label!,
+        evidence: msg.evidence,
         pinnedBy: actor,
         pinnedAt: now
       }
@@ -352,7 +383,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "SUBMIT_ESCAPE_PATH") {
-    const res = validateEscapePath(msg.pathNodes, state.escapeState.fogActive);
+    const res = checkRoute(msg.pathNodes, state.escapeState.fogActive, state.escapeState.watch, state.pinnedFindings.A?.code);
     if (!res.ok) {
       return {
         state,
@@ -413,6 +444,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
           phase: "ACT_1_ONBOARDING",
           paused: false,
           timerEndsAt: now + DEFAULT_DURATION_MS,
+          activeSince: now,
+          elapsedMs: 0,
           lastCaption: SCRIPTS.act1Opening,
           storySlide: { deckId: "INTRO", index: 0, resumePhase: "ACT_1_ONBOARDING" }
         },
@@ -425,6 +458,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
           state: {
             ...state,
             remainingMsWhenPaused: Math.max(0, state.timerEndsAt - now),
+            elapsedMs: elapsedAt(state, now),
+            activeSince: null,
             timerEndsAt: null,
             paused: true
           }
@@ -435,6 +470,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
           state: {
             ...state,
             timerEndsAt: now + state.remainingMsWhenPaused,
+            elapsedMs: elapsedAt(state, now),
+            activeSince: now,
             paused: false
           }
         };
@@ -445,7 +482,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
       return {
         state: {
           ...state,
-          timerEndsAt: state.timerEndsAt ? state.timerEndsAt + 5 * 60 * 1000 : null,
+          timerEndsAt: state.timerEndsAt ? Math.max(now, state.timerEndsAt) + 5 * 60 * 1000 : null,
           remainingMsWhenPaused: state.timerEndsAt ? state.remainingMsWhenPaused : state.remainingMsWhenPaused + 5 * 60 * 1000
         }
       };
@@ -493,7 +530,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
           ...state,
           escapeState: { ...state.escapeState, fogActive },
           lastCaption: fogActive
-            ? "Mist settles over southern Judea: patrol sightlines shortened along Beersheba and Gaza."
+            ? "Southern mist covers one patrol crossing. The first gate still checks your folio."
             : "Mist lifted."
         },
         sfx: "click"
@@ -518,7 +555,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
             : state.timerEndsAt
               ? Math.max(0, state.timerEndsAt - now)
               : 0;
-          const completedElapsedMs = state.completedElapsedMs ?? Math.max(0, DEFAULT_DURATION_MS - remainingMs);
+          const completedElapsedMs = elapsedAt(state, now);
           return {
             state: {
               ...state,
@@ -527,6 +564,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
               remainingMsWhenPaused: remainingMs,
               timerEndsAt: null,
               completedElapsedMs,
+              activeSince: null,
+              elapsedMs: completedElapsedMs,
               debriefCardIdx: 0,
               storySlide: deck ? { deckId: deck, index: 0, resumePhase: nextPhase } : null
             }

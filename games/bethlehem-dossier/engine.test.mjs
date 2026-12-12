@@ -9,10 +9,14 @@ function table(count = 2) {
   function command(payload) {
     return engine.normalizeAction({ matchId: state.matchId, phaseId: state.phaseId, ...payload });
   }
-  function send(actor, payload, options = {}) {
+  function attempt(actor, payload, options = {}) {
     const before = structuredClone(state);
     const result = engine.apply(state, actor, command(payload), { now, ...options });
     assert.deepEqual(state, before, 'the reducer must leave its input intact');
+    return result;
+  }
+  function send(actor, payload, options) {
+    const result = attempt(actor, payload, options);
     state = result.state;
     return result.feedback;
   }
@@ -25,14 +29,84 @@ function table(count = 2) {
   }
   return {
     send, host, open, command, get state() { return state; },
+    // Probe alternatives from the same point without locking a report or accumulating strikes.
+    accepts(actor, payload) { return attempt(actor, payload).feedback.ok; },
     advance(ms) { now += ms; }
   };
 }
 
-const dispatch = { type: 'SUBMIT_ACT1', dispatchId: 'DISP-53' };
+const dispatch = { type: 'SUBMIT_ACT1', slip: 'gate', dispatchIds: ['DISP-53', 'DISP-68'] };
+const wax = { type: 'SUBMIT_ACT1', slip: 'wax', dispatchIds: ['DISP-41', 'DISP-53'] };
+function turnDials(t, steps) {
+  for (const [ring, delta] of steps.entries()) {
+    for (let i = 0; i < Math.abs(delta); i++) {
+      t.send('p' + (ring % 2 + 1), { type: 'TURN_RING', ring, step: Math.sign(delta) });
+    }
+  }
+}
 const claim = tray => ({ type: 'CLAIM_TRAY', tray });
-const pin = (tray, code) => ({ type: 'PIN_FINDING', tray, code });
+const pin = (tray, code, evidence = { A: 4, B: 105, C: 8, D: 19 }[tray]) => ({ type: 'PIN_FINDING', tray, code, evidence });
 const route = ['N0', 'N3', 'N5', 'N8', 'N9'];
+const viaWell = ['N0', 'N3', 'N6', 'N8', 'N9'];
+const viaCoast = ['N0', 'N3', 'N5', 'N7', 'N9'];
+
+const rotas = [
+  { gate: dispatch.dispatchIds, wax: wax.dispatchIds, genuine: 'DISP-53',
+    cipher: 'ZFOCL DNLSE GW KBCQ', key: [7, 1, 6, 3], clear: route, fog: [viaCoast, route, viaWell] },
+  { gate: ['DISP-14', 'DISP-29'], wax: ['DISP-29', 'DISP-68'], genuine: 'DISP-29',
+    cipher: 'YHJGK FIPRG BA JDXU', key: [6, 3, 1, 7], clear: viaWell, fog: [route, viaWell] },
+  { gate: ['DISP-41', 'DISP-68'], wax: ['DISP-14', 'DISP-68'], genuine: 'DISP-68',
+    cipher: 'VLOAH JNJOK GU GHCO', key: [3, 7, 6, 1], clear: viaCoast, fog: [viaCoast, route] }
+];
+
+test('Dossier rematches rotate the two reports, cipher and patrols together, then return to the first case', () => {
+  const t = table();
+  const ids = ['DISP-14', 'DISP-29', 'DISP-41', 'DISP-53', 'DISP-68'];
+  const pairs = ids.flatMap((id, i) => ids.slice(i + 1).map(other => [id, other]));
+  const roads = { N1: ['N4', 'N6'], N2: ['N4', 'N5'], N3: ['N5', 'N6'], N4: ['N7', 'N8'], N5: ['N7', 'N8'], N6: ['N8'] };
+  const paths = ['N1', 'N2', 'N3'].flatMap(gate => roads[gate].flatMap(stop =>
+    roads[stop].map(exit => ['N0', gate, stop, exit, 'N9'])));
+  assert.equal(paths.length, 10);
+  const permitted = () => paths.filter(pathNodes => t.accepts('p1', { type: 'SUBMIT_ESCAPE_PATH', pathNodes }));
+
+  for (const [watch, expected] of rotas.entries()) {
+    assert.equal(t.state.game.escapeState.watch, watch);
+    assert.equal(t.state.game.escapeState.fogActive, false);
+    assert.deepEqual(t.state.game.escapeState.previewPathNodes, ['N0']);
+    t.open();
+    const gate = pairs.filter(dispatchIds => t.accepts('p1', { ...dispatch, dispatchIds }));
+    const seal = pairs.filter(dispatchIds => t.accepts('p2', { ...wax, dispatchIds }));
+    assert.deepEqual(gate, [expected.gate]);
+    assert.deepEqual(seal, [expected.wax]);
+    assert.deepEqual(gate[0].filter(id => seal[0].includes(id)), [expected.genuine]);
+    t.send('p1', { ...dispatch, dispatchIds: gate[0] });
+    const result = t.send('p2', { ...wax, dispatchIds: seal[0] });
+    assert.ok(result.message.includes(expected.genuine));
+
+    t.host('COURIER_BURST_IN');
+    t.host('STORY_DISMISS');
+    const solve = { type: 'SUBMIT_TWIST', phrase: 'SEIZE CHILD AT DAWN' };
+    // The engine permits only the actual text showing on the drum. At zero
+    // it displays the literal ciphertext and cannot yet unlock the map.
+    assert.deepEqual(t.state.game.cipherDials, [0, 0, 0, 0]);
+    assert.equal(t.accepts('p1', { ...solve, phrase: expected.cipher }), false);
+    assert.throws(() => t.accepts('p1', solve), { code: 'invalid_action' });
+    turnDials(t, expected.key.map(n => n > 5 ? n - 10 : n));
+    assert.deepEqual(t.state.game.cipherDials, expected.key);
+    assert.equal(t.send('p2', solve).ok, true);
+    t.host('STORY_DISMISS');
+
+    assert.deepEqual(permitted(), [expected.clear]);
+    t.host('TOGGLE_FOG');
+    assert.deepEqual(permitted(), expected.fog, 'Mist hides one patrol but never changes the folio band');
+    t.send('p1', { type: 'SUBMIT_ESCAPE_PATH', pathNodes: expected.clear });
+    assert.throws(() => t.send('p2', { type: 'PREVIEW_ESCAPE_PATH', pathNodes: ['N0'] }));
+    t.host('RESET_ROOM', { matchId: 'repeat-' + watch });
+    assert.equal(t.state.game.escapeState.watch, (watch + 1) % rotas.length);
+    assert.equal(t.state.game.escapeState.pathLocked, false);
+    assert.deepEqual(t.state.game.reports, {});
+  }
+});
 
 test('Dossier phones and TV complete the case, including the interactive instruments and debrief', () => {
   const t = table(6);
@@ -43,15 +117,31 @@ test('Dossier phones and TV complete the case, including the interactive instrum
   t.host('STORY_PREV');
   t.host('STORY_DISMISS');
   assert.equal(t.send('p1', dispatch).ok, true);
+  assert.equal(t.state.game.phase, 'ACT_1_ONBOARDING');
+  assert.throws(() => t.send('p1', wax));
+  assert.throws(() => t.send('p3', dispatch));
+  assert.equal(t.send('p2', wax).ok, true);
   assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
+  assert.equal(t.state.game.act1PinnedBy, 'Clerk p1 & Clerk p2');
+  const restore = (record, answer) => ({ type: 'RESTORE_RECORD', record, answer });
+  assert.equal(t.send('p5', restore('shelter', 'PRJDP')).ok, false);
+  assert.equal(t.send('p6', restore('cache', '123456')).ok, false);
+  assert.deepEqual(t.state.game.archive, {});
+  assert.equal(t.send('p5', restore('shelter', 'PRJDJ')).ok, true);
+  assert.equal(t.send('p6', restore('cache', '132645')).ok, true);
+  assert.deepEqual(t.state.game.archive, { shelter: 'Clerk p5', cache: 'Clerk p6' });
+  assert.throws(() => t.send('p1', restore('cache', '132645')));
 
   for (const [id, tray] of [['p1', 'A'], ['p2', 'B'], ['p3', 'C'], ['p4', 'D']]) t.send(id, claim(tray));
+  assert.equal(t.send('p2', pin('B', 'B-31')).ok, false, 'Bearing must agree with the live instrument');
   t.send('p2', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: 75 });
   t.send('p2', { type: 'PROJECT_BEARING', bearingDeg: 105 });
   t.send('p5', { type: 'LOG_HINT_USED', stage: 'TRAY_D', tier: 1 });
   assert.equal(t.state.game.projectedBearingDeg, 105);
+  t.send('p1', { type: 'LOG_HINT_USED', stage: 'TRAY_D', tier: 1 });
   assert.equal(t.state.game.hintsUsedCount, 1);
   for (const [id, tray, code] of [['p1', 'A', 'F-47'], ['p2', 'B', 'B-31'], ['p3', 'C', 'CAVE-06'], ['p4', 'D', 'F-13']]) {
+    assert.equal(t.send(id, pin(tray, code, 1)).ok, false, 'An answer alone cannot open the ledger');
     assert.equal(t.send(id, pin(tray, code)).ok, true);
     assert.equal(t.state.game.pinnedFindings[tray].pinnedBy, 'Clerk ' + id);
   }
@@ -60,7 +150,7 @@ test('Dossier phones and TV complete the case, including the interactive instrum
   t.host('STORY_NEXT');
   const solve = { type: 'SUBMIT_TWIST', phrase: 'SEIZE CHILD AT DAWN' };
   assert.throws(() => t.send('p5', solve));
-  t.send('p6', { type: 'SET_CIPHER_DIALS', dials: [7, 1, 6, 3] });
+  turnDials(t, [-3, 1, -4, 3]);
   assert.equal(t.send('p5', solve).ok, true);
   t.host('STORY_DISMISS');
   assert.equal(t.state.game.phase, 'ACT_3_ESCAPE_MAP');
@@ -84,6 +174,9 @@ test('Dossier phones and TV complete the case, including the interactive instrum
   const oldAction = t.command({ type: 'HOST_COMMAND', action: 'DEBRIEF_PREV' });
   t.host('RESET_ROOM', { matchId: 'second' });
   assert.equal(t.state.phase, 'lobby');
+  assert.deepEqual(t.state.game.archive, {});
+  assert.deepEqual(t.state.game.reports, {});
+  assert.equal(t.state.game.escapeState.watch, 1);
   assert.deepEqual(t.state.game.pinnedFindings, {});
   assert.equal(Object.keys(t.state.game.players).length, 6);
   assert.throws(() => t.send('host', oldAction), { code: 'stale_match' });
@@ -109,16 +202,128 @@ test('Dossier binds host controls and seats to the authenticated actor, with pha
   assert.throws(() => t.send('host', dispatch));
   assert.throws(() => t.send('p1', claim('A')));
   assert.throws(() => t.host('TOGGLE_FOG'));
-  t.send('p2', dispatch);
+  t.send('p1', dispatch);
+  t.send('p2', wax);
   t.host('COURIER_BURST_IN');
   assert.equal(Object.keys(t.state.game.pinnedFindings).length, 4);
   assert.equal(t.state.game.phase, 'TWIST_CIPHER');
+});
+
+test('Dossier counts active time through overtime and timer adjustments for solved and host-ended cases', () => {
+  const minute = 60_000;
+  for (const forced of [false, true]) {
+    const t = table();
+    t.open();
+    t.advance(8 * minute);
+    t.host('ADJUST_TIMER_PLUS5');
+    t.host('TOGGLE_PAUSE');
+    assert.equal(t.state.game.remainingMsWhenPaused, 52 * minute);
+    t.advance(4 * minute);
+    t.host('ADJUST_TIMER_MINUS5');
+    assert.equal(t.state.game.remainingMsWhenPaused, 47 * minute);
+    t.host('TOGGLE_PAUSE');
+    assert.equal(t.state.game.timerEndsAt, 1_000 + 59 * minute);
+
+    t.send('p1', dispatch);
+    t.send('p2', wax);
+    t.host('COURIER_BURST_IN');
+    t.host('STORY_DISMISS');
+    t.host('ADVANCE_PHASE');
+    t.host('STORY_DISMISS');
+    t.advance(49 * minute); // Two minutes past the deadline.
+    t.host('ADJUST_TIMER_PLUS5');
+    assert.equal(t.state.game.timerEndsAt, 1_000 + 66 * minute, 'Extra time starts when granted');
+    t.advance(7 * minute + 500);
+    if (forced) {
+      t.host('TOGGLE_PAUSE');
+      t.advance(3 * minute);
+      t.host('ADVANCE_PHASE');
+    } else {
+      t.send('p1', { type: 'SUBMIT_ESCAPE_PATH', pathNodes: route });
+      t.send('p2', { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: 13, myrrh: 26 });
+      t.send('p1', { type: 'SUBMIT_MAGI', road: 'RD-3', signal: 'AMBER-13' });
+    }
+    assert.equal(t.state.phase, 'finished');
+    assert.equal(t.state.game.remainingMsWhenPaused, 0);
+    assert.equal(t.state.game.completedElapsedMs, 64 * minute + 500);
+    assert.equal(t.state.game.activeSince, null);
+    t.host('RESET_ROOM', { matchId: 'fresh' });
+    assert.equal(t.state.game.completedElapsedMs, null);
+    assert.equal(t.state.game.elapsedMs, 0);
+  }
+});
+
+test('Dossier charges each hint tier once per ledger across clerks and clears it on reset', () => {
+  const t = table();
+  t.open();
+  t.send('p1', dispatch);
+  t.send('p2', wax);
+  for (const [stage, tier] of [['TRAY_C', 1], ['TRAY_C', 2], ['TRAY_C', 3], ['TRAY_A', 1]]) {
+    const hint = { type: 'LOG_HINT_USED', stage, tier };
+    t.send('p1', hint);
+    t.send('p2', hint);
+  }
+  assert.equal(t.state.game.hintsUsedCount, 4);
+  t.host('RESET_ROOM', { matchId: 'fresh' });
+  assert.equal(t.state.game.hintsUsedCount, 0);
+  assert.deepEqual(t.state.game.openedHints, []);
+});
+
+test('Dossier removes a departed signer’s unfinished report and lets the remaining clerks finish', () => {
+  for (const count of [2, 3]) {
+    const t = table(count);
+    t.open();
+    t.send('p2', wax);
+    assert.deepEqual(t.state.game.reports, { wax: 'p2' });
+    t.send('host', { type: 'HOST_KICK_PLAYER', targetPlayerId: 'p2' });
+    assert.deepEqual(t.state.game.reports, {});
+    assert.throws(() => t.send('p2', wax));
+    t.send('p1', dispatch);
+    assert.equal(t.state.game.phase, 'ACT_1_ONBOARDING');
+    const solo = count === 2;
+    if (!solo) assert.throws(() => t.send('p1', wax));
+    assert.equal(t.send(solo ? 'p1' : 'p3', wax).ok, true);
+    assert.equal(t.state.game.act1PinnedBy, solo ? 'Clerk p1' : 'Clerk p1 & Clerk p3');
+  }
+});
+
+test('Renumbering seats cannot give both reports to a single signer while a partner remains', () => {
+  for (const [signer, first, second] of [['p2', wax, dispatch], ['p3', dispatch, wax]]) {
+    const t = table(3);
+    t.open();
+    t.send(signer, first);
+    t.send('host', { type: 'HOST_KICK_PLAYER', targetPlayerId: 'p1' });
+    assert.throws(() => t.send(signer, second));
+    assert.equal(t.send(signer === 'p2' ? 'p3' : 'p2', second).ok, true);
+    assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
+  }
+});
+
+test('Five fast astrolabe taps accumulate, and a logged reading stays fixed for all clerks', () => {
+  const t = table();
+  t.open();
+  t.send('p1', dispatch);
+  t.send('p2', wax);
+  t.send('p2', claim('B'));
+  const clockwise = t.command({ type: 'STEP_ASTROLABE', step: 1 });
+  assert.throws(() => t.send('p1', clockwise));
+  t.send('p2', { type: 'STEP_ASTROLABE', step: -1 });
+  assert.equal(t.state.game.astrolabeRotationDeg, 345);
+  t.send('p2', clockwise);
+  for (let tap = 0; tap < 5; tap++) t.send('p2', clockwise);
+  assert.equal(t.state.game.astrolabeRotationDeg, 75);
+  t.send('p2', pin('B', 'B-31'));
+  assert.equal(engine.project(t.state, { role: 'player', playerId: 'p1' }).game.pinnedFindings.B.evidence, 105);
+  assert.throws(() => t.send('p2', clockwise));
+  assert.throws(() => t.send('p2', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: 0 }));
+  assert.throws(() => t.send('p1', claim('B')));
 });
 
 test('Dossier takeovers, independent claims and seat removal keep the clue split and desk ownership consistent', () => {
   const t = table(3);
   t.open();
   t.send('p1', dispatch);
+  t.send('p2', wax);
   const a = t.command(claim('A')), b = t.command(claim('B'));
   t.send('p1', a);
   assert.equal(engine.canRebaseAction(t.state, 'p2', a), false);
@@ -138,18 +343,19 @@ test('Dossier takeovers, independent claims and seat removal keep the clue split
 test('Dossier cooldown survives save and reload and never exposes attempt history or private feedback', () => {
   const t = table();
   t.open();
-  const wrong = { ...dispatch, dispatchId: 'DISP-14' };
+  const wrong = { ...dispatch, dispatchIds: ['DISP-14', 'DISP-53'] };
   t.send('p1', wrong);
   t.send('p1', wrong);
-  assert.equal(t.send('p2', wrong).cooldownMs, 15_000);
+  assert.equal(t.send('p1', wrong).cooldownMs, 15_000);
   const snapshot = JSON.parse(JSON.stringify(t.state));
-  assert.equal(engine.apply(snapshot, 'p2', t.command(dispatch), { now: 2_000 }).feedback.cooldownMs, 14_000);
+  assert.equal(engine.apply(snapshot, 'p1', t.command(dispatch), { now: 2_000 }).feedback.cooldownMs, 14_000);
   assert.deepEqual(engine.project(snapshot, { role: 'public' }), {});
   assert.deepEqual(engine.project(snapshot, { role: 'player', playerId: 'p4' }), {});
   const view = engine.project(snapshot, { role: 'host' }, { p2: { connected: false } });
   assert.equal(view.game.players.p2.connected, false);
   assert.equal(snapshot.game.players.p2.connected, true);
   assert.deepEqual(Object.keys(view).sort(), ['game', 'matchId', 'phaseId']);
+  assert.equal(t.send('p2', wax).ok, true, 'One team can keep solving during the other team’s cooldown');
   t.advance(15_000);
   assert.equal(t.send('p1', dispatch).ok, true);
 });
@@ -161,8 +367,14 @@ test('Dossier actions have canonical identities, strict shapes, bounded values a
     { type: 'JOIN_ROOM', name: 'Someone' },
     { type: 'HOST_COMMAND', action: 'UNKNOWN' },
     { type: 'SET_ASTROLABE_ROTATION', rotationDeg: NaN },
+    { type: 'STEP_ASTROLABE', step: 2 },
     { type: 'SET_CIPHER_DIALS', dials: [1, 1, 1, 10] },
-    { type: 'SET_CIPHER_DIALS', dials: [1, 1] },
+    { type: 'TURN_RING', ring: 4, step: 1 },
+    { type: 'TURN_RING', ring: 1, step: 3 },
+    { ...dispatch, dispatchIds: ['DISP-53', 'DISP-53'] },
+    { ...dispatch, slip: 'wax', dispatchIds: ['DISP-53'] },
+    { type: 'PIN_FINDING', tray: 'A', code: 'F-47' },
+    { type: 'RESTORE_RECORD', record: 'shelter', answer: 'x'.repeat(100) },
     { type: 'PREVIEW_ESCAPE_PATH', pathNodes: ['N0', 'N9'] },
     { type: 'SUBMIT_ESCAPE_PATH', pathNodes: ['N0', 'N3->N5->N8', 'N9'] },
     { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: '13', myrrh: 26 },
@@ -170,6 +382,6 @@ test('Dossier actions have canonical identities, strict shapes, bounded values a
     pin('__proto__', 'F-47'),
   ]) assert.throws(() => t.command(bad));
   const key = payload => engine.actionKey(t.command(payload));
-  assert.equal(key(dispatch), key({ dispatchId: ' disp-53 ', type: 'SUBMIT_ACT1' }));
-  assert.notEqual(key(dispatch), key({ ...dispatch, dispatchId: 'DISP-14' }));
+  assert.equal(key(dispatch), key({ ...dispatch, dispatchIds: [' disp-68 ', 'disp-53'] }));
+  assert.notEqual(key(dispatch), key({ ...dispatch, dispatchIds: ['DISP-14', 'DISP-53'] }));
 });

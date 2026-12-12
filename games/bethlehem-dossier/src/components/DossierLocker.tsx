@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useRef } from "react";
+import { DeskDialog } from "./DeskDialog";
 import { CARAVAN_CHESTS } from "../../shared/puzzleData";
 import type { RoomState, TrayId } from "../../shared/types";
 import { GiftChestIcon, TrayEmblemIcon } from "./art/PhoneAssets";
@@ -9,99 +10,88 @@ interface Props {
   onClose: () => void;
 }
 
+const ledgers: TrayId[] = ["A", "B", "C", "D"];
+
 export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
+  const pages = useRef<HTMLDivElement>(null);
+  const manifest = useRef<HTMLElement>(null);
+
   if (!open) return null;
+  const seal = state.pinnedFindings.D?.code;
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end bg-[#060C16]/85 backdrop-blur-sm">
-      <div className="desk-plate reg-corners max-h-[82vh] overflow-y-auto border-t-2 border-[#D89B2B] p-4 text-xs text-[#EFE3C8] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#D89B2B]/30 pb-2.5">
-          <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
-              Filed Records
-            </p>
-            <h3 className="font-display text-base font-bold uppercase tracking-[0.06em] text-[#F3E8CE]">
-              Case File &amp; Manifest
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="border border-[#EFE3C8]/30 px-3 py-1 font-mono text-[11px] uppercase text-[#F3E8CE] hover:border-[#D89B2B]"
-          >
-            Close
-          </button>
-        </div>
+    <DeskDialog label="Case file" onClose={onClose}
+      className="folio-sheet fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.25rem)] max-w-md overflow-hidden p-0 font-serif backdrop:bg-[#030811]/85"
+    >
+      <div className="flex max-h-[91dvh] flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-[#80262B] px-4 py-3">
+          <h2 className="text-[26px] leading-none font-bold text-[#80262B]">Case file</h2>
+          <button type="button" onClick={onClose} className="desk-key px-5">Close</button>
+        </header>
 
-        {/* 4 Logged Findings */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {(["A", "B", "C", "D"] as TrayId[]).map((t) => {
-            const pin = state.pinnedFindings[t];
-            return (
-              <div key={t} className="border border-[#D89B2B]/35 bg-[#060C16] p-2.5">
-                <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase text-[#D89B2B]">
-                  <span className="flex items-center gap-1.5">
-                    <TrayEmblemIcon tray={t} className="h-4 w-4 shrink-0" />
-                    Ledger {t}
-                  </span>
-                  <span className="text-[#F3E8CE] tabular-nums">{pin?.code ?? "—"}</span>
-                </div>
-                <div className="mt-1 font-serif text-xs text-[#DFCFAF]">
-                  {pin?.label ?? "Not pinned"}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Ledger D Recovered Caravan Manifest */}
-        <div className="mt-4 border border-[#D89B2B]/35 bg-[#060C16] p-3">
-          <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-1.5">
-            <h4 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#D89B2B]">
-              Caravan Manifest (Ledger D)
-            </h4>
-            <span className="font-mono text-[10px] text-[#DFCFAF] tabular-nums">6 Chests</span>
+        <div ref={pages} tabIndex={0} role="region" aria-label="Filed records"
+          className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-5 text-base leading-5">
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <h3 className="text-xl font-bold">Findings</h3>
+            <button type="button" className="min-h-11 font-semibold text-[#80262B] underline underline-offset-4"
+              onClick={() => { manifest.current?.scrollIntoView({ block: "start" }); manifest.current?.focus({ preventScroll: true }); }}>
+              See gifts ↓
+            </button>
           </div>
-          <div className="mt-2 divide-y divide-[#12213A]">
-            {CARAVAN_CHESTS.map((c) => {
-              const tare = c.gross - c.net;
-              const compromised = c.seal === "F-13";
+          <dl className="divide-y divide-[#433220]/25">
+            {ledgers.map(tray => {
+              const pin = state.pinnedFindings[tray];
               return (
-                <div
-                  key={c.id}
-                  className={`flex items-center gap-2 px-2 py-1.5 ${
-                    compromised ? "border-l-2 border-[#A62127] bg-[#5C1216]/35" : ""
-                  }`}
-                >
-                  <GiftChestIcon category={c.category} className="h-7 w-7 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate font-serif text-xs">
-                        <span className="font-mono font-bold text-[#D89B2B]">{c.id}</span>{" "}
-                        <span className="text-[#F3E8CE]">· {c.gift}</span>
-                      </span>
-                      <span className="shrink-0 font-mono text-[11px] font-bold text-[#F3E8CE]">[{c.seal}]</span>
-                    </div>
-                    <div className="font-mono text-[10px] tabular-nums">
-                      <span className="text-[#D89B2B]">Net {c.net}m</span>{" "}
-                      <span className="text-[#DFCFAF]">· Gross {c.gross}m (Tare {tare}m)</span>
-                    </div>
-                  </div>
+                <div key={tray} className="py-2">
+                  <dt className="flex items-center gap-2 text-lg font-semibold text-[#80262B]">
+                    <TrayEmblemIcon tray={tray} className="h-6 w-6 shrink-0" />
+                    Ledger {tray}
+                  </dt>
+                  <dd className="mt-1">
+                    {pin?.label ?? "Not yet filed"}
+                    {pin && tray === "A" && <p>Check the folio band at the first gate. The ridge lies at 195°.</p>}
+                    {pin && tray === "C" && <p>The family leaves N0 at this hour.</p>}
+                  </dd>
                 </div>
               );
             })}
-          </div>
-          <p className="mt-2 font-serif text-xs italic text-[#DFCFAF]">
-            Note: CHEST-5 bears tampered seal F-13. Sum the Net weights for each gift yourself.
-          </p>
-        </div>
+          </dl>
 
-        <div className="mt-3 space-y-1 border border-[#D89B2B]/25 bg-[#060C16] p-3 font-serif text-xs text-[#DFCFAF]">
-          <p><strong className="font-mono text-[11px] text-[#D89B2B]">Ledger A:</strong> Folio F-47 (Band F-41–F-60) · Bethlehem Ridge 195°</p>
-          <p><strong className="font-mono text-[11px] text-[#D89B2B]">Ledger B:</strong> Beacon B-31 at Azimuth 105° (Quadrature 195° − 90°)</p>
-          <p><strong className="font-mono text-[11px] text-[#D89B2B]">Ledger C:</strong> CAVE-06 at Hora VIII (Departure watch for N0)</p>
+          <section ref={manifest} tabIndex={-1} className="mt-3 border-t-2 border-[#80262B] pt-4">
+            <h3 className="text-2xl font-bold text-[#80262B]">Caravan manifest</h3>
+            <p className="mt-1">Ledger D records the weight of each gift in minas. Tare is the weight of its empty chest.</p>
+            <ol className="mt-2 divide-y divide-[#433220]/25 tabular-nums">
+              {CARAVAN_CHESTS.map(chest => {
+                const tampered = chest.seal === seal;
+                return (
+                  <li key={chest.id} className="py-3">
+                    <div className="flex items-center gap-2">
+                      <GiftChestIcon category={chest.category} className="h-10 w-10 shrink-0" />
+                      <div className="min-w-0">
+                        <h4 className="text-lg leading-5 font-bold">{chest.gift}</h4>
+                        <p className="text-[#533D2F]">{chest.id} · Seal {chest.seal}</p>
+                        {tampered && <p className="font-bold text-[#932328]">Tampered seal</p>}
+                      </div>
+                    </div>
+                    <p className="mt-1 flex flex-wrap justify-between gap-x-2">
+                      <strong>Net {chest.net}m</strong>
+                      <span>Gross {chest.gross}m</span>
+                      <span>Tare {chest.gross - chest.net}m</span>
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="border-t border-[#433220]/30 pt-3 italic">
+              Add the net weights of gold and myrrh separately. For frankincense, copy the digits from the tampered seal.
+            </p>
+            <button type="button" className="mt-2 min-h-11 font-semibold text-[#80262B] underline underline-offset-4"
+              onClick={() => { pages.current?.scrollTo(0, 0); pages.current?.focus({ preventScroll: true }); }}>
+              Back to findings ↑
+            </button>
+          </section>
         </div>
       </div>
-    </div>
+    </DeskDialog>
   );
 };

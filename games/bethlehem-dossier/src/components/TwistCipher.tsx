@@ -1,179 +1,132 @@
 import React from "react";
-import { TWIST_CIPHER, decodeWithDials } from "../../shared/puzzleData";
-import type { RoomState, TrayId } from "../../shared/types";
+import { cipherFor, decodeWithDials } from "../../shared/puzzleData";
+import type { RoomState } from "../../shared/types";
 import { sfx } from "../lib/sfx";
 
 interface Props {
   state: RoomState;
-  onChangeDials: (dials: [number, number, number, number]) => void;
+  onTurn: (index: number, step: -1 | 1) => void;
   onSubmit: (phrase: string) => void;
 }
 
-const DIAL_ACCENTS = [
-  "border-[#D89B2B] text-[#D89B2B]",
-  "border-[#F3E8CE]/75 text-[#F3E8CE]",
-  "border-[#A62127] text-[#F2C35F]",
-  "border-[#DFCFAF]/70 text-[#DFCFAF]"
-];
-
-const RING_COLORS = ["#D89B2B", "#F3E8CE", "#A62127", "#DFCFAF"];
-
-const ChevronGlyph: React.FC<{ direction: "up" | "down" }> = ({ direction }) => (
-  <svg viewBox="0 0 16 10" className="h-2.5 w-4" aria-hidden="true">
-    <polygon points={direction === "up" ? "8,1 15,9 1,9" : "1,1 15,1 8,9"} fill="currentColor" />
-  </svg>
+const TurnKey: React.FC<{ up?: boolean; ring: string; turn: () => void }> = ({ up, ring, turn }) => (
+  <button
+    type="button"
+    aria-label={`${up ? "Increase" : "Decrease"} Ring ${ring}`}
+    onClick={turn}
+    className="group flex min-h-11 w-full touch-manipulation items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-[#fff7dc]"
+  >
+    <span className="flex h-8 w-4/5 max-w-16 items-center justify-center rounded-[6px] bg-linear-to-b from-[#344256] to-[#101927] text-[#ffe1a0] shadow-[inset_0_1px_1px_#b2a588,0_2px_0_#070c14,0_3px_2px_#432403] group-hover:brightness-125 group-active:translate-y-[2px] group-active:shadow-[inset_0_2px_5px_#030914]">
+      <svg viewBox="0 0 32 14" className={`h-4 w-9 ${up ? "" : "rotate-180"}`} fill="currentColor" aria-hidden="true">
+        <path d="M5 12 16 2l11 10-11-4Z" />
+        <path d="M0 7h4m24 0h4" stroke="currentColor" opacity=".6" />
+      </svg>
+    </span>
+  </button>
 );
 
-const DRUM_NOTCH_ROWS = [12, 20, 28, 45, 53, 61];
-
-const TumblerDrum: React.FC<{ value: number; ringColor: string }> = ({ value, ringColor }) => {
-  const above = (value + 1) % 10;
-  const below = (value + 9) % 10;
+const Tumbler: React.FC<{ value: number }> = ({ value }) => {
+  const brass = React.useId();
   return (
-    <svg viewBox="0 0 60 72" className="my-1.5 h-[72px] w-full max-w-[64px]" aria-hidden="true">
+    <svg viewBox="0 0 68 94" className="w-full max-w-[78px]" aria-hidden="true">
       <defs>
-        <linearGradient id="tumbler-drum" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#060D18" />
-          <stop offset="30%" stopColor="#16284A" />
-          <stop offset="50%" stopColor="#1B3156" />
-          <stop offset="70%" stopColor="#16284A" />
-          <stop offset="100%" stopColor="#060D18" />
+        <linearGradient id={brass} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="#2e190f" />
+          <stop offset=".16" stopColor="#b88039" />
+          <stop offset=".30" stopColor="#ffe3a0" />
+          <stop offset=".39" stopColor="#ffefbe" />
+          <stop offset=".60" stopColor="#edc377" />
+          <stop offset=".77" stopColor="#b77b35" />
+          <stop offset=".96" stopColor="#513019" />
+          <stop offset="1" stopColor="#28160c" />
         </linearGradient>
       </defs>
-
-      <rect x="8" y="4" width="44" height="64" fill="url(#tumbler-drum)" stroke="#D89B2B" strokeWidth="1.2" />
-      <rect x="8" y="4" width="44" height="4" fill={ringColor} />
-      <rect x="8" y="64" width="44" height="4" fill={ringColor} />
-
-      {DRUM_NOTCH_ROWS.map((y) => (
-        <g key={y} fill="#D89B2B">
-          <polygon points={`8,${y - 2.5} 3,${y} 8,${y + 2.5}`} />
-          <polygon points={`52,${y - 2.5} 57,${y} 52,${y + 2.5}`} />
-        </g>
-      ))}
-
-      <g key={value} className="anim-tumbler" fontFamily="'IBM Plex Mono', monospace" fontWeight="700" textAnchor="middle">
-        <text x="30" y="19" fontSize="10" fill="#F3E8CE" fillOpacity="0.28">
-          {above}
-        </text>
-        <text x="30" y="44" fontSize="22" fill="#F3E8CE">
-          {value}
-        </text>
-        <text x="30" y="62" fontSize="10" fill="#F3E8CE" fillOpacity="0.28">
-          {below}
-        </text>
+      <rect x="5" y="1" width="58" height="92" rx="5" fill={`url(#${brass})`} stroke="#180e08" strokeWidth="2" />
+      {/* Scored edges and the red index marks stay fixed as the numbers roll. */}
+      <path d="M10 3v88m48-88v88" stroke="#522c0c" opacity=".7" />
+      <path d="M11 3v88m48-88v88" stroke="#fff3af" opacity=".6" />
+      <path d="M8 5v84m52-84v84" stroke="#2b1509" strokeWidth="4" strokeDasharray="1 3" opacity=".6" />
+      <path d="M12 24h44M12 70h44" stroke="#542e13" opacity=".55" />
+      <path d="M12 25h44M12 71h44" stroke="#fff4cb" opacity=".6" />
+      <path d="M5 41v12l12-6Zm58 0v12l-12-6Z" fill="#a11e1b" stroke="#ffe8ad" strokeWidth=".9" />
+      <g key={value} className="anim-tumbler" textAnchor="middle" fontFamily="Georgia, serif" fontWeight="bold" fill="#291707">
+        <text x="34" y="20" fontSize="19" opacity=".75">{(value + 1) % 10}</text>
+        <text x="34" y="62" fontSize="40" fill="#fff1bf">{value}</text>
+        <text x="34" y="60.5" fontSize="40">{value}</text>
+        <text x="34" y="88" fontSize="19" opacity=".75">{(value + 9) % 10}</text>
       </g>
-
-      <rect x="11" y="24" width="38" height="25" fill="none" stroke="#F2C35F" strokeWidth="1.6" />
-      <polygon points="11,36.5 6,33 6,40" fill="#A62127" />
-      <polygon points="49,36.5 54,33 54,40" fill="#A62127" />
     </svg>
   );
 };
 
-export const TwistCipher: React.FC<Props> = ({ state, onChangeDials, onSubmit }) => {
+export const TwistCipher: React.FC<Props> = ({ state, onTurn, onSubmit }) => {
   const dials = state.cipherDials ?? [0, 0, 0, 0];
-  const decoded = decodeWithDials(TWIST_CIPHER.ciphertext, dials);
+  const { ciphertext, order } = cipherFor(state.escapeState.watch);
+  const decoded = decodeWithDials(ciphertext, dials);
 
-  const stepDial = (idx: number, delta: number) => {
+  const stepDial = (idx: number, delta: -1 | 1) => {
     sfx.play("click");
-    const next: [number, number, number, number] = [...dials] as [number, number, number, number];
-    next[idx] = ((next[idx] + delta) % 10 + 10) % 10;
-    onChangeDials(next);
+    onTurn(idx, delta);
   };
 
   return (
-    <div className="desk-plate reg-corners space-y-4 border-[#A62127]/75 p-4 text-xs text-[#EFE3C8]">
-      <div className="flex items-start justify-between border-b border-[#A62127]/45 pb-2.5">
-        <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#F87171]">
-            Red-Wax Annex · Order #9
-          </p>
-          <h2 className="font-display text-base font-bold uppercase tracking-[0.06em] text-[#F3E8CE]">
-            Brass Four-Ring Cipher Box
-          </h2>
-        </div>
-        <span className="border border-[#D89B2B]/60 bg-[#060C16] px-2 py-1 font-mono text-[10px] font-bold uppercase text-[#D89B2B]">
-          Sealed
-        </span>
-      </div>
-
-      <p className="font-serif text-sm italic text-[#DFCFAF]">
-        Engraved Rule: Dial the final digit of Ledgers A, B, C, and D in order to turn the four brass rings backward.
+    <section className="mx-auto max-w-[26rem] text-center font-serif text-[#f7ead0]">
+      <h2 className="text-2xl font-bold leading-7">The Four-Ring Cipher</h2>
+      <p className="mx-auto mt-1 max-w-[21rem] text-balance text-base leading-5 text-[#e3d1af]">
+        Set each ring to the last digit of its code. You can turn different rings together.
       </p>
 
-      {/* Logged Findings Strip */}
-      <div className="grid grid-cols-4 gap-1.5">
-        {(["A", "B", "C", "D"] as TrayId[]).map((t, i) => (
-          <div key={t} className={`border bg-[#060C16] p-1.5 text-center ${DIAL_ACCENTS[i]}`}>
-            <div className="font-mono text-[10px] opacity-80">Ledger {t}</div>
-            <div className="font-mono text-xs font-bold text-[#F3E8CE] tabular-nums">
-              {state.pinnedFindings[t]?.code ?? "—"}
-            </div>
-          </div>
+      <div className="relative mt-3 rounded-2xl bg-[linear-gradient(110deg,#9a6226,#ebc886_21%,#b88443_52%,#ebc381_75%,#94602a)] px-3 pt-2.5 pb-3 text-[#2e1c0b] shadow-[inset_0_2px_1px_#fff0bd,inset_0_-3px_2px_#593010,0_4px_0_#382316,0_9px_16px_#0009]">
+        {["left-2 top-2", "right-2 top-2", "bottom-2 left-2", "bottom-2 right-2"].map((corner) => (
+          <svg key={corner} viewBox="0 0 12 12" aria-hidden="true" className={`absolute size-2.5 ${corner}`}>
+            <circle cx="6" cy="6.5" r="5.3" fill="#ffdf94" />
+            <circle cx="6" cy="5.5" r="4.8" fill="#b78746" stroke="#523219" strokeWidth="1.4" />
+            <path d="m3 8 6-5" stroke="#3c230d" strokeWidth="1.5" />
+          </svg>
         ))}
-      </div>
-
-      {/* 4 Brass Tumblers */}
-      <div className="grid grid-cols-4 gap-2">
-        {(["A", "B", "C", "D"] as TrayId[]).map((t, idx) => (
-          <div
-            key={t}
-            className="flex flex-col items-center border border-[#D89B2B]/55 bg-[#060C16] p-2"
-          >
-            <span className="font-mono text-[10px] font-bold uppercase text-[#D89B2B]">Ring {t}</span>
-            <button
-              type="button"
-              onClick={() => stepDial(idx, 1)}
-              className="mt-1 flex w-full justify-center bg-[#12213A] py-1.5 text-[#F3E8CE] hover:bg-[#D89B2B] hover:text-[#070E1A]"
-              aria-label={`Increase Ring ${t}`}
-            >
-              <ChevronGlyph direction="up" />
-            </button>
-            <TumblerDrum value={dials[idx]} ringColor={RING_COLORS[idx]} />
-            <button
-              type="button"
-              onClick={() => stepDial(idx, -1)}
-              className="flex w-full justify-center bg-[#12213A] py-1.5 text-[#F3E8CE] hover:bg-[#D89B2B] hover:text-[#070E1A]"
-              aria-label={`Decrease Ring ${t}`}
-            >
-              <ChevronGlyph direction="down" />
-            </button>
+        <div className="relative grid grid-cols-4">
+          {/* One continuous recessed channel connects all four drums. */}
+          <div aria-hidden="true" className="absolute inset-x-0 top-21 bottom-11 flex items-center rounded-lg bg-[#1d1512] shadow-[inset_0_5px_8px_#000,0_1px_1px_#ffe1a3]">
+            <span className="h-5 w-full bg-[linear-gradient(#40240e,#d3aa68_34%,#6f4720_68%,#2a1609)]" />
           </div>
-        ))}
-      </div>
-
-      {/* Decoded Tumbler Readout */}
-      <div className="border border-[#D89B2B]/35 bg-[#060C16] p-3">
-        <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-          Tumbler Readout
-        </div>
-        <div className="flex flex-wrap justify-center gap-1">
-          {decoded.split("").map((ch, i) => {
-            if (ch === " ") {
-              return <span key={i} className="w-2.5" />;
-            }
-            const ringIdx = decoded.slice(0, i).replaceAll(" ", "").length % 4;
+          {order.map((ring, idx) => {
+            const code = state.pinnedFindings[ring]?.code ?? "—";
             return (
-              <div
-                key={i}
-                className="flex w-6 flex-col items-center overflow-hidden border border-[#D89B2B]/35 bg-[#0B1628] pt-1"
-              >
-                <span className="font-mono text-sm font-bold text-[#F3E8CE]">{ch}</span>
-                <span className="mt-1 h-1 w-full" style={{ backgroundColor: RING_COLORS[ringIdx] }} />
+              <div key={ring} className="relative flex flex-col items-center" role="group" aria-label={`Ring ${ring}, ledger ${code}`}>
+                <div className="h-10 whitespace-nowrap [text-shadow:0_1px_#ffebb677]">
+                  <div className="text-base font-bold leading-5">Ring {ring}</div>
+                  <div className="font-mono text-[13px] font-semibold leading-5">
+                    {code.slice(0, -1)}<strong className="text-[15px] text-[#711614]">{code.slice(-1)}</strong>
+                  </div>
+                </div>
+                <TurnKey up ring={ring} turn={() => stepDial(idx, 1)} />
+                <span className="sr-only" aria-live="polite" aria-atomic="true">Ring {ring} reads {dials[idx]}</span>
+                <Tumbler value={dials[idx]} />
+                <TurnKey ring={ring} turn={() => stepDial(idx, -1)} />
               </div>
             );
           })}
         </div>
       </div>
 
+      <div className="relative mx-6 -mt-2 h-1.5 rounded-full bg-[#25160c] shadow-[0_1px_1px_#f9d78f,inset_0_2px_2px_#000]" />
+      <div className="relative mx-7 -mt-1 drop-shadow-[0_4px_3px_#0008]">
+        <div className="bg-[linear-gradient(#998368,#ede1c2_13%,#fff5d9_62%,#ebd9b5)] px-1 pt-3 pb-2.5 font-mono text-[clamp(15px,5vw,22px)] font-bold tracking-[0.055em] text-[#242332] [clip-path:polygon(0_0,100%_0,100%_94%,94%_98%,90%_94%,86%_100%,81%_96%,75%_99%,70%_94%,62%_98%,56%_92%,50%_99%,42%_95%,36%_98%,30%_93%,18%_99%,14%_95%,8%_98%,0_94%)]">
+          <span className="sr-only">Decoded message </span>{decoded}
+        </div>
+      </div>
+
       <button
         type="button"
         onClick={() => onSubmit(decoded)}
-        className="wax-btn w-full py-3 font-display text-xs font-bold uppercase tracking-[0.14em]"
+        className="wax-btn mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 py-2 font-serif text-lg font-semibold"
       >
-        Break Red Seal ({decoded})
+        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M12 2C16 3 18 2 20 6s3 6 1 10-5 6-10 6c-4 0-8-3-9-8S4 6 6 4s4-2 6-2Z" />
+          <path d="M10 5a7 7 0 0 0-2 13m6-12a7 7 0 0 1 2 12M15 2l-5 10h4l-4 10" />
+        </svg>
+        <span>Break Red Seal<span className="sr-only"> ({decoded})</span></span>
       </button>
-    </div>
+    </section>
   );
 };

@@ -1,0 +1,70 @@
+import { ESCAPE_NODES, type EscapeNode } from "./puzzleData";
+
+// Repeat cases change the sentries' shifts, never the roads or travel times.
+// A quiet first gate can still turn a traveller back for the wrong folio.
+const shifts: Record<number, Record<string, string[]>> = {
+  1: { N1: ["Hora X"], N5: ["Hora X"], N6: ["Hora XI"] },
+  2: { N2: ["Hora X"], N7: ["Hora X"], N8: ["Hora XI"] }
+};
+
+export function patrolNodes(watch: number = 0): EscapeNode[] {
+  const changes = shifts[watch];
+  if (!changes) return ESCAPE_NODES;
+  return ESCAPE_NODES.map(node =>
+    changes[node.id] ? { ...node, patrolledHoras: changes[node.id] } : node
+  );
+}
+
+export function patrolSchedule(watch: number = 0) {
+  return patrolNodes(watch).filter(node => node.layer > 0).map(node => ({
+    nodeId: node.id,
+    location: node.name,
+    patrolHours: node.patrolledHoras.join(", ") || "None before dawn",
+    note: node.patrolNote
+  }));
+}
+
+function admits(band: string, folio: string) {
+  const range = /^F-(\d+)–F-(\d+)$/.exec(band);
+  const number = Number(/^F-(\d+)$/.exec(folio)?.[1]);
+  return Boolean(range && Number(range[1]) <= number && number <= Number(range[2]));
+}
+
+/** The server checks each leg using the same map and rota shown to players. */
+export function checkRoute(pathNodes: string[], fogActive: boolean, watch: number = 0, folio = "F-47") {
+  const nodes = patrolNodes(watch);
+  const start = nodes.find(node => node.layer === 0)!;
+  const border = nodes.find(node => !node.next.length)!;
+  if (pathNodes.length !== border.layer + 1 || pathNodes[0] !== start.id || pathNodes[border.layer] !== border.id) {
+    return { ok: false, message: `Plot every leg from ${start.id} to ${border.id} before sending the route.` };
+  }
+
+  let current = start;
+  let hiddenFrom: string | undefined;
+  for (let leg = 1; leg < pathNodes.length; leg++) {
+    const next = nodes.find(node => node.id === pathNodes[leg]);
+    if (!next || !current.next.includes(next.id) || next.layer !== leg) {
+      return { ok: false, message: `Follow a marked road out of ${current.id}.` };
+    }
+    if (next.band && !admits(next.band, folio)) {
+      return { ok: false, message: `${next.id} refused folio ${folio}. Match Ledger A to the band at the first gate.` };
+    }
+    // Each layer is exactly one hour from the last, starting at Hora VIII.
+    if (next.patrolledHoras.includes(next.hora)) {
+      if (!fogActive || hiddenFrom) {
+        const hint = hiddenFrom
+          ? `The mist already hid you at ${hiddenFrom}. It covers only one crossing.`
+          : "Compare your arrival at each stop with the patrol schedule.";
+        return { ok: false, message: `Patrol at ${next.id} during ${next.hora}. ${hint}` };
+      }
+      hiddenFrom = next.id;
+    }
+    current = next;
+  }
+  return {
+    ok: true,
+    message: hiddenFrom
+      ? `The mist hid the family at ${hiddenFrom}. They reached the ${border.name} safely.`
+      : `The family reached the ${border.name} at ${border.hora} without meeting a patrol.`
+  };
+}
