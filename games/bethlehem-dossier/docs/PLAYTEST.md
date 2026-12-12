@@ -43,7 +43,21 @@ The first two-seat browser case turns back after a patrol and joins the grain ca
 
 In The Linen Thread, turn the cipher’s first drum three places up and back. Check both the reading and the clerk’s name on the TV. In the separate six-seat recording, one clerk hands off a desk, four operate the instruments and two restore the archive records. The Clay Sparrow has a two-phone test with a host reload, a 320 × 568 phone and a grain cart crossing.
 
-The TV music uses the shared arcade audio engine. Five movements cover the desk, cipher, flight, crossing and discussion. The score spans 184 bars. Browser checks covered the music, mute controls and pause/resume. The 16 effects include new sounds for the instruments. Phones start quiet. The seven-screen recording takes audio from the TV’s master output. Loudness is adjusted for the recording.
+## Listening pass
+
+The TV plays *Thread of Light* through Sofa Arcade’s shared Web Audio engine. Its 184 bars share a 6/8 pulse at 54 dotted-quarter beats per minute. The game synthesizes the instruments locally. Phones start quiet.
+
+| Cue | Listen for |
+| --- | --- |
+| The Night Watch | A flute call over lute and bowed strings while the clerks read |
+| The Red Seal | Pairs of short plucks around the cipher clicks |
+| Beyond the Ridge | Frame drum and a faster melody on the flight south |
+| Across the Brook | Open fifths as the table reads its letters |
+| Light on the Hills | The opening tune returns in D major during the discussion |
+
+Let a note ring while a clerk submits the last finding. The cipher should take over on the next available downbeat without cutting the note short. Repeat with a quick story skip. Pause and resume, mute music and effects separately and check that no second clock starts. Listen for a spike when muting just before an attack. On a phone, enabling effects should leave the music on the TV.
+
+The original TV recording had long gaps and a plucked note beneath nearly every flute attack. The current score keeps a bowed part under the rests. Page turns use a short rustle so they do not compete with the melody. The seven-screen recording takes audio from the TV’s master output. Loudness is adjusted for the recording.
 
 Additional fault checks used a temporary SQLite database, delayed responses, offline browser contexts, a host process restart, and a phone that lost its seat while disconnected. These are simulated faults on a single computer.
 

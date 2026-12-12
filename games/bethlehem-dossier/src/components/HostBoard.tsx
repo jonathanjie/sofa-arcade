@@ -130,12 +130,10 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   const cue: MusicCue = state.phase === "DEBRIEF_HISTORICITY" && state.storySlide ? "crossing"
     : state.paused && state.phase !== "DEBRIEF_HISTORICITY" ? "silent" : cueForPhase(state.phase);
   const lastPhase = useRef(state.phase);
-  useEffect(() => {
-    setCue(cue);
-    return () => setCue("silent");
-  }, [cue]);
-  // Changing scores stops all voices. Play the punctuation on the new score
-  // and never replay it when a host reloads a saved case.
+  // Only an actual pause or unmount should stop the shared music clock.
+  useEffect(() => { setCue(cue); }, [cue]);
+  useEffect(() => () => setCue("silent"), []);
+  // Play the punctuation once, without replaying it on a saved-game reload.
   useEffect(() => {
     if (lastPhase.current === state.phase) return;
     lastPhase.current = state.phase;

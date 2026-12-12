@@ -150,12 +150,158 @@ function attach(source, envelope, extraNodes, kind, at, duration) {
   source.stop(at + duration);
 }
 
+// Chamber voices opt into a common acoustic space. Build its stereo impulse
+// on the first note, so the menu, phones and other games pay no rendering cost.
+const waves = {
+  viol: [0, 1, .5, .24, .2, .14, .085, .052, .04, .03, .02, .019, .008],
+  lute: [0, 1, .52, .28, .09, -.06, -.1, -.07, -.03, .02, .045, .04, .02],
+  flute: [0, 1, .27, .16, .055, .042, .024, .01],
+  frame: [0, 1, .39, .11, .035],
+};
+const waveCache = new Map();
+let brushNoise = null;
+let impulse = null;
+let chamber = null;
+// Fixed seed so the timbre is independent of the game's random stream.
+function noiseSource() {
+  let seed = 619;
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 2147483648 - 1;
+  };
+}
+
+function roomSend() {
+  if (chamber || !context.createConvolver) return chamber;
+  if (!impulse) {
+    const rate = context.sampleRate;
+    impulse = context.createBuffer(2, Math.ceil(2.1 * rate), rate);
+    // Scattered reflections lose their high frequencies on the way back.
+    const noise = noiseSource();
+    for (let channel = 0; channel < 2; channel++) {
+      const data = impulse.getChannelData(channel);
+      let shade = 0;
+      for (let i = Math.floor(.023 * rate); i < data.length; i++) {
+        shade = .74 * shade + .26 * noise();
+        data[i] = shade * Math.exp(-3.4 * i / rate);
+      }
+    }
+  }
+  chamber = context.createConvolver();
+  chamber.buffer = impulse;
+  chamber.connect(musicBus);
+  return chamber;
+}
+
+function chamberTone(instrument, frequency, at, duration, level) {
+  if (!waveCache.has(instrument)) {
+    const partials = new Float32Array(waves[instrument]);
+    waveCache.set(instrument, context.createPeriodicWave(new Float32Array(partials.length), partials));
+  }
+  const bow = instrument === 'viol';
+  const wind = instrument === 'flute';
+  const lute = instrument === 'lute';
+  const drum = instrument === 'frame';
+  const room = roomSend();
+  // Two players with different bow speeds. The flute enters slightly under
+  // pitch and adds a little vibrato once the breath has settled.
+  for (const side of bow ? [-1, 1] : [0]) {
+    const source = context.createOscillator();
+    source.setPeriodicWave(waveCache.get(instrument));
+    const filter = context.createBiquadFilter();
+    const envelope = context.createGain();
+    envelope.gain.value = .0001;
+    const nodes = [filter];
+    const peak = level * (bow ? .63 : lute ? .83 : 1);
+    const attack = Math.min(duration * .34, bow ? .58 : wind ? .097 : .008);
+    const length = duration + (bow ? .74 : wind ? .34 : .06);
+    const center = frequency * (1 + side * .0031);
+    source.frequency.setValueAtTime(center * (wind ? .992 : drum ? 1.56 : lute ? 1.004 : 1), at);
+    source.frequency.exponentialRampToValueAtTime(center, at + attack + .045);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(bow ? 1350 : wind ? 3200 : drum ? 510 : 6400, at);
+    const gain = envelope.gain;
+    gain.setValueAtTime(.0001, at);
+    gain.linearRampToValueAtTime(peak, at + attack);
+    if (bow || wind) {
+      const speed = wind ? 4.85 : 4.25 + .38 * side;
+      for (let t = .22; t < duration; t += .5 / speed) {
+        const bend = Math.sin(t * speed * 2 * Math.PI + side) * Math.min(1, t * 2);
+        source.frequency.linearRampToValueAtTime(center * (1 + bend * .004), at + t);
+      }
+      gain.linearRampToValueAtTime(peak * (bow ? .86 : .78), at + duration * .64);
+      gain.linearRampToValueAtTime(peak * .48, at + duration);
+    } else {
+      // Finger noise dies out long before the soundboard stops ringing.
+      filter.frequency.exponentialRampToValueAtTime(drum ? 105 : Math.max(620, frequency * 1.7), at + duration * .14);
+      gain.exponentialRampToValueAtTime(peak * .31, at + duration * .19);
+      gain.exponentialRampToValueAtTime(peak * .075, at + duration * .74);
+    }
+    gain.exponentialRampToValueAtTime(.0001, at + length);
+    source.connect(filter);
+    filter.connect(envelope);
+    let output = envelope;
+    if (context.createStereoPanner && !drum) {
+      const pan = context.createStereoPanner();
+      pan.pan.value = bow ? .45 * side : wind ? .12 : -.21;
+      nodes.push(pan);
+      envelope.connect(pan);
+      output = pan;
+    }
+    output.connect(musicBus);
+    if (room && !drum) {
+      const send = context.createGain();
+      send.gain.value = wind ? .65 : lute ? .46 : .40;
+      nodes.push(send);
+      output.connect(send);
+      send.connect(room);
+    }
+    attach(source, envelope, nodes, 'music', at, length + .025);
+  }
+}
+
+// A brief band of noise gives paper and moving metal a texture without
+// assigning a competing pitch to every input. Reuse one short noise buffer.
+function brush(frequency, at, duration, level) {
+  if (!brushNoise) {
+    brushNoise = context.createBuffer(1, Math.ceil(context.sampleRate * .35), context.sampleRate);
+    const data = brushNoise.getChannelData(0);
+    const noise = noiseSource();
+    for (let i = 0; i < data.length; i++) data[i] = noise();
+  }
+  const source = context.createBufferSource();
+  source.buffer = brushNoise;
+  const filter = context.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(frequency, at);
+  filter.frequency.exponentialRampToValueAtTime(frequency * .65, at + duration);
+  const envelope = context.createGain();
+  envelope.gain.value = .0001;
+  envelope.gain.setValueAtTime(.0001, at);
+  envelope.gain.linearRampToValueAtTime(level, at + duration * .21);
+  envelope.gain.exponentialRampToValueAtTime(.0001, at + duration);
+  source.connect(filter);
+  filter.connect(envelope);
+  envelope.connect(effectsBus);
+  attach(source, envelope, [filter], 'effect', at, duration + .015);
+}
+
 function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music') {
   // Authored zero-level events are rests. Web Audio exponential ramps cannot
   // target zero, and a rest does not need an oscillator or a scheduler voice.
   if (!context || !Number.isFinite(pitch) || !Number.isFinite(level) || level <= 0) return;
+  if (kind === 'effect' && instrument === 'brush' && context.createBufferSource) {
+    brush(midi(pitch), at, duration, level);
+    return;
+  }
+  if (kind === 'music' && Object.hasOwn(waves, instrument) && context.createPeriodicWave) {
+    chamberTone(instrument, midi(pitch), at, duration, level);
+    return;
+  }
   const source = context.createOscillator();
   const envelope = context.createGain();
+  // Cancelling a future attack must never expose the default gain of 1.
+  envelope.gain.value = .0001;
   const filter = context.createBiquadFilter();
   const isLead = instrument === 'woodwind';
   const isBass = instrument === 'bass';
@@ -189,6 +335,7 @@ function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music') {
   if (instrument === 'bell') {
     const harmonic = context.createOscillator();
     const gain = context.createGain();
+    gain.gain.value = .0001;
     harmonic.type = 'sine';
     harmonic.frequency.setValueAtTime(frequency * 2, at);
     gain.gain.setValueAtTime(0.0001, at);
@@ -205,8 +352,10 @@ function stopVoices(kind) {
   voices.forEach(voice => {
     if (kind && voice.kind !== kind) return;
     try {
-      voice.envelope.gain.cancelScheduledValues(context.currentTime);
-      voice.envelope.gain.setTargetAtTime(0.0001, context.currentTime, 0.008);
+      const gain = voice.envelope.gain;
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(context.currentTime);
+      else gain.cancelScheduledValues(context.currentTime);
+      gain.setTargetAtTime(0.0001, context.currentTime, 0.008);
       voice.source.stop(context.currentTime + 0.04);
     } catch {}
   });
@@ -222,6 +371,9 @@ function stopClock() {
   nextBarTime = 0;
   ramp(musicBus?.gain, 0);
   stopVoices('music');
+  // Clear the room tail on a real pause or a change of game.
+  chamber?.disconnect();
+  chamber = null;
 }
 
 function arrangement() {
@@ -356,8 +508,16 @@ export const audio = Object.freeze({
       next = { id, score, eventsForBar: module.eventsForBar, eventsForEffect: typeof module.eventsForEffect === 'function' ? module.eventsForEffect : null };
     }
     if (soundtrack.id === next.id && soundtrack.score === next.score) return;
-    stopClock();
-    stopVoices('effect');
+    // Movements of one suite share a downbeat. Finish the bar already in
+    // flight (including its release tails), then start the new first bar.
+    // A second choice before then replaces the first without queuing a cut.
+    const suite = next.score.suite;
+    const continueBar = timer !== null && running() && musicEnabled() && soundtrack.id === next.id &&
+      typeof suite === 'string' && suite.length > 0 && suite === soundtrack.score.suite;
+    if (!continueBar) {
+      stopClock();
+      stopVoices('effect');
+    }
     soundtrack = next;
     barCursor = 0;
     lastScheduledBar = 0;

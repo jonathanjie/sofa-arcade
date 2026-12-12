@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { transform } from 'esbuild';
 import { loadOddLaws } from '../../ui/collection-load.mjs';
 
 /** Capture scheduled notes and graph lifetimes, not an implementation snapshot. */
@@ -13,6 +14,7 @@ function audioEnvironment(t) {
     cancelScheduledValues() {},
     setTargetAtTime(value, at, duration) { this.events.push({ value, at, duration }); },
     setValueAtTime(value, at) { this.events.push({ value, at }); },
+    linearRampToValueAtTime(value, at) { this.events.push({ value, at }); },
     exponentialRampToValueAtTime(value, at) { assert.ok(value > 0, 'Web Audio exponential targets must be positive'); this.events.push({ value, at }); },
   });
   const node = () => ({ connect() {}, disconnect() {}, gain: parameter(), frequency: parameter() });
@@ -149,6 +151,115 @@ test('collection scores share one graph and clock, respect host/phone preference
   restored.setContext({ role: 'player' });
   assert.equal(restored.getSettings().effects, true);
   assert.equal(env.contexts.length, 1, 'relaunch does not play without another gesture');
+});
+
+test('the five Dossier cues share a pulse, play complete loops and keep music off phones', async t => {
+  const env = audioEnvironment(t);
+  t.mock.method(globalThis, 'setInterval', fn => { env.intervals.add(fn); return fn; });
+  t.mock.method(globalThis, 'clearInterval', fn => env.intervals.delete(fn));
+  const { audio } = await import(`../../ui/audio.js?integration=dossier-${Date.now()}`);
+  t.after(() => audio.dispose());
+  const source = await readFile(new URL('../../games/bethlehem-dossier/src/lib/soundtrack.ts', import.meta.url), 'utf8');
+  const { code } = await transform(source, { loader: 'ts', format: 'esm' });
+  const { bindAudio, setCue } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  let current;
+  const api = { ...audio, setScore(id, score) { current = score; audio.setScore(id, score); } };
+  const leave = bindAudio(api, 'host');
+  await audio.unlock();
+  assert.equal(env.intervals.size, 0, 'lobby is quiet');
+  const [context] = env.contexts;
+  const { bpm, beatsPerBar } = current.SCORE;
+  const duration = beatsPerBar * 60 / bpm;
+  setCue('warroom');
+  const [tick] = env.intervals;
+  const titles = new Set();
+  for (const cue of ['warroom', 'twist', 'escape', 'crossing', 'dawn']) {
+    setCue(cue);
+    const { SCORE, eventsForBar } = current;
+    titles.add(SCORE.title);
+    assert.deepEqual([SCORE.bpm, SCORE.beatsPerBar], [bpm, beatsPerBar]);
+    assert.deepEqual([...env.intervals], [tick], 'a cue change must preserve the clock');
+    for (let i = 0; i < SCORE.bars.length; i++) {
+      const notes = eventsForBar(i);
+      assert.ok(notes.some(n => n.beat === 0 && n.duration >= beatsPerBar - .1), 'a held part supports every bar');
+      for (const n of notes) {
+        assert.ok(n.beat >= 0 && n.beat < beatsPerBar && n.duration > 0);
+        assert.ok(n.pitch > 0 && n.pitch < 128 && n.level > 0 && n.level < .3);
+      }
+      const before = context.oscillators.length;
+      context.currentTime += duration;
+      tick();
+      assert.ok(context.oscillators.length > before);
+    }
+  }
+  assert.equal(titles.size, 5);
+  setCue('silent');
+  assert.equal(env.intervals.size, 0);
+  leave();
+  const phone = bindAudio(api, 'join');
+  setCue('escape');
+  assert.equal(env.intervals.size, 0);
+  assert.equal(audio.getSettings().effects, false);
+  phone();
+});
+
+test('only movements in the same game and suite share the clock and change on the next downbeat', async t => {
+  const env = audioEnvironment(t);
+  t.mock.method(globalThis, 'setInterval', fn => { const handle = { fn }; env.intervals.add(handle); return handle; });
+  t.mock.method(globalThis, 'clearInterval', handle => env.intervals.delete(handle));
+  const { audio } = await import(`../../ui/audio.js?integration=suite-${Date.now()}`);
+  t.after(() => audio.dispose());
+  const bars = [];
+  const note = { instrument: 'pizzicato', pitch: 69, beat: 0, duration: 4, level: .1 };
+  const score = (title, suite, bpm = 120) => ({
+    SCORE: { title, bpm, beatsPerBar: 4, bars: [{}, {}, {}, {}], ...(suite === undefined ? {} : { suite }) },
+    eventsForBar(index) { bars.push([title, index]); return [note]; },
+    eventsForEffect() { return [note]; },
+  });
+
+  audio.setContext({ role: 'host', view: 'game' });
+  audio.setScore('game', score('Opening', 'suite'));
+  await audio.unlock();
+  const [context] = env.contexts;
+  const [clock] = env.intervals;
+  const downbeat = context.oscillators[0].starts[0] + 2; // Four beats at 120 BPM.
+  context.currentTime = downbeat - 1;
+  audio.effect('cue');
+  const [opening, cue] = context.oscillators;
+  const releases = [[...opening.stops], [...cue.stops]];
+  audio.setScore('game', score('Skipped', 'suite', 90));
+  audio.setScore('game', score('Finale', 'suite', 60));
+  assert.equal(env.intervals.size, 1);
+  assert.ok(env.intervals.has(clock), 'the original clock is still running');
+  assert.equal(context.oscillators.length, 2, 'no mid-bar restart');
+
+  context.currentTime = downbeat - .1;
+  clock.fn();
+  assert.deepEqual(bars, [['Opening', 0], ['Finale', 0]], 'the latest choice starts at its first bar');
+  assert.equal(context.oscillators[2].starts[0], downbeat);
+  assert.deepEqual([opening.stops, cue.stops], releases, 'the current note and effect keep their releases');
+  context.currentTime = downbeat + 4 - .1;
+  clock.fn();
+  assert.deepEqual(bars.at(-1), ['Finale', 1]);
+  assert.equal(context.oscillators[3].starts[0], downbeat + 4, 'subsequent bars follow the new tempo');
+
+  const playing = context.oscillators.at(-1);
+  audio.setScore('game', score('Reprise', 'suite'));
+  audio.setMusic(false);
+  assert.equal(env.intervals.size, 0);
+  assert.ok(playing.stops.length > 1, 'mute still stops music during a pending change');
+  audio.setMusic(true);
+
+  for (const suite of ['suite', 'different', undefined, undefined, '', '', 1, 1]) {
+    const music = context.oscillators.at(-1);
+    audio.effect('cue');
+    const effect = context.oscillators.at(-1);
+    audio.setScore('other-game', score('Next', suite));
+    assert.ok(music.stops.length > 1 && effect.stops.length > 1,
+      'switching games, mismatched suites and matching invalid suites stop both voices');
+    assert.equal(env.intervals.size, 1);
+  }
+  assert.equal(env.contexts.length, 1);
 });
 
 test('the delivered WS4 score loads through the collection adapter and plays a complete 100 BPM loop', async t => {

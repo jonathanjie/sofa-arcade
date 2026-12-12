@@ -13,173 +13,206 @@ export type ArcadeAudio = {
   effect(kind: DeskSound): void;
 };
 
-// The Night Watch. The clerk's call rises a third, leans back a step and
-// falls to the open A. It first finds its major third in the morning light.
-// All onsets and lengths are in quarter notes. Empty measures are intentional.
-const [G2, A2, Bb2, B2, C3, Cs3, D3, E3, F3, Fs3, G3, A3, Bb3, B3] =
-      [43, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 57, 58, 59];
-const [C4, Cs4, D4, Eb4, E4, F4, Fs4, G4, A4, Bb4, B4, C5, Cs5, D5, E5] =
-      [60, 61, 62, 63, 64, 65, 66, 67, 69, 70, 71, 72, 73, 74, 76];
+// Thread of Light. A lilting 6/8, written in quarter notes for the shared
+// clock. The same opening fifth and descending answer recur at dawn in D major.
+const [D2, E2, F2, Fs2, G2, A2, Bb2, B2, C3, E3, F3, Fs3, G3, A3, Bb3, B3] =
+      [38, 40, 41, 42, 43, 45, 46, 47, 48, 52, 53, 54, 55, 57, 58, 59];
+const [C4, Cs4, D4, E4, F4, Fs4, G4, A4, Bb4, B4, C5, D5] =
+      [60, 61, 62, 64, 65, 66, 67, 69, 70, 71, 72, 74];
 
-type Instrument = "bass" | "pizzicato" | "woodwind" | "bell" | "sine";
+type Instrument = "bass" | "pizzicato" | "bell" | "sine" | "lute" | "flute" | "viol" | "frame" | "brush";
 type Note = { instrument: Instrument; pitch: number; beat: number; duration: number; level: number };
 type Bar = Note[];
-const bass = (pitch: number, beat = 0, level = .12): Note =>
-  ({ instrument: "bass", pitch, beat, duration: 2.6, level });
-const pluck = (pitch: number, beat: number, level = .082): Note =>
-  ({ instrument: "pizzicato", pitch, beat, duration: 1.45, level });
-const bell = (pitch: number, beat: number, level = .054): Note =>
-  ({ instrument: "bell", pitch, beat, duration: 2.9, level });
-const flute = (pitch: number, beat: number, duration: number, level = .081): Note =>
-  ({ instrument: "woodwind", pitch, beat, duration, level });
 
-// In the quieter repeats the player puts down the flute. Let the plucked
-// strings state its tune alone, leaving the space of each long breath empty.
-function echo(phrase: Bar[]): Bar[] {
-  return phrase.map(bar => bar.filter(n => n.instrument === "woodwind")
-    .map(n => pluck(n.pitch, n.beat, n.level * .91)));
+// Cello, two inner strings and an upper note for the lute. Keep the upper
+// voices close between chords, even where the bass moves a fifth.
+const harmony = {
+  dm: [D2, A3, D4, F4], dmF: [F2, A3, D4, F4], dmA: [A2, A3, D4, F4],
+  bb: [Bb2, F3, D4, F4], bb9: [Bb2, F3, C4, D4], f: [F2, A3, C4, F4],
+  fA: [A2, F3, C4, F4], c: [C3, G3, C4, E4], cE: [E2, G3, C4, E4],
+  gm: [G2, Bb3, D4, G4],
+  sus: [A2, A3, D4, E4], a: [A2, A3, Cs4, E4], open: [D2, A3, D4, A4],
+  d: [D2, A3, D4, Fs4], dF: [Fs2, A3, D4, Fs4], dA: [A2, A3, D4, Fs4],
+  bm: [B2, Fs3, D4, Fs4], g: [G2, B3, D4, G4], em: [E2, G3, B3, E4],
+  gD: [D2, G3, B3, D4], a7: [A2, G3, Cs4, E4]
+};
+type Melody = [pitch: number, onset: number, length: number];
+type Measure = [chord: keyof typeof harmony, ...line: Melody[]];
+
+const theme: Measure[] = [
+  ["dm", [D4, .5, .96], [A4, 1.5, .96], [G4, 2.5, .47]],
+  ["fA", [F4, 0, 1.41], [E4, 1.5, .48], [D4, 2, .89]],
+  ["bb", [F4, .5, .96], [A4, 1.5, 1.42]],
+  ["c", [G4, 0, 1.39], [E4, 1.5, .93]],
+  ["gm", [D4, .5, .48], [F4, 1, .45], [G4, 1.5, .92], [A4, 2.5, .43]],
+  ["dmF", [F4, 0, 1.4], [D4, 1.5, .95]],
+  ["sus", [E4, 0, 1.4], [D4, 1.5, .46], [E4, 2, .96]],
+  ["a", [Cs4, 0, 1.88]]
+];
+
+const reply: Measure[] = [
+  ["dm", [D4, .5, .96], [A4, 1.5, .96], [G4, 2.5, .47]],
+  ["f", [F4, 0, 1.41], [A4, 1.5, .47], [C5, 2, .95]],
+  ["bb", [D5, 0, 1.97], [C5, 2, .48], [A4, 2.5, .43]],
+  ["fA", [A4, 0, 1.95]],
+  ["gm", [Bb4, 0, 1.43], [A4, 1.5, .45], [G4, 2, .9]],
+  ["dmA", [F4, 0, 1.35], [D4, 1.5, .91]],
+  ["a", [E4, 0, 1.42], [Cs4, 1.5, .97]],
+  ["dm", [D4, 0, 2.48]]
+];
+
+// When the flute rests, the lute answers in a lower register. Leave the
+// final half of each four-bar sentence to the strings.
+const lamplight: Measure[] = [
+  ["bb", [D4, .5, 1], [F4, 1.5, 1], [D4, 2.5, .5]],
+  ["fA", [C4, 0, 1.46], [A3, 1.5, 1]],
+  ["gm", [Bb3, .5, .9], [D4, 1.5, 1]],
+  ["dmF", [A3, 0, 1.9]],
+  ["cE", [G3, 0, 1], [C4, 1, .45], [E4, 1.5, .92], [G4, 2.5, .48]],
+  ["dmF", [F4, 0, 1.4], [D4, 1.5, .88]],
+  ["gm", [Bb3, .5, 1.4], [A3, 2, .9]],
+  ["sus"]
+];
+
+// The melody broadens above the lower terrace. In the second half the
+// bass walks up towards A, leaving the question open for the next entry.
+const terraces: Measure[] = [
+  ["f", [C5, .5, 1.88], [A4, 2.5, .44]],
+  ["cE", [G4, 0, 1.45], [E4, 1.5, .9]],
+  ["dm", [F4, .5, .9], [A4, 1.5, 1], [D5, 2.5, .47]],
+  ["bb9", [C5, 0, 1.75]],
+  ["fA", [A4, .5, .94], [G4, 1.5, .43], [F4, 2, .94]],
+  ["gm", [D4, 0, 1.42], [G4, 1.5, .94]],
+  ["dmA", [A4, 0, 1.44], [F4, 1.5, .89]],
+  ["a", [E4, 0, 1.9]]
+];
+
+// In the annex the bass holds A across the first three chords. The two
+// halves of the call drift apart, leaving space for the brass detents.
+const cipher: Measure[] = [
+  ["dmA", [D4, .5, .94], [A4, 1.5, 1.18]],
+  ["sus"],
+  ["fA", [G4, 0, .49], [F4, .5, .94], [E4, 1.5, .91]],
+  ["a", [Cs4, 0, 1.45]],
+  ["bb", [D4, .5, .94], [Bb4, 1.5, 1.16]],
+  ["gm", [A4, .5, .92], [G4, 1.5, .95]],
+  ["sus", [E4, 0, 1.36], [D4, 1.5, .88]],
+  ["a7"]
+];
+
+// A quicker line over the same pulse. This can go straight into the
+// crossing on any bar without a tempo change or a new count-in.
+const flight: Measure[] = [
+  ["dm", [D4, 0, .47], [F4, .5, .48], [A4, 1, .45], [D5, 1.5, .96], [C5, 2.5, .47]],
+  ["c", [G4, 0, .97], [E4, 1, .45], [C4, 1.5, 1.1]],
+  ["bb", [D4, 0, .46], [F4, .5, .46], [A4, 1, .41], [Bb4, 1.5, .94], [A4, 2.5, .48]],
+  ["a", [E4, 0, 1.9]],
+  ["gm", [D4, .5, .48], [G4, 1, .45], [Bb4, 1.5, 1.34]],
+  ["dmF", [A4, 0, 1], [G4, 1, .41], [F4, 1.5, 1.32]],
+  ["sus", [E4, 0, 1.42], [D4, 1.5, .47], [E4, 2, .42], [G4, 2.5, .41]],
+  ["a", [A4, 0, 1.98]]
+];
+
+// Keep F and F-sharp out of the melody at the brook. The tune can tip
+// into the major on any downbeat when the host opens the discussion.
+const brook: Measure[] = [
+  ["open", [D4, .5, .96], [A4, 1.5, 1.35]],
+  ["sus", [E4, 0, 1.96]],
+  ["gD", [D4, .5, .91], [G4, 1.5, .98]],
+  ["open", [A4, 0, 1.88]],
+  ["g", [B4, .5, .96], [A4, 1.5, .45], [G4, 2, .94]],
+  ["em", [E4, 0, 1.92]],
+  ["sus", [D4, .5, .93], [E4, 1.5, 1.26]],
+  ["open", [D4, 0, 2.37]]
+];
+
+const dawn: Measure[] = [
+  ["d", [D4, .5, .96], [A4, 1.5, .96], [G4, 2.5, .47]],
+  ["dF", [Fs4, 0, 1.41], [E4, 1.5, .48], [D4, 2, .89]],
+  ["g", [G4, .5, .96], [B4, 1.5, 1.36]],
+  ["dA", [A4, 0, 1.38], [Fs4, 1.5, .93]],
+  ["bm", [D4, .5, .47], [Fs4, 1, .46], [A4, 1.5, .91], [B4, 2.5, .48]],
+  ["g", [G4, 0, 1.42], [D4, 1.5, .96]],
+  ["a", [E4, 0, 1.45], [Cs4, 1.5, 1.12]],
+  ["d", [D4, 0, 2.5]]
+];
+
+const garden: Measure[] = [
+  ["g", [B4, .5, .96], [A4, 1.5, .44], [G4, 2, .92]],
+  ["dF", [A4, 0, 1.46], [D5, 1.5, .93]],
+  ["em", [B4, 0, 1.88], [A4, 2, .47], [G4, 2.5, .45]],
+  ["dA", [Fs4, 0, 1.92]],
+  ["bm", [D5, 0, 1.43], [B4, 1.5, .92]],
+  ["g", [G4, 0, .97], [A4, 1, .46], [B4, 1.5, .96]],
+  ["a7", [A4, .5, .47], [G4, 1, .46], [E4, 1.5, .98]],
+  ["d", [D4, 0, 2.56]]
+];
+
+type Setting = "light" | "song" | "plucked" | "hush" | "lock" | "road" | "shore";
+
+// Each bar has two dotted-quarter pulses. On the road the lute fills in the
+// eighth notes, while the crossing stretches the same pulse over long bows.
+function arrange(phrase: Measure[], setting: Setting, volume = 1): Bar[] {
+  return phrase.map(([chord, ...line], i) => {
+    const [root, low, high, top] = harmony[chord];
+    const bar: Bar = [];
+    const add = (instrument: Instrument, pitch: number, beat: number, duration: number, level: number) =>
+      bar.push({ instrument, pitch, beat, duration, level: level * volume });
+    const road = setting === "road";
+    const quiet = setting === "hush" || setting === "shore";
+    const cadence = i % 4 === 3;
+    add("viol", root, 0, 2.98, .049);
+    if (setting !== "lock" || i % 2 === 1) add("viol", low, .09, 2.85, .022);
+    if (cadence || !line.length || quiet) add("viol", high, .36, 2.6, .019);
+
+    if (setting === "lock") {
+      // Short pairs on the offbeats echo the two clicks of a turning drum.
+      add("frame", A2, 0, .57, .073);
+      for (const beat of [.51, 2.01]) {
+        add("lute", low, beat, .57, .073);
+        add("lute", high, beat + .24, .71, .046);
+      }
+    } else if (setting === "light") {
+      // A rolled chord and high harmonics colour the return of the theme.
+      add("lute", root + 12, .02, 2.64, .074);
+      add("lute", low, .085, 2.37, .047);
+      add("lute", top, .15, 2.53, .045);
+      if (i % 2 === 0) add("lute", high + 12, 1.54, 2.7, .026);
+      if (!cadence) add("lute", high, 2.51, 1.44, .036);
+    } else {
+      // The thumb marks the first beat. Alternate the second beat between
+      // a middle string and a lower reply underneath the tune.
+      add("lute", root + 12, .012, 2.52, quiet ? .052 : .078);
+      if (!quiet && setting !== "plucked") {
+        add("lute", low, .514, 1.56, .05);
+        if (road || i % 2 === 0) add("lute", high, .99, 1.45, .037);
+      }
+      if (!quiet || i % 2 === 0) add("lute", i % 2 === 0 ? high : root + 12, 1.51, 1.94, .048);
+      if (road || (i % 2 === 0 && !quiet)) add("lute", low, 2.49, 1.42, .036);
+      if (road) {
+        add("lute", top, 2.014, 1.32, .041);
+        add("frame", D2, 0, .64, .125);
+        add("frame", A2, 1.5, .43, .072);
+        if (i % 2 === 1) add("frame", A2, 2.51, .3, .044);
+      } else if (cadence && setting !== "hush") {
+        add("lute", top, 2.48, 1.43, .038);
+      }
+    }
+
+    for (const [pitch, beat, length] of line) {
+      if (setting === "plucked" || setting === "hush") {
+        add("lute", pitch, beat + .024, length + 1.1, .079);
+      } else {
+        add("flute", pitch, beat, length, length > .6 ? .048 : .038);
+      }
+    }
+    return bar.sort((a, b) => a.beat - b.beat);
+  });
 }
-
-function soften(phrase: Bar[]): Bar[] {
-  return phrase.map(bar => bar.map(n => ({ ...n, level: n.level * .72 })));
-}
-
-// Dispatches and ledgers. D minor, brightened by the B natural in the reply.
-// An unhurried opening, a higher reply, a bridge and a long gap for reading.
-const letter = [
-  [bass(D3), pluck(A3, .14), flute(D4, .64, .83), flute(F4, 1.52, .42, .09), flute(E4, 2, 1.34)],
-  [bass(A2), flute(A3, .13, 1.73, .068), pluck(E4, 2.75, .063)],
-  [bass(C3), pluck(G3, .54), flute(C4, 1, .7), flute(D4, 1.75, 1.86, .072)],
-  [pluck(G3, 0), pluck(C4, .09), bell(E4, 1.45)],
-  [bass(Bb2), flute(D4, .48, .93), flute(F4, 1.5, .36), flute(E4, 2, .43), flute(D4, 2.5, 1.12, .071)],
-  [pluck(A3, 0), pluck(F3, 1.5, .064), bell(D5, 2.56, .038)],
-  [bass(A2), pluck(E3, .1), flute(C4, .55, 1.64), flute(A3, 2.25, 1.13, .068)],
-  [bass(D3, .1, .089), pluck(A3, .28, .056)]
-];
-
-const answer = [
-  [bass(G2), pluck(D4, .5), flute(B3, 1.51, .87), flute(D4, 2.5, .48), flute(G4, 3, .88)],
-  [bass(C3), flute(E4, 0, 1.85, .072), pluck(C4, 2.52), pluck(G3, 3.28, .056)],
-  [bass(F3), pluck(A3, .1), flute(A4, .47, 1.47, .087), flute(G4, 2, .42), flute(F4, 2.5, .86, .07)],
-  [flute(E4, 0, 1.41, .067), bell(A4, 1.88, .041)],
-  [bass(E3), pluck(B3, .2), flute(G4, 1, .93), flute(E4, 2, .42), flute(D4, 2.5, 1.28, .073)],
-  [bass(A2), flute(Cs4, .12, 1.8, .07), pluck(A3, 2.6)],
-  [bass(D3), pluck(F3, .08), flute(D4, .25, 2.39, .066), bell(A4, 2.8, .035)],
-  []
-];
-
-const street = [
-  [bass(F3), pluck(C4, .58), pluck(A3, 1.53, .063), bell(F4, 2.75)],
-  [pluck(Bb3, .34), pluck(D4, .45), pluck(F4, 2.02, .057)],
-  [bass(C3), pluck(G3, .75), pluck(E4, 1.25), pluck(G4, 1.77, .06)],
-  [bass(D3), pluck(A3, .27), bell(F4, .54, .046)],
-  [], [pluck(C4, 2.67, .053), pluck(D4, 3.23, .064)],
-  [bass(G2), pluck(Bb3, .64), pluck(G3, 1.54), pluck(D4, 3.08, .057)],
-  [bass(A2), pluck(E3, .09), bell(E4, .95)]
-];
-
-const watch = [
-  [bass(D3), flute(A4, .75, 1.91, .075), flute(C5, 2.74, .44), flute(A4, 3.25, .56, .074)],
-  [bass(Bb2), flute(F4, .03, 1.81, .075), pluck(D4, 2.36)],
-  [bass(G2), pluck(D3, .48), flute(G4, 1, 1.12), flute(F4, 2.25, .47), flute(D4, 2.77, .96, .067)],
-  [bass(A2), flute(E4, 0, 1.98, .067)],
-  [bell(A4, 1.53, .041), bell(E4, 2.75, .037)],
-  [], [bass(D3, .47, .089), pluck(A3, .71, .057)], []
-];
-
-// The annex. The same call is compressed to D–E-flat–D over an A pedal.
-// The dry paired plucks leave room for the individual notches of the lock.
-const lock = [
-  [bass(A2), pluck(E3, .09), pluck(Bb3, .77), flute(D4, 1, .7), flute(Eb4, 1.75, .22), flute(D4, 2, 1.19)],
-  [bass(A2, .47), pluck(E3, .56), flute(A3, 1.05, 1.61, .069), pluck(C4, 3.5)],
-  [bass(Bb2), pluck(F3, .17), pluck(A3, 1.75), pluck(Bb3, 2, .067)],
-  [bass(A2), bell(E4, .48), pluck(Cs4, 2.67, .064)],
-  [bass(G2), flute(Bb3, .48, .92), flute(D4, 1.5, .47), flute(Eb4, 2, 1.31, .086)],
-  [pluck(G3, .23), flute(D4, .58, 1.62, .068), pluck(Bb3, 2.79)],
-  [bass(A2), pluck(E3, .55), flute(Cs4, 1, 1.87, .064)],
-  []
-];
-const latch = [
-  [bass(A2), pluck(E3, .77), pluck(A3, 1.5), pluck(Eb4, 2.25), pluck(D4, 2.57)],
-  [bell(A4, .1), pluck(A3, 2.5), pluck(Bb3, 2.81, .063)],
-  [bass(Bb2), flute(F4, .29, .68), flute(E4, 1, .47), flute(D4, 1.5, 1.31)],
-  [bass(A2), flute(Cs4, .04, 1.75, .066)],
-  [pluck(A3, 0), pluck(Bb3, .55), pluck(A3, .82), pluck(E3, 1.76)],
-  [bass(G2), bell(D4, .27), pluck(Bb3, 2.18)],
-  [bass(A2), pluck(E3, .12), pluck(Cs4, 1.75), pluck(D4, 2.5, .058)],
-  [bell(A3, .26, .05)]
-];
-
-// Flight, in 6/8. Pairs of dotted quarters yield to three even steps
-// across the bar. The accompaniment drops away beneath the ridge calls.
-const flight = [
-  [bass(D3), pluck(A3, .5), flute(D4, .94, .47), flute(F4, 1.5, .41), flute(E4, 2, .88)],
-  [bass(C3), flute(A3, .06, .85), pluck(G3, 1.5), pluck(C4, 2.03, .064)],
-  [bass(Bb2), pluck(F3, 1), flute(D4, 1.51, .42), flute(E4, 2, .4), flute(F4, 2.5, .41)],
-  [bass(A2), flute(E4, 0, 1.27), pluck(Cs4, 1.51), pluck(A3, 2.49, .061)],
-  [bass(D3), pluck(F3, .48), pluck(A3, 1), pluck(D4, 1.5), pluck(A3, 2.5, .063)],
-  [bass(F3), flute(A4, 0, .89, .09), flute(G4, 1, .42), flute(F4, 1.5, .92)],
-  [bass(G2), pluck(D3, .55), flute(G4, .97, .46), flute(Bb4, 1.5, .44), flute(A4, 2, .84)],
-  [bass(A2), flute(E4, .06, 1.5, .066)]
-];
-const ridge = [
-  [bass(Bb2), flute(D5, .51, 1.61), flute(C5, 2.25, .56, .069)],
-  [flute(A4, 0, 1.26, .071), bell(F4, 1.66)],
-  [bass(G2), pluck(D3, .13), pluck(Bb3, 1.51), pluck(A3, 2.09, .064)],
-  [bass(D3), pluck(F3, 1.03), pluck(A3, 2, .061)],
-  [flute(G4, .48, .44), flute(F4, 1, .48), flute(E4, 1.5, 1.25, .069)],
-  [bass(A2), pluck(E3, .53), flute(Cs4, 1.57, 1.19, .064)],
-  [bass(D3), flute(D4, .14, 1.67, .068), pluck(A3, 1.97)],
-  []
-];
-const road = [
-  [bass(D3), pluck(A3, .51), pluck(E4, 1.52), pluck(F4, 2.05, .066)],
-  [bass(C3), pluck(G3, 1.03), pluck(E4, 2, .063)],
-  [bass(Bb2), pluck(D4, .50), pluck(F4, 1.5), pluck(D4, 2.52)],
-  [bass(A2), pluck(Cs4, 1.03), pluck(E4, 2.01)],
-  [bass(G2), bell(D4, .23), pluck(Bb3, 1.5)],
-  [bass(D3), pluck(F3, .5), pluck(A3, 1.5), pluck(D4, 2.55)],
-  [bass(A2), pluck(E3, .48), pluck(A3, 1.06), pluck(Cs4, 1.49)],
-  [bell(E4, .24)]
-];
-
-// At the crossing, leave out the third of D. Across the cut to dawn, the
-// first rolled chord and then the returning flute supply the missing F-sharp.
-const shore = [
-  [bass(D3, 0, .092), pluck(A3, .13, .064), flute(D4, .43, 1.41, .068), flute(E4, 1.94, .77, .064)],
-  [flute(A3, .08, 1.77, .061), bell(D5, 2.1, .038)],
-  [bass(G2, .14, .094), pluck(D4, .27), pluck(B3, 1.32, .067)],
-  [flute(A3, .48, 1.91, .065)],
-  [bass(B2), pluck(D4, .11), flute(E4, .85, .61, .066), flute(D4, 1.58, .99, .062)],
-  [bass(A2), bell(E4, .43)],
-  [pluck(A3, .54, .061), bell(D4, .73, .045)],
-  []
-];
-
-const daybreak = [
-  [bass(D3), pluck(A3, .09), pluck(Fs4, .23), flute(D4, .56, .88), flute(Fs4, 1.53, .39, .087), flute(E4, 2, 1.32)],
-  [bass(A2), flute(A3, .08, 1.85, .071), bell(E5, 2.47, .042)],
-  [bass(B2), pluck(Fs3, .19), flute(D4, .58, .83), flute(Fs4, 1.5, .46), flute(A4, 2, 1.66)],
-  [bass(G2), flute(G4, .15, 1.58, .07), pluck(B3, 2.75)],
-  [bass(E3), flute(B4, .51, 1.33), flute(A4, 2, .4), flute(G4, 2.52, .9, .071)],
-  [bass(A2), pluck(E3, .14), flute(Fs4, .49, .91), flute(E4, 1.5, 1.02), flute(Cs4, 2.65, .81, .065)],
-  [bass(D3), pluck(A3, .09), flute(D4, .26, 2.2, .072), bell(Fs4, 2.64)],
-  []
-];
-const garden = [
-  [bass(G2), pluck(B3, .19), bell(D5, .81)],
-  [bass(Fs3), pluck(A3, 1.5), flute(D4, 2, .68), flute(E4, 2.78, .54)],
-  [bass(E3), flute(G4, .13, 1.72), flute(B4, 2, .66), flute(D5, 2.75, .84, .074)],
-  [bass(A2), flute(Cs5, .06, 1.24, .068), bell(A4, 2.11)],
-  [bass(B2), pluck(Fs3, .17), flute(B4, .57, 1.38), flute(A4, 2, 1.18, .07)],
-  [bass(G2), flute(G4, .29, 1.78, .068), pluck(D4, 2.76)],
-  [bass(Cs3), pluck(A3, .19), flute(E4, .51, 1.66, .063)],
-  [bass(D3), pluck(Fs3, .15), pluck(A3, .27), bell(D4, .51)]
-];
 
 // The desk uses the arcade's existing voices. Short, inharmonic resonances
 // give each material its own attack, rebound and decay at any score tempo.
-type Strike = [hz: number, onsetMs: number, decayMs: number, level: number, voice?: "bass" | "pizzicato"];
+type Strike = [hz: number, onsetMs: number, decayMs: number, level: number, voice?: "bass" | "pizzicato" | "brush"];
 const pan: Strike[] = [
   [186, 0, 113, .094, "bass"], [874, 2, 145, .035], [2184, 3, 74, .019], [557, 11, 254, .038]
 ];
@@ -208,19 +241,14 @@ const contacts = {
   ],
   // The corner lifts, the sheet brushes past and the edge falls flat.
   slide: [
-    [361, 0, 100, .036, "pizzicato"], [1062, 8, 79, .022], [2789, 16, 51, .011],
-    [1648, 37, 84, .017], [3376, 44, 50, .012], [2348, 53, 60, .013],
-    [1381, 65, 82, .019], [3067, 71, 72, .013], [2119, 83, 56, .014],
-    [891, 97, 83, .021], [1933, 119, 57, .012], [567, 145, 67, .027, "pizzicato"],
-    [221, 151, 132, .057, "bass"]
+    [2180, 0, 90, .054, "brush"], [1200, 29, 188, .069, "brush"],
+    [3400, 64, 98, .039, "brush"], [193, 135, 103, .034, "bass"]
   ],
   brass: [
-    [382, 0, 87, .058, "pizzicato"], [1283, 0, 242, .032], [2973, 2, 157, .012],
-    [758, 7, 203, .025], [518, 43, 81, .029, "pizzicato"]
+    [1710, 0, 102, .065, "brush"], [1283, 3, 132, .018], [391, 13, 70, .036, "pizzicato"]
   ],
   detent: [
-    [1142, 0, 61, .027], [2306, 0, 45, .015], [264, 18, 98, .082, "pizzicato"],
-    [719, 19, 120, .038], [1712, 20, 67, .016]
+    [2450, 0, 42, .077, "brush"], [264, 15, 74, .074, "pizzicato"], [719, 17, 64, .024]
   ],
   weight: [...pan, [342, 67, 86, .037, "pizzicato"], [884, 69, 98, .018]],
   balance: [...pan, [587, 93, 531, .045], [881, 98, 417, .031], [2008, 99, 197, .012]]
@@ -241,9 +269,11 @@ function strike(kind: Contact, bpm: number): Note[] {
   if (kind !== "balance") nextStroke[kind] = (index + 1) % strokes.length;
   const [offset, force] = strokes[index];
   const modes: Strike[] = contacts[kind];
+  const trim = kind === "slide" ? .84 : kind === "stamp" ? .46 : .6;
   return modes.map(([hz, start, length, level, voice]) => ({
     instrument: voice ?? "sine", pitch: 69 + 12 * Math.log2(hz / 440) + offset,
-    level: level * force, beat: start * bpm / 60000, duration: length * bpm / 60000
+    level: level * force * trim,
+    beat: start * bpm / 60000, duration: length * bpm / 60000
   }));
 }
 
@@ -251,43 +281,43 @@ type Effect = [Instrument, number, number, number, number];
 const effects: Record<Exclude<SfxKind, Contact>, Effect[]> = {
   pin: [["pizzicato", D4, 0, .12, .09], ["bell", A4, .074, .39, .063]],
   beacon: [["bell", D4, 0, .41, .08], ["bell", A4, .19, .62, .077], ["sine", D5, .52, .85, .057]],
-  twist: [["bass", A2, 0, .46, .11], ["pizzicato", Bb3, .16, .31, .075], ["sine", A3, .39, .74, .072]],
+  twist: [["bass", A2, 0, .46, .11], ["pizzicato", E3, .16, .31, .055], ["sine", A3, .39, .74, .056]],
   victory: [["pizzicato", D4, 0, .61, .08], ["bell", A4, .17, .65, .073], ["bell", D5, .42, .97, .066]],
   error: [["bass", F3, 0, .21, .077], ["bass", E3, .129, .3, .069]]
 };
 
-function scoreFor(title: string, bpm: number, beatsPerBar: number, ...phrases: Bar[][]) {
-  // Leave room for people reading out loud. The reed sustains while the
-  // strings decay. Give longer notes a soft plucked attack below the reed.
-  const bars = phrases.flat().map(bar => bar.flatMap(note => {
-    if (note.instrument !== "woodwind") return [note];
-    const lead = { ...note, level: note.level * .53 };
-    return note.duration < .7 ? [lead]
-      : [pluck(note.pitch - 12, note.beat, note.level * .55), lead];
-  }).sort((a, b) => a.beat - b.beat));
+function scoreFor(title: string, ...phrases: Bar[][]) {
+  const bars = phrases.flat();
+  const bpm = 81;
   return {
-    SCORE: { title, bpm, beatsPerBar, bars },
+    SCORE: { suite: "Thread of Light", title, bpm, beatsPerBar: 3, bars },
     eventsForBar: (index: number) => bars[index],
     eventsForEffect(kind: DeskSound): Note[] {
       if (isContact(kind)) return strike(kind, bpm);
       if (!Object.hasOwn(effects, kind)) return [];
       return effects[kind].map(([instrument, pitch, start, length, level]) => ({
-        instrument, pitch, level, beat: start * bpm / 60, duration: length * bpm / 60
+        instrument, pitch, level: level * .54, beat: start * bpm / 60, duration: length * bpm / 60
       }));
     }
   };
 }
 
-// The shared clock uses score identity to tell a cue change from a resume.
-// Keep one instance per movement so a pause retains the four-bar phrase.
+// Keep the question and answer together, then give the table a few
+// quieter phrases to read over before bringing back the wind solo.
 const scores = {
-  warroom: scoreFor("The Night Watch", 72, 4,
-    letter, answer, street, watch, echo(letter), soften(street), soften(answer), soften(watch)),
-  twist: scoreFor("The Red Seal", 86, 4, lock, latch, soften(lock)),
-  escape: scoreFor("Beyond the Ridge", 93, 3,
-    flight, ridge, road, soften(flight), echo(ridge), soften(road)),
-  crossing: scoreFor("Across the Brook", 54, 3, shore, echo(shore)),
-  dawn: scoreFor("Light on the Hills", 68, 4, daybreak, garden, echo(garden), soften(daybreak))
+  warroom: scoreFor("The Night Watch",
+    arrange(theme, "song"), arrange(reply, "song", .93),
+    arrange(lamplight, "plucked", .87), arrange(theme, "hush", .76),
+    arrange(terraces, "song", .89), arrange(reply, "plucked", .86),
+    arrange(lamplight, "shore", .82), arrange(cipher, "hush", .72)),
+  twist: scoreFor("The Red Seal",
+    arrange(cipher, "lock"), arrange(lamplight, "plucked", .88), arrange(cipher, "song", .86)),
+  escape: scoreFor("Beyond the Ridge",
+    arrange(flight, "road"), arrange(terraces, "road", .94), arrange(theme, "plucked", .92),
+    arrange(flight, "lock", .93), arrange(reply, "song"), arrange(cipher, "plucked", .88)),
+  crossing: scoreFor("Across the Brook", arrange(brook, "shore"), arrange(brook, "hush", .84)),
+  dawn: scoreFor("Light on the Hills",
+    arrange(dawn, "light"), arrange(garden, "song", .87), arrange(brook, "hush", .77), arrange(dawn, "shore", .88))
 } satisfies Record<Exclude<MusicCue, "silent">, ReturnType<typeof scoreFor>>;
 
 let audio: ArcadeAudio;
