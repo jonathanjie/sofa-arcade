@@ -155,7 +155,7 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
       <div className="folio-sheet p-3.5 text-[#121B2B]">
         <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
           <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Procurator's Audit Slip
+            Procurator&apos;s Audit Slip
           </h3>
           {guidedMode && (
             <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">

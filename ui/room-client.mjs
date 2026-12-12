@@ -68,14 +68,15 @@ function stableKey(value) {
   return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stableKey(value[key])).join(',') + '}';
 }
 
-function copyRoom(candidate, code) {
+function copyRoom(candidate, code, groupGameId) {
   if (!candidate || candidate.code !== code || !Number.isSafeInteger(candidate.revision) || candidate.revision < 0
     || typeof candidate.gameId !== 'string' || !candidate.gameId
     || !['lobby', 'playing', 'finished'].includes(candidate.phase)
     || !candidate.players || typeof candidate.players !== 'object'
     || !Number.isFinite(candidate.expiresAt)
-    || (candidate.phase === 'lobby' && candidate.state !== null)
-    || (candidate.phase !== 'lobby' && (!candidate.state || typeof candidate.state !== 'object'
+    || (groupGameId && candidate.gameId !== groupGameId)
+    || (!groupGameId && candidate.phase === 'lobby' && candidate.state !== null)
+    || ((groupGameId || candidate.phase !== 'lobby') && (!candidate.state || typeof candidate.state !== 'object'
       || typeof candidate.state.matchId !== 'string' || !candidate.state.matchId
       || typeof candidate.state.phaseId !== 'string' || !candidate.state.phaseId))) return null;
   try {
@@ -97,9 +98,16 @@ function copyRoom(candidate, code) {
  */
 export function createRoomClient({ code, token, playerId, initialRoom,
   fetcher = globalThis.fetch, onRoom = () => {}, onStatus = () => {},
+  groupGameId = null, onFeedback = () => {},
   retryMs = 250, maxRetries = 3, requestTimeoutMs = 10_000,
 }) {
-  if (!ROOM_CODE.test(code || '') || !TOKEN.test(token || '') || !PLAYERS.includes(playerId) || typeof fetcher !== 'function') {
+  // Group rooms issue their own seat IDs, and the TV submits host actions.
+  // Scope that mode to an explicit game and a projected, authenticated snapshot.
+  const validSeat = groupGameId
+    ? typeof groupGameId === 'string' && initialRoom?.gameId === groupGameId
+      && (playerId === 'host' || initialRoom.players?.[playerId]?.joined === true)
+    : PLAYERS.includes(playerId);
+  if (!ROOM_CODE.test(code || '') || !TOKEN.test(token || '') || !validSeat || typeof fetcher !== 'function') {
     throw new TypeError('An authenticated player seat is required.');
   }
   if (!Number.isFinite(retryMs) || retryMs < 0 || !Number.isSafeInteger(maxRetries) || maxRetries < 0 || maxRetries > 10
@@ -120,7 +128,7 @@ export function createRoomClient({ code, token, playerId, initialRoom,
 
   function receive(candidate) {
     if (disposed) return false;
-    const next = copyRoom(candidate, code);
+    const next = copyRoom(candidate, code, groupGameId);
     if (!next || (room && (next.gameId !== room.gameId || next.revision < room.revision))) return false;
     const matchId = next.state?.matchId;
     if (matchId && retiredMatches.has(matchId)) return false;
@@ -233,7 +241,7 @@ export function createRoomClient({ code, token, playerId, initialRoom,
         if (!receive(value)) {
           // A slower GET may be overtaken by an SSE update. Return the newer
           // acknowledged room, but never accept a foreign or malformed room.
-          if (!copyRoom(value, code) || value.gameId !== room?.gameId || value.revision > room.revision) throw new RoomClientError('invalid_snapshot');
+          if (!copyRoom(value, code, groupGameId) || value.gameId !== room?.gameId || value.revision > room.revision) throw new RoomClientError('invalid_snapshot');
         }
         return structuredClone(room);
       } catch (error) {
@@ -245,9 +253,12 @@ export function createRoomClient({ code, token, playerId, initialRoom,
   }
 
   function fence(action) {
-    if (!room || room.phase !== 'playing' || !room.state) throw new RoomClientError('game_not_playing');
+    if (!room?.state || (!groupGameId && room.phase !== 'playing')) throw new RoomClientError('game_not_playing');
     if (action.matchId !== room.state.matchId) throw new RoomClientError('stale_match');
     if (action.phaseId !== room.state.phaseId) throw new RoomClientError('stale_phase');
+    // Cooperative games have simultaneous actions and host-controlled lobbies
+    // and debriefs. Their server adapter verifies the actor and available moves.
+    if (groupGameId) return;
     if (action.type === 'commitCouncil') {
       if (room.state.council?.ownCommitment || room.state.council?.ready?.[playerId]) throw new RoomClientError('already_committed');
     } else if (room.state.activePlayer !== playerId) throw new RoomClientError('not_your_turn');
@@ -265,9 +276,13 @@ export function createRoomClient({ code, token, playerId, initialRoom,
       try {
         const { response, value } = await request('/action', item.payload);
         if (response.ok) {
-          const valid = copyRoom(value, code);
+          const valid = copyRoom(value, code, groupGameId);
           if (!valid || valid.gameId !== room?.gameId || valid.revision <= item.revision) throw new RoomClientError('unavailable');
           receive(value);
+          if (groupGameId && value.feedback?.playerId === playerId && typeof value.feedback.ok === 'boolean'
+              && typeof value.feedback.message === 'string' && value.state.matchId === room.state.matchId) {
+            notify(onFeedback, { ok: value.feedback.ok, message: value.feedback.message });
+          }
           uncertain = null;
           status('connected');
           return structuredClone(room);

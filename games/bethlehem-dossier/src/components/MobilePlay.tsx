@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { RoomState, TrayId } from "../../shared/types";
 import { ACT1_DISPATCHES, HISTORICITY_CARDS, STORY_DECKS, TRAY_META } from "../../shared/puzzleData";
-import { createInitialLocalState, getOrCreatePlayerId, RoomClient } from "../lib/roomClient";
+import type { Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
 import { TrayB } from "./trays/TrayB";
 import { TrayC } from "./trays/TrayC";
@@ -21,7 +21,9 @@ import {
 } from "./art/PhoneAssets";
 
 interface Props {
-  initialRoomCode: string;
+  state: RoomState;
+  playerId: string;
+  send: Send;
 }
 
 const PHASE_STEPS: { id: RoomState["phase"]; label: string }[] = [
@@ -56,141 +58,27 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
   );
 };
 
-export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
-  const playerId = getOrCreatePlayerId();
-  const [roomCode, setRoomCode] = useState(initialRoomCode);
-  const [name, setName] = useState(() => localStorage.getItem("bethlehem_player_name") || "");
-  const [joined, setJoined] = useState(() => Boolean(localStorage.getItem("bethlehem_player_name")));
-  const [state, setState] = useState<RoomState>(() => createInitialLocalState(initialRoomCode));
+export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
+  const displayName = state.players[playerId]?.name ?? "Clerk";
   const [activeTray, setActiveTray] = useState<TrayId>("A");
-  const [guidedMode, setGuidedMode] = useState(() => localStorage.getItem("bethlehem_guided") !== "false");
+  const [guidedMode, setGuidedMode] = useState(() => {
+    try { return localStorage.getItem("bethlehem_guided") !== "false"; } catch { return true; }
+  });
   const [showHints, setShowHints] = useState(false);
   const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [soloShowAllCards, setSoloShowAllCards] = useState(false);
-  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
-  const [joinNotice, setJoinNotice] = useState<string | null>(null);
   const [act1Pick, setAct1Pick] = useState("");
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [draftName, setDraftName] = useState(name);
+  const [draftName, setDraftName] = useState(displayName);
   const [sfxMuted, setSfxMuted] = useState(() => sfx.muted);
-  const [zoomedSlideOpen, setZoomedSlideOpen] = useState(false);
-  const clientRef = useRef<RoomClient | null>(null);
-  const wasRegisteredRef = useRef(false);
-
+  const [zoomedSlide, setZoomedSlide] = useState<string | null>(null);
+  const paused = state.paused && state.phase !== "DEBRIEF_HISTORICITY";
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-
-  useEffect(() => {
-    setZoomedSlideOpen(false);
-  }, [state.storySlide?.deckId, state.storySlide?.index, state.storySlide]);
-
-  useEffect(() => {
-    if (!joined) {
-      wasRegisteredRef.current = false;
-      return;
-    }
-    const client = new RoomClient(
-      roomCode,
-      false,
-      (s) => {
-        const isInRoom = Boolean(s.players[playerId]);
-        if (isInRoom) {
-          wasRegisteredRef.current = true;
-        } else if (wasRegisteredRef.current && s.roomCode === roomCode) {
-          wasRegisteredRef.current = false;
-          setJoined(false);
-          setFeedback(null);
-          setAct1Pick("");
-          setShowHints(false);
-          setHintTier(0);
-          setLockerOpen(false);
-          setProfileOpen(false);
-          setJoinNotice(
-            s.phase === "LOBBY"
-              ? "Table reset by Host — tap Sit Down to rejoin."
-              : "Seat cleared by Host — tap Sit Down to rejoin."
-          );
-          setState(s);
-          return;
-        }
-        setState(s);
-      },
-      (fb) => {
-        if (fb.playerId === playerId) {
-          setFeedback({ ok: fb.ok, message: fb.message });
-          sfx.play(fb.ok ? "pin" : "error");
-        }
-      },
-      playerId
-    );
-    clientRef.current = client;
-    client.send({ type: "JOIN_ROOM", playerId, name, role: "player" });
-    return () => client.close();
-  }, [joined, roomCode, playerId]);
-
-  if (!joined) {
-    return (
-      <div className="flex min-h-screen flex-col justify-center bg-[#070E1A] p-6 text-[#EFE3C8]">
-        <div className="desk-plate reg-corners mx-auto w-full max-w-sm space-y-4 p-6">
-          <ArchiveCrestSvg className="mx-auto h-20 w-20" />
-          <div className="text-center">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-[#D89B2B]">
-              Jerusalem Chancery · 4 BC
-            </div>
-            <h1 className="mt-1 font-display text-xl font-bold uppercase tracking-[0.08em] text-[#F3E8CE]">
-              Take a Seat at the Desk
-            </h1>
-          </div>
-          {joinNotice && (
-            <div className="border-l-2 border-[#D89B2B] bg-[#060C16] px-3 py-2 font-serif text-xs italic text-[#D89B2B]">
-              {joinNotice}
-            </div>
-          )}
-          <div>
-            <label className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-              Case Code
-            </label>
-            <input
-              value={roomCode}
-              onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-              className="mt-1 w-full border border-[#D89B2B]/45 bg-[#060C16] p-3 font-mono text-xl font-bold tracking-[0.24em] text-[#F3E8CE] tabular-nums"
-            />
-          </div>
-          <div>
-            <label className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-              Clerk Name
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Sarah"
-              className="mt-1 w-full border border-[#D89B2B]/45 bg-[#060C16] p-3 font-serif text-base text-[#F3E8CE]"
-            />
-          </div>
-          <button
-            type="button"
-            disabled={!name.trim()}
-            onClick={() => {
-              const trimmed = name.trim();
-              localStorage.setItem("bethlehem_player_name", trimmed);
-              setName(trimmed);
-              setDraftName(trimmed);
-              setJoinNotice(null);
-              setFeedback(null);
-              setJoined(true);
-            }}
-            className="wax-btn w-full py-3 font-display text-sm font-bold uppercase tracking-[0.16em] disabled:opacity-40"
-          >
-            Sit Down
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   const currentOwnerId = state.trayOwners[activeTray];
   const isOwner = currentOwnerId === playerId;
@@ -219,7 +107,6 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
     state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY" && !state.paused && remainingMs === 0;
   const activeStepIdx = PHASE_STEPS.findIndex((p) => p.id === state.phase);
   const pinnedList = (["A", "B", "C", "D"] as TrayId[]).filter((t) => Boolean(state.pinnedFindings[t]));
-  const displayName = state.players[playerId]?.name ?? name;
 
   return (
     <div className="min-h-screen bg-[#070E1A] pb-24 text-[#EFE3C8]">
@@ -234,7 +121,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                 setProfileOpen((v) => !v);
               }}
               className="flex min-w-0 items-center gap-1 border-b border-[#D89B2B]/35 px-1 py-0.5 text-left font-serif text-sm font-semibold text-[#F3E8CE] hover:border-[#D89B2B]"
-              title="Rename / Leave Seat / Sound"
+              title="Rename, change case or adjust sound"
             >
               <span className="truncate">{displayName}</span>
               <span className="shrink-0 font-mono text-[10px] text-[#D89B2B]">▾</span>
@@ -259,9 +146,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const trimmed = draftName.trim().slice(0, 24) || "Clerk";
-                    setName(trimmed);
-                    localStorage.setItem("bethlehem_player_name", trimmed);
-                    clientRef.current?.send({ type: "RENAME_PLAYER", playerId, name: trimmed });
+                    send({ type: "RENAME_PLAYER", name: trimmed });
                     setProfileOpen(false);
                   }}
                   className="flex gap-1.5"
@@ -294,19 +179,8 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                     {sfxMuted ? "MUTED" : "ON"}
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    wasRegisteredRef.current = false;
-                    setProfileOpen(false);
-                    setJoinNotice(null);
-                    setFeedback(null);
-                    setJoined(false);
-                  }}
-                  className="w-full border border-[#A62127]/70 bg-[#0B1628] py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-red-300"
-                >
-                  Leave Seat / Change Case
-                </button>
+                <a href="/?dossier=join" className="block py-2 font-serif text-sm text-[#F3E8CE]">Change case</a>
+                <a href="/#party" className="block py-2 font-serif text-sm text-[#D89B2B]">Back to Sofa Arcade</a>
               </div>
             )}
           </div>
@@ -327,7 +201,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
               onClick={() => {
                 const next = !guidedMode;
                 setGuidedMode(next);
-                localStorage.setItem("bethlehem_guided", String(next));
+                try { localStorage.setItem("bethlehem_guided", String(next)); } catch { /* Current session only. */ }
               }}
               className="inline-flex items-center gap-1 border border-[#EFE3C8]/25 bg-[#0A1322] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-[#EFE3C8]"
               title={guidedMode ? "Cross-table prompts visible" : "Minimal solo mode"}
@@ -335,9 +209,10 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
               <UiActionIcon name={guidedMode ? "guided" : "expert"} className="h-3.5 w-3.5 shrink-0" />
               {guidedMode ? "Notes" : "Solo"}
             </button>
-            <button
+            {state.phase === "ACT_2_DOSSIER" && !paused && !activeSlide && <button
               type="button"
               onClick={() => {
+                if (!showHints) send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: 1 });
                 setShowHints((v) => !v);
                 setHintTier(1);
               }}
@@ -345,7 +220,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
             >
               <UiActionIcon name="hints" className="h-3.5 w-3.5 shrink-0" />
               Hint
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -415,7 +290,6 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                     onClick={() => {
                       setActiveTray(tid);
                       setHintTier(0);
-                      setFeedback(null);
                     }}
                     className={`border-x border-t py-1.5 text-center text-xs transition ${
                       activeTray === tid
@@ -453,29 +327,9 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
         )}
       </div>
 
-      {/* Archival Dispatch Feedback Strip */}
-      {feedback && (
-        <div
-          className={`mx-4 mt-3 flex items-start justify-between gap-2 border px-3 py-2.5 text-xs ${
-            feedback.ok
-              ? "border-[#D89B2B]/55 border-l-4 border-l-[#D89B2B] bg-[#0A1322] text-[#F3E8CE]"
-              : "border-[#A62127] border-l-4 border-l-[#A62127] bg-[#5C1216]/55 text-[#F3E8CE]"
-          }`}
-        >
-          <span className="font-serif text-sm">{feedback.message}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            aria-label="Dismiss message"
-            className="shrink-0 font-mono text-xs text-[#DFCFAF]"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
       {/* Main Mobile Workspace */}
-      <div className="p-4">
+      {paused && <p role="status" className="p-4 text-center text-[#D89B2B]">The TV host has paused the watch.</p>}
+      <div className="p-4" inert={paused}>
         {activeSlide ? (
           <div className="desk-plate reg-corners space-y-4 p-5 text-center">
             <div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
@@ -485,7 +339,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
               key={activeSlide.image}
               src={activeSlide.image}
               alt={activeSlide.title}
-              onZoom={() => setZoomedSlideOpen(true)}
+              onZoom={() => setZoomedSlide(activeSlide.image)}
             />
             <h2 className="font-display text-lg font-bold uppercase tracking-[0.06em] text-[#F3E8CE]">
               {activeSlide.title}
@@ -593,7 +447,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                   <button
                     type="button"
                     disabled={!act1Pick}
-                    onClick={() => clientRef.current?.send({ type: "SUBMIT_ACT1", playerId, dispatchId: act1Pick })}
+                    onClick={() => send({ type: "SUBMIT_ACT1", dispatchId: act1Pick })}
                     className="wax-btn mt-3 flex w-full items-center justify-center gap-1.5 px-4 py-2.5 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
                   >
                     <UiActionIcon name="pinTack" className="h-4 w-4 shrink-0" />
@@ -618,7 +472,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                   {isOwner ? (
                     <button
                       type="button"
-                      onClick={() => clientRef.current?.send({ type: "RELEASE_TRAY", playerId, tray: activeTray })}
+                      onClick={() => send({ type: "RELEASE_TRAY", tray: activeTray })}
                       className="shrink-0 border border-[#EFE3C8]/30 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-[#DFCFAF]"
                     >
                       Set Down
@@ -626,7 +480,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => clientRef.current?.send({ type: "CLAIM_TRAY", playerId, tray: activeTray })}
+                      onClick={() => send({ type: "CLAIM_TRAY", tray: activeTray })}
                       className="brass-btn inline-flex shrink-0 items-center gap-1 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider"
                     >
                       <UiActionIcon name="claimHand" className="h-3.5 w-3.5 shrink-0" />
@@ -640,7 +494,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                     readOnly={readOnly}
                     solved={Boolean(state.pinnedFindings.A)}
                     guidedMode={guidedMode}
-                    onPin={(code) => clientRef.current?.send({ type: "PIN_FINDING", playerId, tray: "A", code })}
+                    onPin={(code) => send({ type: "PIN_FINDING", tray: "A", code })}
                   />
                 )}
                 {activeTray === "B" && (
@@ -650,11 +504,11 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                     guidedMode={guidedMode}
                     rotation={state.astrolabeRotationDeg}
                     onRotateAstrolabe={(rotationDeg) =>
-                      clientRef.current?.send({ type: "SET_ASTROLABE_ROTATION", playerId, rotationDeg })
+                      send({ type: "SET_ASTROLABE_ROTATION", rotationDeg })
                     }
-                    onPin={(code) => clientRef.current?.send({ type: "PIN_FINDING", playerId, tray: "B", code })}
+                    onPin={(code) => send({ type: "PIN_FINDING", tray: "B", code })}
                     onProjectBearing={(bearingDeg) =>
-                      clientRef.current?.send({ type: "PROJECT_BEARING", playerId, bearingDeg })
+                      send({ type: "PROJECT_BEARING", bearingDeg })
                     }
                   />
                 )}
@@ -663,7 +517,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                     readOnly={readOnly}
                     solved={Boolean(state.pinnedFindings.C)}
                     guidedMode={guidedMode}
-                    onPin={(code) => clientRef.current?.send({ type: "PIN_FINDING", playerId, tray: "C", code })}
+                    onPin={(code) => send({ type: "PIN_FINDING", tray: "C", code })}
                   />
                 )}
                 {activeTray === "D" && (
@@ -671,7 +525,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                     readOnly={readOnly}
                     solved={Boolean(state.pinnedFindings.D)}
                     guidedMode={guidedMode}
-                    onPin={(code) => clientRef.current?.send({ type: "PIN_FINDING", playerId, tray: "D", code })}
+                    onPin={(code) => send({ type: "PIN_FINDING", tray: "D", code })}
                   />
                 )}
               </div>
@@ -680,8 +534,8 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
             {state.phase === "TWIST_CIPHER" && (
               <TwistCipher
                 state={state}
-                onChangeDials={(dials) => clientRef.current?.send({ type: "SET_CIPHER_DIALS", playerId, dials })}
-                onSubmit={(phrase) => clientRef.current?.send({ type: "SUBMIT_TWIST", playerId, phrase })}
+                onChangeDials={(dials) => send({ type: "SET_CIPHER_DIALS", dials })}
+                onSubmit={(phrase) => send({ type: "SUBMIT_TWIST", phrase })}
               />
             )}
 
@@ -690,14 +544,14 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                 state={state}
                 onOpenLocker={() => setLockerOpen(true)}
                 onPreviewPath={(pathNodes) =>
-                  clientRef.current?.send({ type: "PREVIEW_ESCAPE_PATH", playerId, pathNodes })
+                  send({ type: "PREVIEW_ESCAPE_PATH", pathNodes })
                 }
-                onSubmitMagi={(road, signal) => clientRef.current?.send({ type: "SUBMIT_MAGI", playerId, road, signal })}
+                onSubmitMagi={(road, signal) => send({ type: "SUBMIT_MAGI", road, signal })}
                 onSubmitPath={(pathNodes) =>
-                  clientRef.current?.send({ type: "SUBMIT_ESCAPE_PATH", playerId, pathNodes })
+                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes })
                 }
                 onSubmitGiftSeal={(gold, frankincense, myrrh) =>
-                  clientRef.current?.send({ type: "SUBMIT_GIFT_SEAL", playerId, gold, frankincense, myrrh })
+                  send({ type: "SUBMIT_GIFT_SEAL", gold, frankincense, myrrh })
                 }
               />
             )}
@@ -740,9 +594,9 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
       <DossierLocker state={state} open={lockerOpen} onClose={() => setLockerOpen(false)} />
 
       {/* Tap-to-Zoom Comic Plate Lightbox */}
-      {zoomedSlideOpen && activeSlide && (
+      {activeSlide && zoomedSlide === activeSlide.image && (
         <div
-          onClick={() => setZoomedSlideOpen(false)}
+          onClick={() => setZoomedSlide(null)}
           className="fixed inset-0 z-50 flex flex-col justify-center bg-[#060C16]/96 p-4 backdrop-blur-sm"
         >
           <div onClick={(e) => e.stopPropagation()} className="mx-auto w-full max-w-2xl space-y-3">
@@ -752,7 +606,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
               </span>
               <button
                 type="button"
-                onClick={() => setZoomedSlideOpen(false)}
+                onClick={() => setZoomedSlide(null)}
                 className="border border-[#EFE3C8]/30 bg-[#0A1322] px-3 py-1 font-mono text-xs uppercase text-[#F3E8CE]"
               >
                 Close ×
@@ -774,7 +628,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
       )}
 
       {/* Private 3-Tier Hints Drawer */}
-      {showHints && state.phase === "ACT_2_DOSSIER" && (
+      {showHints && !paused && !activeSlide && state.phase === "ACT_2_DOSSIER" && (
         <div className="desk-plate reg-corners fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#D89B2B] p-4 shadow-2xl">
           <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-1.5">
             <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
@@ -794,7 +648,7 @@ export const MobilePlay: React.FC<Props> = ({ initialRoomCode }) => {
                 type="button"
                 onClick={() => {
                   setHintTier(t);
-                  clientRef.current?.send({ type: "LOG_HINT_USED", playerId, stage: `TRAY_${activeTray}`, tier: t });
+                  send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: t });
                 }}
                 className={`flex-1 py-1.5 font-mono text-xs font-bold uppercase ${
                   hintTier === t ? "brass-btn" : "border border-[#D89B2B]/30 bg-[#060C16] text-[#F3E8CE]"

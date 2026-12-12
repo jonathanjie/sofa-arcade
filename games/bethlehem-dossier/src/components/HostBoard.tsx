@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import React, { useEffect, useState, useMemo } from "react";
 import type { HostAction, RoomState, TrayId } from "../../shared/types";
 import {
   ACT1_DISPATCHES,
+  decodeWithDials,
   ESCAPE_NODES,
   HISTORICITY_CARDS,
   MAGI_ROADS,
@@ -10,18 +10,37 @@ import {
   TRAY_META,
   TWIST_CIPHER
 } from "../../shared/puzzleData";
-import { decodeWithDials } from "../../shared/validation";
-import { createInitialLocalState, getInitialJoinOrigin, getTransportMode, RoomClient } from "../lib/roomClient";
+import type { Send } from "../lib/roomClient";
 import { ComicSlideshow } from "./ComicSlideshow";
 import { WarRoomBackdrop } from "./art/WarRoomBackdrop";
 import { JudeaEscapeMapSvg } from "./art/JudeaEscapeMapSvg";
 import { DispatchGlyphIcon } from "./art/RisoIcons";
 import { HistoricityMedallion, TrayEmblemIcon, UiActionIcon } from "./art/PhoneAssets";
 import { sfx } from "../lib/sfx";
-import { soundtrack, type MusicCue } from "../lib/soundtrack";
+import { getAudio, setCue, type MusicCue } from "../lib/soundtrack";
 
 interface Props {
-  roomCode: string;
+  state: RoomState;
+  send: Send;
+  joinOrigin: string;
+  pinToast: PinToast | null;
+}
+
+function PhoneLink({ url }: { url: string }) {
+  // The existing vendored QR encoder emits only SVG geometry for our URL.
+  const svg = useMemo(() => {
+    const { qrcode } = window as Window & { qrcode?: typeof import("qrcode-generator") };
+    if (!qrcode) return "";
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true });
+  }, [url]);
+  return (
+    <a aria-label="Open phone link" href={url} target="_blank" rel="noopener" className="my-5 block max-w-full border border-[#0B1628]/25 bg-white p-1">
+      {svg ? <div className="w-[208px] max-w-full" dangerouslySetInnerHTML={{__html: svg}} /> : "Open phone link"}
+    </a>
+  );
 }
 
 const WAX_BAND: Record<string, string> = {
@@ -55,141 +74,57 @@ function formatElapsed(ms: number | null): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-interface PinToast {
-  id: number;
+export interface PinToast {
   title: string;
   subtitle: string;
+  tray?: TrayId;
 }
 
-export const HostBoard: React.FC<Props> = ({ roomCode }) => {
-  const [state, setState] = useState<RoomState>(() => createInitialLocalState(roomCode));
+// Compute announcements only on a new host snapshot. Reopening a saved case
+// should not replay every historical stamp and sound at once.
+export function hostUpdate(previous: RoomState, next: RoomState): PinToast | undefined {
+  if (previous.phase !== next.phase) {
+    sfx.play(next.phase === "DEBRIEF_HISTORICITY" ? "victory" : "twist");
+  }
+  if (!previous.act1Solved && next.act1Solved) {
+    return { title: "DISPATCH LOGGED", subtitle: `Verified by ${next.act1PinnedBy ?? "Clerk"}` };
+  }
+  for (const tray of ["A", "B", "C", "D"] as const) {
+    const pin = next.pinnedFindings[tray];
+    if (pin && !previous.pinnedFindings[tray]) {
+      sfx.play("stamp");
+      return { title: `LEDGER ${tray} LOGGED · ${pin.code}`, subtitle: `${pin.label} · ${pin.pinnedBy}`, tray };
+    }
+  }
+  const before = previous.escapeState;
+  const after = next.escapeState;
+  if (after.magiRerouted && !before.magiRerouted) {
+    sfx.play("beacon");
+    return { title: "BEACON LIT · CARAVAN DIVERTED", subtitle: after.magiCode ?? "Verified" };
+  }
+  if (after.pathLocked && !before.pathLocked) {
+    sfx.play("stamp");
+    return { title: "ESCAPE CORRIDOR LOCKED", subtitle: "Bethlehem → Brook of Egypt" };
+  }
+  if (after.giftSealLocked && !before.giftSealLocked) {
+    sfx.play("stamp");
+    return { title: "PROVISION SEAL CLEARED", subtitle: after.giftSealCode ?? "Verified" };
+  }
+}
+
+export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }) => {
+  const audio = getAudio();
   const [showHostDrawer, setShowHostDrawer] = useState(false);
   const [showAudioPopover, setShowAudioPopover] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(() => sfx.muted);
-  const [sfxVolume, setSfxVolume] = useState(() => sfx.volume);
-  const [musicMuted, setMusicMuted] = useState(() => soundtrack.muted);
-  const [musicVolume, setMusicVolume] = useState(() => soundtrack.volume);
-  const [pinToast, setPinToast] = useState<PinToast | null>(null);
-  const [recentPinTray, setRecentPinTray] = useState<TrayId | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const [lanOrigins, setLanOrigins] = useState<string[]>([]);
-  const [selectedOrigin, setSelectedOrigin] = useState<string>(() => getInitialJoinOrigin());
-  const transportMode = getTransportMode();
-  const clientRef = useRef<RoomClient | null>(null);
-  const prevPhaseRef = useRef<string>(state.phase);
-  const prevPinnedRef = useRef<Partial<Record<TrayId, string>>>({});
-  const prevEscapeRef = useRef<{ magi: boolean; path: boolean; seal: boolean }>({
-    magi: false,
-    path: false,
-    seal: false
-  });
-
+  const [musicMuted, setMusicMuted] = useState(() => !audio.getSettings().music);
+  const [musicVolume, setMusicVolume] = useState(() => audio.getSettings().volume);
+  const [now, setNow] = useState(Date.now);
+  const cue = cueForPhase(state.phase);
   useEffect(() => {
-    const client = new RoomClient(
-      roomCode,
-      true,
-      (s) => setState(s),
-      () => {},
-      "host"
-    );
-    clientRef.current = client;
-    client.send({ type: "JOIN_ROOM", playerId: "host", name: "Host", role: "host" });
-    return () => client.close();
-  }, [roomCode]);
-
-  useEffect(() => {
-    if (transportMode !== "lan") return;
-    fetch("/api/host-info")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((info: { primaryOrigin?: string; lanOrigins?: string[] } | null) => {
-        if (!info) return;
-        if (Array.isArray(info.lanOrigins) && info.lanOrigins.length > 0) {
-          setLanOrigins(info.lanOrigins);
-        }
-        if (info.primaryOrigin) {
-          setSelectedOrigin(info.primaryOrigin);
-        }
-      })
-      .catch(() => {});
-  }, [transportMode]);
-
-  useEffect(() => {
-    const unlockAudio = () => soundtrack.unlock();
-    window.addEventListener("pointerdown", unlockAudio, { once: true });
-    window.addEventListener("keydown", unlockAudio, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", unlockAudio);
-      window.removeEventListener("keydown", unlockAudio);
-      soundtrack.setCue("silent");
-    };
-  }, []);
-
-  useEffect(() => {
-    soundtrack.setCue(cueForPhase(state.phase));
-  }, [state.phase]);
-
-  useEffect(() => {
-    if (prevPhaseRef.current !== state.phase) {
-      const oldPhase = prevPhaseRef.current;
-      prevPhaseRef.current = state.phase;
-      if (state.phase === "LOBBY") {
-        prevPinnedRef.current = {};
-        prevEscapeRef.current = { magi: false, path: false, seal: false };
-        setPinToast(null);
-        setRecentPinTray(null);
-      } else {
-        sfx.play(state.phase === "DEBRIEF_HISTORICITY" ? "victory" : "twist");
-        if (oldPhase === "ACT_1_ONBOARDING" && state.phase === "ACT_2_DOSSIER") {
-          setPinToast({
-            id: Date.now(),
-            title: "DISPATCH LOGGED · DISP-53",
-            subtitle: `Verified by ${state.act1PinnedBy ?? "Clerk"}`
-          });
-        }
-      }
-    }
-  }, [state.phase, state.act1PinnedBy]);
-
-  useEffect(() => {
-    (["A", "B", "C", "D"] as TrayId[]).forEach((tid) => {
-      const pin = state.pinnedFindings[tid];
-      if (pin && !prevPinnedRef.current[tid]) {
-        prevPinnedRef.current[tid] = pin.code;
-        setRecentPinTray(tid);
-        setPinToast({
-          id: Date.now(),
-          title: `LEDGER ${tid} LOGGED · ${pin.code}`,
-          subtitle: `${pin.label} · ${pin.pinnedBy}`
-        });
-        sfx.play("stamp");
-      } else if (!pin && prevPinnedRef.current[tid]) {
-        delete prevPinnedRef.current[tid];
-      }
-    });
-
-    const esc = state.escapeState;
-    if (esc.magiRerouted && !prevEscapeRef.current.magi) {
-      prevEscapeRef.current.magi = true;
-      setPinToast({ id: Date.now(), title: "BEACON LIT · CARAVAN DIVERTED", subtitle: esc.magiCode ?? "Verified" });
-      sfx.play("stamp");
-    }
-    if (esc.pathLocked && !prevEscapeRef.current.path) {
-      prevEscapeRef.current.path = true;
-      setPinToast({ id: Date.now(), title: "ESCAPE CORRIDOR LOCKED", subtitle: "Bethlehem → Brook of Egypt" });
-      sfx.play("stamp");
-    }
-    if (esc.giftSealLocked && !prevEscapeRef.current.seal) {
-      prevEscapeRef.current.seal = true;
-      setPinToast({ id: Date.now(), title: "PROVISION SEAL CLEARED", subtitle: esc.giftSealCode ?? "Verified" });
-      sfx.play("stamp");
-    }
-  }, [state.pinnedFindings, state.escapeState]);
-
-  useEffect(() => {
-    if (!pinToast) return;
-    const t = setTimeout(() => setPinToast(null), 4200);
-    return () => clearTimeout(t);
-  }, [pinToast]);
+    setCue(cue);
+    return () => setCue("silent");
+  }, [cue]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -203,29 +138,30 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
         setShowAudioPopover(false);
         setShowHostDrawer(false);
       }
-      if (e.code === "Space" && state.phase !== "LOBBY" && !state.storySlide) {
+      if (e.code === "Space" && state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY"
+          && !state.storySlide && !(e.target instanceof HTMLElement && e.target.closest("button,input,a"))) {
         e.preventDefault();
-        clientRef.current?.send({ type: "HOST_COMMAND", action: "TOGGLE_PAUSE" });
+        send({ type: "HOST_COMMAND", action: "TOGGLE_PAUSE" });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, state.storySlide]);
+  }, [state.phase, state.storySlide, send]);
 
   const sendHost = (action: HostAction) => {
-    soundtrack.unlock();
-    clientRef.current?.send({ type: "HOST_COMMAND", action });
+    void audio.unlock();
+    send({ type: "HOST_COMMAND", action });
   };
 
   const kickPlayer = (targetPlayerId: string) => {
-    clientRef.current?.send({ type: "HOST_KICK_PLAYER", targetPlayerId });
+    send({ type: "HOST_KICK_PLAYER", targetPlayerId });
   };
 
   const toggleMusicMute = () => {
     const next = !musicMuted;
     setMusicMuted(next);
-    soundtrack.setMuted(next);
-    soundtrack.unlock();
+    audio.setMusic(!next);
+    void audio.unlock();
   };
 
   const toggleSfxMute = () => {
@@ -246,8 +182,9 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
   const bothMuted = musicMuted && sfxMuted;
 
   const isMidnight = state.phase === "ACT_3_ESCAPE_MAP" || state.phase === "DEBRIEF_HISTORICITY";
+  const timerActive = state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY";
   const isTwist = state.phase === "TWIST_CIPHER";
-  const joinUrl = `${selectedOrigin}/play?room=${state.roomCode}`;
+  const joinUrl = new URL(`/?dossier=join&code=${state.roomCode}`, joinOrigin).href;
   const playerList = Object.values(state.players);
 
   const activePath = state.escapeState.pathLocked
@@ -266,7 +203,7 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
       {/* Archival dispatch slip toast — anchored cleanly above footer */}
       {pinToast && (
         <div
-          key={pinToast.id}
+          key={pinToast.title}
           className="anim-toast-in pointer-events-none fixed bottom-16 left-1/2 z-50 max-w-md border border-[#D89B2B]/70 border-l-4 border-l-[#A62127] bg-[#060C16]/96 px-5 py-2.5 text-center shadow-[0_12px_32px_rgba(4,9,18,0.85)]"
         >
           <div className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
@@ -277,7 +214,7 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
       )}
 
       {/* Minimal Folio Header */}
-      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] items-center justify-between border-b border-[#D89B2B]/25 px-6 py-3">
+      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 border-b border-[#D89B2B]/25 px-6 py-3">
         <div>
           <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.26em] text-[#D89B2B]">
             {isMidnight ? "Southern Judean Watch · 4 BC" : "Jerusalem Chancery · Winter, 4 BC"}
@@ -287,7 +224,7 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
           </h1>
         </div>
 
-        <div className="relative flex items-center gap-5">
+        <div className="relative flex flex-wrap items-center gap-3">
           <div className="text-right">
             <div className="font-mono text-[9px] uppercase tracking-[0.24em] text-[#DFCFAF]/75">Case</div>
             <div className="font-mono text-xl font-bold tracking-[0.2em] text-[#F3E8CE] tabular-nums">
@@ -315,10 +252,11 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
           )}
 
           <div className="flex items-center gap-2 border-l border-[#D89B2B]/25 pl-4">
+            <a href="/#party" className="py-2 font-mono text-[11px] text-[#D89B2B]">Back to Sofa Arcade</a>
             <button
               type="button"
               onClick={() => {
-                soundtrack.unlock();
+                void audio.unlock();
                 setShowAudioPopover((v) => !v);
               }}
               className="inline-flex items-center gap-1.5 border border-[#EFE3C8]/25 bg-[#0A1322]/90 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[#EFE3C8] hover:border-[#D89B2B]"
@@ -365,20 +303,6 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
                     {musicMuted ? "MUTED" : "ON"}
                   </button>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(musicVolume * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setMusicVolume(v);
-                    soundtrack.setVolume(v);
-                    soundtrack.unlock();
-                  }}
-                  aria-label="Music volume"
-                  className="w-full accent-[#D89B2B]"
-                />
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -395,20 +319,24 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
                     {sfxMuted ? "MUTED" : "ON"}
                   </button>
                 </div>
+              </div>
+              <label className="block font-serif text-sm text-[#F3E8CE]">
+                Volume
                 <input
                   type="range"
                   min={0}
                   max={100}
-                  value={Math.round(sfxVolume * 100)}
+                  value={Math.round(musicVolume * 100)}
                   onChange={(e) => {
                     const v = Number(e.target.value) / 100;
-                    setSfxVolume(v);
-                    sfx.setVolume(v);
+                    setMusicVolume(v);
+                    audio.setVolume(v);
+                    void audio.unlock();
                   }}
-                  aria-label="SFX volume"
+                  aria-label="Audio volume"
                   className="w-full accent-[#D89B2B]"
                 />
-              </div>
+              </label>
             </div>
           )}
         </div>
@@ -451,45 +379,21 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
                 {/* Physical Parchment Summons */}
                 <div className="folio-sheet md:col-span-6 flex flex-col items-center justify-between p-7 text-center">
                   <div className="w-full border-b border-[#0B1628]/20 pb-2 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#7E191E]">
-                    {transportMode === "lan"
-                      ? "Table Wireless Summons · Phones Ready"
-                      : transportMode === "partykit"
-                      ? "Relay Desk Active"
-                      : "Single-Device Table · Run LAN Server for Phones"}
+                    Join on the same Wi-Fi as the TV
                   </div>
 
-                  <div className="my-5 border border-[#0B1628]/25 bg-white/75 p-3">
-                    <QRCodeSVG value={joinUrl} size={200} fgColor="#0B1628" bgColor="#F3E8CE" />
-                  </div>
+                  <PhoneLink url={joinUrl} />
 
                   <div>
                     <div className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#121B2B]/70">
                       Scan on Phone or Enter Case Code
                     </div>
-                    <div className="mt-1 font-mono text-5xl font-bold tracking-[0.22em] text-[#121B2B] tabular-nums">
+                    <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] text-[#121B2B] tabular-nums">
                       {state.roomCode}
                     </div>
-                    <div className="mt-2 font-mono text-xs text-[#121B2B]/75">{joinUrl}</div>
+                    <div className="mt-2 break-all font-mono text-xs text-[#121B2B]/75">{joinUrl}</div>
                   </div>
 
-                  {lanOrigins.length > 1 && (
-                    <div className="mt-4 flex flex-wrap justify-center gap-2 border-t border-[#0B1628]/15 pt-3">
-                      {lanOrigins.map((originOption) => (
-                        <button
-                          key={originOption}
-                          type="button"
-                          onClick={() => setSelectedOrigin(originOption)}
-                          className={`border px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                            selectedOrigin === originOption
-                              ? "border-[#A62127] bg-[#A62127] text-[#F3E8CE]"
-                              : "border-[#0B1628]/30 bg-transparent text-[#121B2B]"
-                          }`}
-                        >
-                          {originOption.replace("http://", "")}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 {/* Seated Clerks Ledger */}
@@ -543,8 +447,9 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
 
                   <button
                     type="button"
+                    disabled={playerList.length < 2}
                     onClick={() => sendHost("START_GAME")}
-                    className="wax-btn mt-8 w-full py-3.5 font-display text-base font-bold uppercase tracking-[0.18em]"
+                    className="wax-btn disabled:opacity-40 mt-8 w-full py-3.5 font-display text-base font-bold uppercase tracking-[0.18em]"
                   >
                     Open the Dossier (Act I)
                   </button>
@@ -693,7 +598,7 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
                     const pin = state.pinnedFindings[tid];
                     const ownerId = state.trayOwners[tid];
                     const ownerName = ownerId ? state.players[ownerId]?.name : null;
-                    const justPinned = recentPinTray === tid;
+                    const justPinned = pinToast?.tray === tid;
                     return (
                       <div
                         key={tid}
@@ -959,7 +864,7 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
 
       {/* Discreet Host Control Drawer */}
       {showHostDrawer && (
-        <div className="desk-plate reg-corners fixed right-6 top-16 z-50 max-h-[82vh] w-72 space-y-2 overflow-y-auto p-4 text-xs">
+        <div className="desk-plate reg-corners [&_button:disabled]:opacity-40 fixed right-6 top-16 z-50 max-h-[82vh] w-72 space-y-2 overflow-y-auto p-4 text-xs">
           <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-2">
             <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
               Host Controls
@@ -968,27 +873,27 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
               Close
             </button>
           </div>
-          <button type="button" onClick={() => sendHost("TOGGLE_PAUSE")} className="w-full border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] uppercase tracking-wider text-[#F3E8CE] hover:border-[#D89B2B]">
+          <button type="button" disabled={!timerActive} onClick={() => sendHost("TOGGLE_PAUSE")} className="w-full border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] uppercase tracking-wider text-[#F3E8CE] hover:border-[#D89B2B]">
             Pause / Resume Watch
           </button>
           <div className="flex gap-2">
-            <button type="button" onClick={() => sendHost("ADJUST_TIMER_MINUS5")} className="flex-1 border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] text-[#F3E8CE] hover:border-[#D89B2B]">
+            <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_MINUS5")} className="flex-1 border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] text-[#F3E8CE] hover:border-[#D89B2B]">
               −5 Min
             </button>
-            <button type="button" onClick={() => sendHost("ADJUST_TIMER_PLUS5")} className="flex-1 border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] text-[#F3E8CE] hover:border-[#D89B2B]">
+            <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_PLUS5")} className="flex-1 border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] text-[#F3E8CE] hover:border-[#D89B2B]">
               +5 Min
             </button>
           </div>
-          <button type="button" onClick={() => sendHost("REPLAY_STORY")} className="w-full border border-[#D89B2B]/40 bg-[#060C16] py-2 font-mono text-[11px] uppercase tracking-wider text-[#D89B2B]">
+          <button type="button" disabled={state.phase === "LOBBY" || !!state.storySlide} onClick={() => sendHost("REPLAY_STORY")} className="w-full border border-[#D89B2B]/40 bg-[#060C16] py-2 font-mono text-[11px] uppercase tracking-wider text-[#D89B2B]">
             Replay Story Plates
           </button>
-          <button type="button" onClick={() => sendHost("COURIER_BURST_IN")} className="brass-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
+          <button type="button" disabled={state.phase !== "ACT_2_DOSSIER"} onClick={() => sendHost("COURIER_BURST_IN")} className="brass-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
             Courier Seizure (Skip Act II)
           </button>
-          <button type="button" onClick={() => sendHost("TOGGLE_FOG")} className="w-full border border-[#EFE3C8]/25 bg-[#0B1628] py-2 font-mono text-[11px] uppercase tracking-wider text-[#F3E8CE]">
+          <button type="button" disabled={state.phase !== "ACT_3_ESCAPE_MAP"} onClick={() => sendHost("TOGGLE_FOG")} className="w-full border border-[#EFE3C8]/25 bg-[#0B1628] py-2 font-mono text-[11px] uppercase tracking-wider text-[#F3E8CE]">
             Toggle Southern Mist (Act III)
           </button>
-          <button type="button" onClick={() => sendHost("ADVANCE_PHASE")} className="w-full border border-[#EFE3C8]/20 bg-[#060C16] py-2 font-mono text-[11px] uppercase tracking-wider text-[#DFCFAF]">
+          <button type="button" disabled={state.phase === "LOBBY" || state.phase === "DEBRIEF_HISTORICITY"} onClick={() => sendHost("ADVANCE_PHASE")} className="w-full border border-[#EFE3C8]/20 bg-[#060C16] py-2 font-mono text-[11px] uppercase tracking-wider text-[#DFCFAF]">
             Force Next Chapter →
           </button>
           {playerList.length > 0 && (
@@ -1010,7 +915,7 @@ export const HostBoard: React.FC<Props> = ({ roomCode }) => {
               ))}
             </div>
           )}
-          <button type="button" onClick={() => sendHost("RESET_ROOM")} className="wax-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
+          <button type="button" onClick={() => { sendHost("RESET_ROOM"); setShowHostDrawer(false); }} className="wax-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
             Reset Table
           </button>
         </div>

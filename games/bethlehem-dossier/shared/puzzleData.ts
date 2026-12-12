@@ -23,14 +23,14 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     {
       title: "The Eastern Riders",
       location: "JERUSALEM, FISH GATE · BEFORE DAWN",
-      image: "/assets/comic-01-eastern-riders.png",
+      image: "/assets/bethlehem-dossier/comic-01-eastern-riders.webp",
       caption:
         "Parthian astronomers pass through the Fish Gate under a bright pre-dawn star, asking the watch where to find the newborn King of the Jews."
     },
     {
       title: "The Chancery Desk",
       location: "HEROD'S PALACE, JERUSALEM · 4 BC",
-      image: "/assets/comic-02-herods-desk.png",
+      image: "/assets/bethlehem-dossier/comic-02-herods-desk.webp",
       caption:
         "Herod summons four junior clerks to verify the border dispatch, trace the census roll, and bring back the child's name before midnight."
     }
@@ -39,7 +39,7 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     {
       title: "A Stall in Zone S",
       location: "BETHLEHEM · LOWER TERRACE",
-      image: "/assets/comic-03-kataluma-night.png",
+      image: "/assets/bethlehem-dossier/comic-03-kataluma-night.webp",
       caption:
         "Every ledger points past the upper inn to the lower animal terrace of a cramped family home, where night shepherds found the child in a stone manger."
     }
@@ -48,14 +48,14 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     {
       title: "Crown Security Order #9",
       location: "SEALED ANNEX · SEIZE CHILD AT DAWN",
-      image: "/assets/comic-04-twist-red-seal.png",
+      image: "/assets/bethlehem-dossier/comic-04-twist-red-seal.webp",
       caption:
         "The red-wax annex revokes the royal escort. At first light Malchus will cordon Bethlehem and kill every boy two years old and under."
     },
     {
       title: "Defection Before Sunrise",
       location: "PALACE ARCHIVE · MIDNIGHT",
-      image: "/assets/comic-05-defection.png",
+      image: "/assets/bethlehem-dossier/comic-05-defection.webp",
       caption:
         "You pack the ledgers and unhood a signal lamp. Before watchmen lock the gates, turn the Eastern scholars away from Jerusalem and guide the family south."
     }
@@ -64,7 +64,7 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     {
       title: "Fire Above Tekoa",
       location: "JUDEAN HILLS · BEARING 105°",
-      image: "/assets/comic-06-magi-beacon.png",
+      image: "/assets/bethlehem-dossier/comic-06-magi-beacon.webp",
       caption:
         "Amber fire rises from beacon B-31. Reading the warning pulse, the Parthian caravan wheels south-east toward the ridge track while Herod's riders watch empty roads."
     }
@@ -73,14 +73,14 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     {
       title: "Through Wadi Besor",
       location: "SOUTHERN CANYON · HORA XI",
-      image: "/assets/comic-07-flight-to-egypt.png",
+      image: "/assets/bethlehem-dossier/comic-07-flight-to-egypt.webp",
       caption:
         "Joseph leads the donkey along the shadowed creek bed while sentry torches sweep the limestone bluff overhead."
     },
     {
       title: "Crossing into Egypt",
       location: "BROOK OF EGYPT · FIRST LIGHT",
-      image: "/assets/comic-08-dawn-egypt.png",
+      image: "/assets/bethlehem-dossier/comic-08-dawn-egypt.webp",
       caption:
         "An hour before Malchus's company reaches the empty guest room in Bethlehem, the family crosses the wadi border with eastern trade goods enough for exile."
     }
@@ -102,8 +102,6 @@ export const TRAY_META: Record<
     shortName: string;
     shape: string;
     guidedBadge: string;
-    expectedCode: string;
-    pinnedLabel: string;
     hints: [string, string, string];
   }
 > = {
@@ -112,8 +110,6 @@ export const TRAY_META: Record<
     shortName: "Census",
     shape: "●",
     guidedBadge: "Cross-check Ledger D (Exchange Rate) & Ledger C (Billet Rule)",
-    expectedCode: "F-47",
-    pinnedLabel: "Folio F-47 · Joseph bar-Hillel (Zone S)",
     hints: [
       "Compare this warrant against Ledger D's moneychanger rate and Ledger C's inn overflow rule.",
       "Convert 24 Roman Denarii ÷ 4 into Tyrian Shekels, then check which quarter post-sunset Galilean arrivals used.",
@@ -125,8 +121,6 @@ export const TRAY_META: Record<
     shortName: "Astrolabe",
     shape: "★",
     guidedBadge: "Cross-check Ledger A (Bethlehem Ridge Bearing)",
-    expectedCode: "B-31",
-    pinnedLabel: "Beacon B-31 · Azimuth 105° (TA-2)",
     hints: [
       "Check the margin sketch on Ledger A for the surveyed azimuth from Jerusalem to Bethlehem Ridge.",
       "Turn the zodiac ring until LE-5 (Lion) meets 195°, then sight 90° counter-clockwise at TA-2 (Bull).",
@@ -138,8 +132,6 @@ export const TRAY_META: Record<
     shortName: "Watch Log",
     shape: "▲",
     guidedBadge: "Cross-check Ledger B (Astrolabe Backplate Hours)",
-    expectedCode: "CAVE-06",
-    pinnedLabel: "CAVE-06 · Hora VIII (Lower Terrace)",
     hints: [
       "Turn Ledger B's astrolabe over to read how Hebrew Watch 2 maps onto Roman night hours.",
       "Watch 2 begins at Hora V. Add 2 hours for the sighting and 1 hour for the walk to the South Gate, then filter lamp, straw, and beast.",
@@ -151,8 +143,6 @@ export const TRAY_META: Record<
     shortName: "Manifest",
     shape: "◆",
     guidedBadge: "Cross-check Ledger C (Customs Empty Weights)",
-    expectedCode: "F-13",
-    pinnedLabel: "Seal F-13 · CHEST-5 (Frankincense, +2m)",
     hints: [
       "Check the faint margin note in Ledger C for the standard empty weights of cedar and gold-banded chests.",
       "Weigh every chest to find Gross − Net. Standard Gold chests weigh 6m empty; non-Gold cedar chests weigh 4m empty.",
@@ -220,10 +210,22 @@ export const CARAVAN_CHESTS = [
   { id: "CHEST-6", gift: "Myrrh Balm", category: "Myrrh", net: 15, gross: 19, seal: "M-15" }
 ];
 
+export function decodeWithDials(ciphertext: string, dials: [number, number, number, number]): string {
+  let idx = 0;
+  return ciphertext
+    .split("")
+    .map((ch) => {
+      if (ch < "A" || ch > "Z") return ch;
+      const shift = dials[idx % 4] ?? 0;
+      idx += 1;
+      const code = ((ch.charCodeAt(0) - 65 - shift) % 26 + 26) % 26;
+      return String.fromCharCode(65 + code);
+    })
+    .join("");
+}
+
 export const TWIST_CIPHER = {
-  ciphertext: "ZFOCL DNLSE GW KBCQ",
-  expectedPlaintext: "SEIZE CHILD AT DAWN",
-  shifts: [7, 1, 6, 3]
+  ciphertext: "ZFOCL DNLSE GW KBCQ"
 };
 
 export const MAGI_ROADS = [

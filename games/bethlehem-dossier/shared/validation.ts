@@ -1,19 +1,12 @@
 import type { TrayId } from "./types";
-import { TRAY_META, TWIST_CIPHER } from "./puzzleData";
 
-export function decodeWithDials(ciphertext: string, dials: [number, number, number, number]): string {
-  let idx = 0;
-  return ciphertext
-    .split("")
-    .map((ch) => {
-      if (ch < "A" || ch > "Z") return ch;
-      const shift = dials[idx % 4] ?? 0;
-      idx += 1;
-      const code = ((ch.charCodeAt(0) - 65 - shift) % 26 + 26) % 26;
-      return String.fromCharCode(65 + code);
-    })
-    .join("");
-}
+// Only the server evaluates answers.
+export const FINDINGS: Record<TrayId, { code: string; label: string }> = {
+  A: { code: "F-47", label: "Folio F-47 · Joseph bar-Hillel (Zone S)" },
+  B: { code: "B-31", label: "Beacon B-31 · Azimuth 105° (TA-2)" },
+  C: { code: "CAVE-06", label: "CAVE-06 · Hora VIII (Lower Terrace)" },
+  D: { code: "F-13", label: "Seal F-13 · CHEST-5 (Frankincense, +2m)" },
+};
 
 export function validateAct1(dispatchId: string): { ok: boolean; message: string } {
   const code = dispatchId.trim().toUpperCase();
@@ -34,9 +27,9 @@ export function validateTrayPin(tray: TrayId, rawCode: string): { ok: boolean; m
   if (!code) {
     return { ok: false, message: `Select or enter a finding code for Tray ${tray} before pinning.` };
   }
-  const meta = TRAY_META[tray];
-  if (code === meta.expectedCode) {
-    return { ok: true, message: `Logged: ${meta.pinnedLabel}`, label: meta.pinnedLabel };
+  const meta = FINDINGS[tray];
+  if (code === meta.code) {
+    return { ok: true, message: `Logged: ${meta.label}`, label: meta.label };
   }
   const hints: Record<TrayId, string> = {
     A: "Folio mismatch — reconcile the 24-Denarii warrant (Ledger D) and post-sunset billeting (Ledger C).",
@@ -49,8 +42,7 @@ export function validateTrayPin(tray: TrayId, rawCode: string): { ok: boolean; m
 
 export function validateTwist(rawPhrase: string): { ok: boolean; message: string } {
   const normalized = rawPhrase.trim().toUpperCase().replace(/[^A-Z]/g, "");
-  const expected = TWIST_CIPHER.expectedPlaintext.replace(/[^A-Z]/g, "");
-  if (normalized === expected) {
+  if (normalized === "SEIZECHILDATDAWN") {
     return { ok: true, message: "Red Seal broken: SEIZE CHILD AT DAWN." };
   }
   return {

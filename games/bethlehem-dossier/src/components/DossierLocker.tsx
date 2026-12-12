@@ -1,5 +1,5 @@
 import React from "react";
-import { CARAVAN_CHESTS, TRAY_META } from "../../shared/puzzleData";
+import { CARAVAN_CHESTS } from "../../shared/puzzleData";
 import type { RoomState, TrayId } from "../../shared/types";
 import { GiftChestIcon, TrayEmblemIcon } from "./art/PhoneAssets";
 
@@ -44,10 +44,10 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
                     <TrayEmblemIcon tray={t} className="h-4 w-4 shrink-0" />
                     Ledger {t}
                   </span>
-                  <span className="text-[#F3E8CE] tabular-nums">{pin?.code ?? TRAY_META[t].expectedCode}</span>
+                  <span className="text-[#F3E8CE] tabular-nums">{pin?.code ?? "—"}</span>
                 </div>
                 <div className="mt-1 font-serif text-xs text-[#DFCFAF]">
-                  {pin?.label ?? TRAY_META[t].pinnedLabel}
+                  {pin?.label ?? "Not pinned"}
                 </div>
               </div>
             );

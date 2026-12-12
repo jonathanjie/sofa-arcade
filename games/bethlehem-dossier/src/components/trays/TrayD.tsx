@@ -267,9 +267,9 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
           </div>
         ) : (
           <p className="mt-2 font-serif text-sm italic leading-relaxed">
-            "Agent's Note: Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
+            &quot;Agent&apos;s Note: Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
             <strong>one non-Gold chest</strong>. Weigh chests on the balance scale against Gate Customs empty chest weights{" "}
-            {guidedMode ? "(check Ledger C)" : ""} and log its <strong>Escort Seal</strong>."
+            {guidedMode ? "(check Ledger C)" : ""} and log its <strong>Escort Seal</strong>.&quot;
           </p>
         )}
       </div>
@@ -277,7 +277,7 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
       {/* Caravan Chests + Brass Balance Scale */}
       <div className="desk-plate p-3.5">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-          Quartermaster's Balance · Tap Chest to Weigh
+          Quartermaster&apos;s Balance · Tap Chest to Weigh
         </p>
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           {CARAVAN_CHESTS.map((c) => {

@@ -8,7 +8,8 @@ Play on one Mac with a shared TV board and phone controllers. Party play support
 | --- | --- | --- |
 | Sofa Kingdoms | Playable | A crumb-collecting rivalry on a board rearranged by Lala |
 | Borrowed Minutes | Planned | A cooperative time-loop heist with echoes of earlier attempts |
-| Party arcade | Playable on the local Mac host | Six short games with one TV and 2–16 phones |
+| Party arcade | Playable on the local Mac host | Eleven short games with one TV and up to 16 phones |
+| [The Bethlehem Dossier](games/bethlehem-dossier/README.md) | Playable on the local host | Compare clues on 2–6 phones and solve a three-act escape room together |
 | Gravity Orchard | Playable on the local Mac host | Tilt your garden and pass fruit across the bridge to fill picnic orders together |
 | Afterglow Market | Planned | Build and trade at an unpredictable night market |
 | The Odd Laws Society | Playable on the local host | Build a nine-plot borough through six sealed councils, finite markets and changing laws |
@@ -19,9 +20,9 @@ Games marked **Planned** have a design brief but cannot start a room.
 
 ## Play
 
-1. Open the Mac app or open **Sofa Kingdoms** on the hosted Site. For portable play, select **Play over local Wi-Fi**, then **Download portable ZIP** and [start the LAN host](docs/LAN.md). Connect the Mac and both phones to the same local network.
+1. Open the Mac app or open **Sofa Kingdoms** on the hosted Site. For portable play, select **Play over local Wi-Fi**, then **Download portable ZIP** and [start the LAN host](docs/LAN.md). Connect the Mac and phones to the same local network.
 2. Select an available game and host a room. For Gravity Orchard with tilt, configure [trusted phone access](desktop/README.md#optional-trusted-local-access) in the Mac app and switch the lobby link to **Phone link with tilt** before scanning.
-3. Scan the room QR code on each phone, or enter its six-character code at the same local address. Choose Jon on one phone and Lydia on the other.
+3. Scan the room QR code on each phone, or enter its six-character code at the same local address. For the two-player games, choose Jon on one phone and Lydia on the other.
 4. Start the game from the TV. In Gravity Orchard, select **Enter the orchard** on the TV. On each phone, select **Use touch controls** or finish tilt setup, then select **Ready**.
 
 The **desktop v0.2.0 tag** predates Gravity Orchard. For that game, use the portable host from this checkout or a Mac build from a commit that enables it. The hosted Site has no realtime coordinator. See the [release guide](docs/LOCAL_RELEASE.md) for Mac artifact selection and device checks.
@@ -30,9 +31,13 @@ Sofa Kingdoms **Same-screen practice** lets one person play both characters in o
 
 ## Party arcade
 
-Play Tap Race, Don't Wake Lala, Dust Bunny Sumo, Wall of Paddles, Tug of Yarn, or Snack Stack with one TV and 2–16 phones. Party play is available on the local Mac host only.
+The local Party shelf includes short arcade rounds for up to 16 phones and a longer cooperative escape room. Each game lists its player count.
 
 Open a Mac app build from this source or run `start-sofa.command` from the portable ZIP. On the TV, open **Party**, select a game, and select **Host on the TV**. On each phone, scan the QR code or select **Join a party** and enter the room code. Choose a name and look, then tap **Ready**. Select **Start** on the TV. Use **Next game** on the podium to keep the same players for a new game. See the [LAN party guide](docs/LAN.md#party-games).
+
+### The Bethlehem Dossier
+
+Use the [portable ZIP](public/downloads/sofa-arcade-local.zip) or a Mac build from this source. Desktop v0.3.6 predates the game. Choose **Party → The Bethlehem Dossier → Host on the TV**. On 2–6 phones, scan the QR code, enter a clerk name and tap **Sit Down**. Select **Open the Dossier** on the TV. Allow 45–60 minutes for the case. See [host controls and reconnects](docs/LAN.md#the-bethlehem-dossier).
 
 ## Sound and motion
 
@@ -40,7 +45,7 @@ The collection menu welcomes you with **Make Yourself at Home**, an original 32-
 
 Sofa Kingdoms has **Lala’s Little Waltz**, an original 32-bar composition in G major and 3/4 time at 104 BPM. A rounded woodwind melody repeats in an AABA form over a gentle bass-and-pizzicato accompaniment, with a contrasting middle section, held phrase endings, and written breaths. Its game detail screen retains the melody with a quieter accompaniment. The score is in `ui/score.mjs`; Web Audio synthesizes it locally without external audio services.
 
-Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. All three games share one audio engine and saved controls. Switching games stops the previous score.
+Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier adds a four-part score. The games share one audio engine and saved controls. Switching games stops the previous score.
 
 Music and effects have separate toggles and a saved volume setting. A direct click, tap, or Enter/Space interaction unlocks menu audio. Music follows the collection, TV/host, or practice screen through one audio engine; phone controllers start quiet, with their own optional effects toggle. Leaving a controller or Join screen keeps that session's menu quiet until explicitly hosting or starting practice. Background tabs pause their soundtrack.
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { STORY_DECKS } from "../../shared/puzzleData";
+import { STORY_DECKS, type StorySlide } from "../../shared/puzzleData";
 import type { StorySlideState } from "../../shared/types";
 import { sfx } from "../lib/sfx";
 import { SlideAtmosphereOverlay } from "./art/SlideAtmosphereOverlay";
@@ -11,16 +11,32 @@ interface Props {
   onDismiss: () => void;
 }
 
+function ComicPlate({ current }: { current: StorySlide }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  return !imgFailed ? (
+    <img
+      src={current.image}
+      alt={current.title}
+      onError={() => setImgFailed(true)}
+      className="comic-ken-burns h-full w-full object-cover"
+    />
+  ) : (
+    <div className="flex h-full w-full flex-col items-center justify-center bg-[#091426] p-8 text-center">
+      <div className="border border-[#D89B2B]/60 bg-[#060D18] px-4 py-1 font-mono text-xs uppercase tracking-[0.22em] text-[#D89B2B]">
+        {current.title}
+      </div>
+      <p className="mt-4 max-w-xl font-serif text-xl italic text-[#F3E8CE]/90">
+        {current.caption}
+      </p>
+    </div>
+  );
+}
+
 export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, onDismiss }) => {
   const slides = STORY_DECKS[slideState.deckId];
   const current = slides[Math.min(slideState.index, slides.length - 1)];
   const isLast = slideState.index >= slides.length - 1;
-  const [imgFailed, setImgFailed] = useState(false);
   const slideKeyRef = useRef(`${slideState.deckId}:${slideState.index}`);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [current.image]);
 
   useEffect(() => {
     const nextKey = `${slideState.deckId}:${slideState.index}`;
@@ -32,6 +48,7 @@ export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, on
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === "ArrowRight" || e.key === "Enter") {
         e.preventDefault();
         onNext();
@@ -62,24 +79,7 @@ export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, on
         title="Click plate to advance"
         className="desk-plate group relative aspect-video w-full cursor-pointer overflow-hidden border border-[#D89B2B]/55 bg-[#060C16]"
       >
-        {!imgFailed ? (
-          <img
-            key={current.image}
-            src={current.image}
-            alt={current.title}
-            onError={() => setImgFailed(true)}
-            className="comic-ken-burns h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-[#091426] p-8 text-center">
-            <div className="border border-[#D89B2B]/60 bg-[#060D18] px-4 py-1 font-mono text-xs uppercase tracking-[0.22em] text-[#D89B2B]">
-              {current.title}
-            </div>
-            <p className="mt-4 max-w-xl font-serif text-xl italic text-[#F3E8CE]/90">
-              {current.caption}
-            </p>
-          </div>
-        )}
+        <ComicPlate key={current.image} current={current} />
 
         {/* Transparent animated SVG atmosphere + subtle risograph print grain */}
         <SlideAtmosphereOverlay imagePath={current.image} />

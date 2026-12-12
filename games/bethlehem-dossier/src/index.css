@@ -1,6 +1,17 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(none);
+@source "./**/*.tsx";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Newsreader", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  button:enabled { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
 
 /* ==========================================================================
    Style D · Sleek Espionage Risograph

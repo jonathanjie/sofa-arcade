@@ -1,22 +1,14 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import "@fontsource/cinzel/600.css";
-import "@fontsource/cinzel/700.css";
-import "@fontsource/cinzel/900.css";
-import "@fontsource/newsreader/400.css";
-import "@fontsource/newsreader/500.css";
-import "@fontsource/newsreader/600.css";
-import "@fontsource/newsreader/700.css";
-import "@fontsource/newsreader/400-italic.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
-import "@fontsource/ibm-plex-mono/600.css";
-import "@fontsource/ibm-plex-mono/700.css";
+import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import "./index.css";
+import type { Request, Platform } from "./lib/roomClient";
+import { bindAudio, type ArcadeAudio } from "./lib/soundtrack";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+export function mountDossier(root: HTMLElement, options: Request & Platform & { audio: ArcadeAudio }) {
+  const unbind = bindAudio(options.audio, options.mode);
+  const view = createRoot(root);
+  view.render(<App platform={options} />);
+  return () => {
+    view.unmount();
+    unbind();
+  };
+}

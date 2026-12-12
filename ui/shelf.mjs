@@ -15,9 +15,15 @@ export function shelfTabForKey(mode, key) {
   return null;
 }
 
+// A shelf groups games by audience. The escape room uses persistent rooms,
+// so it must never enter the realtime party registry or its Next game menu.
+export function shelfForGame(game) {
+  return game.category === 'party' || game.category === 'escape-room' ? 'party' : 'two-player';
+}
+
 export function featuredGames(catalog, mode) {
   return catalog.filter(game =>
-    (game.category === 'party') === (mode === 'party') && game.status !== 'planned');
+    shelfForGame(game) === mode && game.status !== 'planned');
 }
 
 export function nextHeroIndex(index, count, direction = 1) {

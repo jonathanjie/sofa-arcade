@@ -91,7 +91,7 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
       <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
         <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
           <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Shepherd Amos's Testimony
+            Shepherd Amos&apos;s Testimony
           </h3>
           {guidedMode && (
             <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
@@ -100,10 +100,10 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
           )}
         </div>
         <p className="mt-2 font-serif text-sm italic leading-relaxed">
-          "We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>. Exactly{" "}
+          &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>. Exactly{" "}
           <strong>two hours past the start of our watch</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
           arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
-          with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>."
+          with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>.&quot;
         </p>
 
         {/* Night-Watch Timeline Strip */}

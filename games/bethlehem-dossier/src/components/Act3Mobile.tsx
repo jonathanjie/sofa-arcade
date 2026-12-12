@@ -146,7 +146,7 @@ export const Act3Mobile: React.FC<Props> = ({
             </button>
           </div>
           <p className="font-serif text-sm text-[#DFCFAF]">
-            Choose the clear eastern pass matching Ledger B, select the flame colour for Ledger D's tampered gift
+            Choose the clear eastern pass matching Ledger B, select the flame colour for Ledger D&apos;s tampered gift
             (Gold = WHITE, Frankincense = AMBER, Myrrh = VIOLET), and enter its 2 seal digits.
           </p>
           <div className="overflow-hidden border border-[#D89B2B]/35 bg-[#060C16]">
@@ -336,7 +336,7 @@ export const Act3Mobile: React.FC<Props> = ({
             </button>
           </div>
           <p className="font-serif text-sm text-[#DFCFAF]">
-            Compute the three border figures from Ledger D's manifest: <strong>Gold</strong> = Total Net Gold minas;{" "}
+            Compute the three border figures from Ledger D&apos;s manifest: <strong>Gold</strong> = Total Net Gold minas;{" "}
             <strong>Frankincense</strong> = Tampered Chest Seal digits; <strong>Myrrh</strong> = Total Net Myrrh minas.
           </p>
           {state.escapeState.giftSealLocked ? (

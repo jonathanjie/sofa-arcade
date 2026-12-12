@@ -270,3 +270,47 @@ test('validation rejects missing phase fences and exposes only bounded safe clie
   assert.equal(new RoomClientError(`private-${TOKEN}`).code, 'request_rejected');
   assert.throws(() => createRoomClient({ code: CODE, token: TOKEN, playerId: 'forged' }), TypeError);
 });
+
+test('group TV can start from the lobby, navigate debrief and reset with the same authenticated queue', async t => {
+  const groupGameId = 'group-test';
+  const group = (revision, phase, matchId = 'first') => fresh(revision,
+    { matchId, phaseId: phase, game: {players: {p1: {connected: true}}} },
+    { gameId: groupGameId, phase, players: {p1: {joined: true, connected: true}} });
+  const lobby = group(1, 'lobby');
+  const results = [group(2, 'playing'), group(4, 'finished'), group(5, 'lobby', 'next')];
+  const c = client(t, {
+    initialRoom: lobby, playerId: 'host', groupGameId,
+    fetcher: async () => json(results.shift()),
+  });
+  const command = (action, phaseId) => ({ type: 'HOST_COMMAND', action, phaseId, matchId: 'first' });
+  assert.equal((await c.submit(command('START_GAME', 'lobby'))).phase, 'playing');
+  assert.equal(c.receive(group(3, 'finished')), true);
+  await c.submit(command('DEBRIEF_NEXT', 'finished'));
+  assert.equal((await c.submit(command('RESET_ROOM', 'finished'))).state.matchId, 'next');
+  await assert.rejects(c.submit(command('RESET_ROOM', 'finished')), { code: 'stale_match' });
+  assert.equal(c.receive(lobby), false);
+  assert.equal(c.receive(fresh(6)), false);
+  assert.throws(() => client(t, { initialRoom: lobby, groupGameId, playerId: 'p2' }), TypeError);
+  assert.throws(() => client(t, { initialRoom: lobby, playerId: 'host' }), TypeError);
+});
+
+test('group phone refreshes presence and receives only its own submission feedback', async t => {
+  const groupGameId = 'group-test';
+  const group = (revision, connected = true) => fresh(revision, { game: { players: { p1: { connected } } } },
+    {gameId: groupGameId, players: {p1: {joined: true, connected}}});
+  const updates = [], messages = [];
+  let revision = 1;
+  const c = client(t, {
+    initialRoom: group(1), playerId: 'p1', groupGameId,
+    onRoom: room => updates.push(room), onFeedback: value => messages.push(value),
+    fetcher: async () => json({ ...group(++revision), feedback: {playerId: revision === 2 ? 'p1' : 'p2', ok: false, message: 'Try again.'} }),
+  });
+  c.receive(group(1, false));
+  assert.equal(updates.at(-1).players.p1.connected, false);
+  assert.equal(updates.at(-1).state.game.players.p1.connected, true);
+  const action = { type: 'SUBMIT_ACT1', matchId: 'match-one', phaseId: 'council-one' };
+  await c.submit(action);
+  await c.submit(action);
+  assert.deepEqual(messages, [{ ok: false, message: 'Try again.' }]);
+  assert.ok(updates.every(room => !('feedback' in room)));
+});

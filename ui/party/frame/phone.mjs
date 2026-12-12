@@ -1,4 +1,4 @@
-import { getGame } from '/games/catalog.mjs?v=5';
+import { DOSSIER_GAME_ID, getGame } from '/games/catalog.mjs?v=5';
 import { createLookArt, LOOKS } from '../looks.mjs';
 import { partyGameView } from '../games/registry.mjs';
 import { cleanCode, newRequestId, partyRequest, partySession } from '../client.mjs';
@@ -81,7 +81,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     if (full) showError('This party is full.');
   }
 
-  async function lookup(value) {
+  async function lookup(value, fromLink = false) {
     const requested = cleanCode(value);
     if (!requested) { showError('Enter the six-character room code.'); return; }
     if (busy) return;
@@ -90,6 +90,15 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     button.disabled = true;
     showError('');
     try {
+      // A scanned party link already identifies its room service. Typed codes
+      // can also belong to the escape room on this shelf.
+      if (!fromLink) {
+        const response = await fetch(`/api/rooms/${requested}?lookup=1`);
+        if (response.ok && (await response.json())?.gameId === DOSSIER_GAME_ID) {
+          location.replace('/?dossier=join&code=' + requested);
+          return;
+        }
+      }
       const room = await partyRequest('/' + requested);
       code = requested;
       updateLooks(room.occupiedLooks);
@@ -151,7 +160,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
   });
   if (initialCode) {
     codeInput.value = initialCode;
-    void lookup(initialCode);
+    void lookup(initialCode, true);
   } else codeInput.focus();
 }
 

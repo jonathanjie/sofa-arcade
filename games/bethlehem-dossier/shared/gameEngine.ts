@@ -1,6 +1,7 @@
-import { HISTORICITY_CARDS, SCRIPTS, STORY_DECKS, TRAY_META } from "./puzzleData";
+import { HISTORICITY_CARDS, SCRIPTS, STORY_DECKS } from "./puzzleData";
 import type { ClientMessage, RoomPhase, RoomState, StoryDeckId, TrayId } from "./types";
 import {
+  FINDINGS,
   validateAct1,
   validateEscapePath,
   validateGiftSeal,
@@ -137,6 +138,10 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!state.players[msg.targetPlayerId]) return { state };
     const nextPlayers = { ...state.players };
     delete nextPlayers[msg.targetPlayerId];
+    // Keep the two halves of the Act I clue distributed after a seat is freed.
+    Object.values(nextPlayers).forEach((player, seatIndex) => {
+      nextPlayers[player.id] = { ...player, seatIndex };
+    });
     const nextOwners = { ...state.trayOwners };
     (["A", "B", "C", "D"] as TrayId[]).forEach((t) => {
       if (nextOwners[t] === msg.targetPlayerId) {
@@ -462,8 +467,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
         if (!nextPinned[t]) {
           nextPinned[t] = {
             tray: t,
-            code: TRAY_META[t].expectedCode,
-            label: TRAY_META[t].pinnedLabel,
+            code: FINDINGS[t].code,
+            label: FINDINGS[t].label,
             pinnedBy: "Courier Dispatch",
             pinnedAt: now
           };
@@ -603,11 +608,6 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
           debriefCardIdx: Math.max(0, state.debriefCardIdx - 1)
         },
         sfx: "click"
-      };
-    }
-    if (a === "RESET_ROOM") {
-      return {
-        state: createInitialState(state.roomCode)
       };
     }
   }

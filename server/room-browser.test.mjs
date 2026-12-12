@@ -292,7 +292,7 @@ function shelfTab(page, name) {
 }
 
 const twoPlayerGames = ['sofa-kingdoms', 'gravity-orchard', 'odd-laws-society'];
-const partyGames = ['tap-race', 'dont-wake-lala', 'dust-bunny-sumo', 'wall-of-paddles', 'tug-of-yarn', 'snack-stack', 'whiteout-drift', 'balloon-bop', 'timber-rush', 'head-hop', 'paper-skies'];
+const partyShelf = ['tap-race', 'dont-wake-lala', 'dust-bunny-sumo', 'wall-of-paddles', 'tug-of-yarn', 'snack-stack', 'whiteout-drift', 'balloon-bop', 'timber-rush', 'head-hop', 'paper-skies', 'bethlehem-dossier'];
 
 async function assertShelfTab(page, name, otherName) {
   const selected = shelfTab(page, name);
@@ -340,7 +340,7 @@ test('shelf mode tabs use roving focus, filter cards and preserve browser histor
   const party = await assertShelfTab(page, 'Party', '2 player');
   assert.equal(await shelfTab(page, 'Party').evaluate(tab => tab === document.activeElement), true);
   assert.equal(new URL(page.url()).hash, '#party');
-  assert.deepEqual(await party.locator('.game-card').evaluateAll(cards => cards.map(card => card.dataset.game)), partyGames);
+  assert.deepEqual(await party.locator('.game-card').evaluateAll(cards => cards.map(card => card.dataset.game)), partyShelf);
   await assertSlide(page, 'tap-race');
   const join = page.locator('.shelf-intro').getByRole('link', { name: 'Join a party', exact: true });
   assert.equal(await join.getAttribute('href'), '/?party=join');
@@ -365,11 +365,11 @@ test('shelf mode tabs use roving focus, filter cards and preserve browser histor
   await page.getByRole('button', { name: 'Find party', exact: true }).waitFor();
   await page.getByRole('link', { name: /Game shelf/ }).click();
   await assertShelfTab(page, 'Party', '2 player');
-  for (const gameId of partyGames) {
+  for (const gameId of partyShelf) {
     await page.locator(`.game-card[data-game="${gameId}"]`).click();
     assert.equal(await page.locator('.concept-detail h1').textContent(), getGame(gameId).title);
     const host = page.getByRole('link', { name: 'Host on the TV', exact: true });
-    assert.equal(await host.getAttribute('href'), `/?party=host&game=${gameId}`);
+    assert.equal(await host.getAttribute('href'), gameId === 'bethlehem-dossier' ? '/?dossier=host' : `/?party=host&game=${gameId}`);
     await page.getByRole('button', { name: 'All games', exact: true }).click();
     await assertShelfTab(page, 'Party', '2 player');
   }
@@ -512,7 +512,7 @@ test('hosted shelf retains party games as local-only without exposing party crea
   });
   await page.goto(origin + '/#party');
   const panel = await assertShelfTab(page, 'Party', '2 player');
-  assert.equal(await panel.locator('.game-card').count(), partyGames.length);
+  assert.equal(await panel.locator('.game-card').count(), partyShelf.length);
   for (const card of await panel.locator('.game-card').all()) {
     assert.match(await card.textContent(), /Local host only/);
   }
@@ -520,6 +520,10 @@ test('hosted shelf retains party games as local-only without exposing party crea
   assert.match(await slide.textContent(), /Local host only/);
   assert.equal(await page.getByRole('button', { name: 'Join a party', exact: true }).isDisabled(), true);
   await slide.locator('[data-action="open-game"]').click();
+  assert.equal(await page.getByRole('link', { name: 'Host on the TV' }).count(), 0);
+  assert.match(await page.locator('.concept-detail').textContent(), /Local host only/);
+  await page.goto(origin + '/?dossier=host');
+  await page.getByRole('heading', { name: 'The Bethlehem Dossier', exact: true }).waitFor();
   assert.equal(await page.getByRole('link', { name: 'Host on the TV' }).count(), 0);
   assert.match(await page.locator('.concept-detail').textContent(), /Local host only/);
 });

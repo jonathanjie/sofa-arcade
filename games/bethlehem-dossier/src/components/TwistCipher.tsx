@@ -1,7 +1,6 @@
 import React from "react";
-import { TWIST_CIPHER } from "../../shared/puzzleData";
+import { TWIST_CIPHER, decodeWithDials } from "../../shared/puzzleData";
 import type { RoomState, TrayId } from "../../shared/types";
-import { decodeWithDials } from "../../shared/validation";
 import { sfx } from "../lib/sfx";
 
 interface Props {
@@ -83,8 +82,6 @@ export const TwistCipher: React.FC<Props> = ({ state, onChangeDials, onSubmit })
     onChangeDials(next);
   };
 
-  let letterCounter = 0;
-
   return (
     <div className="desk-plate reg-corners space-y-4 border-[#A62127]/75 p-4 text-xs text-[#EFE3C8]">
       <div className="flex items-start justify-between border-b border-[#A62127]/45 pb-2.5">
@@ -156,8 +153,7 @@ export const TwistCipher: React.FC<Props> = ({ state, onChangeDials, onSubmit })
             if (ch === " ") {
               return <span key={i} className="w-2.5" />;
             }
-            const ringIdx = letterCounter % 4;
-            letterCounter += 1;
+            const ringIdx = decoded.slice(0, i).replaceAll(" ", "").length % 4;
             return (
               <div
                 key={i}

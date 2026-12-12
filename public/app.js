@@ -1,13 +1,15 @@
-import { GAME_CATALOG, SOFA_GAME_ID, ODD_LAWS_GAME_ID, GRAVITY_ORCHARD_GAME_ID } from '/games/catalog.mjs?v=5';
+import { GAME_CATALOG, DOSSIER_GAME_ID, SOFA_GAME_ID, ODD_LAWS_GAME_ID, GRAVITY_ORCHARD_GAME_ID } from '/games/catalog.mjs?v=5';
 import { audio } from '/audio.js?v=5';
 import { enhanceMotion } from '/motion.js?v=2';
 import { forecastOverlay, axisLabels, turnOrder, forecastLookahead } from '/board-view.mjs?v=5';
 import { createActionQueue } from '/action-queue.mjs?v=4';
 import { readTransportConfig, subscribeRoom, trustedPhoneOrigin, phoneSetupStatus } from '/transport.mjs?v=6';
-import { SHELF_MODES, shelfModeFromHash, shelfTabForKey, featuredGames, mountShelfCarousel } from '/shelf.mjs';
+import { SHELF_MODES, shelfModeFromHash, shelfTabForKey, shelfForGame, featuredGames, mountShelfCarousel } from '/shelf.mjs';
 
 const transport = readTransportConfig();
-const partyRoute = transport.party && new URLSearchParams(location.search).has('party');
+const routeParams = new URLSearchParams(location.search);
+const dossierRoute = transport.mode === 'lan' && routeParams.has('dossier');
+const partyRoute = transport.party && !dossierRoute && routeParams.has('party');
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const $ = (s, node = document) => node.querySelector(s);
@@ -20,7 +22,7 @@ const clientId = stored('sofa-client-id') || uid();
 persist('sofa-client-id', clientId);
 let engine = null;
 let engineLoadFailed = false;
-const engineReady = import('/engine.mjs?v=5').then(m => { engine = m; return m; });
+const engineReady = dossierRoute ? Promise.resolve(null) : import('/engine.mjs?v=5').then(m => { engine = m; return m; });
 engineReady.catch(() => {engineLoadFailed=true;if(state.gameId===SOFA_GAME_ID&&['game','tutorial'].includes(state.view))render();});
 let pollTimer = null;
 let pollInFlight = false;
@@ -157,6 +159,7 @@ function footer() {
 }
 const gameById = id => GAME_CATALOG.find(g=>g.id===id)||GAME_CATALOG.find(g=>g.id===SOFA_GAME_ID);
 function canPlayGame(game) {
+  if (game.id === DOSSIER_GAME_ID) return transport.mode === 'lan';
   if (game.category === 'party') return transport.party === true;
   if (game.id === GRAVITY_ORCHARD_GAME_ID) return transport.gravityOrchard === true;
   return game.status === 'playable';
@@ -173,6 +176,10 @@ const GAME_COVERS = {
     src: '/assets/sofa-room-1536.webp', compact: '/assets/sofa-room-640.webp', compactWidth: 640,
     srcset: SOFA_COVER_SRCSET, width: 1536, height: 1024,
     alt: 'Lala the orange cat towers over two tiny adventurers on a cozy sofa.',
+  },
+  [DOSSIER_GAME_ID]: {
+    src: '/assets/bethlehem-dossier/cover.webp', compact: '/assets/bethlehem-dossier/cover-560.webp',
+    width: 1280, height: 720, alt: 'Travellers from the east ride toward Jerusalem.',
   },
   [GRAVITY_ORCHARD_GAME_ID]: {
     src: '/assets/gravity-orchard/cover.webp', compact: '/assets/gravity-orchard/cover-560.webp', width: 1280, height: 720,
@@ -300,17 +307,21 @@ function collection() {
   const games = featuredGames(GAME_CATALOG, shelfMode);
   const planned = GAME_CATALOG.filter(game => game.category !== 'party' && game.status === 'planned');
   const tabs = SHELF_MODES.map(mode => `<button class="shelf-tab" role="tab" id="tab-${mode}" aria-controls="panel-${mode}" aria-selected="${mode === shelfMode}" tabindex="${mode === shelfMode ? 0 : -1}" data-action="shelf-tab" data-mode="${mode}">${mode === 'party' ? 'Party' : '2 player'}</button>`).join('');
-  const content = `${featuredCarousel(games)}<div class="collection-shelves">${party ? gameShelf('Party · 2–16 phones', games) : gameShelf('Games for two', games) + gameShelf('On the drawing board', planned)}</div>`;
+  const content = `${featuredCarousel(games)}<div class="collection-shelves">${party ? gameShelf('Party games', games) : gameShelf('Games for two', games) + gameShelf('On the drawing board', planned)}</div>`;
   const panels = SHELF_MODES.map(mode => `<div class="shelf-panel" role="tabpanel" id="panel-${mode}" aria-labelledby="tab-${mode}" ${mode === shelfMode ? '' : 'hidden'}>${mode === shelfMode ? content : ''}</div>`).join('');
   return `<main class="arcade-home"><section class="shelf-intro"><div><span class="eyebrow">Stay in. Play something wonderful.</span><h1>Your next adventure<br> starts on the sofa.</h1></div><div class="shelf-tabs" role="tablist" aria-label="Game modes">${tabs}</div>${party ? joinPartyButton() : `<button class="button secondary" data-action="join-menu">${icon('phone')} Join a room</button>`}</section>${panels}</main>`;
 }
 function gameDetail() {
   const selected=gameById(state.gameId),planned=!canPlayGame(selected);
-  if(selected.category==='party') {
-    const controls = transport.party
-      ? `<a class="button full" href="/?party=host&game=${esc(selected.id)}">${icon('tv')} Host on the TV</a><a class="button secondary full" href="/?party=join">${icon('phone')} Join a party</a>`
-      : '<p class="concept-note">Open Sofa Arcade on the local Mac host to play.</p>';
-    return `<main class="concept-detail" style="--game-accent:${esc(selected.accent)}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="concept-status">${transport.party?'Party':'Local host only'}</span><h1>${esc(selected.title)}</h1><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><div class="party-detail-actions">${controls}</div></section></div></main>`;
+  if (shelfForGame(selected) === 'party') {
+    const dossier = selected.id === DOSSIER_GAME_ID;
+    const host = dossier ? '/?dossier=host' : `/?party=host&game=${esc(selected.id)}`;
+    const join = dossier ? '/?dossier=join' : '/?party=join';
+    const kind = dossier ? 'Escape room' : 'Party';
+    const controls = planned
+      ? '<p class="concept-note">Open Sofa Arcade on the local Mac host to play.</p>'
+      : `<a class="button full" href="${host}">${icon('tv')} Host on the TV</a><a class="button secondary full" href="${join}">${icon('phone')} ${dossier ? 'Join a room' : 'Join a party'}</a>`;
+    return `<main class="concept-detail" style="--game-accent:${esc(selected.accent)}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="concept-status">${planned ? 'Local host only' : kind}</span><h1>${esc(selected.title)}</h1><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><div class="party-detail-actions">${controls}</div></section></div></main>`;
   }
   if(planned)return `<main class="concept-detail" style="--game-accent:${esc(selected.accent||'#8d826e')}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="concept-status">${gameAvailability(selected)}</span><h1>${esc(selected.title)}</h1><h2>${esc(selected.tagline)}</h2><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><div class="concept-note">${selected.id===GRAVITY_ORCHARD_GAME_ID?'Open Sofa Arcade on the local Mac host to play Gravity Orchard.':'This game is still on the drawing board.'} Sofa Kingdoms and Odd Laws Society are ready to play.</div><button class="button" data-action="open-game" data-game="${SOFA_GAME_ID}">Play Sofa Kingdoms</button></section></div></main>`;
   if(selected.id===GRAVITY_ORCHARD_GAME_ID)return `<main class="concept-detail orchard-detail" style="--game-accent:${esc(selected.accent)}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="eyebrow">A picnic for two</span><h1>${esc(selected.title)}</h1><h2>${esc(selected.tagline)}</h2><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><button class="button full" data-action="create" ${state.busy?'disabled':''}>${state.busy?'<span class="spinner"></span>':icon('tv')} Host on the TV</button><button class="button secondary full" data-action="join-menu">${icon('phone')} Join a room</button><div class="detail-secondary"><button class="text-button" data-action="orchard-tutorial">${icon('help')} Learn with Lala</button><button class="text-button" data-action="orchard-practice" ${state.busy?'disabled':''}>${icon('fruit')} Untimed practice</button></div><p class="orchard-access-note">Touch controls work on any phone. Tilt needs a one-time setup on this Mac.</p>${nativeSecureAvailable()?'<button class="text-button" data-action="secure-setup">Set up phone tilt</button>':''}</section></div></main>`;
@@ -759,7 +770,7 @@ function renderScreen() {
   return '<main class="collection-loading" role="status"><span class="spinner"></span> Opening your room…</main>';
 }
 function render() {
-  if (partyRoute) return;
+  if (partyRoute || dossierRoute) return;
   disposeShelfCarousel?.();
   disposeShelfCarousel = null;
   const previousMain = app.querySelector('main');
@@ -1048,6 +1059,10 @@ async function findRoom(code,preferredSeat=null,recovering=false) {
       state.error='That room could not be found. Check the six-character code.';
       return;
     }
+    if (room.gameId === DOSSIER_GAME_ID && transport.mode === 'lan') {
+      location.replace('/?dossier=join&code=' + code);
+      return;
+    }
     state.busy=false;applyRoom(room,true);if(state.playerToken)saveCredentials();startPolling();
   }
   catch(err){
@@ -1159,11 +1174,12 @@ function goHome({navigate = true} = {}) {
   persist(LAST_SESSION_KEY,null);
   stopPolling();clearTimeout(eventTimer);tutorialReturn=null;clearTutorialReturn();state.view='collection';state.role=null;state.mode='network';state.code='';state.room=null;state.hostToken=null;state.playerToken=null;state.playerId=null;state.error='';state.notice='';state.modal=null;state.preview=false;state.eventToast='';state.turnToast='';state.resultDismissed=false;state.tutorial=null;history.replaceState({shelf:true},'', shelfUrl());render();
 }
-function openGame(id){persist(LAST_SESSION_KEY,null);stopPolling();clearTimeout(eventTimer);state.eventToast='';state.turnToast='';state.gameId=gameById(id).id;const mode=gameById(id).category==='party'?'party':'two-player';if(mode!==shelfMode){shelfMode=mode;heroIndex=0;}state.view='detail';state.mode='network';state.role=null;state.code='';state.room=null;state.playerToken=null;state.hostToken=null;state.playerId=null;state.modal=null;state.error='';history.replaceState({},'', '/?game='+encodeURIComponent(state.gameId));render();window.scrollTo({top:0,behavior:'instant'});}
+function openGame(id){persist(LAST_SESSION_KEY,null);stopPolling();clearTimeout(eventTimer);state.eventToast='';state.turnToast='';state.gameId=gameById(id).id;const mode=shelfForGame(gameById(id));if(mode!==shelfMode){shelfMode=mode;heroIndex=0;}state.view='detail';state.mode='network';state.role=null;state.code='';state.room=null;state.playerToken=null;state.hostToken=null;state.playerId=null;state.modal=null;state.error='';history.replaceState({},'', '/?game='+encodeURIComponent(state.gameId));render();window.scrollTo({top:0,behavior:'instant'});}
 // A welcoming theme starts on an intentional interaction, never on page load.
 // Leaving a phone controller retains its quiet role while browsing the shelf.
-app.addEventListener('pointerdown',event=>{if(event.button===0&&event.isPrimary!==false&&usesMenuScore()&&!isPhoneAudio())audio.unlock();});
+app.addEventListener('pointerdown',event=>{if(!dossierRoute&&event.button===0&&event.isPrimary!==false&&usesMenuScore()&&!isPhoneAudio())audio.unlock();});
 app.addEventListener('keydown', event => {
+  if (dossierRoute) return;
   if (['Enter', ' '].includes(event.key) && usesMenuScore() && !isPhoneAudio()) audio.unlock();
   if (event.target.matches('[role="tab"]')) {
     const mode = shelfTabForKey(shelfMode, event.key);
@@ -1174,6 +1190,7 @@ app.addEventListener('keydown', event => {
   }
 });
 app.addEventListener('click', async event=>{
+  if (dossierRoute) return;
   const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
   const a=button.dataset.action;
   if(button.closest('#collection-game-root')&&collectionGame)return;
@@ -1228,6 +1245,7 @@ app.addEventListener('click', async event=>{
 app.addEventListener('submit',event=>{if(event.target.id==='join-form'){event.preventDefault();findRoom(new FormData(event.target).get('code')||'');}});
 app.addEventListener('input',event=>{if(event.target.id==='volume-slider'){audio.unlock();audio.setVolume(Number(event.target.value)/100);const output=$('#volume-value');if(output)output.textContent=event.target.value+'%';const status=$('.audio-live-status');if(status)status.textContent=audioStatus();}});
 document.addEventListener('keydown',event=>{
+  if (dossierRoute) return;
   if(event.key==='Escape'&&state.modal){closeModal();return;}
   if(state.modal&&event.key==='Tab'){
     const controls=[...document.querySelectorAll('.modal button:not(:disabled),.modal a,.modal input')];if(!controls.length)return;
@@ -1281,8 +1299,42 @@ async function restoreLocalSession() {
   else await findRoom(previous.code,previous.playerId,true);
   return true;
 }
+async function openDossier(params) {
+  const mode = params.get('dossier') === 'host' ? 'host' : 'join';
+  document.title = 'The Bethlehem Dossier — Sofa Arcade';
+  document.querySelector('meta[name="theme-color"]').content = '#070E1A';
+  const sharedStyles = [...document.querySelectorAll('link[rel="stylesheet"]')];
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = '/games/bethlehem-dossier/style.css';
+  try {
+    const ready = new Promise((resolve, reject) => {
+      css.onload = resolve;
+      css.onerror = reject;
+      document.head.append(css);
+    });
+    const [{ mountDossier }, { createRoomClient }] = await Promise.all([
+      import('/games/bethlehem-dossier/index.mjs'), import('/room-client.mjs'), ready,
+    ]);
+    // This screen owns the entire document until navigation. Keep its reset,
+    // typefaces and shortcuts separate from the other games and the shelf.
+    for (const sheet of sharedStyles) sheet.disabled = true;
+    const dispose = mountDossier(app, {
+      mode, code: (params.get('code') || '').trim().toUpperCase(),
+      joinOrigin: transport.joinOrigin, subscribeRoom, createRoomClient, audio,
+    });
+    window.addEventListener('pagehide', dispose, { once: true });
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  } catch {
+    css.remove();
+    for (const sheet of sharedStyles) sheet.disabled = false;
+    app.innerHTML = '<main class="collection-loading" role="alert">Could not open the dossier. <a href="/#party">Return to the shelf</a></main>';
+  }
+}
 async function init() {
-  const params=new URLSearchParams(location.search);
+  const params = routeParams;
+  if (dossierRoute) return openDossier(params);
+  if (params.has('dossier')) { openGame(DOSSIER_GAME_ID); return; }
   if (partyRoute) {
     const css = document.createElement('link');
     css.rel = 'stylesheet';

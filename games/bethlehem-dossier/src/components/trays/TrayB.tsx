@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { ASTROLABE_BEACONS, HEBREW_WATCHES, ZODIAC_HOUSES } from "../../../shared/puzzleData";
 import { sfx } from "../../lib/sfx";
 
@@ -184,8 +184,7 @@ export const TrayB: React.FC<Props> = ({
 }) => {
   const [flippedBack, setFlippedBack] = useState(false);
   const [selectedBeacon, setSelectedBeacon] = useState("");
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const dragging = useRef(false);
+  const [dragging, setDragging] = useState(false);
 
   const updateRotation = (deg: number) => {
     if (readOnly) return;
@@ -197,8 +196,8 @@ export const TrayB: React.FC<Props> = ({
   };
 
   const handlePointer = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (readOnly || !dragging.current || !svgRef.current) return;
-    const rect = svgRef.current.getBoundingClientRect();
+    if (readOnly || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const rect = e.currentTarget.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const angleRad = Math.atan2(e.clientY - cy, e.clientX - cx);
@@ -245,23 +244,17 @@ export const TrayB: React.FC<Props> = ({
         {!flippedBack ? (
           <div className="flex flex-col items-center">
             <svg
-              ref={svgRef}
               viewBox="0 0 320 320"
               className="h-72 w-72 touch-none select-none"
               onPointerDown={(e) => {
                 if (readOnly) return;
-                dragging.current = true;
+                setDragging(true);
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
               onPointerMove={handlePointer}
-              onPointerUp={() => {
-                dragging.current = false;
-              }}
-              onPointerCancel={() => {
-                dragging.current = false;
-              }}
+              onLostPointerCapture={() => setDragging(false)}
             >
-              <AstrolabeFace rotation={displayRotation} isDragging={dragging.current} />
+              <AstrolabeFace rotation={displayRotation} isDragging={dragging} />
             </svg>
 
             {!readOnly && (

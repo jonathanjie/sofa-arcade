@@ -1,209 +1,191 @@
-import PartySocket from "partysocket";
-import { createInitialState, reduceRoomMessage } from "../../shared/gameEngine";
-import type { ClientMessage, RoomState, ServerMessage } from "../../shared/types";
+import type { ClientMessage, RoomState } from "../../shared/types";
 
-const PARTYKIT_HOST = import.meta.env.VITE_PARTYKIT_HOST as string | undefined;
+// Sofa Arcade owns credentials, room revisions, retry IDs and event streams.
+// Only room creation and taking a seat happen before the shared client starts.
+const GAME = "bethlehem-dossier";
+const CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
+const TOKEN = /^[A-Za-z0-9_-]{24,128}$/;
 
-export type TransportMode = "partykit" | "lan" | "local-tabs";
+type Command<T> = T extends { type: "JOIN_ROOM" } ? never : Omit<T, "playerId">;
+type Action = Command<ClientMessage>;
+export type Send = (action: Action) => void;
+export type Feedback = { ok: boolean; message: string };
+export type Projection = { matchId: string; phaseId: string; game: RoomState };
+type Room = { code: string; gameId: string; state: Projection; players: Record<string, { connected: boolean }> };
+type Session = { token: string; playerId: string };
+export type Request = { mode: "host" | "join"; code: string; name?: string };
+type Status = { state: string; message?: string };
+type Client = {
+  submit(action: Action & { matchId: string; phaseId: string }): Promise<Room>;
+  receive(room: Room): boolean;
+  reconnect(): Promise<Room>;
+  dispose(): void;
+};
+export type Platform = {
+  joinOrigin: string;
+  subscribeRoom(options: {
+    code: string; token: string;
+    onRoom(room: Room): void;
+    onStatus(status: Status): void;
+  }): () => void;
+  createRoomClient(options: {
+    code: string; token: string; playerId: string; groupGameId: string;
+    initialRoom: Room; onRoom(room: Room): void; onFeedback(value: Feedback): void;
+  }): Client;
+};
 
-export function getTransportMode(): TransportMode {
-  if (PARTYKIT_HOST) return "partykit";
-  if (typeof document !== "undefined") {
-    const meta = document.querySelector('meta[name="bethlehem-transport"]');
-    if (meta?.getAttribute("content") === "lan") return "lan";
-  }
-  return "local-tabs";
+export function validCode(code: string) {
+  return CODE.test(code);
 }
 
-export function getInitialJoinOrigin(): string {
-  if (typeof document !== "undefined") {
-    const meta = document.querySelector('meta[name="bethlehem-join-origin"]');
-    const content = meta?.getAttribute("content");
-    if (content) return content;
-  }
-  return typeof window !== "undefined" ? window.location.origin : "";
+function sessionKey({ mode, code }: Request) {
+  return `sofa:${GAME}:${mode}:${code}`;
 }
 
-export function getOrCreatePlayerId(): string {
-  const key = "bethlehem_dossier_player_id";
-  let id = localStorage.getItem(key);
-  if (!id) {
-    id = "p_" + Math.random().toString(36).slice(2, 10);
-    localStorage.setItem(key, id);
-  }
+function readSession(route: Request): Session | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(sessionKey(route)) ?? "null");
+    if (TOKEN.test(saved?.token) && (route.mode === "host" ? saved?.playerId === "host" : /^p[1-6]$/.test(saved?.playerId))) {
+      return saved;
+    }
+  } catch { /* Session storage may be disabled. */ }
+  return null;
+}
+
+function forgetSession(route: Request) {
+  try { sessionStorage.removeItem(sessionKey(route)); } catch { /* No saved access. */ }
+}
+
+function getClientId(code: string) {
+  const key = `sofa:${GAME}:client:${code}`;
+  const random = crypto.getRandomValues(new Uint8Array(24));
+  const id = Array.from(random, byte => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (saved && TOKEN.test(saved)) return saved;
+    sessionStorage.setItem(key, id);
+  } catch { /* The current page can still join. */ }
   return id;
 }
 
-export function createInitialLocalState(roomCode: string): RoomState {
-  return createInitialState(roomCode);
+class RoomError extends Error {}
+
+async function openCase(route: Request, signal: AbortSignal) {
+  const { mode, code, name } = route;
+  const host = mode === "host";
+  if (code && !validCode(code)) throw new RoomError("Enter the six-character code shown on the TV.");
+  const saved = code && name === undefined ? readSession(route) : null;
+  if (!saved && !host && !name) return null;
+  if (!saved && host && code) throw new RoomError("Only the TV that opened this case can host it. Return to that screen or start a new case.");
+
+  const path = saved ? `/${code}` : host ? "" : `/${code}/join`;
+  const response = await fetch(`/api/rooms${path}`, {
+    signal, cache: "no-store",
+    ...(saved ? { headers: { Authorization: `Bearer ${saved.token}` } } : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(host ? { gameId: GAME } : { name, clientId: getClientId(code) })
+    })
+  });
+  if (!response.ok) {
+    if (saved && [401, 403, 404, 410].includes(response.status)) forgetSession(route);
+    if (saved && [401, 403].includes(response.status)) throw new RoomError(host
+      ? "This TV session ended. Open another case from the arcade."
+      : "This seat is no longer active. Take a seat again to rejoin.");
+    if (response.status === 410) throw new RoomError("This case has expired. Start another on the TV.");
+    if (response.status === 429) throw new RoomError("Too many requests. Wait a moment and try again.");
+    if (!host && response.status === 409) {
+      const error = await response.json() as { code?: string };
+      if (error.code === "game_started") throw new RoomError("This case is already under way.");
+      throw new RoomError("No seat is available. Ask the host to free a seat or check the case code.");
+    }
+    if (!host && response.status < 500) throw new RoomError("Check the six-character case code on the TV and your clerk name.");
+    throw new RoomError("The TV could not open the case. Try again.");
+  }
+  const room = await response.json() as Room & {playerId: string; hostToken: string; playerToken: string};
+  const session = saved || {
+    playerId: host ? "host" : room.playerId,
+    token: host ? room.hostToken : room.playerToken,
+  };
+  if (room.gameId !== GAME || !validCode(room.code) || (code && room.code !== code)
+      || !TOKEN.test(session.token) || !room.state?.game || (!host && !room.state.game.players?.[session.playerId])) {
+    throw new RoomError("Check that the TV is hosting The Bethlehem Dossier.");
+  }
+  if (signal.aborted) return null;
+  const active = { mode, code: room.code };
+  try { sessionStorage.setItem(sessionKey(active), JSON.stringify(session)); } catch { /* Keep this tab open. */ }
+  history.replaceState(null, "", `/?dossier=${mode}&code=${room.code}`);
+  return { session, room, active };
 }
 
-/**
- * Unified room client:
- * 1. PartyKit WebSockets when VITE_PARTYKIT_HOST is configured.
- * 2. Home Wi-Fi LAN HTTP + SSE when served by server/lan-server.ts.
- * 3. BroadcastChannel + localStorage fallback for multi-tab local dev.
- */
-export class RoomClient {
-  private socket: PartySocket | null = null;
-  private eventSource: EventSource | null = null;
-  private channel: BroadcastChannel | null = null;
-  private mode: TransportMode;
-  private roomCode: string;
-  private isHost: boolean;
-  private playerId: string;
-  private onState: (s: RoomState) => void;
-  private onFeedback: (f: Extract<ServerMessage, { type: "SUBMISSION_FEEDBACK" }>) => void;
-  private onVisibilityChange: (() => void) | null = null;
-
-  constructor(
-    roomCode: string,
-    isHost: boolean,
-    onState: (s: RoomState) => void,
-    onFeedback: (f: Extract<ServerMessage, { type: "SUBMISSION_FEEDBACK" }>) => void,
-    playerId?: string
-  ) {
-    this.roomCode = roomCode.toUpperCase();
-    this.isHost = isHost;
-    this.playerId = playerId ?? (isHost ? "host" : getOrCreatePlayerId());
-    this.onState = onState;
-    this.onFeedback = onFeedback;
-    this.mode = getTransportMode();
-
-    if (this.mode === "partykit" && PARTYKIT_HOST) {
-      this.socket = new PartySocket({ host: PARTYKIT_HOST, room: this.roomCode });
-      this.socket.onmessage = (e) => {
-        const msg = JSON.parse(e.data) as ServerMessage;
-        if (msg.type === "STATE_SYNC") this.onState(msg.state);
-        if (msg.type === "SUBMISSION_FEEDBACK") this.onFeedback(msg);
-      };
-    } else if (this.mode === "lan") {
-      this.connectLanSse();
-      if (typeof document !== "undefined") {
-        this.onVisibilityChange = () => {
-          if (document.visibilityState === "visible" && this.eventSource?.readyState === EventSource.CLOSED) {
-            this.connectLanSse();
-          }
-        };
-        document.addEventListener("visibilitychange", this.onVisibilityChange);
-      }
-    } else {
-      this.channel = new BroadcastChannel(`bethlehem_room_${this.roomCode}`);
-      this.channel.onmessage = (e) => {
-        const data = e.data;
-        if (data.kind === "SERVER") {
-          const msg = data.msg as ServerMessage;
-          if (msg.type === "STATE_SYNC") this.onState(msg.state);
-          if (msg.type === "SUBMISSION_FEEDBACK") this.onFeedback(msg);
-        } else if (data.kind === "CLIENT" && this.isHost) {
-          this.processLocalMessage(data.msg as ClientMessage);
-        }
-      };
-      const saved = this.loadLocalState();
-      this.onState(saved);
-    }
+export function connectCase(platform: Platform, route: Request, events: {
+  onRoom(state: Projection, playerId: string): void;
+  onFeedback(feedback: Feedback): void;
+  onOffline(offline: boolean): void;
+  onClose(reason?: string): void;
+}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  let client: Client | undefined;
+  let stop: (() => void) | undefined;
+  let closed = false;
+  function close() {
+    closed = true;
+    clearTimeout(timer);
+    controller.abort();
+    stop?.();
+    client?.dispose();
   }
-
-  private connectLanSse() {
-    this.eventSource?.close();
-    const role = this.isHost ? "host" : "player";
-    const url = `/api/rooms/${encodeURIComponent(this.roomCode)}/events?playerId=${encodeURIComponent(this.playerId)}&role=${role}`;
-    const es = new EventSource(url);
-    es.addEventListener("state", (ev) => {
-      try {
-        const parsed = JSON.parse((ev as MessageEvent).data) as RoomState;
-        this.onState(parsed);
-      } catch {
-        // ignore parse errors
+  void openCase(route, controller.signal).then(result => {
+    clearTimeout(timer);
+    if (closed) return;
+    if (!result) return events.onClose();
+    const { room, session, active } = result;
+    const { playerId, token } = session;
+    const { code } = active;
+    const commands = platform.createRoomClient({
+      code, token, playerId, groupGameId: GAME, initialRoom: room,
+      onRoom(next) {
+        // Presence can change between game revisions. Only the shared room
+        // envelope is refreshed in that case. This projection is a private copy.
+        for (const player of Object.values(next.state.game.players)) {
+          player.connected = next.players[player.id]?.connected === true;
+        }
+        events.onRoom(next.state, playerId);
+      },
+      onFeedback: events.onFeedback
+    });
+    client = commands;
+    stop = platform.subscribeRoom({
+      code, token, onRoom: commands.receive,
+      onStatus(status) {
+        if (closed) return;
+        if (status.state === "error") {
+          close();
+          forgetSession(active);
+          events.onClose("This session ended. Check the case code and rejoin from the TV.");
+        } else if (status.state !== "connecting") {
+          events.onOffline(status.state !== "connected");
+        }
       }
     });
-    this.eventSource = es;
-  }
-
-  private storageKey() {
-    return `bethlehem_local_state_${this.roomCode}`;
-  }
-
-  private loadLocalState(): RoomState {
-    const raw = localStorage.getItem(this.storageKey());
-    if (raw) {
+  }).catch(error => {
+    if (closed) return;
+    close();
+    events.onClose(error instanceof RoomError ? error.message : "Could not reach the TV. Check your Wi-Fi and try again.");
+  });
+  return {
+    close,
+    async submit({ matchId, phaseId }: Projection, action: Action) {
       try {
-        const parsed = JSON.parse(raw) as RoomState;
-        const base = createInitialLocalState(this.roomCode);
-        return {
-          ...base,
-          ...parsed,
-          escapeState: { ...base.escapeState, ...(parsed.escapeState ?? {}) }
-        };
-      } catch {
-        // ignore corrupt state
+        await client?.submit({ ...action, matchId, phaseId });
+      } catch (error) {
+        if (closed) return;
+        if ((error as {code?: string}).code === "unconfirmed_action") {
+          try { await client?.reconnect(); return; } catch { /* Keep the original message. */ }
+        }
+        if (!closed) events.onFeedback({ ok: false, message: error instanceof Error ? error.message : "Check the board and try again." });
       }
     }
-    const init = createInitialLocalState(this.roomCode);
-    localStorage.setItem(this.storageKey(), JSON.stringify(init));
-    return init;
-  }
-
-  private saveAndBroadcastLocal(state: RoomState) {
-    localStorage.setItem(this.storageKey(), JSON.stringify(state));
-    this.onState(state);
-    this.channel?.postMessage({ kind: "SERVER", msg: { type: "STATE_SYNC", state } });
-  }
-
-  private emitLocalFeedback(playerId: string, ok: boolean, message: string) {
-    const fb: ServerMessage = { type: "SUBMISSION_FEEDBACK", playerId, ok, message };
-    this.onFeedback(fb);
-    this.channel?.postMessage({ kind: "SERVER", msg: fb });
-  }
-
-  send(msg: ClientMessage) {
-    if (this.socket) {
-      this.socket.send(JSON.stringify(msg));
-    } else if (this.mode === "lan") {
-      void this.sendLan(msg);
-    } else if (this.isHost) {
-      this.processLocalMessage(msg);
-    } else {
-      this.channel?.postMessage({ kind: "CLIENT", msg });
-    }
-  }
-
-  private async sendLan(msg: ClientMessage) {
-    try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomCode)}/message`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(msg)
-      });
-      if (!res.ok) return;
-      const payload = (await res.json()) as {
-        state?: RoomState;
-        feedback?: { playerId: string; ok: boolean; message: string; cooldownMs?: number };
-      };
-      if (payload.state) this.onState(payload.state);
-      if (payload.feedback) {
-        this.onFeedback({ type: "SUBMISSION_FEEDBACK", ...payload.feedback });
-      }
-    } catch {
-      // network blip; SSE reconnect will catch up
-    }
-  }
-
-  private processLocalMessage(msg: ClientMessage) {
-    const current = this.loadLocalState();
-    const res = reduceRoomMessage(current, msg, Date.now());
-    this.saveAndBroadcastLocal(res.state);
-    if (res.feedback) {
-      this.emitLocalFeedback(res.feedback.playerId, res.feedback.ok, res.feedback.message);
-    }
-  }
-
-  close() {
-    this.socket?.close();
-    this.eventSource?.close();
-    this.channel?.close();
-    if (this.onVisibilityChange && typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibilityChange);
-    }
-  }
+  };
 }

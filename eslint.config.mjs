@@ -19,10 +19,17 @@ const eslintConfig = defineConfig([
     "desktop/src-tauri/gen/**",
     "server/runtime/gravity-orchard-dependencies.mjs",
     "public/assets/qrcode.js",
+    "games/bethlehem-dossier/engine.mjs",
+    "ui/games/bethlehem-dossier/index.mjs",
     "ui/media/gravity-orchard/manifest-data.mjs",
     "app/route.ts",
     ...BROWSER_FILES.map(({ url }) => `public${url}`),
   ]),
+  {
+    // This offline React module runs outside the Next router and image service.
+    files: ["games/bethlehem-dossier/src/**/*.tsx"],
+    rules: { "@next/next/no-html-link-for-pages": "off", "@next/next/no-img-element": "off" },
+  },
   {
     files: ["public/assets/odd-laws-society/sources/buildings/{inspect,optimize}.cjs"],
     // These CommonJS authoring tools use require to resolve their nested sharp install.
