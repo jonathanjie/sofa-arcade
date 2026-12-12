@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startLanServer } from '../../server/lan.mjs';
 
-test('Bethlehem Dossier shares one TV case with two phones from the shelf through Act II and reload', { timeout: 60_000 }, async t => {
+test('Bethlehem Dossier shares one TV case with two phones from the shelf through reload and the debrief', { timeout: 60_000 }, async t => {
   const host = await startLanServer({ host: '127.0.0.1', port: 0, databasePath: ':memory:' });
   let browser;
   t.after(async () => {
@@ -63,7 +63,7 @@ test('Bethlehem Dossier shares one TV case with two phones from the shelf throug
   }
   const ada = await join('Ada', 360, 800);
   assert.equal(await start.isDisabled(), true);
-  const grace = await join('Grace', 390, 844, true);
+  const grace = await join('Grace', 320, 568, true);
   await start.click();
   for (const page of [tv, ada, grace]) {
     const plate = page.getByAltText('The Eastern Riders');
@@ -86,6 +86,56 @@ test('Bethlehem Dossier shares one TV case with two phones from the shelf throug
   await tv.getByText('Astrolabe Offset', { exact: true }).waitFor();
   await grace.getByRole('button', { name: /set down/i }).tap();
   await ada.getByRole('button', { name: /take desk/i }).waitFor();
+
+  // Use the actual controls for every puzzle, including the narrowest phone.
+  // A long native select used to push the Log button off screen.
+  const button = (page, name) => page.getByRole('button', { name });
+  const skipPanel = () => button(tv, /^skip$/i).click();
+  for (const [page, desk, answer] of [
+    [ada, 'A', 'F-47'], [grace, 'B', 'B-31'], [ada, 'C', 'CAVE-06'], [grace, 'D', 'F-13'],
+  ]) {
+    await button(page, new RegExp(desk + ' Open', 'i')).tap();
+    await button(page, /take desk/i).tap();
+    await button(page, /set down/i).waitFor();
+    await page.getByRole('combobox').selectOption(answer);
+    const log = button(page, /^Log$/i);
+    const bounds = await log.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width, 'Log fits beside the selector');
+    await log.tap();
+    if (desk !== 'D') await button(page, new RegExp(desk + ' Logged', 'i')).waitFor();
+  }
+  await skipPanel();
+  for (const [ring, steps] of [['A', -3], ['B', 1], ['C', -4], ['D', 3]]) {
+    for (let i = 0; i < Math.abs(steps); i++) {
+      const old = await button(ada, /break red seal/i).innerText();
+      await button(ada, (steps > 0 ? 'Increase' : 'Decrease') + ' Ring ' + ring).tap();
+      await ada.getByText(old, { exact: true }).waitFor({ state: 'hidden' });
+    }
+  }
+  await button(ada, /break red seal.*seize child/i).tap();
+  await skipPanel();
+  await button(grace, /II\. Route/i).tap();
+  for (const node of ['N3', 'N5', 'N8', 'N9']) {
+    const preview = grace.waitForResponse(response => response.request().method() === 'POST'
+      && response.url().endsWith('/action'));
+    await button(grace, new RegExp(node + ' ', 'i')).tap();
+    assert.equal((await preview).status(), 200);
+  }
+  await button(grace, /send escape route/i).tap();
+  await button(grace, /route locked/i).waitFor();
+  await ada.getByRole('combobox').selectOption('RD-3');
+  await button(ada, /amber/i).tap();
+  await ada.getByPlaceholder('2 digits').fill('13');
+  await button(ada, /light ridge beacon/i).tap();
+  await skipPanel();
+  await button(grace, /III\. Seal/i).tap();
+  for (const [index, amount] of ['34', '13', '26'].entries()) {
+    await grace.getByRole('spinbutton').nth(index).fill(amount);
+  }
+  await button(grace, /open border crossing/i).tap();
+  await skipPanel();
+  await button(tv, /Next \(1\//i).click();
+  await button(tv, /Next \(2\//i).waitFor();
   assert.equal(writes.filter(path => path === '/api/rooms').length, 1);
   assert.equal(writes.filter(path => path === `/api/rooms/${code}/join`).length, 2);
   assert.ok(writes.every(path => path === '/api/rooms' || path === `/api/rooms/${code}/join`

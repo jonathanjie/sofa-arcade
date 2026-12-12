@@ -291,7 +291,7 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
             <select
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
-              className="flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
+              className="min-w-0 flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
             >
               <option value="">-- Select Cave-Stall --</option>
               {GATE_LOG_ROWS.map((r) => (
