@@ -1,8 +1,8 @@
-import type { PlayerInfo, RoomState, Slip, StoryDeckId, TrayId } from "./types";
+import type { PlayerInfo, RoomState, Slip, StoryDeckId } from "./types";
 
 export const SCRIPTS = {
   act1Opening:
-    "Bar the chamber doors. Parthian riders entered Jerusalem this evening asking for a newborn 'King of the Jews.' Verify the gate dispatch, locate the village, and identify the household before midnight so the Crown can greet him properly.",
+    "Bar the chamber doors. Parthian riders entered Jerusalem this evening asking for a newborn 'King of the Jews.' Verify the gate dispatch, locate the village, and identify the household before the morning watch so the Crown can greet him properly.",
   twistDecree:
     "Confirmation logged. Cancel the royal escort. Seal the south gate of Bethlehem before daybreak and hold the Hebron and Jericho roads. Under Crown Security Order Nine, every male child in the district two years and under is to be destroyed.",
   act3Briefing:
@@ -22,7 +22,7 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
   INTRO: [
     {
       title: "The Eastern Riders",
-      location: "JERUSALEM · FIRST WATCH",
+      location: "JERUSALEM · AFTER SUNSET",
       image: "/assets/bethlehem-dossier/comic-01-eastern-riders.webp",
       caption:
         "Parthian astronomers reach Jerusalem under a bright evening star, asking the watch where to find the newborn King of the Jews."
@@ -32,7 +32,7 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
       location: "HEROD'S PALACE, JERUSALEM · 4 BC",
       image: "/assets/bethlehem-dossier/comic-02-herods-desk.webp",
       caption:
-        "Herod summons his junior clerks to verify the border dispatch, trace the census roll, and identify the child’s household before midnight."
+        "Herod summons his junior clerks to verify the border dispatch, trace the census roll, and identify the child’s household before the morning watch."
     }
   ],
   ACT2_DISCOVERY: [
@@ -54,7 +54,7 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     },
     {
       title: "Defection Before Sunrise",
-      location: "PALACE ARCHIVE · MIDNIGHT",
+      location: "PALACE ARCHIVE · BY LAMPLIGHT",
       image: "/assets/bethlehem-dossier/comic-05-defection.webp",
       caption:
         "You pack the ledgers and unhood a signal lamp. Before watchmen lock the gates, turn the Eastern scholars away from Jerusalem and guide the family south."
@@ -104,71 +104,6 @@ export const ACT1_DISPATCHES = [
   { id: "DISP-53", gate: "Fish Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" },
   { id: "DISP-68", gate: "Fish Gate", wax: "Cobalt", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" }
 ];
-
-// Shuffle the packets, keeping issuance numbers in the same visual order.
-// The two independent records overlap in precisely one packet on every rota.
-const packetOrders = [[0, 1, 2, 3, 4], [4, 3, 0, 1, 2], [2, 0, 4, 1, 3]];
-export function dispatchesFor(watch = 0) {
-  return packetOrders[watch].map((source, index) => ({
-    ...ACT1_DISPATCHES[source], id: ACT1_DISPATCHES[index].id
-  }));
-}
-
-export const TRAY_META: Record<
-  TrayId,
-  {
-    name: string;
-    shortName: string;
-    shape: string;
-    guidedBadge: string;
-    hints: [string, string, string];
-  }
-> = {
-  A: {
-    name: "Census & Lineage Roll",
-    shortName: "Census",
-    shape: "●",
-    guidedBadge: "Cross-check Ledger D (Exchange Rate) & Ledger C (Billet Rule)",
-    hints: [
-      "Compare this warrant against Ledger D's moneychanger rate and Ledger C's inn overflow rule.",
-      "Convert 24 Roman Denarii ÷ 4 into Tyrian Shekels, then check which quarter post-sunset Galilean arrivals used.",
-      "24 ÷ 4 = 6 Tyrian Shekels rules out F-58 and F-63. Post-sunset arrivals took Zone S, ruling out F-12. Log F-47."
-    ]
-  },
-  B: {
-    name: "Star-Chart & Ephemeris",
-    shortName: "Astrolabe",
-    shape: "★",
-    guidedBadge: "Cross-check Ledger A (Bethlehem Ridge Bearing)",
-    hints: [
-      "Check the margin sketch on Ledger A for the surveyed azimuth from Jerusalem to Bethlehem Ridge.",
-      "Turn the zodiac ring until LE-5 (Lion) meets 195°, then sight 90° counter-clockwise at TA-2 (Bull).",
-      "195° − 90° = 105°, placing TA-2 beneath outer Ridge Beacon B-31. Log B-31."
-    ]
-  },
-  C: {
-    name: "Night Watch & Gate Log",
-    shortName: "Watch Log",
-    shape: "▲",
-    guidedBadge: "Cross-check Ledger B (Astrolabe Backplate Hours)",
-    hints: [
-      "Turn Ledger B's astrolabe over to read how Hebrew Watch 2 maps onto Roman night hours.",
-      "Watch 2 begins at Hora V. Add 2 hours for the sighting and 1 hour for the walk to the South Gate, then filter lamp, straw, and beast.",
-      "Hora V + 2 + 1 = Hora VIII. Only CAVE-06 lists Olive-Oil Lantern, Barley Straw, and Unbranded Grey Donkey. Log CAVE-06."
-    ]
-  },
-  D: {
-    name: "Caravan Manifest & Memo",
-    shortName: "Manifest",
-    shape: "◆",
-    guidedBadge: "Cross-check Ledger C (Customs Empty Weights)",
-    hints: [
-      "Check the faint margin note in Ledger C for the standard empty weights of cedar and gold-banded chests.",
-      "Weigh every chest to find Gross − Net. Standard Gold chests weigh 6m empty; non-Gold cedar chests weigh 4m empty.",
-      "CHEST-1 and CHEST-4 are Gold (6m tare is expected). CHEST-5 carries Frankincense at 19 − 13 = 6m (+2m hidden weight). Log F-13."
-    ]
-  }
-};
 
 export const CENSUS_ROWS = [
   { folio: "F-12", head: "Joseph bar-Mathias", origin: "Nazareth", trade: "Carpenter", arrears: "6 Tyrian Shekels", zone: "Zone N (Upper Inn)" },
@@ -243,16 +178,6 @@ export function decodeWithDials(ciphertext: string, dials: [number, number, numb
     .join("");
 }
 
-const annexes: { ciphertext: string; order: TrayId[] }[] = [
-  { ciphertext: "ZFOCL DNLSE GW KBCQ", order: ["A", "B", "C", "D"] },
-  { ciphertext: "YHJGK FIPRG BA JDXU", order: ["C", "D", "B", "A"] },
-  { ciphertext: "VLOAH JNJOK GU GHCO", order: ["D", "A", "C", "B"] }
-];
-
-export function cipherFor(watch = 0) {
-  return annexes[watch];
-}
-
 export const MAGI_ROADS = [
   { code: "RD-1", name: "Jerusalem King's Highway", bearing: "015°", status: "Blocked (North of 90°)", beacon: "B-07" },
   { code: "RD-2", name: "Jericho Jordan Ford", bearing: "075°", status: "Blocked (North of 90°)", beacon: "B-19" },
@@ -278,7 +203,7 @@ export const ESCAPE_NODES: EscapeNode[] = [
   { id: "N0", name: "Bethlehem (Zone S)", layer: 0, hora: "Hora VIII", x: 90, y: 180, next: ["N1", "N2", "N3"], patrolledHoras: [], patrolNote: "Departure point" },
   { id: "N1", name: "Hebron High Road", layer: 1, hora: "Hora IX", x: 255, y: 72, next: ["N4", "N6"], band: "F-01–F-25", patrolledHoras: ["Hora IX"], patrolNote: "Folio Band F-01–F-25" },
   { id: "N2", name: "Halhul Ridge", layer: 1, hora: "Hora IX", x: 255, y: 180, next: ["N4", "N5"], band: "F-26–F-40", patrolledHoras: ["Hora IX"], patrolNote: "Folio Band F-26–F-40" },
-  { id: "N3", name: "Adullam Valley", layer: 1, hora: "Hora IX", x: 255, y: 288, next: ["N5", "N6"], band: "F-41–F-60", patrolledHoras: ["Hora X"], patrolNote: "Folio Band F-41–F-60" },
+  { id: "N3", name: "Adullam Valley", layer: 1, hora: "Hora IX", x: 255, y: 288, next: ["N5", "N6"], band: "F-41–F-65", patrolledHoras: ["Hora X"], patrolNote: "Folio Band F-41–F-65" },
   { id: "N4", name: "Lachish Cistern", layer: 2, hora: "Hora X", x: 435, y: 72, next: ["N7", "N8"], patrolledHoras: ["Hora X"], patrolNote: "Cistern Garrison" },
   { id: "N5", name: "Marisa Caves", layer: 2, hora: "Hora X", x: 435, y: 180, next: ["N7", "N8"], patrolledHoras: ["Hora XI"], patrolNote: "Limestone Caves" },
   { id: "N6", name: "Beersheba Well", layer: 2, hora: "Hora X", x: 435, y: 288, next: ["N8"], patrolledHoras: ["Hora X"], patrolNote: "Well Checkpoint" },
@@ -308,7 +233,7 @@ export const HISTORICITY_CARDS = [
   },
   {
     title: "IV. The visitors from the east",
-    scene: "A beacon sends a party of Parthian scholars home by another road.",
+    scene: "A beacon sends the eastern scholars home by another road.",
     history: "Matthew 2:1–12 calls the visitors magi from the east. It leaves their number and homeland open. A warning in a dream prompts their change of route.",
     meaning: "How would the story unfold if the visitors went straight back to Herod?"
   },

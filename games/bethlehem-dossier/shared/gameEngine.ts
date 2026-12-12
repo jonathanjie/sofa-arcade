@@ -1,7 +1,7 @@
 import { HISTORICITY_CARDS, SCRIPTS, STORY_DECKS } from "./puzzleData";
 import type { ClientMessage, RoomPhase, RoomState, StoryDeckId, TrayId } from "./types";
 import {
-  FINDINGS,
+  findingsFor,
   validateReport,
   validateRecord,
   validateGiftSeal,
@@ -9,6 +9,7 @@ import {
   validateTrayPin,
   validateTwist
 } from "./validation";
+import { cipherFor, evidenceFor, nextWatch } from "./casebook";
 import { checkRoute } from "./patrols";
 
 export const DEFAULT_DURATION_MS = 55 * 60 * 1000;
@@ -29,6 +30,7 @@ export interface ReduceResult {
 export function createInitialState(roomCode: string): RoomState {
   return {
     roomCode: roomCode.toUpperCase(),
+    casebookVersion: 1,
     phase: "LOBBY",
     paused: false,
     timerEndsAt: null,
@@ -237,7 +239,9 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     // ring at the same time cannot restore the other three to an old setting.
     const cipherDials: RoomState["cipherDials"] = [...state.cipherDials];
     cipherDials[msg.ring] = (cipherDials[msg.ring] + msg.step + 10) % 10;
-    return { state: { ...state, cipherDials } };
+    const tray = cipherFor(state).order[msg.ring];
+    const ringClerks = { ...state.ringClerks, [tray]: state.players[msg.playerId].name };
+    return { state: { ...state, cipherDials, ringClerks } };
   }
 
   if (msg.type === "PREVIEW_ESCAPE_PATH") {
@@ -260,7 +264,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "RESTORE_RECORD") {
-    const result = validateRecord(msg.record, msg.answer);
+    const result = validateRecord(msg.record, msg.answer, evidenceFor(state));
     const archive = { ...state.archive, [msg.record]: state.players[msg.playerId].name };
     return {
       state: result.ok ? { ...state, archive } : state,
@@ -270,7 +274,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "SUBMIT_ACT1") {
-    const result = validateReport(msg.slip, msg.dispatchIds, state.escapeState.watch);
+    const result = validateReport(msg.slip, msg.dispatchIds, state);
     const feedback = { playerId: msg.playerId, ok: result.ok, message: result.message };
     if (!result.ok) return { state, feedback, sfx: "error" };
     const reports = { ...state.reports, [msg.slip]: msg.playerId };
@@ -290,7 +294,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "PIN_FINDING") {
-    const res = validateTrayPin(msg.tray, msg.code, msg.evidence, state.astrolabeRotationDeg);
+    const res = validateTrayPin(msg.tray, msg.code, msg.evidence, state.astrolabeRotationDeg, evidenceFor(state));
     if (!res.ok) {
       return {
         state,
@@ -350,7 +354,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "SUBMIT_MAGI") {
-    const res = validateMagiReroute(msg.road, msg.signal);
+    const res = validateMagiReroute(msg.road, msg.signal, evidenceFor(state));
     if (!res.ok) {
       return {
         state,
@@ -384,7 +388,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
 
   if (msg.type === "SUBMIT_ESCAPE_PATH") {
     const res = checkRoute(msg.pathNodes, state.escapeState.fogActive, state.escapeState.watch,
-      state.pinnedFindings.A?.code, msg.escort);
+      state.pinnedFindings.A?.code, msg.escort, evidenceFor(state).arrival);
     if (!res.ok) {
       return {
         state,
@@ -413,7 +417,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "SUBMIT_GIFT_SEAL") {
-    const res = validateGiftSeal(msg.gold, msg.frankincense, msg.myrrh);
+    const res = validateGiftSeal(msg.gold, msg.frankincense, msg.myrrh, evidenceFor(state));
     if (!res.ok) {
       return {
         state,
@@ -440,6 +444,13 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
 
   if (msg.type === "HOST_COMMAND") {
     const a = msg.action;
+    if (a === "NEXT_WATCH") {
+      const watch = nextWatch(state.escapeState.watch);
+      return {
+        state: { ...state, casebookVersion: 1, escapeState: { ...state.escapeState, watch } },
+        sfx: "slide"
+      };
+    }
     if (a === "START_GAME") {
       return {
         state: {
@@ -502,13 +513,14 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
       };
     }
     if (a === "COURIER_BURST_IN") {
+      const findings = findingsFor(evidenceFor(state));
       const nextPinned = { ...state.pinnedFindings };
       (["A", "B", "C", "D"] as TrayId[]).forEach((t) => {
         if (!nextPinned[t]) {
           nextPinned[t] = {
             tray: t,
-            code: FINDINGS[t].code,
-            label: FINDINGS[t].label,
+            code: findings[t].code,
+            label: findings[t].label,
             pinnedBy: "Courier Dispatch",
             pinnedAt: now
           };

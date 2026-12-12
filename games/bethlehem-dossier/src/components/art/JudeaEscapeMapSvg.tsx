@@ -1,12 +1,12 @@
 import React from "react";
-import { patrolNodes } from "../../../shared/patrols";
+import type { EscapeNode } from "../../../shared/puzzleData";
 
 interface Props {
   activePath: string[];
   pathLocked: boolean;
   currentHora: string;
   fogActive: boolean;
-  watch?: number;
+  nodes: EscapeNode[];
 }
 
 /*
@@ -63,8 +63,7 @@ const compassTicks = Array.from({ length: 36 }, (_, i) => {
   };
 });
 
-export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, currentHora, fogActive, watch }) => {
-  const nodes = patrolNodes(watch);
+export const JudeaEscapeMapSvg: React.FC<Props> = ({ activePath, pathLocked, currentHora, fogActive, nodes }) => {
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   const patrolledNodes = nodes.filter(n => n.patrolledHoras.includes(currentHora));
   const current = nodeById.get(activePath[activePath.length - 1]);

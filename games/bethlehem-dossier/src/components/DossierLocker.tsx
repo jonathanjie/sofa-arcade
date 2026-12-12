@@ -2,7 +2,8 @@ import React, { useRef } from "react";
 import { passes, roadStory } from "../lib/roads";
 import { DeskDialog } from "./DeskDialog";
 import { escortRoad } from "../../shared/patrols";
-import { CARAVAN_CHESTS } from "../../shared/puzzleData";
+import { evidenceFor } from "../../shared/casebook";
+import { provisionNote } from "../lib/watchNotes";
 import type { RecordId, RoomState, TrayId } from "../../shared/types";
 import { GiftChestIcon, TrayEmblemIcon } from "./art/PhoneAssets";
 
@@ -98,6 +99,7 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
 
   if (!open) return null;
   const seal = state.pinnedFindings.D?.code;
+  const book = evidenceFor(state);
 
   return (
     <DeskDialog label="Case file" onClose={onClose}
@@ -129,7 +131,7 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
                   </dt>
                   <dd className="mt-1">
                     {pin?.label ?? "Not yet filed"}
-                    {pin && tray === "A" && <p>Check the folio band at the first gate. The ridge lies at 195°.</p>}
+                    {pin && tray === "A" && <p>Check the folio band at the first gate. The ridge lies at {book.survey}°.</p>}
                     {pin && tray === "C" && <p>The family leaves N0 at this hour.</p>}
                   </dd>
                 </div>
@@ -143,7 +145,7 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
             <h3 className="text-2xl font-bold text-[#80262B]">Caravan manifest</h3>
             <p className="mt-1">Ledger D records the weight of each gift in minas. Tare is the weight of its empty chest.</p>
             <ol className="mt-2 divide-y divide-[#433220]/25 tabular-nums">
-              {CARAVAN_CHESTS.map(chest => {
+              {book.chests.map(chest => {
                 const tampered = chest.seal === seal;
                 return (
                   <li key={chest.id} className="py-3">
@@ -165,7 +167,7 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
               })}
             </ol>
             <p className="border-t border-[#433220]/30 pt-3 italic">
-              Add the net weights of gold and myrrh separately. For frankincense, copy the digits from the tampered seal.
+              {provisionNote(state)}
             </p>
             <button type="button" className="mt-2 min-h-11 font-semibold text-[#80262B] underline underline-offset-4"
               onClick={() => { pages.current?.scrollTo(0, 0); pages.current?.focus({ preventScroll: true }); }}>

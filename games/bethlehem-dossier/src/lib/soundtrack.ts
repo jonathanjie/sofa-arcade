@@ -10,7 +10,7 @@ export type ArcadeAudio = {
   setVolume(volume: number): void;
   getSettings(): { music: boolean; effects: boolean; volume: number };
   unlock(): Promise<boolean>;
-  effect(kind: SfxKind): void;
+  effect(kind: DeskSound): void;
 };
 
 // The Night Watch. The clerk's call rises a third, leans back a step and
@@ -177,15 +177,79 @@ const garden = [
   [bass(D3), pluck(Fs3, .15), pluck(A3, .27), bell(D4, .51)]
 ];
 
-// These small gestures keep their timing in seconds across tempo changes.
-// Each physical contact has a short muted attack and a quieter resonance.
+// The desk uses the arcade's existing voices. Short, inharmonic resonances
+// give each material its own attack, rebound and decay at any score tempo.
+type Strike = [hz: number, onsetMs: number, decayMs: number, level: number, voice?: "bass" | "pizzicato"];
+const pan: Strike[] = [
+  [186, 0, 113, .094, "bass"], [874, 2, 145, .035], [2184, 3, 74, .019], [557, 11, 254, .038]
+];
+const contacts = {
+  click: [[297, 0, 58, .066, "pizzicato"], [872, 1, 45, .026], [192, 9, 76, .042, "bass"]],
+  bead: [
+    [631, 0, 67, .07, "pizzicato"], [1449, 1, 61, .034], [307, 4, 86, .047, "pizzicato"],
+    [796, 29, 49, .028, "pizzicato"], [1712, 30, 36, .016]
+  ],
+  chest: [
+    [117, 0, 201, .125, "bass"], [248, 2, 130, .076, "pizzicato"], [697, 4, 73, .042],
+    [1216, 49, 113, .022], [417, 53, 115, .039, "pizzicato"], [1691, 81, 77, .014]
+  ],
+  wax: [
+    [153, 0, 139, .095, "bass"], [322, 7, 84, .054, "pizzicato"],
+    [687, 74, 52, .022], [217, 81, 97, .042, "pizzicato"]
+  ],
+  crack: [
+    [1792, 0, 37, .031], [894, 2, 46, .044, "pizzicato"], [2593, 15, 35, .023],
+    [545, 24, 62, .065, "pizzicato"], [1303, 25, 47, .035], [276, 29, 80, .071, "bass"],
+    [1578, 65, 38, .016]
+  ],
+  stamp: [
+    [103, 0, 234, .14, "bass"], [231, 0, 127, .086, "pizzicato"], [646, 2, 79, .053],
+    [1471, 2, 49, .029], [163, 74, 128, .048, "bass"], [527, 76, 67, .026]
+  ],
+  // The corner lifts, the sheet brushes past and the edge falls flat.
+  slide: [
+    [361, 0, 100, .036, "pizzicato"], [1062, 8, 79, .022], [2789, 16, 51, .011],
+    [1648, 37, 84, .017], [3376, 44, 50, .012], [2348, 53, 60, .013],
+    [1381, 65, 82, .019], [3067, 71, 72, .013], [2119, 83, 56, .014],
+    [891, 97, 83, .021], [1933, 119, 57, .012], [567, 145, 67, .027, "pizzicato"],
+    [221, 151, 132, .057, "bass"]
+  ],
+  brass: [
+    [382, 0, 87, .058, "pizzicato"], [1283, 0, 242, .032], [2973, 2, 157, .012],
+    [758, 7, 203, .025], [518, 43, 81, .029, "pizzicato"]
+  ],
+  detent: [
+    [1142, 0, 61, .027], [2306, 0, 45, .015], [264, 18, 98, .082, "pizzicato"],
+    [719, 19, 120, .038], [1712, 20, 67, .016]
+  ],
+  weight: [...pan, [342, 67, 86, .037, "pizzicato"], [884, 69, 98, .018]],
+  balance: [...pan, [587, 93, 531, .045], [881, 98, 417, .031], [2008, 99, 197, .012]]
+} satisfies Record<string, Strike[]>;
+
+export type Contact = keyof typeof contacts;
+export type DeskSound = SfxKind | Contact;
+export function isContact(kind: DeskSound): kind is Contact {
+  return Object.hasOwn(contacts, kind);
+}
+
+// Vary the force and point of contact on repeated strokes. Keep the
+// balance's final open fifth in tune with the music.
+const strokes = [[0, 1], [.41, .76], [-.26, .9], [.13, .85], [-.39, .8]];
+const nextStroke: Partial<Record<Contact, number>> = {};
+function strike(kind: Contact, bpm: number): Note[] {
+  const index = nextStroke[kind] ?? 0;
+  if (kind !== "balance") nextStroke[kind] = (index + 1) % strokes.length;
+  const [offset, force] = strokes[index];
+  const modes: Strike[] = contacts[kind];
+  return modes.map(([hz, start, length, level, voice]) => ({
+    instrument: voice ?? "sine", pitch: 69 + 12 * Math.log2(hz / 440) + offset,
+    level: level * force, beat: start * bpm / 60000, duration: length * bpm / 60000
+  }));
+}
+
 type Effect = [Instrument, number, number, number, number];
-const effects: Record<SfxKind, Effect[]> = {
-  click: [["pizzicato", A4, 0, .047, .062], ["sine", D4, .016, .073, .039]],
+const effects: Record<Exclude<SfxKind, Contact>, Effect[]> = {
   pin: [["pizzicato", D4, 0, .12, .09], ["bell", A4, .074, .39, .063]],
-  wax: [["bass", D3, 0, .095, .1], ["pizzicato", E4, .037, .05, .053], ["pizzicato", A3, .081, .14, .061]],
-  stamp: [["bass", A2, 0, .19, .14], ["pizzicato", D4, .014, .085, .09], ["bell", A4, .117, .46, .055]],
-  slide: [["sine", A3, 0, .17, .057], ["pizzicato", E4, .064, .23, .04]],
   beacon: [["bell", D4, 0, .41, .08], ["bell", A4, .19, .62, .077], ["sine", D5, .52, .85, .057]],
   twist: [["bass", A2, 0, .46, .11], ["pizzicato", Bb3, .16, .31, .075], ["sine", A3, .39, .74, .072]],
   victory: [["pizzicato", D4, 0, .61, .08], ["bell", A4, .17, .65, .073], ["bell", D5, .42, .97, .066]],
@@ -204,7 +268,8 @@ function scoreFor(title: string, bpm: number, beatsPerBar: number, ...phrases: B
   return {
     SCORE: { title, bpm, beatsPerBar, bars },
     eventsForBar: (index: number) => bars[index],
-    eventsForEffect(kind: SfxKind): Note[] {
+    eventsForEffect(kind: DeskSound): Note[] {
+      if (isContact(kind)) return strike(kind, bpm);
       if (!Object.hasOwn(effects, kind)) return [];
       return effects[kind].map(([instrument, pitch, start, length, level]) => ({
         instrument, pitch, level, beat: start * bpm / 60, duration: length * bpm / 60

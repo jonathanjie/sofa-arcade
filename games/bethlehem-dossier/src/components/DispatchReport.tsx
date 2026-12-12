@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { assignedSlip, dispatchesFor } from "../../shared/puzzleData";
-import type { RoomState, Slip, Watch } from "../../shared/types";
+import { assignedSlip, ACT1_DISPATCHES } from "../../shared/puzzleData";
+import { evidenceFor } from "../../shared/casebook";
+import type { RoomState, Slip } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
 import { sfx } from "../lib/sfx";
 import { FoldedEnvelope, GateEtching, WaxSeal } from "./art/Packet";
@@ -10,7 +11,7 @@ const title = { gate: "Gate", wax: "Wax" };
 const names = new Intl.ListFormat("en");
 const fan = ["-rotate-6 translate-y-1", "-rotate-3", "-translate-y-0.5", "rotate-3", "rotate-6 translate-y-1"];
 
-function Envelopes({ slip, watch, send }: { slip: Slip; watch: Watch; send: Send }) {
+function Envelopes({ slip, send }: { slip: Slip; send: Send }) {
   const [picks, setPicks] = useState<string[]>([]);
   const ready = picks.length === 2;
   return (
@@ -21,7 +22,7 @@ function Envelopes({ slip, watch, send }: { slip: Slip; watch: Watch; send: Send
           : "Which two envelopes on the TV match this seal?"}
       </h3>
       <div role="group" aria-labelledby="dispatch-prompt" className="mt-4 grid grid-cols-5 gap-1 min-[360px]:mt-5">
-        {dispatchesFor(watch).map(({ id }, index) => {
+        {ACT1_DISPATCHES.map(({ id }, index) => {
           const selected = picks.includes(id);
           return (
             <button
@@ -67,6 +68,7 @@ function Envelopes({ slip, watch, send }: { slip: Slip; watch: Watch; send: Send
 export function DispatchReport({ state, playerId, send }: Props) {
   const [soloSlip, setSoloSlip] = useState<Slip>("gate");
   const { players, reports = {} } = state;
+  const clue = evidenceFor(state).slip;
   const clerks = Object.values(players);
   const solo = clerks.length === 1;
   const filed = reports.gate ? "gate" : reports.wax ? "wax" : null;
@@ -93,8 +95,8 @@ export function DispatchReport({ state, playerId, send }: Props) {
       )}
       <article className="folio-sheet px-4 pt-5 pb-2 min-[380px]:px-5">
         <WaxSeal
-          glyph={slip === "gate" ? "Gate" : "Star-8"}
-          wax={slip === "gate" ? "Forest" : "Crimson"}
+          glyph={slip === "gate" ? "Gate" : clue.glyph}
+          wax={slip === "gate" ? "Forest" : clue.wax}
           className="float-right -mt-3 -mr-2 ml-2 w-[29%] max-w-24 rotate-6 drop-shadow-[1px_3px_2px_#57240366]"
         />
         <h2 className="text-[clamp(1.6rem,8vw,2.1rem)] leading-tight font-bold text-[#82271C]">
@@ -102,12 +104,12 @@ export function DispatchReport({ state, playerId, send }: Props) {
         </h2>
         <p className="mt-2 text-lg leading-[1.28] text-[#3A291A]">
           {slip === "gate"
-            ? <>The envoys passed through the <strong>Fish Gate</strong> at <strong>Hora III</strong> of the night. Each packet weighed <strong>12 drachmae</strong>.</>
-            : <>The eastern envoys use <strong>crimson wax</strong>. Look for an <strong>eight-pointed star</strong> pressed into the seal.</>}
+            ? <>The envoys passed through the <strong>{clue.gate}</strong> at <strong>{clue.hour}</strong> of the night. Each packet weighed <strong>{clue.weight} drachmae</strong>.</>
+            : <>The eastern envoys use <strong>{clue.wax.toLowerCase()} wax</strong>. Look for <strong>{clue.glyph === "Crescent" ? "a crescent" : clue.glyph === "Star-6" ? "a six-pointed star" : "an eight-pointed star"}</strong> pressed into the seal.</>}
         </p>
         <GateEtching />
       </article>
-      {!done && <Envelopes key={slip} slip={slip} watch={state.escapeState.watch} send={send} />}
+      {!done && <Envelopes key={slip} slip={slip} send={send} />}
       <div role="status" className="text-center text-[17px] leading-[1.3] text-pretty text-[#E7D9BC]">
         {filed && (
           <div className="mb-2 flex items-center justify-center gap-2 text-xl text-[#F7C878]">

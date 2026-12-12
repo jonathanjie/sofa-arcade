@@ -1,11 +1,12 @@
-import React, { useState } from "react";
-import { CARAVAN_CHESTS } from "../../../shared/puzzleData";
+import React, { useRef, useState } from "react";
+import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { GiftChestIcon } from "../art/PhoneAssets";
 
 interface Props {
+  book: Casebook;
   readOnly: boolean;
   solved: boolean;
   finding?: PinnedFinding;
@@ -204,35 +205,44 @@ const BalanceScale: React.FC<{
   );
 };
 
-export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, onPin }) => {
+export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
   const [weights, setCounterWeight] = useState(0);
   const [measuredGross, setMeasuredGross] = useState<Record<string, number>>({});
   const [selectedSeal, setSelectedSeal] = useState("");
 
-  const recordedChest = CARAVAN_CHESTS.find(c => c.seal === finding?.code);
+  const pans = useRef<HTMLDivElement>(null);
+  const chestButton = useRef<HTMLButtonElement>(null);
+  const editable = !readOnly && !solved;
+  const recordedChest = book.chests.find(c => c.seal === finding?.code);
   const recordedGross = finding?.evidence ?? recordedChest?.gross;
-  const activeChest = solved ? recordedChest : readOnly ? null : CARAVAN_CHESTS.find(c => c.id === weighedId);
+  const activeChest = editable ? book.chests.find(c => c.id === weighedId) : recordedChest;
   const counterWeight = recordedGross ?? weights;
 
-  const selectedChest = CARAVAN_CHESTS.find(c => c.seal === selectedSeal);
+  const selectedChest = book.chests.find(c => c.seal === selectedSeal);
   const selectedGross = selectedChest ? measuredGross[selectedChest.id] ?? null : null;
 
   const selectChest = (id: string) => {
-    sfx.play("click");
+    sfx.play("chest");
     setWeighedId(id);
     setCounterWeight(measuredGross[id] ?? 0);
+    // The six-row manifest can fill the screen. Bring the pans into reach
+    // once React has mounted them, without scrolling a second time on a tap.
+    requestAnimationFrame(() => {
+      pans.current?.focus({ preventScroll: true });
+      pans.current?.scrollIntoView({ block: "nearest" });
+    });
   };
 
   const applyCounter = (nextWeight: number) => {
     if (!activeChest) return;
     setCounterWeight(nextWeight);
     if (nextWeight === activeChest.gross) {
-      sfx.play("pin");
+      sfx.play("balance");
       setMeasuredGross((prev) => ({ ...prev, [activeChest.id]: nextWeight }));
     } else {
-      sfx.play("click");
+      sfx.play("weight");
     }
   };
 
@@ -253,10 +263,10 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
               aria-label="Crack Wax Seal"
               disabled={readOnly}
               onClick={() => {
-                sfx.play("wax");
+                sfx.play("crack");
                 setPeelStage((s) => Math.min(3, s + 1));
               }}
-              className="flex w-full items-center justify-center gap-3 text-left text-[#812d25] transition-transform enabled:active:scale-95"
+              className="flex w-full touch-manipulation items-center justify-center gap-3 text-left text-[#812d25] transition-transform enabled:active:scale-95"
             >
               <WaxSeal stage={peelStage} />
               <span>
@@ -279,22 +289,23 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
       <div className="desk-plate p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight">Quartermaster’s balance</h3>
         <p className="mt-2 text-base leading-snug text-[#EFE3C8]">
-          {solved ? finding?.label : "Select a chest and balance the pans below. Weights are in minas (m)."}
+          {solved ? finding?.label : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
         </p>
         <div className="mt-3 divide-y divide-[#d5b068]/25">
-          {CARAVAN_CHESTS.map((c) => {
+          {book.chests.map((c) => {
             const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly ? undefined : measuredGross[c.id];
             const tare = knownGross !== undefined ? knownGross - c.net : null;
             return (
               <button
                 key={c.id}
+                ref={activeChest?.id === c.id ? chestButton : null}
                 type="button"
                 aria-label={`Weigh ${c.id}`}
                 aria-pressed={activeChest?.id === c.id}
                 aria-describedby={`manifest-${c.id}`}
-                disabled={readOnly || solved}
+                disabled={!editable}
                 onClick={() => selectChest(c.id)}
-                className={`block w-full py-3 text-left transition ${
+                className={`block w-full touch-manipulation py-3 text-left transition ${
                   activeChest?.id === c.id
                     ? "bg-[#d5b068]/10 shadow-[inset_3px_0_#dfb471]"
                     : "hover:bg-[#d5b068]/5"
@@ -322,7 +333,8 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
 
         {/* Two-Pan Brass Balance Scale */}
         {activeChest && (
-          <div className="border-t border-[#d5b068]/35 pt-4">
+          <div ref={pans} role="group" aria-label={`Balance for ${activeChest.id}`} tabIndex={-1}
+            className="scroll-mt-28 scroll-mb-4 border-t border-[#d5b068]/35 pt-4">
             <div className="space-y-1 text-center leading-snug">
               <p className="text-lg font-bold text-[#f2e0be]">
                 {activeChest.id} · {activeChest.gift}
@@ -345,7 +357,7 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
               isBalanced={isBalanced}
             />
 
-            {!readOnly && !solved && (
+            {editable && (
               <div className="mt-2 grid grid-cols-4 gap-2">
                 {COUNTERWEIGHT_STEPS.map((w) => (
                   <button
@@ -362,9 +374,16 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                   type="button"
                   disabled={counterWeight === 0}
                   onClick={() => applyCounter(0)}
-                  className="col-span-4 min-h-11 text-base italic text-[#edca88] underline decoration-[#edca88]/50 underline-offset-4 disabled:opacity-50"
+                  className="col-span-2 min-h-11 text-base italic text-[#edca88] underline decoration-[#edca88]/50 underline-offset-4 disabled:opacity-50"
                 >
                   Reset weights
+                </button>
+                <button type="button" className="col-span-2 min-h-11 text-base font-semibold text-[#edca88]"
+                  onClick={() => {
+                    chestButton.current?.focus({ preventScroll: true });
+                    chestButton.current?.scrollIntoView({ block: "center" });
+                  }}>
+                  Chests ↑
                 </button>
               </div>
             )}
@@ -376,12 +395,12 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
       <div className="desk-plate p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight">Official tariff <span className="text-base font-normal italic text-[#d6b474]"> · 4 BC</span></h3>
         <p className="mt-2 text-base leading-snug text-[#f3e8ce]">
-          <strong>1 Tyrian shekel = 4 Roman denarii.</strong>
+          <strong>1 Tyrian shekel = {book.rate} Roman denarii.</strong>
         </p>
         {guidedMode && <p className="mt-1 text-[15px] italic text-[#dec59c]">Pass the tariff to Ledger A.</p>}
       </div>
 
-      {!solved && !readOnly && (
+      {editable && (
         <LedgerEntry
           label="Escort seal"
           code={selectedSeal}
@@ -392,7 +411,7 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
             : "Choose the seal of a chest you have balanced."}
           onPin={onPin}
         >
-          {CARAVAN_CHESTS.map((c) => (
+          {book.chests.map((c) => (
             <option key={c.seal} value={c.seal}>
               {c.seal} — {c.id}
             </option>

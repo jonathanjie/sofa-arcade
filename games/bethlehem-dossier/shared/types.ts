@@ -57,6 +57,8 @@ export interface EscapeState {
 }
 
 export interface RoomState {
+  /** Rooms created before the alternate ledgers have no version marker. */
+  casebookVersion?: 1;
   roomCode: string;
   phase: RoomPhase;
   paused: boolean;
@@ -84,6 +86,8 @@ export interface RoomState {
   astrolabeRotationDeg: number;
   /** Live 4-dial cipher state mirrored on TV & mobile */
   cipherDials: [number, number, number, number];
+  /** Last clerk to move each named ring, for the shared press. */
+  ringClerks?: Partial<Record<TrayId, string>>;
   /** Active comic slideshow overlay */
   storySlide: StorySlideState | null;
   /** Synced index for closing Historicity Debrief */
@@ -93,6 +97,7 @@ export interface RoomState {
 }
 
 export type HostAction =
+  | "NEXT_WATCH"
   | "START_GAME"
   | "TOGGLE_PAUSE"
   | "ADJUST_TIMER_PLUS5"

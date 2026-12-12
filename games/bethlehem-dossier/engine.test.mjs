@@ -4,8 +4,12 @@ import { bethlehemEngine as engine } from './engine.mjs';
 
 function table(count = 2) {
   let state = engine.create({ roomCode: 'ABCD23', matchId: 'first' });
+  for (const id of engine.playerIds.slice(0, count)) state = engine.join(state, id, 'Clerk ' + id, 1_000);
+  return resume(state);
+}
+
+function resume(state) {
   let now = 1_000;
-  for (const id of engine.playerIds.slice(0, count)) state = engine.join(state, id, 'Clerk ' + id, now);
   function command(payload) {
     return engine.normalizeAction({ matchId: state.matchId, phaseId: state.phaseId, ...payload });
   }
@@ -54,17 +58,57 @@ const paths = ['N1', 'N2', 'N3'].flatMap(gate => roads[gate].flatMap(stop =>
   roads[stop].map(exit => ['N0', gate, stop, exit, 'N9'])));
 const restore = (record, answer) => ({ type: 'RESTORE_RECORD', record, answer });
 
+// Independent solutions from the printed clues. No server answer tables are imported.
 const rotas = [
   { gate: dispatch.dispatchIds, wax: wax.dispatchIds, genuine: 'DISP-53',
+    ledgers: { A: ['F-47', 4], B: ['B-31', 105], C: ['CAVE-06', 8], D: ['F-13', 19] },
+    rotation: 75, archive: { shelter: 'PRJDJ', cache: '132645' },
+    beacon: { type: 'SUBMIT_MAGI', road: 'RD-3', signal: 'AMBER-13' },
+    seal: { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: 13, myrrh: 26 },
     shelter: viaCoast, cache: viaWell,
     cipher: 'ZFOCL DNLSE GW KBCQ', key: [7, 1, 6, 3], clear: route, fog: [viaCoast, route, viaWell] },
   { gate: ['DISP-14', 'DISP-29'], wax: ['DISP-29', 'DISP-68'], genuine: 'DISP-29',
+    ledgers: { A: ['F-58', 3], B: ['B-38', 120], C: ['CAVE-04', 7], D: ['M-12', 18] },
+    rotation: 90, archive: { shelter: 'DPJRD', cache: '342516' },
+    beacon: { type: 'SUBMIT_MAGI', road: 'RD-4', signal: 'VIOLET-12' },
+    seal: { type: 'SUBMIT_GIFT_SEAL', gold: 35, frankincense: 30, myrrh: 12 },
     shelter: viaCoast, cache: route,
-    cipher: 'YHJGK FIPRG BA JDXU', key: [6, 3, 1, 7], clear: viaWell, fog: [route, viaWell] },
+    cipher: 'WGQHI EPQPF IB HCEV', key: [4, 2, 8, 8], clear: viaWell, fog: [route, viaWell] },
   { gate: ['DISP-41', 'DISP-68'], wax: ['DISP-14', 'DISP-68'], genuine: 'DISP-68',
+    ledgers: { A: ['F-63', 6], B: ['B-24', 90], C: ['CAVE-02', 6], D: ['F-14', 20] },
+    rotation: 60, archive: { shelter: 'JRDPP', cache: '135624' },
+    beacon: { type: 'SUBMIT_MAGI', road: 'RD-2', signal: 'AMBER-14' },
+    seal: { type: 'SUBMIT_GIFT_SEAL', gold: 37, frankincense: 14, myrrh: 32 },
     shelter: route, cache: viaWell,
-    cipher: 'VLOAH JNJOK GU GHCO', key: [3, 7, 6, 1], clear: viaCoast, fog: [viaCoast, route] }
+    cipher: 'WHKDI FJMPG CX HDYR', key: [4, 3, 2, 4], clear: viaCoast, fog: [viaCoast, route] }
 ];
+
+const legacyCiphers = [
+  rotas[0],
+  { cipher: 'YHJGK FIPRG BA JDXU', key: [6, 3, 1, 7] },
+  { cipher: 'VLOAH JNJOK GU GHCO', key: [3, 7, 6, 1] }
+];
+
+test('Only the lobby host can cycle all three watches and every clerk keeps their seat', () => {
+  const t = table(6);
+  const seats = structuredClone(t.state.game.players);
+  const next = { type: 'HOST_COMMAND', action: 'NEXT_WATCH' };
+  assert.equal(engine.isHostAction(t.command(next)), true);
+  assert.throws(() => t.send('p1', next), { code: 'invalid_action' });
+  assert.throws(() => t.command({ ...next, watch: 2 }), { code: 'invalid_action' });
+  for (const watch of [1, 2, 0]) {
+    t.host('NEXT_WATCH');
+    assert.equal(t.state.phase, 'lobby');
+    assert.equal(t.state.game.escapeState.watch, watch);
+    assert.deepEqual(t.state.game.players, seats);
+    const phone = engine.project(t.state, { role: 'player', playerId: 'p6' });
+    assert.equal(phone.game.escapeState.watch, watch);
+    assert.equal(phone.game.casebookVersion, 1);
+  }
+  t.open();
+  assert.throws(() => t.host('NEXT_WATCH'), { code: 'invalid_action' });
+  assert.equal(t.state.game.escapeState.watch, 0);
+});
 
 test('Dossier rematches rotate the two reports, cipher and patrols together, then return to the first case', () => {
   const t = table();
@@ -88,6 +132,9 @@ test('Dossier rematches rotate the two reports, cipher and patrols together, the
     assert.ok(result.message.includes(expected.genuine));
 
     t.host('COURIER_BURST_IN');
+    for (const [tray, [code]] of Object.entries(expected.ledgers)) {
+      assert.equal(t.state.game.pinnedFindings[tray].code, code, 'The courier uses the current watch’s ledgers');
+    }
     t.host('STORY_DISMISS');
     const solve = { type: 'SUBMIT_TWIST', phrase: 'SEIZE CHILD AT DAWN' };
     // The engine permits only the actual text showing on the drum. At zero
@@ -132,7 +179,7 @@ test('Each recovered record opens precisely one guarded road on every watch, ind
       openMap(t);
       const request = { type: 'SUBMIT_ESCAPE_PATH', pathNodes: expected[escort], escort };
       assert.throws(() => t.send('p2', request), { code: 'invalid_action' });
-      assert.equal(t.send('p1', restore(escort, escort === 'shelter' ? 'PRJDJ' : '132645')).ok, true);
+      assert.equal(t.send('p1', restore(escort, expected.archive[escort])).ok, true);
       const other = escort === 'shelter' ? 'cache' : 'shelter';
       assert.throws(() => t.send('p2', { ...request, escort: other, pathNodes: expected[other] }), { code: 'invalid_action' });
       assert.equal(t.accepts('p2', { ...request, pathNodes: request.pathNodes.slice(0, 4) }), false);
@@ -148,9 +195,9 @@ test('Each recovered record opens precisely one guarded road on every watch, ind
       wrongFolio.game.pinnedFindings.A.code = 'F-24';
       assert.equal(engine.apply(wrongFolio, 'p2', t.command(request), { now: 1_000 }).feedback.ok, false);
 
-      t.send('p1', { type: 'SUBMIT_MAGI', road: 'RD-3', signal: 'AMBER-13' });
+      assert.equal(t.send('p1', expected.beacon).ok, true);
       t.host('STORY_DISMISS');
-      t.send('p1', { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: 13, myrrh: 26 });
+      assert.equal(t.send('p1', expected.seal).ok, true);
       assert.equal(t.send('p2', request).ok, true);
       assert.equal(t.state.phase, 'finished');
       const { escapeState, archive } = engine.project(JSON.parse(JSON.stringify(t.state)), { role: 'host' }).game;
@@ -203,61 +250,106 @@ test('Escorted routes respect cooldowns, stale previews, locks and player permis
   assert.deepEqual(t.state.game.escapeState.pathNodes, viaWell);
 });
 
-test('Dossier phones and TV complete the case, including the interactive instruments and debrief', () => {
-  const t = table(6);
-  t.host('START_GAME');
-  assert.equal(t.state.game.storySlide.deckId, 'INTRO');
-  t.host('STORY_NEXT');
-  assert.equal(t.state.game.storySlide.index, 1);
-  t.host('STORY_PREV');
-  t.host('STORY_DISMISS');
-  assert.equal(t.send('p1', dispatch).ok, true);
+function fileReports(t, rota) {
+  const gate = { ...dispatch, dispatchIds: rota.gate };
+  const seal = { ...wax, dispatchIds: rota.wax };
+  assert.equal(t.send('p1', gate).ok, true);
   assert.equal(t.state.game.phase, 'ACT_1_ONBOARDING');
-  assert.throws(() => t.send('p1', wax));
-  assert.throws(() => t.send('p3', dispatch));
-  assert.equal(t.send('p2', wax).ok, true);
+  assert.throws(() => t.send('p1', seal));
+  assert.throws(() => t.send('p3', gate));
+  assert.equal(t.send('p2', seal).ok, true);
   assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
   assert.equal(t.state.game.act1PinnedBy, 'Clerk p1 & Clerk p2');
+}
+
+function solveDesks(t, expected) {
+  const others = rotas.filter(other => other !== expected);
   assert.equal(t.send('p5', restore('shelter', 'PRJDP')).ok, false);
   assert.equal(t.send('p6', restore('cache', '123456')).ok, false);
   assert.deepEqual(t.state.game.archive, {});
-  assert.equal(t.send('p5', restore('shelter', 'PRJDJ')).ok, true);
-  assert.equal(t.send('p6', restore('cache', '132645')).ok, true);
+  for (const other of others) {
+    assert.equal(t.accepts('p5', restore('shelter', other.archive.shelter)), false);
+    assert.equal(t.accepts('p6', restore('cache', other.archive.cache)), false);
+  }
+  assert.equal(t.send('p5', restore('shelter', expected.archive.shelter)).ok, true);
+  assert.equal(t.send('p6', restore('cache', expected.archive.cache)).ok, true);
   assert.deepEqual(t.state.game.archive, { shelter: 'Clerk p5', cache: 'Clerk p6' });
-  assert.throws(() => t.send('p1', restore('cache', '132645')));
+  assert.throws(() => t.send('p1', restore('cache', expected.archive.cache)));
 
-  for (const [id, tray] of [['p1', 'A'], ['p2', 'B'], ['p3', 'C'], ['p4', 'D']]) t.send(id, claim(tray));
-  assert.equal(t.send('p2', pin('B', 'B-31')).ok, false, 'Bearing must agree with the live instrument');
-  t.send('p2', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: 75 });
-  t.send('p2', { type: 'PROJECT_BEARING', bearingDeg: 105 });
+  const desks = [['p1', 'A'], ['p2', 'B'], ['p3', 'C'], ['p4', 'D']];
+  for (const [id, tray] of desks) t.send(id, claim(tray));
+  assert.equal(t.send('p2', pin('B', ...expected.ledgers.B)).ok, false, 'Bearing must agree with the live instrument');
+  for (const other of others) {
+    t.send('p2', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: other.rotation });
+    assert.equal(t.accepts('p2', pin('B', ...other.ledgers.B)), false, 'A different watch’s aligned beacon must fail');
+  }
+  t.send('p2', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: expected.rotation });
+  t.send('p2', { type: 'PROJECT_BEARING', bearingDeg: expected.ledgers.B[1] });
+  assert.equal(t.state.game.projectedBearingDeg, expected.ledgers.B[1]);
   t.send('p5', { type: 'LOG_HINT_USED', stage: 'TRAY_D', tier: 1 });
-  assert.equal(t.state.game.projectedBearingDeg, 105);
   t.send('p1', { type: 'LOG_HINT_USED', stage: 'TRAY_D', tier: 1 });
   assert.equal(t.state.game.hintsUsedCount, 1);
-  for (const [id, tray, code] of [['p1', 'A', 'F-47'], ['p2', 'B', 'B-31'], ['p3', 'C', 'CAVE-06'], ['p4', 'D', 'F-13']]) {
+  for (const [id, tray] of desks) {
+    const [code, evidence] = expected.ledgers[tray];
+    for (const other of others) {
+      const [wrongCode, wrongEvidence] = other.ledgers[tray];
+      assert.equal(t.accepts(id, pin(tray, wrongCode, wrongEvidence)), false);
+      assert.equal(t.accepts(id, pin(tray, wrongCode, evidence)), false);
+      assert.equal(t.accepts(id, pin(tray, code, wrongEvidence)), false);
+    }
     assert.equal(t.send(id, pin(tray, code, 1)).ok, false, 'An answer alone cannot open the ledger');
-    assert.equal(t.send(id, pin(tray, code)).ok, true);
-    assert.equal(t.state.game.pinnedFindings[tray].pinnedBy, 'Clerk ' + id);
+    assert.equal(t.send(id, pin(tray, code, evidence)).ok, true);
+    const finding = t.state.game.pinnedFindings[tray];
+    assert.equal(finding.pinnedBy, 'Clerk ' + id);
+    assert.equal(finding.code, code);
+    assert.equal(finding.evidence, evidence);
   }
-
   assert.equal(t.state.game.phase, 'TWIST_CIPHER');
   t.host('STORY_NEXT');
+}
+
+function solveCipher(t, annex) {
   const solve = { type: 'SUBMIT_TWIST', phrase: 'SEIZE CHILD AT DAWN' };
-  assert.throws(() => t.send('p5', solve));
-  turnDials(t, [-3, 1, -4, 3]);
+  const order = ['ABCD', 'CDBA', 'DACB'][t.state.game.escapeState.watch];
+  const key = [...order].map(tray => Number(t.state.game.pinnedFindings[tray].code.at(-1)));
+  assert.deepEqual(key, annex.key, 'The seal digits in ring order must yield the key');
+  const align = key => turnDials(t, key.map((digit, i) => (digit - t.state.game.cipherDials[i] + 15) % 10 - 5));
+  assert.equal(t.accepts('p5', { ...solve, phrase: annex.cipher }), false);
+  for (const other of [...rotas, ...legacyCiphers.slice(1)]) {
+    if (other.cipher === annex.cipher) continue;
+    align(other.key);
+    assert.throws(() => t.send('p5', solve), { code: 'invalid_action' });
+  }
+  align(key);
+  assert.deepEqual(t.state.game.cipherDials, annex.key);
+  for (const [index, tray] of [...order].entries()) {
+    assert.equal(t.state.game.ringClerks[tray], 'Clerk p' + (index % 2 + 1));
+  }
   assert.equal(t.send('p5', solve).ok, true);
   t.host('STORY_DISMISS');
   assert.equal(t.state.game.phase, 'ACT_3_ESCAPE_MAP');
+}
+
+function finishCase(t, watch, expected) {
   t.advance(13 * 60_000);
-  t.send('p3', { type: 'PREVIEW_ESCAPE_PATH', pathNodes: route.slice(0, 3) });
-  assert.deepEqual(t.state.game.escapeState.previewPathNodes, route.slice(0, 3));
-  assert.equal(t.send('p4', { type: 'SUBMIT_ESCAPE_PATH', pathNodes: route }).ok, true);
-  const magi = { type: 'SUBMIT_MAGI', road: 'RD-3', signal: 'AMBER-13' };
-  t.send('p2', magi);
+  const pathNodes = rotas[watch].clear;
+  t.send('p3', { type: 'PREVIEW_ESCAPE_PATH', pathNodes: pathNodes.slice(0, 3) });
+  assert.deepEqual(t.state.game.escapeState.previewPathNodes, pathNodes.slice(0, 3));
+  assert.equal(t.send('p4', { type: 'SUBMIT_ESCAPE_PATH', pathNodes }).ok, true);
+  for (const other of rotas.filter(other => other !== expected)) {
+    assert.equal(t.accepts('p2', other.beacon), false);
+    assert.equal(t.accepts('p2', { ...expected.beacon, signal: other.beacon.signal }), false);
+    assert.equal(t.accepts('p2', { ...expected.beacon, road: other.beacon.road }), false);
+    assert.equal(t.accepts('p6', other.seal), false);
+    for (const gift of ['gold', 'frankincense', 'myrrh']) {
+      assert.equal(t.accepts('p6', { ...expected.seal, [gift]: other.seal[gift] }), false);
+    }
+  }
+  assert.equal(t.send('p2', expected.beacon).ok, true);
   assert.equal(t.state.game.storySlide.deckId, 'MAGI_SAVED');
   t.host('STORY_NEXT');
-  assert.throws(() => t.send('p1', magi));
-  assert.equal(t.send('p6', { type: 'SUBMIT_GIFT_SEAL', gold: 34, frankincense: 13, myrrh: 26 }).ok, true);
+  assert.throws(() => t.send('p1', expected.beacon));
+  assert.equal(t.send('p6', expected.seal).ok, true);
   assert.equal(t.state.phase, 'finished');
   assert.equal(t.state.game.storySlide.deckId, 'ESCAPE_VICTORY');
   assert.equal(t.state.game.completedElapsedMs, 13 * 60_000);
@@ -265,16 +357,53 @@ test('Dossier phones and TV complete the case, including the interactive instrum
   t.host('DEBRIEF_NEXT');
   assert.equal(t.state.game.debriefCardIdx, 1);
   assert.throws(() => t.host('START_GAME'));
+  assert.throws(() => t.host('NEXT_WATCH'));
   const oldAction = t.command({ type: 'HOST_COMMAND', action: 'DEBRIEF_PREV' });
   t.host('RESET_ROOM', { matchId: 'second' });
   assert.equal(t.state.phase, 'lobby');
+  assert.equal(t.state.game.casebookVersion, 1);
   assert.deepEqual(t.state.game.archive, {});
   assert.deepEqual(t.state.game.reports, {});
-  assert.equal(t.state.game.escapeState.watch, 1);
+  assert.deepEqual(t.state.game.ringClerks ?? {}, {});
+  assert.equal(t.state.game.escapeState.watch, (watch + 1) % rotas.length);
   assert.deepEqual(t.state.game.pinnedFindings, {});
   assert.equal(Object.keys(t.state.game.players).length, 6);
   assert.throws(() => t.send('host', oldAction), { code: 'stale_match' });
-});
+}
+
+for (const [watch, rota] of rotas.entries()) {
+  test('Six clerks solve every desk in a fresh match on watch ' + (watch + 1), () => {
+    const t = table(6);
+    assert.equal(t.state.game.casebookVersion, 1);
+    for (let i = 0; i < watch; i++) t.host('NEXT_WATCH');
+    t.host('START_GAME');
+    assert.equal(t.state.game.storySlide.deckId, 'INTRO');
+    t.host('STORY_NEXT');
+    assert.equal(t.state.game.storySlide.index, 1);
+    t.host('STORY_PREV');
+    t.host('STORY_DISMISS');
+    assert.equal(t.state.game.escapeState.watch, watch);
+    fileReports(t, rota);
+    solveDesks(t, rota);
+    solveCipher(t, rota);
+    finishCase(t, watch, rota);
+  });
+
+  if (watch === 0) continue;
+  test('A legacy save on watch ' + (watch + 1) + ' keeps its original ledgers, cipher and escape clues until reset', () => {
+    const t = table(6);
+    t.open();
+    // Older rooms rotated the dispatches, cipher order and patrols only.
+    const snapshot = JSON.parse(JSON.stringify(t.state));
+    delete snapshot.game.casebookVersion;
+    snapshot.game.escapeState.watch = watch;
+    const restored = resume(snapshot);
+    fileReports(restored, rota);
+    solveDesks(restored, rotas[0]);
+    solveCipher(restored, legacyCiphers[watch]);
+    finishCase(restored, watch, rotas[0]);
+  });
+}
 
 test('Dossier binds host controls and seats to the authenticated actor, with phase and timer guards', () => {
   assert.throws(() => table(1).host('START_GAME'));

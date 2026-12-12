@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CARAVAN_CHESTS, GATE_LOG_ROWS, HEBREW_WATCHES } from "../../shared/puzzleData";
+import { evidenceFor } from "../../shared/casebook";
+import { HEBREW_WATCHES } from "../../shared/puzzleData";
 import type { RecordId, RoomState } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
 import { escortRoad } from "../../shared/patrols";
@@ -15,15 +16,52 @@ interface Props {
   onClose: () => void;
 }
 
-const records = {
-  shelter: {
-    title: passes.shelter.source,
-    result: "Four couriers shelter beside the oven. The baker slips you a pass bearing the mark of a dove.",
+const rosters = [
+  {
+    clues: [
+      "Jar signed two hours after Palm.",
+      "Dove signed first or last.",
+      "Reed signed before Dove."
+    ],
+    keyTime: "one hour after",
     hints: [
       "Which end of the line can Dove take if Reed has already signed in?",
       "Leave one space between Palm and Jar. Fit them around the place you reserved for Dove.",
       "Write the hours of the Middle Watch over your four marks. Move one place forward from the tallow lamp."
     ]
+  },
+  {
+    clues: [
+      "Palm signed after Dove and before Jar.",
+      "Jar and Reed left wet ink on consecutive lines.",
+      "One name stood between Palm and Reed."
+    ],
+    keyTime: "one hour before",
+    hints: [
+      "Keep Jar and Reed together. How much space do you need ahead of Jar for Dove and Palm?",
+      "Jar and Reed share the last two lines. Which one must Reed take to leave a name between Reed and Palm?",
+      "Find the tallow lamp’s hour in Ledger C. Count back one hour on the watch in Ledger B."
+    ]
+  },
+  {
+    clues: [
+      "Jar counted the names above his mark. Palm counted the names below hers. Their counts matched.",
+      "Dove signed in the second half of the watch.",
+      "Reed signed on the line just below Jar."
+    ],
+    keyTime: "two hours after",
+    hints: [
+      "Fold the roster between the second and third lines. Jar’s mark must land on Palm’s.",
+      "If Jar signed second, Palm and Reed would need the same line. If Jar signed third, where would Dove have to go?",
+      "Lay out the Middle Watch in hours. Start at the tallow lamp and move forward two lines to find the key bearer."
+    ]
+  }
+] as const;
+
+const records = {
+  shelter: {
+    title: passes.shelter.source,
+    result: "Four couriers shelter beside the oven. The baker slips you a pass bearing the mark of a dove."
   },
   cache: {
     title: passes.cache.source,
@@ -98,9 +136,8 @@ function GrainSack({ number, weight, site }: { number: string; weight: number; s
   );
 }
 
-function ArchiveHints({ record }: { record: RecordId }) {
+function ArchiveHints({ hints }: { hints: readonly string[] }) {
   const [count, setCount] = useState(0);
-  const hints = records[record].hints;
   return (
     <div>
       <button type="button" className="flex min-h-11 w-full items-center justify-center gap-2 font-serif text-base font-bold text-[#F7C65E]"
@@ -128,12 +165,18 @@ function RestoreButton({ record, answer, send }: { record: RecordId; answer: str
   );
 }
 
-function SafeHouse({ send }: Pick<Props, "send">) {
+interface PuzzleProps {
+  evidence: ReturnType<typeof evidenceFor>;
+  send: Send;
+}
+
+function SafeHouse({ send, evidence }: PuzzleProps) {
   const [order, setOrder] = useState<Courier[]>([]);
   const [keyHolder, setKeyHolder] = useState<Courier | null>(null);
   const full = order.length === couriers.length;
   const watch = HEBREW_WATCHES.find(row => row.code === "W-2");
-  const lamp = GATE_LOG_ROWS.find(row => row.lamp === "Tallow Lamp");
+  const lamp = evidence.gates.find(row => row.lamp === "Tallow Lamp");
+  const roster = rosters[evidence.edition];
 
   function toggle(mark: Courier) {
     setOrder(order.includes(mark) ? order.filter(item => item !== mark) : [...order, mark]);
@@ -148,11 +191,9 @@ function SafeHouse({ send }: Pick<Props, "send">) {
         <h3 className="text-xl font-bold">The baker’s spare key</h3>
         <p className="mt-1">Four couriers signed in, one each hour of the Middle Watch. The baker will open the loft only for the key bearer.</p>
         <ul className="my-2 list-disc border-y border-[#121B2B]/25 py-2 pl-5">
-          <li>Jar signed two hours after Palm.</li>
-          <li>Dove signed first or last.</li>
-          <li>Reed signed before Dove.</li>
+          {roster.clues.map(clue => <li key={clue}>{clue}</li>)}
         </ul>
-        <p>“I gave the key to <span className={damaged} aria-label="name struck out" /> one hour after the gate clerk logged a tallow lamp.”</p>
+        <p>“I gave the key to <span className={damaged} aria-label="name struck out" /> {roster.keyTime} the gate clerk logged a tallow lamp.”</p>
       </article>
       <details>
         <summary className={summary}>Read copies from ledgers B and C</summary>
@@ -202,22 +243,26 @@ function SafeHouse({ send }: Pick<Props, "send">) {
       </fieldset>
       <RestoreButton record="shelter" send={send}
         answer={full && keyHolder ? [...order, keyHolder].map(mark => mark[0]).join("") : ""} />
+      <ArchiveHints hints={roster.hints} />
     </>
   );
 }
 
-function ReliefCache({ send }: Pick<Props, "send">) {
+function ReliefCache({ send, evidence }: PuzzleProps) {
   const [store, setStore] = useState<Store>("Mill");
   const [assigned, setAssigned] = useState<Partial<Record<string, Store>>>({});
   // The manifest order defines the marks on the grain sacks. Each pair is
   // recorded in number order, regardless of the sequence of taps.
   const loads = stores.map(site => {
-    const sacks = CARAVAN_CHESTS.filter(chest => assigned[chest.id] === site);
+    const sacks = evidence.chests.filter(chest => assigned[chest.id] === site);
     return { site, sacks, weight: sacks.reduce((sum, sack) => sum + sack.net, 0) };
   });
   const full = loads.some(load => load.site === store && load.sacks.length === 2);
   const ready = loads.every(load => load.sacks.length === 2);
-  const instruction = ready ? "All six placed. Check the totals or lift a sack."
+  const instruction = ready
+    ? loads.every(load => load.weight === loads[0].weight)
+      ? `Each store has ${loads[0].weight} minas. Check the oil and gold marks.`
+      : "The loads weigh different amounts. Lift a sack to move it."
     : full ? `${store} is full. Switch stores or lift a sack.`
     : `Tap a sack for the ${store}. Tap a placed sack to lift it.`;
   return (
@@ -235,7 +280,7 @@ function ReliefCache({ send }: Pick<Props, "send">) {
       <details>
         <summary className={summary}>Read the marks from Ledger D</summary>
         <ul className="space-y-1 pb-2 text-base">
-          {CARAVAN_CHESTS.map(chest => (
+          {evidence.chests.map(chest => (
             <li key={chest.id} className="flex justify-between gap-1">
               <span>{chest.id.slice(-1)} · {chest.gift}</span><span>{chest.net} minas</span>
             </li>
@@ -266,7 +311,7 @@ function ReliefCache({ send }: Pick<Props, "send">) {
       <fieldset>
         <legend className="mb-2 leading-snug text-[#DFCFAF]">{instruction}</legend>
         <div className="grid grid-cols-3 gap-x-1 gap-y-2">
-          {CARAVAN_CHESTS.map(({ id, net }) => {
+          {evidence.chests.map(({ id, net }) => {
             const site = assigned[id];
             return (
               <button type="button" key={id} disabled={full && !site} aria-label={`Sack ${id.slice(-1)}`}
@@ -285,6 +330,7 @@ function ReliefCache({ send }: Pick<Props, "send">) {
       </fieldset>
       <RestoreButton record="cache" send={send}
         answer={ready ? loads.flatMap(load => load.sacks.map(sack => sack.id.slice(-1))).join("") : ""} />
+      <ArchiveHints hints={records.cache.hints} />
     </>
   );
 }
@@ -295,6 +341,7 @@ export function ArchiveDesk({ preferCache, state, send, open, onClose }: Props) 
   const pages = useRef<HTMLDivElement>(null);
   const restored = state.archive?.[record];
   const count = Object.keys(state.archive ?? {}).length;
+  const evidence = evidenceFor(state);
 
   // Keep both drafts mounted while checking a ledger or waiting on the TV.
   // Only the visible drawer should own focus and the body scroll lock.
@@ -357,7 +404,7 @@ export function ArchiveDesk({ preferCache, state, send, open, onClose }: Props) 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" ref={pages}>
         <div className="mx-auto max-w-md px-3 pt-3 pb-32">
           {(["shelter", "cache"] as const).map(id => (
-            <div key={id} hidden={id !== record} className="space-y-3">
+            <div key={`${evidence.edition}-${id}`} hidden={id !== record} className="space-y-3">
               {state.archive?.[id] ? (
                 <div role="status" className="folio-sheet panel-reveal p-5 text-center">
                   <div className="ink-stamp anim-stamp-slam"><UiActionIcon name="verifiedStamp" /> Restored</div>
@@ -371,12 +418,9 @@ export function ArchiveDesk({ preferCache, state, send, open, onClose }: Props) 
                   )}
                   <p className="mt-4 border-t border-[#121B2B]/25 pt-3 text-base font-bold [overflow-wrap:anywhere]">Restored by {state.archive[id]}</p>
                 </div>
-              ) : (
-                <>
-                  {id === "shelter" ? <SafeHouse send={send} /> : <ReliefCache send={send} />}
-                  <ArchiveHints record={id} />
-                </>
-              )}
+              ) : id === "shelter"
+                ? <SafeHouse send={send} evidence={evidence} />
+                : <ReliefCache send={send} evidence={evidence} />}
             </div>
           ))}
         </div>

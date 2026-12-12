@@ -1,4 +1,5 @@
 import type { RecordId, RoomState } from "../../shared/types";
+import { evidenceFor } from "../../shared/casebook";
 import { STORY_DECKS } from "../../shared/puzzleData";
 import { escortRoad } from "../../shared/patrols";
 import { DeskDialog } from "./DeskDialog";
@@ -72,11 +73,17 @@ export function Arrival({ state, crossing, previous, next }: {
 }
 
 function witnesses(crossing: Crossing, state: RoomState) {
+  const book = evidenceFor(state);
+  const carpenter = [
+    "I have made doors for twenty years. Tonight I could hear every bolt slide home behind us. This morning my boy slept through the sound of a hammer.",
+    "The thread held until we crossed. I have pulled it out of my sandal and tied it around my wrist. If you see the woman at the loom, tell her.",
+    "I took the clay bird out of my bag this morning. My boy closed his whole hand around its beak. One day I will show him how to make it sing."
+  ];
   return [
     crossing,
     {
       witness: "The carpenter",
-      letter: "I have made doors for twenty years. Tonight I could hear every bolt slide home behind us. This morning my boy slept through the sound of a hammer."
+      letter: carpenter[book.edition]
     },
     {
       witness: "The shepherd",
@@ -84,7 +91,7 @@ function witnesses(crossing: Crossing, state: RoomState) {
     },
     {
       witness: "The star reader",
-      letter: "We watched the ridge for your fire. When the amber came, our youngest pointed east before I could give the word. We took the long road home."
+      letter: "We watched the ridge for your fire. At the first " + (state.escapeState.magiCode?.includes("VIOLET") ? "violet" : "amber") + " flash, our youngest pointed east before I could give the word. We took the long road home."
     },
     {
       witness: "The baker",

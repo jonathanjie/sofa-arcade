@@ -219,13 +219,13 @@ export const TrayB: React.FC<Props> = ({
   // A tap is a relative step. The host applies it against the last committed
   // angle even when the previous tap is still travelling over the network.
   const stepRing = (step: -1 | 1) => {
-    sfx.play("click");
+    sfx.play("brass");
     onStepAstrolabe(step);
   };
 
   const updateRotation = (next: number) => {
     if (readOnly || solved || next === rotation) return;
-    sfx.play("click");
+    sfx.play("brass");
     onRotateAstrolabe(next);
   };
 
@@ -255,7 +255,7 @@ export const TrayB: React.FC<Props> = ({
             type="button"
             aria-label={flippedBack ? "Flip to Front Star-Ring" : "Flip Astrolabe Over"}
             onClick={() => {
-              sfx.play("click");
+              sfx.play("slide");
               setFlippedBack(v => !v);
             }}
             className="flex min-h-11 shrink-0 items-center gap-1.5 text-base font-semibold text-[#edca88] hover:underline"

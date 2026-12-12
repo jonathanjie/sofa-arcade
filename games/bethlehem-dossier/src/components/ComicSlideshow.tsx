@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { STORY_DECKS, type StorySlide } from "../../shared/puzzleData";
+import type { Casebook } from "../../shared/casebook";
+import { watchPlate } from "../lib/watchNotes";
 import type { StorySlideState } from "../../shared/types";
 import { sfx } from "../lib/sfx";
 import { SlideAtmosphereOverlay } from "./art/SlideAtmosphereOverlay";
 
 interface Props {
   slideState: StorySlideState;
+  book: Casebook;
   onPrev: () => void;
   onNext: () => void;
   onDismiss: () => void;
@@ -43,9 +46,9 @@ function ComicPlate({ current }: { current: StorySlide }) {
   );
 }
 
-export const ComicSlideshow: React.FC<Props> = ({ slideState, onPrev, onNext, onDismiss }) => {
+export const ComicSlideshow: React.FC<Props> = ({ slideState, book, onPrev, onNext, onDismiss }) => {
   const slides = STORY_DECKS[slideState.deckId];
-  const current = slides[Math.min(slideState.index, slides.length - 1)];
+  const current = watchPlate(slideState, book);
   const isLast = slideState.index >= slides.length - 1;
   const slideKeyRef = useRef(`${slideState.deckId}:${slideState.index}`);
 

@@ -8,16 +8,27 @@ const shifts: Record<number, Record<string, string[]>> = {
   2: { N2: ["Hora X"], N7: ["Hora X"], N8: ["Hora XI"] }
 };
 
-export function patrolNodes(watch: number = 0): EscapeNode[] {
-  const changes = shifts[watch];
-  if (!changes) return ESCAPE_NODES;
-  return ESCAPE_NODES.map(node =>
-    changes[node.id] ? { ...node, patrolledHoras: changes[node.id] } : node
-  );
+const hours = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+export function hora(number: number) {
+  return "Hora " + hours[number - 1];
 }
 
-export function patrolSchedule(watch: number = 0) {
-  return patrolNodes(watch).filter(node => node.layer > 0).map(node => ({
+// The printed patrol shifts are relative to the departure recorded in the
+// gate log. Both guards and travellers keep the same interval between stops.
+export function patrolNodes(watch = 0, departure = 8): EscapeNode[] {
+  const changes = shifts[watch];
+  if (!changes && departure === 8) return ESCAPE_NODES;
+  return ESCAPE_NODES.map(node => ({
+    ...node,
+    hora: hora(departure + node.layer),
+    patrolledHoras: (changes?.[node.id] ?? node.patrolledHoras).map(time =>
+      hora(hours.indexOf(time.slice(5)) + 1 + departure - 8))
+  }));
+}
+
+export function patrolSchedule(watch = 0, departure = 8) {
+  return patrolNodes(watch, departure).filter(node => node.layer > 0).map(node => ({
     nodeId: node.id,
     location: node.name,
     patrolHours: node.patrolledHoras.join(", ") || "None before dawn",
@@ -52,8 +63,8 @@ function admits(band: string, folio: string) {
 }
 
 /** The server checks each leg using the same map and rota shown to players. */
-export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, folio = "F-47", escort?: RecordId) {
-  const nodes = patrolNodes(watch);
+export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, folio = "F-47", escort?: RecordId, departure = 8) {
+  const nodes = patrolNodes(watch, departure);
   const start = nodes.find(node => node.layer === 0)!;
   const border = nodes.find(node => !node.next.length)!;
   if (pathNodes.length !== border.layer + 1 || pathNodes[0] !== start.id || pathNodes[border.layer] !== border.id) {
@@ -74,7 +85,7 @@ export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, f
     if (next.band && !admits(next.band, folio)) {
       return { ok: false, message: `${next.id} refused folio ${folio}. Match Ledger A to the band at the first gate.` };
     }
-    // Each layer is exactly one hour from the last, starting at Hora VIII.
+    // Each layer is exactly one hour from the last, starting at the gate log entry.
     if (!escort && next.patrolledHoras.includes(next.hora)) {
       if (!fogActive || hiddenFrom) {
         const hint = hiddenFrom

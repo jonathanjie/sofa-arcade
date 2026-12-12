@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import type { RecordId, RoomState } from "../../shared/types";
-import { ESCAPE_NODES, MAGI_ROADS } from "../../shared/puzzleData";
-import { escortFor, escortRoad, patrolSchedule } from "../../shared/patrols";
+import { ESCAPE_NODES } from "../../shared/puzzleData";
+import { evidenceFor } from "../../shared/casebook";
+import { provisionNote, sealGift } from "../lib/watchNotes";
+import { escortFor, escortRoad, hora, patrolNodes, patrolSchedule } from "../../shared/patrols";
 import { passes } from "../lib/roads";
 import { sfx } from "../lib/sfx";
 import { EscortPass, RoadPasses } from "./DossierLocker";
@@ -31,10 +33,9 @@ const TAB_ICONS: Record<"MAGI" | "PATH" | "SEAL", UiActionName> = {
 
 const TRAIL_LAYERS = Array.from(new Set(ESCAPE_NODES.map(node => node.layer)));
 const FINAL_LAYER = TRAIL_LAYERS[TRAIL_LAYERS.length - 1];
-const LAYER_HORAS = TRAIL_LAYERS.map((layer) => ESCAPE_NODES.find((n) => n.layer === layer)!.hora.replace("Hora ", ""));
 const FINAL_NODE_ID = ESCAPE_NODES.find((n) => n.layer === FINAL_LAYER)!.id;
 
-function Trail({ nodes }: { nodes: string[] }) {
+function Trail({ nodes, departure }: { nodes: string[]; departure: number }) {
   return (
     <ol className="grid grid-cols-5" aria-label="Night route">
       {TRAIL_LAYERS.map(layer => {
@@ -49,7 +50,7 @@ function Trail({ nodes }: { nodes: string[] }) {
               : "border-[#938167] bg-[#0B1628] text-[#EFE3C8]"}`}>
               {nodes[layer] ?? (layer === FINAL_LAYER ? FINAL_NODE_ID : "?")}
             </span>
-            <span className="text-[#E9D4AD]">{LAYER_HORAS[layer]}</span>
+            <span className="text-[#E9D4AD]">{hora(departure + layer).slice(5)}</span>
           </li>
         );
       })}
@@ -92,9 +93,9 @@ function stepAmount(value: string, delta: number) {
 }
 
 const PROVISION_FIELDS = [
-  { key: "gold", label: "Gold (Net)", category: "Gold" },
-  { key: "frankincense", label: "Frankincense", category: "Frankincense" },
-  { key: "myrrh", label: "Myrrh (Net)", category: "Myrrh" }
+  { key: "gold", category: "Gold" },
+  { key: "frankincense", category: "Frankincense" },
+  { key: "myrrh", category: "Myrrh" }
 ] as const;
 
 export const Act3Mobile: React.FC<Props> = ({
@@ -125,14 +126,17 @@ export const Act3Mobile: React.FC<Props> = ({
   // Every phone edits the same TV trail. Rejoining, undoing or receiving
   // another clerk's edit must never leave a private, stale path to submit.
   const { pathLocked, previewPathNodes, fogActive, watch = 0, navigator, escort } = state.escapeState;
+  const book = evidenceFor(state);
+  const nodes = patrolNodes(watch, book.arrival);
+  const stamped = sealGift(state);
   const trailNodes = pathLocked ? state.escapeState.pathNodes : previewPathNodes ?? ["N0"];
-  const trailEnd = ESCAPE_NODES.find(n => n.id === trailNodes[trailNodes.length - 1])!;
+  const trailEnd = nodes.find(n => n.id === trailNodes[trailNodes.length - 1])!;
   const atBorder = trailEnd.id === FINAL_NODE_ID;
   const matchingPass = atBorder && !pathLocked ? escortFor(trailNodes, watch) : undefined;
   const availablePasses = (["shelter", "cache"] as const).filter(record => state.archive?.[record]);
   const hasPass = matchingPass && availablePasses.includes(matchingPass);
 
-  const selectedRoad = MAGI_ROADS.find(r => r.code === road);
+  const selectedRoad = book.roads.find(r => r.code === road);
   const beaconLit = state.escapeState.magiRerouted;
   const beaconSignal = beaconLit ? parseMagiSignal(state.escapeState.magiCode) : { flame, pulse };
 
@@ -179,7 +183,7 @@ export const Act3Mobile: React.FC<Props> = ({
           <div role="status" className="space-y-3 text-center">
             <RidgeBeaconSvg flame={beaconSignal.flame} pulse={beaconSignal.pulse} lit />
             <h3 className="text-xl font-bold text-[#F6D797]">{state.escapeState.magiCode}</h3>
-            <p>The scholars saw your signal and took the ridge road away from Jerusalem.</p>
+            <p>The scholars saw your signal and turned away from Jerusalem.</p>
           </div>
         ) : (
           <>
@@ -191,7 +195,7 @@ export const Act3Mobile: React.FC<Props> = ({
               className="folio-sheet min-h-12 w-full min-w-0 px-3 py-2 text-base font-semibold"
             >
               <option value="">Choose the return road</option>
-              {MAGI_ROADS.map(r => (
+              {book.roads.map(r => (
                 <option key={r.code} value={r.code}>
                   {r.code} · {r.beacon} · {r.bearing} · {r.status.split(" ")[0]}
                 </option>
@@ -253,7 +257,7 @@ export const Act3Mobile: React.FC<Props> = ({
             <p role="status" className="italic text-[#F6D797]">Mist hides you from one patrol. The gate still checks your folio.</p>
           )}
           <div className="desk-plate space-y-2 py-3">
-            <Trail nodes={trailNodes} />
+            <Trail nodes={trailNodes} departure={book.arrival} />
             <p aria-live="polite" className="px-2 text-center text-[15px]">
               Plotted: {trailNodes.join(" → ")} <span className="whitespace-nowrap">({trailEnd.hora})</span>
             </p>
@@ -283,7 +287,7 @@ export const Act3Mobile: React.FC<Props> = ({
             <div className="folio-sheet px-3 py-3">
               <h4 className="mb-2 text-xl font-bold text-[#80262B]">Patrols · Rota {watch + 1}</h4>
               <dl className="divide-y divide-[#433220]/25">
-                {patrolSchedule(watch).map(p => (
+                {patrolSchedule(watch, book.arrival).map(p => (
                   <div key={p.nodeId} className="flex items-baseline justify-between gap-2 py-1.5">
                     <dt><strong>{p.nodeId}</strong> {p.location}</dt>
                     <dd className="shrink-0 font-semibold text-[#89202B]">{p.patrolHours}</dd>
@@ -298,7 +302,7 @@ export const Act3Mobile: React.FC<Props> = ({
               {!atBorder && (
                 <div className="grid gap-2">
                   {trailEnd.next.map(nid => {
-                    const target = ESCAPE_NODES.find(n => n.id === nid)!;
+                    const target = nodes.find(n => n.id === nid)!;
                     return (
                       <button key={nid} type="button" onClick={() => editRoute([...trailNodes, nid])}
                         className="desk-key flex min-h-14 items-center gap-2 px-3 py-2 text-left">
@@ -350,9 +354,10 @@ export const Act3Mobile: React.FC<Props> = ({
           </div>
         ) : (
           <>
-            <p>Use the manifest in the case file. Add the net weights of gold and myrrh separately. For frankincense, copy the digits on the tampered seal.</p>
+            <p>Use the manifest in the case file. {provisionNote(state)}</p>
             <div className="desk-plate grid grid-cols-[1fr_1.2fr_1fr] gap-1 px-1 py-3">
               {PROVISION_FIELDS.map(field => {
+                const label = field.category === stamped ? field.category : field.category + " (Net)";
                 const step = (delta: number) => {
                   sfx.play("click");
                   setProvision[field.key](stepAmount(provisions[field.key], delta));
@@ -363,16 +368,16 @@ export const Act3Mobile: React.FC<Props> = ({
                       <span aria-hidden="true"><GiftChestIcon category={field.category} className="mx-auto h-14 w-14" /></span>
                       {field.category}
                       <span className="block text-[15px] font-normal italic text-[#E9D4AD]">
-                        {field.key === "frankincense" ? "Seal digits" : "Net minas"}
+                        {field.category === stamped ? "Seal digits" : "Net minas"}
                       </span>
                     </label>
-                    <button type="button" aria-label={`Increase ${field.label}`} onClick={() => step(1)}
+                    <button type="button" aria-label={`Increase ${label}`} onClick={() => step(1)}
                       className="desk-key w-[92%] max-w-20">
                       <span className="text-2xl leading-none">+</span>
                     </button>
                     <input
                       id={`seal-${field.key}`}
-                      aria-label={field.label}
+                      aria-label={label}
                       type="number"
                       inputMode="numeric"
                       min={0}
@@ -384,7 +389,7 @@ export const Act3Mobile: React.FC<Props> = ({
                       }}
                       className="folio-sheet min-h-12 w-[92%] max-w-20 min-w-0 px-0 py-2 text-center text-2xl font-bold tabular-nums placeholder:text-[#765D4C] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
-                    <button type="button" aria-label={`Decrease ${field.label}`} onClick={() => step(-1)}
+                    <button type="button" aria-label={`Decrease ${label}`} onClick={() => step(-1)}
                       className="desk-key w-[92%] max-w-20">
                       <span className="text-2xl leading-none">−</span>
                     </button>

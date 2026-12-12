@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { CENSUS_ROWS } from "../../../shared/puzzleData";
+import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 
 interface Props {
+  book: Casebook;
   readOnly: boolean;
   solved: boolean;
   finding?: PinnedFinding;
@@ -34,7 +35,7 @@ function coinLayout(exchangeRate: number) {
   });
   const groups = Array.from({ length: groupCount }, (_, g) => {
     const members = coins.filter((c) => c.groupIdx === g);
-    return { from: members[0].x, to: members[members.length - 1].x };
+    return { from: members[0].x, to: members[members.length - 1].x, full: members.length === exchangeRate };
   });
   return { coins, groups };
 }
@@ -58,7 +59,7 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
       <rect x="2" y="2" width={ABACUS_WIDTH - 4} height="38" rx="3" fill="#201711" stroke="#946133" strokeWidth="1.5" />
       <path d={`M4 ${ROD_Y} H${ABACUS_WIDTH - 4}`} stroke="#c4a06a" strokeWidth="1.3" />
       {/* Crimson tally bracket under each shekel group */}
-      {groups.map((g, i) => (
+      {groups.map((g, i) => g.full && (
         <path
           key={`${exchangeRate}-${i}`}
           d={`M ${g.from - 2} 31 L ${g.from - 2} 34 L ${g.to + 2} 34 L ${g.to + 2} 31`}
@@ -70,7 +71,7 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
       ))}
 
       {coins.map((coin, i) => {
-        const isEvenGroup = coin.groupIdx % 2 === 0;
+        const metal = coin.groupIdx % 2 === 0 ? "url(#abacus-brass)" : "url(#abacus-ivory)";
         return (
           <g
             key={i}
@@ -79,7 +80,7 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
               transition: "transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1)"
             }}
           >
-            <circle r={COIN_RADIUS} fill={isEvenGroup ? "url(#abacus-brass)" : "url(#abacus-ivory)"} stroke="#301807" strokeWidth="0.8" />
+            <circle r={COIN_RADIUS} fill={groups[coin.groupIdx].full ? metal : "#E28462"} stroke="#301807" strokeWidth="0.8" />
             <circle r={COIN_RADIUS - 1.4} fill="none" stroke="#060D18" strokeOpacity="0.45" strokeWidth="0.5" />
             <rect x="-0.6" y="-1.2" width="1.2" height="2.4" fill="#060D18" opacity="0.55" />
           </g>
@@ -90,7 +91,6 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
 };
 
 /* ── Judean road survey: bearing from the Temple Mount meridian ──────── */
-const SURVEY_AZIMUTH_DEG = 195;
 const SURVEY_CENTER = 36;
 
 function surveyPoint(radius: number, deg: number) {
@@ -98,10 +98,10 @@ function surveyPoint(radius: number, deg: number) {
   return { x: SURVEY_CENTER + radius * Math.sin(rad), y: SURVEY_CENTER - radius * Math.cos(rad) };
 }
 
-const RoadSurveyDiagram: React.FC = () => {
-  const cairn = surveyPoint(26, SURVEY_AZIMUTH_DEG);
+const RoadSurveyDiagram: React.FC<{ bearing: number }> = ({ bearing }) => {
+  const cairn = surveyPoint(26, bearing);
   const arcStart = surveyPoint(13, 0);
-  const arcEnd = surveyPoint(13, SURVEY_AZIMUTH_DEG);
+  const arcEnd = surveyPoint(13, bearing);
   const ticks = Array.from({ length: 24 }, (_, i) => {
     const deg = i * 15;
     const isCardinal = deg % 90 === 0;
@@ -126,9 +126,9 @@ const RoadSurveyDiagram: React.FC = () => {
         N
       </text>
 
-      {/* Swept angle from north, clockwise to the bearing (large arc: 195° > 180°) */}
+      {/* Sweep clockwise from north. */}
       <path
-        d={`M ${arcStart.x} ${arcStart.y} A 13 13 0 1 1 ${arcEnd.x} ${arcEnd.y}`}
+        d={`M ${arcStart.x} ${arcStart.y} A 13 13 0 ${bearing > 180 ? 1 : 0} 1 ${arcEnd.x} ${arcEnd.y}`}
         fill="none"
         stroke="#E5A024"
         strokeWidth="1.2"
@@ -149,7 +149,7 @@ const RoadSurveyDiagram: React.FC = () => {
   );
 };
 
-export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, onPin }) => {
+export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState("");
   const [rate, setRate] = useState<number | null>(null);
@@ -184,7 +184,7 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
             <p className="text-[15px] italic leading-snug">{finding?.label}</p>
           ) : (
             <p className="text-[15px] leading-snug">
-              Set the rate in denarii per shekel. Log it with the matching folio.
+              Set the rate in denarii per shekel. Each bracket counts one shekel. Log the rate with the matching folio.
             </p>
           )}
           {(!solved || finding?.evidence !== undefined) && (
@@ -197,7 +197,7 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                     aria-label="Decrease exchange rate"
                     disabled={!editable || exchangeRate <= 1}
                     onClick={() => {
-                      sfx.play("click");
+                      sfx.play("bead");
                       setRate(exchangeRate - 1);
                     }}
                     className="brass-btn text-2xl!"
@@ -217,7 +217,7 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                     aria-label="Increase exchange rate"
                     disabled={!editable || exchangeRate >= 12}
                     onClick={() => {
-                      sfx.play("click");
+                      sfx.play("bead");
                       setRate(exchangeRate + 1);
                     }}
                     className="brass-btn text-2xl!"
@@ -239,9 +239,9 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
 
       <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">Bethlehem census roll</h3>
-        {editable && <p className="mt-1 text-[15px] italic">Tap a household to strike it out.</p>}
+        {editable && <p className="mt-1 text-[15px] italic">Tap a household to strike it out. Tap again to restore it.</p>}
         <div className="mt-2 divide-y divide-[#795631]/30">
-          {CENSUS_ROWS.map((row) => {
+          {book.census.map((row) => {
             const isOut = editable && Boolean(crossed[row.folio]);
             return (
               <button
@@ -250,7 +250,7 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                 disabled={!editable}
                 aria-pressed={isOut}
                 onClick={() => toggleCross(row.folio)}
-                className={`w-full py-3 text-left text-base leading-snug transition ${
+                className={`w-full touch-manipulation py-3 text-left text-base leading-snug transition ${
                   isOut
                     ? "opacity-55 line-through decoration-[#812d25]"
                     : "hover:bg-[#E7D8B6]"
@@ -273,10 +273,10 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
       <div className="desk-plate p-3.5 text-[#EFE3C8]">
         <h3 className="text-xl font-bold leading-tight">Judean road survey <span className="text-base font-normal italic text-[#d6b474]"> · 14 BC</span></h3>
         <div className="mt-2 flex items-center gap-3">
-          <RoadSurveyDiagram />
+          <RoadSurveyDiagram bearing={book.survey} />
           <p className="text-base leading-snug">
-            From Jerusalem’s Temple Mount, the Bethlehem Ridge cairn lies at <strong className="text-[#f3cb86]">195°</strong>,
-            fifteen degrees west of due south.
+            From Jerusalem’s Temple Mount, the Bethlehem Ridge cairn lies at <strong className="text-[#f3cb86]">{book.survey}°</strong>,{" "}
+            {book.survey === 180 ? "due south" : `${book.survey - 180}° west of due south`}.
           </p>
         </div>
         {guidedMode && <p className="mt-2 text-[15px] italic text-[#dec59c]">Pass the bearing to Ledger B.</p>}
@@ -291,7 +291,7 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
           reading={rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`}
           onPin={onPin}
         >
-          {CENSUS_ROWS.map((r) => (
+          {book.census.map((r) => (
             <option key={r.folio} value={r.folio}>
               {r.folio} — {r.head}
             </option>

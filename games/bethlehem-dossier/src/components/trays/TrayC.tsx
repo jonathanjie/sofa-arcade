@@ -1,11 +1,12 @@
 import React, { useRef, useState } from "react";
-import { GATE_LOG_ROWS } from "../../../shared/puzzleData";
+import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
 
 interface Props {
+  book: Casebook;
   readOnly: boolean;
   solved: boolean;
   finding?: PinnedFinding;
@@ -14,6 +15,11 @@ interface Props {
 }
 
 const HORAE = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const FLASH_TIMES = [
+  "Exactly two hours past the start of our watch",
+  "Exactly one hour past the start of our watch",
+  "Right at the start of our watch"
+] as const;
 
 /**
  * Stone arch over each cave-stall card: limestone voussoirs around a dark
@@ -72,17 +78,18 @@ const StallArch: React.FC = () => {
   );
 };
 
-export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, onPin }) => {
+export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [lampPinned, setLampPinned] = useState(false);
   const [lampPos, setLampPos] = useState<{ x: number; y: number } | null>(null);
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
   const [markedHora, setMarkedHora] = useState<number | null>(null);
   const [selected, setSelected] = useState("");
   const marginRef = useRef<HTMLDivElement | null>(null);
-  const arrival = solved
-    ? HORAE.find(h => GATE_LOG_ROWS.some(row => row.id === finding?.code && row.hour === `Hora ${h}`))
-    : undefined;
-  const selectedHour = finding?.evidence ?? (arrival ? HORAE.indexOf(arrival) + 1 : readOnly || solved ? null : markedHora);
+  const editable = !readOnly && !solved;
+  const recorded = book.gates.find(row => row.id === finding?.code);
+  const selectedHour = finding?.evidence ?? (recorded
+    ? HORAE.findIndex(h => recorded.hour === `Hora ${h}`) + 1
+    : editable ? markedHora : null);
 
   const handleLampMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lampPinned || !marginRef.current) return;
@@ -100,8 +107,8 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
           Shepherd Amos’s testimony
         </h3>
         <p className="mt-2 text-base italic leading-snug">
-          &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>. Exactly{" "}
-          <strong>two hours past the start of our watch</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
+          &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>.{" "}
+          <strong>{FLASH_TIMES[book.edition]}</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
           arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
           with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>.&quot;
         </p>
@@ -123,12 +130,12 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                   type="button"
                   aria-label={`Mark Hora ${h}`}
                   aria-pressed={active}
-                  disabled={readOnly || solved}
+                  disabled={!editable}
                   onClick={() => {
                     sfx.play("click");
                     setMarkedHora(active ? null : hora);
                   }}
-                  className={`relative min-h-11 bg-[#f5e8cc] text-lg font-bold tabular-nums hover:bg-[#efdab1] focus-visible:z-10 focus-visible:outline-offset-[-2px] ${
+                  className={`relative min-h-11 touch-manipulation bg-[#f5e8cc] text-lg font-bold tabular-nums enabled:hover:bg-[#efdab1] enabled:active:bg-[#e5c991] focus-visible:z-10 focus-visible:outline-offset-[-2px] ${
                     active ? "text-[#85271b]" : "text-[#402c19]"
                   }`}
                 >
@@ -148,12 +155,12 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
       {/* South Gate & Lower Terrace Stalls */}
       <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">South Gate stalls</h3>
-        {!readOnly && !solved && (
-          <p className="mt-1 text-[15px] italic leading-snug">Tap a stall on the lower terrace to strike it out.</p>
+        {editable && (
+          <p className="mt-1 text-[15px] italic leading-snug">Tap a stall to strike it out. Tap again to restore it.</p>
         )}
         <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-5">
-          {GATE_LOG_ROWS.map((row) => {
-            const isOut = !readOnly && !solved && Boolean(crossed[row.id]);
+          {book.gates.map((row) => {
+            const isOut = editable && Boolean(crossed[row.id]);
             const isOil = row.lamp.includes("Olive-Oil");
             const isBarley = row.bedding.includes("Barley");
             const isDonkey = row.animal.includes("Grey Donkey");
@@ -162,12 +169,12 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                 key={row.id}
                 type="button"
                 aria-pressed={isOut}
-                disabled={readOnly || solved}
+                disabled={!editable}
                 onClick={() => {
                   sfx.play("click");
                   setCrossed((p) => ({ ...p, [row.id]: !p[row.id] }));
                 }}
-                className={`flex flex-col text-left text-[15px] leading-tight transition ${
+                className={`flex touch-manipulation flex-col text-left text-[15px] leading-tight transition ${
                   isOut ? "opacity-55 line-through decoration-[#812d25]" : "hover:bg-[#795631]/5"
                 }`}
               >
@@ -209,6 +216,7 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
             type="button"
             onClick={() => {
               sfx.play("click");
+              setLampPos(null);
               setLampPinned((v) => !v);
             }}
             aria-pressed={lampPinned}
@@ -223,8 +231,11 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
           ref={marginRef}
           onPointerDown={handleLampMove}
           onPointerMove={handleLampMove}
-          onPointerLeave={() => !lampPinned && setLampPos(null)}
-          className={`relative mt-2 select-none overflow-hidden py-2 ${lampPinned ? "" : "touch-none"}`}
+          onPointerLeave={event => {
+            if (event.pointerType === "mouse") setLampPos(null);
+          }}
+          onPointerCancel={() => setLampPos(null)}
+          className="relative mt-2 touch-pan-y overflow-hidden py-2 select-none"
         >
           <div
             className="space-y-3 font-serif text-base leading-snug text-[#F3E8CE] transition-opacity duration-150"
@@ -283,13 +294,13 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
                   </g>
                 </g>
               </svg>
-              Sweep the lamp over the page or pin it open to read both notes.
+              Tap the page to move the lamp or pin it open to read both notes.
             </div>
           )}
         </div>
       </div>
 
-      {!solved && !readOnly && (
+      {editable && (
         <LedgerEntry
           label="Cave stall"
           code={selected}
@@ -298,7 +309,7 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, finding, guidedMode, 
           reading={markedHora === null ? "Mark the gate arrival on the time strip." : `Marked · Hora ${HORAE[markedHora - 1]}`}
           onPin={onPin}
         >
-          {GATE_LOG_ROWS.map((r) => (
+          {book.gates.map((r) => (
             <option key={r.id} value={r.id}>
               {r.id} ({r.hour})
             </option>

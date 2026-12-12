@@ -1,16 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HostAction, RoomState, TrayId } from "../../shared/types";
-import {
-  assignedSlip,
-  dispatchesFor,
-  decodeWithDials,
-  ESCAPE_NODES,
-  HISTORICITY_CARDS,
-  MAGI_ROADS,
-  TRAY_META,
-  cipherFor
-} from "../../shared/puzzleData";
-import { patrolSchedule } from "../../shared/patrols";
+import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
+import { dispatchesFor, evidenceFor } from "../../shared/casebook";
+import { patrolNodes, patrolSchedule } from "../../shared/patrols";
+import { CipherPress } from "./TwistCipher";
+import { LedgerBoard } from "./LedgerBoard";
+import { WatchMark } from "./art/WatchMark";
 import { passes } from "../lib/roads";
 import { Arrival, crossingFor, isArrival, RoadNotes } from "./Crossing";
 import { ArchiveOutcome } from "./ArchiveOutcome";
@@ -19,7 +14,7 @@ import { ComicSlideshow } from "./ComicSlideshow";
 import { WarRoomBackdrop } from "./art/WarRoomBackdrop";
 import { JudeaEscapeMapSvg } from "./art/JudeaEscapeMapSvg";
 import { WaxSeal } from "./art/Packet";
-import { ArchiveCrestSvg, HistoricityMedallion, TrayEmblemIcon, UiActionIcon } from "./art/PhoneAssets";
+import { ArchiveCrestSvg, HistoricityMedallion, UiActionIcon } from "./art/PhoneAssets";
 import { useWatch } from "../lib/useWatch";
 import { sfx } from "../lib/sfx";
 import { getAudio, setCue, type MusicCue } from "../lib/soundtrack";
@@ -55,7 +50,6 @@ const WAX_TEXT: Record<string, string> = {
 };
 
 const ENVELOPE_TILTS = ["-2deg", "1.3deg", "-0.7deg", "1.8deg", "-1.2deg"];
-const TRAY_TILTS = ["-0.45deg", "0.4deg", "0.35deg", "-0.4deg"];
 
 function cueForPhase(phase: RoomState["phase"]): MusicCue {
   if (phase === "LOBBY") return "silent";
@@ -86,6 +80,15 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
     sfx.play("beacon");
   }
   if (next.storySlide) return;
+  // Give the table one audible click per change to a shared instrument.
+  // Local abacus and balance adjustments stay on the individual phone.
+  if (next.phase === previous.phase && !next.paused) {
+    if (next.phase === "TWIST_CIPHER" && next.cipherDials.some((dial, i) => dial !== previous.cipherDials[i])) {
+      sfx.play("detent");
+    }
+    if (next.astrolabeRotationDeg !== previous.astrolabeRotationDeg) sfx.play("brass");
+    if (next.projectedBearingDeg !== previous.projectedBearingDeg) sfx.play("beacon");
+  }
   if (!previous.act1Solved && next.act1Solved) {
     return { title: "DISPATCH LOGGED", subtitle: `Verified by ${next.act1PinnedBy ?? "Clerk"}` };
   }
@@ -93,7 +96,7 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
     const pin = next.pinnedFindings[tray];
     if (pin && !previous.pinnedFindings[tray]) {
       sfx.play("stamp");
-      return { title: `LEDGER ${tray} LOGGED · ${pin.code}`, subtitle: `${pin.label} · ${pin.pinnedBy}`, tray };
+      return { title: `Ledger ${tray} · ${pin.code}`, subtitle: `Logged by ${pin.pinnedBy}`, tray };
     }
   }
   for (const record of ["shelter", "cache"] as const) {
@@ -216,14 +219,14 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   const joinUrl = new URL(`/?dossier=join&code=${state.roomCode}`, joinOrigin).href;
   const playerList = Object.values(state.players);
 
+  const watch = state.escapeState.watch ?? 0;
+  const book = evidenceFor(state);
+  const nodes = useMemo(() => patrolNodes(watch, book.arrival), [watch, book.arrival]);
   const activePath = state.escapeState.pathLocked
     ? state.escapeState.pathNodes
     : state.escapeState.previewPathNodes ?? ["N0"];
-  const lastPreviewNode = ESCAPE_NODES.find((n) => n.id === activePath[activePath.length - 1]) ?? ESCAPE_NODES[0];
+  const lastPreviewNode = nodes.find((n) => n.id === activePath[activePath.length - 1]) ?? nodes[0];
   const currentHora = lastPreviewNode.hora;
-  const watch = state.escapeState.watch ?? 0;
-  const annex = cipherFor(watch);
-  const decodedTwist = decodeWithDials(annex.ciphertext, state.cipherDials ?? [0, 0, 0, 0]);
   const cardIdx = state.debriefCardIdx ?? 0;
 
   return (
@@ -233,19 +236,6 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         <div aria-hidden="true" className="tv-sky pointer-events-none fixed inset-0" />
       ) : <WarRoomBackdrop isTwist={isTwist} />}
       <div className="riso-grain pointer-events-none fixed inset-0" />
-
-      {/* Archival dispatch slip toast — anchored cleanly above footer */}
-      {pinToast && !state.storySlide && state.phase !== "ACT_3_ESCAPE_MAP" && (
-        <div
-          key={pinToast.title}
-          className="anim-toast-in pointer-events-none fixed bottom-16 left-1/2 z-50 max-w-md border border-[#D89B2B]/70 border-l-4 border-l-[#A62127] bg-[#060C16]/96 px-5 py-2.5 text-center shadow-[0_12px_32px_rgba(4,9,18,0.85)]"
-        >
-          <div className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
-            {pinToast.title}
-          </div>
-          <div className="mt-0.5 font-serif text-sm italic text-[#F3E8CE]">{pinToast.subtitle}</div>
-        </div>
-      )}
 
       {/* Minimal Folio Header */}
       <header className="relative z-20 mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-6 py-2">
@@ -409,6 +399,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         ) : state.storySlide ? (
           <ComicSlideshow
             slideState={state.storySlide}
+            book={book}
             onPrev={() => sendHost("STORY_PREV")}
             onNext={() => sendHost("STORY_NEXT")}
             onDismiss={() => sendHost("STORY_DISMISS")}
@@ -438,7 +429,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                       {Array.from({ length: 6 }, (_, idx) => {
                         const player = playerList[idx];
                         return (
-                          <li key={idx} className="flex min-h-12 items-center gap-3 border-b border-[#6D482B]/25">
+                          <li key={idx} className="flex min-h-11 items-center gap-3 border-b border-[#6D482B]/25">
                             <span className="w-5 shrink-0 font-mono text-sm tabular-nums text-[#835C36]">{String(idx + 1).padStart(2, "0")}</span>
                             {player ? (
                               <>
@@ -457,10 +448,22 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                         );
                       })}
                     </ol>
+                    <div className="mt-2 flex flex-wrap items-center justify-between border-b border-[#6D482B]/25 pb-1">
+                      <div className="flex items-center gap-2" role="status">
+                        <WatchMark edition={book.edition} className="size-12 text-[#74281F]" />
+                        <div className="leading-tight">
+                          <p className="text-base italic text-[#794632]">Watch {book.numeral}</p>
+                          <h3 className="text-xl font-bold text-[#4F2517]">{book.title}</h3>
+                        </div>
+                      </div>
+                      <button type="button" aria-label="Next watch" title="Choose a different set of clues"
+                        className="min-h-11 px-1 text-lg font-semibold text-[#842A20] underline underline-offset-4"
+                        onClick={() => { sendHost("NEXT_WATCH"); sfx.play("slide"); }}>Next watch →</button>
+                    </div>
                     <button type="button" disabled={playerList.length < 2} onClick={() => sendHost("START_GAME")}
-                      className="group mt-3 flex min-h-[72px] items-center justify-end gap-3 px-2 font-serif text-2xl font-semibold italic text-[#862719] disabled:text-[#736049]">
+                      className="group mt-1 flex min-h-[72px] items-center justify-end gap-3 px-2 font-serif text-2xl font-semibold italic text-[#862719] disabled:text-[#736049]">
                       <span className="group-hover:underline">Open the dossier</span>
-                      <WaxSeal wax="Crimson" glyph="Star-8"
+                      <WaxSeal wax="Crimson" glyph="Gate"
                         className="h-[72px] w-[72px] -rotate-6 transition-transform group-hover:rotate-6 group-active:scale-90 group-disabled:opacity-60 group-disabled:grayscale" />
                     </button>
                   </section>
@@ -480,7 +483,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
-                  {dispatchesFor(watch).map((d, idx) => (
+                  {dispatchesFor(state).map((d, idx) => (
                     <article
                       key={d.id}
                       style={{ transform: `rotate(${ENVELOPE_TILTS[idx]})` }}
@@ -531,196 +534,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
               </div>
             )}
 
-            {state.phase === "ACT_2_DOSSIER" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4 border-b border-[#D89B2B]/20 pb-2.5">
-                  <div>
-                    <h2 className="font-serif text-4xl font-semibold text-[#F5E4C8]">
-                      The four ledgers
-                    </h2>
-                    <p className="font-serif text-lg italic text-[#DFCFAF]">
-                      Share what you find. Every ledger holds a clue for another desk.
-                    </p>
-                  </div>
+            {state.phase === "ACT_2_DOSSIER" && <LedgerBoard state={state} justPinned={pinToast?.tray} />}
 
-                  <div className="ml-auto shrink-0 text-right">
-                    <p className="font-serif text-xl font-semibold text-[#F3C87A]">Archive · {Object.keys(state.archive ?? {}).length}/2</p>
-                    <p className="font-serif text-sm text-[#DFCFAF]">Optional records on any phone</p>
-                  </div>
-                  {/* Brass Astrolabe Projection Dial */}
-                  <div className="flex items-center gap-3 border-l border-[#AAA082]/40 px-4 py-1">
-                    <svg viewBox="0 0 80 80" className="h-12 w-12 shrink-0">
-                      <circle cx="40" cy="40" r="35" fill="#060D18" stroke="#D89B2B" strokeWidth="1.5" />
-                      <text x="40" y="13" textAnchor="middle" fill="#DFCFAF" fontSize="7" fontWeight="bold">0°</text>
-                      <text x="68" y="42" textAnchor="middle" fill="#DFCFAF" fontSize="7">90°</text>
-                      <text x="40" y="72" textAnchor="middle" fill="#DFCFAF" fontSize="7">180°</text>
-                      <text x="12" y="42" textAnchor="middle" fill="#DFCFAF" fontSize="7">270°</text>
-                      <g
-                        transform={`rotate(${state.astrolabeRotationDeg} 40 40)`}
-                        style={{ transition: "transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)" }}
-                      >
-                        <polygon points="40,14 44,40 40,66 36,40" fill="#D89B2B" />
-                        <polygon points="40,14 44,40 36,40" fill="#A62127" />
-                        <circle cx="40" cy="40" r="3.5" fill="#F3E8CE" />
-                      </g>
-                    </svg>
-                    <div className="font-mono text-xs tabular-nums">
-                      <div className="text-[9px] uppercase tracking-[0.18em] text-[#D89B2B]">Astrolabe Offset</div>
-                      <div className="text-sm font-bold text-[#F3E8CE]">{state.astrolabeRotationDeg}°</div>
-                      {state.projectedBearingDeg !== null && (
-                        <div className="text-[11px] text-[#D89B2B]">Sighting: {state.projectedBearingDeg}°</div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Case-Board 2x2 Grid with Crimson Silk Threads */}
-                <div className="relative grid grid-cols-1 gap-6 pt-1 md:grid-cols-2">
-                  <svg
-                    viewBox="0 0 1000 420"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-0 hidden h-full w-full md:block"
-                  >
-                    {[
-                      { a: "A" as TrayId, b: "B" as TrayId, d: "M 260 110 L 740 110" },
-                      { a: "A" as TrayId, b: "C" as TrayId, d: "M 260 110 L 260 310" },
-                      { a: "A" as TrayId, b: "D" as TrayId, d: "M 260 110 L 740 310" },
-                      { a: "B" as TrayId, b: "C" as TrayId, d: "M 740 110 L 260 310" },
-                      { a: "C" as TrayId, b: "D" as TrayId, d: "M 260 310 L 740 310" }
-                    ].map((link) => {
-                      const active = Boolean(state.pinnedFindings[link.a] && state.pinnedFindings[link.b]);
-                      const partial = Boolean(state.pinnedFindings[link.a] || state.pinnedFindings[link.b]);
-                      return (
-                        <path
-                          key={`${link.a}-${link.b}`}
-                          d={link.d}
-                          fill="none"
-                          stroke={active ? "#A62127" : "#D89B2B"}
-                          strokeOpacity={active ? 0.92 : partial ? 0.42 : 0.16}
-                          strokeWidth={active ? 4 : 2}
-                          strokeDasharray={active ? "10 6" : "6 8"}
-                          className={active ? "anim-dash" : ""}
-                        />
-                      );
-                    })}
-                    <circle
-                      cx="500"
-                      cy="210"
-                      r="8"
-                      fill={(["A", "B", "C", "D"] as TrayId[]).some((t) => Boolean(state.pinnedFindings[t])) ? "#A62127" : "#0B1628"}
-                      stroke="#D89B2B"
-                      strokeWidth="2"
-                    />
-                  </svg>
-
-                  {(["A", "B", "C", "D"] as TrayId[]).map((tid, idx) => {
-                    const meta = TRAY_META[tid];
-                    const pin = state.pinnedFindings[tid];
-                    const ownerId = state.trayOwners[tid];
-                    const ownerName = ownerId ? state.players[ownerId]?.name : null;
-                    const justPinned = pinToast?.tray === tid;
-                    return (
-                      <div
-                        key={tid}
-                        style={{ transform: `rotate(${TRAY_TILTS[idx] ?? "0deg"})` }}
-                        className={`relative z-10 flex min-h-[180px] flex-col justify-between p-5 transition ${
-                          pin ? "folio-sheet" : "desk-plate"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="flex items-center gap-3">
-                            <TrayEmblemIcon tray={tid} className="h-8 w-8 shrink-0" />
-                            <span>
-                              <span
-                                className={`block font-mono text-[10px] uppercase tracking-[0.2em] ${
-                                  pin ? "text-[#7E191E]" : "text-[#D89B2B]"
-                                }`}
-                              >
-                                Ledger {tid}
-                              </span>
-                              <span className="font-serif text-2xl font-semibold">
-                                {meta.name}
-                              </span>
-                            </span>
-                          </span>
-
-                          {pin ? (
-                            <span className={`ink-stamp shrink-0 ${justPinned ? "anim-stamp-slam" : ""}`}>
-                              Logged
-                            </span>
-                          ) : (
-                            <span className="max-w-[35%] truncate font-serif text-lg italic text-[#F3C87A]">
-                              {ownerName ? `With ${ownerName}` : "Open"}
-                            </span>
-                          )}
-                        </div>
-
-                        {pin ? (
-                          <div className="mt-4 border-t border-[#0B1628]/20 pt-3">
-                            <div className="font-mono text-3xl font-bold tracking-[0.08em] text-[#A62127] tabular-nums">
-                              {pin.code}
-                            </div>
-                            <div className="mt-1 font-serif text-base font-semibold text-[#121B2B]">{pin.label}</div>
-                            <div className="mt-0.5 font-serif text-xs italic text-[#121B2B]/70">
-                              Entered by {pin.pinnedBy}
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="mt-2 font-serif text-lg leading-snug text-[#EBDFC9]">
-                            {{
-                              A: "Check the carpenter’s arrears on the abacus. Ask for the exchange rate and the rule for late arrivals.",
-                              B: "Align the Lion with the survey bearing. The backplate holds the night watch conversion.",
-                              C: "Trace the shepherds’ arrival on the hour strip. Warm the margin to read its hidden orders.",
-                              D: "Break the inspector’s seal, then weigh the cargo. A customs entry gives the empty weights."
-                            }[tid]}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {state.phase === "TWIST_CIPHER" && (
-              <div className="mx-auto w-full max-w-4xl space-y-6 text-center">
-                <div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.28em] text-[#F87171]">
-                    Intercepted Red-Wax Annex · Order #9
-                  </p>
-                  <h2 className="mt-2 font-serif text-4xl font-semibold text-[#F3E8CE]">
-                    The four-ring cipher
-                  </h2>
-                </div>
-
-                <div className="mx-auto grid max-w-2xl grid-cols-4 gap-4">
-                  {annex.order.map((t, idx) => (
-                    <div key={t} className="tv-tumbler rounded-md p-3">
-                      <div className="whitespace-nowrap font-serif text-lg font-semibold text-[#332418]">
-                        Ring {t} · {state.pinnedFindings[t]?.code ?? "—"}
-                      </div>
-                      <div className="mt-1 font-serif text-6xl font-bold text-[#251D18] tabular-nums">
-                        {state.cipherDials?.[idx] ?? 0}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="folio-sheet px-6 py-5">
-                  <div className="mb-2 font-mono text-sm uppercase tracking-[0.24em] text-[#69502E]">
-                    Ciphertext: {annex.ciphertext}
-                  </div>
-                  <div className="font-mono text-4xl font-bold tracking-[0.24em] text-[#84211B]">
-                    {decodedTwist}
-                  </div>
-                </div>
-
-                <p className="font-serif text-base italic text-[#DFCFAF]">
-                  Match the last digit of each ledger to its brass ring. Turn the rings together on your phones.
-                </p>
-              </div>
-            )}
+            {state.phase === "TWIST_CIPHER" && <CipherPress state={state} />}
 
             {state.phase === "ACT_3_ESCAPE_MAP" && (
               <div className="grid grid-cols-12 gap-5">
@@ -737,7 +553,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     )}
                   </div>
                   <JudeaEscapeMapSvg
-                    watch={watch}
+                    nodes={nodes}
                     activePath={activePath}
                     pathLocked={state.escapeState.pathLocked}
                     currentHora={currentHora}
@@ -777,7 +593,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                       Garrison patrol hours
                     </h3>
                     <div className="mt-1.5 text-[13px] leading-4">
-                      {patrolSchedule(watch).map((p) => (
+                      {patrolSchedule(watch, book.arrival).map((p) => (
                         <div key={p.nodeId} className="flex justify-between gap-2 border-b border-[#060C16]/80 py-0.5">
                           <span className="font-mono text-[#EFE3C8]">{p.nodeId} · {p.location}</span>
                           <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-red-300 tabular-nums">
@@ -793,7 +609,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                       Eastern return roads
                     </h3>
                     <div className="mt-1.5 text-[13px] leading-4">
-                      {MAGI_ROADS.map((r) => (
+                      {book.roads.map((r) => (
                         <div key={r.code} className="flex justify-between gap-2 border-b border-[#060C16]/80 py-0.5">
                           <span className="font-mono font-semibold text-[#EFE3C8]">
                             {r.code} ({r.bearing} / {r.beacon})
@@ -887,7 +703,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
 
       {!state.storySlide && (
         <footer className="relative z-10 bg-[#060C16]/85 px-7 py-2 text-center">
-          {state.phase === "ACT_3_ESCAPE_MAP" && pinToast ? (
+          {pinToast ? (
             <p role="status" className="text-lg">
               <strong className="text-[#F6C573]">{pinToast.title}</strong> · {pinToast.subtitle}
             </p>

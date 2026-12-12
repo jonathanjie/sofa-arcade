@@ -6,6 +6,30 @@ import { startLanServer } from '../../server/lan.mjs';
 const button = (page, name) => page.getByRole('button', { name });
 const skipPanel = tv => button(tv, /^skip$/i).click();
 
+// Expected clues and answers stay independent of the game's puzzle tables.
+const firstWatch = {
+  gate: ['DISP-53', 'DISP-68'], wax: ['DISP-41', 'DISP-53'],
+  ledgers: { A: 'F-47', B: 'B-31', C: 'CAVE-06', D: 'F-13' },
+  rate: 4, rotation: 75, hour: 'VIII', chest: 'CHEST-5', gross: 19,
+  arrivals: ['Palm', 'Reed', 'Jar', 'Dove'], key: 'Jar', sacks: '132645',
+  road: 'RD-3', flame: 'Amber', provisions: { 'Gold (Net)': '34', Frankincense: '13', 'Myrrh (Net)': '26' },
+};
+const secondWatch = {
+  gate: ['DISP-14', 'DISP-29'], wax: ['DISP-29', 'DISP-68'],
+  ledgers: { A: 'F-58', B: 'B-38', C: 'CAVE-04', D: 'M-12' },
+  rate: 3, rotation: 90, hour: 'VII', chest: 'CHEST-6', gross: 18,
+  arrivals: ['Dove', 'Palm', 'Jar', 'Reed'], key: 'Dove', sacks: '342516',
+  road: 'RD-4', flame: 'Violet', provisions: { 'Gold (Net)': '35', 'Frankincense (Net)': '30', Myrrh: '12' },
+};
+
+const thirdWatch = {
+  gate: ['DISP-41', 'DISP-68'], wax: ['DISP-14', 'DISP-68'],
+  ledgers: { A: 'F-63', B: 'B-24', C: 'CAVE-02', D: 'F-14' },
+  rate: 6, rotation: 60, hour: 'VI', chest: 'CHEST-2', gross: 20,
+  arrivals: ['Jar', 'Reed', 'Dove', 'Palm'], key: 'Palm', sacks: '135624',
+  road: 'RD-2', flame: 'Amber', provisions: { 'Gold (Net)': '37', Frankincense: '14', 'Myrrh (Net)': '32' },
+};
+
 async function fileReport(phone, candidates, file) {
   const report = button(phone, file);
   assert.equal(await report.isDisabled(), true);
@@ -28,20 +52,20 @@ async function openArchive(phone, prompt = false) {
   return desk;
 }
 
-async function restoreHouse(house) {
-  for (const symbol of ['Palm', 'Reed', 'Jar', 'Dove']) await button(house, 'Add ' + symbol).tap();
+async function restoreHouse(house, watch = firstWatch) {
+  for (const symbol of watch.arrivals) await button(house, 'Add ' + symbol).tap();
   await button(house, 'Close archive').tap();
   await house.waitFor({ state: 'hidden' });
   await openArchive(house.page());
   assert.equal(await button(house, /remove .*arrival/i).count(), 4, 'The unfinished arrival order survives a round trip to a ledger');
-  await button(house, 'Give key to Jar').tap();
+  await button(house, 'Give key to ' + watch.key).tap();
   await button(house, 'Restore safe house').tap();
 }
 
-async function packCache(cache) {
-  // The first pair goes to the mill, which is already selected.
-  for (const action of ['Sack 1', 'Sack 3', 'Well', 'Sack 2', 'Sack 6', 'Oven', 'Sack 4', 'Sack 5']) {
-    await button(cache, action).tap();
+async function packCache(cache, watch = firstWatch) {
+  for (const [i, store] of ['Mill', 'Well', 'Oven'].entries()) {
+    await button(cache, store).tap();
+    for (const sack of watch.sacks.slice(i * 2, i * 2 + 2)) await button(cache, 'Sack ' + sack).tap();
   }
 }
 
@@ -51,34 +75,43 @@ async function claimLedger(phone, desk) {
   await button(phone, /set down/i).waitFor();
 }
 
-async function prepareLedger(phone, desk) {
-  const answer = { A: 'F-47', B: 'B-31', C: 'CAVE-06', D: 'F-13' }[desk];
+async function prepareLedger(phone, desk, watch = firstWatch) {
+  const answer = watch.ledgers[desk];
   const choice = phone.getByRole('combobox');
   const log = button(phone, /^Log$/i);
   const reading = text => phone.getByRole('status').filter({ hasText: text });
   await choice.selectOption(answer);
   assert.equal(await log.isDisabled(), true, `Ledger ${desk} needs its instrument as well as the answer`);
   if (desk === 'A') {
-    for (const rate of [3, 4]) {
+    for (let rate = 3; rate <= watch.rate; rate++) {
       await button(phone, /increase exchange rate/i).tap();
       await reading(`${rate} denarii per shekel`).waitFor();
     }
   } else if (desk === 'B') {
-    // Add five turns before the server can acknowledge even the first one.
-    await button(phone, /\+15° CW/i).evaluate(key => {
-      for (let i = 0; i < 5; i++) key.click();
-    });
-    await phone.getByText('TA-2 · 105°', { exact: true }).waitFor();
+    // Queue up to five turns, the room client's one active and four pending actions.
+    const turn = button(phone, /\+15° CW/i);
+    const burst = Math.min(5, watch.rotation / 15);
+    await turn.evaluate((key, count) => {
+      for (let i = 0; i < count; i++) key.click();
+    }, burst);
+    await phone.getByText('TA-2 · ' + (30 + burst * 15) + '°', { exact: true }).waitFor();
+    if (watch === secondWatch) {
+      await turn.tap();
+      await phone.getByText('TA-2 · 120°', { exact: true }).waitFor();
+    }
   } else if (desk === 'C') {
-    await button(phone, /^mark hora VIII$/i).tap();
-    await reading('Hora VIII').waitFor();
+    await phone.getByRole('button', { name: 'Mark Hora ' + watch.hour, exact: true }).tap();
+    await reading('Hora ' + watch.hour).waitFor();
   } else {
     const wax = button(phone, /crack wax seal/i);
     for (let fracture = 0; fracture < 3; fracture++) await wax.tap();
     await wax.waitFor({ state: 'hidden' });
-    await button(phone, /weigh chest-5/i).tap();
-    for (const weight of ['+10m', '+10m', '−1m']) await phone.getByRole('button', { name: weight, exact: true }).tap();
-    const measurement = reading('19 minas');
+    await button(phone, 'Weigh ' + watch.chest).tap();
+    const weight = name => phone.getByRole('button', { name, exact: true }).tap();
+    await weight('+10m');
+    await weight('+10m');
+    for (let mass = 20; mass > watch.gross; mass--) await weight('−1m');
+    const measurement = reading(watch.gross + ' minas');
     await measurement.waitFor();
     await button(phone, /^A (Logged|Ada)$/i).tap();
     await measurement.waitFor({ state: 'hidden' });
@@ -92,7 +125,7 @@ async function prepareLedger(phone, desk) {
   return log;
 }
 
-async function correctRoute(navigator, partner, viaCoast) {
+async function correctRoute(navigator, partner, destination, watch) {
   for (const phone of [navigator, partner]) {
     await button(phone, /II\. Route/i).tap();
     assert.equal(await button(phone, /dismiss message/i).count(), 0, 'No feedback from a previous act covers the route');
@@ -106,22 +139,27 @@ async function correctRoute(navigator, partner, viaCoast) {
     const caption = 'Plotted: ' + route.join(' → ') + ' (';
     for (const phone of [navigator, partner]) await phone.getByText(caption).waitFor();
   }
-  for (const node of ['N3', 'N5', 'N7', 'N9']) await step(node);
+  const trail = watch === thirdWatch ? ['N3', 'N6', 'N8', 'N9'] : ['N3', 'N5', 'N7', 'N9'];
+  for (const node of trail) await step(node);
   await button(navigator, /send escape route/i).tap();
-  await navigator.getByText(/patrol at N7 during Hora XI/i).waitFor();
+  const warning = watch === thirdWatch ? /patrol at N6 during Hora VIII/i
+    : watch === secondWatch ? /patrol at N5 during Hora IX/i : /patrol at N7 during Hora XI/i;
+  await navigator.getByText(warning).waitFor();
   await button(navigator, /dismiss message/i).tap();
-  if (!viaCoast) {
+  if (destination === 'wadi') {
+    for (const node of ['Undo', 'Undo', 'N8', 'N9']) await step(node);
+  } else if (destination === 'well' && watch === firstWatch) {
     for (const node of ['Undo', 'Undo', 'Undo', 'N6', 'N8', 'N9']) await step(node);
   }
   // A route that failed unassisted is now possible with an earned pass.
-  const guide = viaCoast ? 'Call the couriers' : 'Join the grain carts';
+  const guide = destination === 'coast' ? 'Call the couriers' : 'Join the grain carts';
   for (const phone of [navigator, partner]) await button(phone, guide).waitFor();
   await button(navigator, guide).tap();
   for (const phone of [navigator, partner]) await button(phone, /route locked/i).waitFor();
   await button(partner, /^I\. Magi/i).tap();
 }
 
-async function startCase(t, [width, height], seats) {
+async function startCase(t, [width, height], seats, watch = firstWatch) {
   const host = await startLanServer({ host: '127.0.0.1', port: 0, databasePath: ':memory:' });
   let browser;
   t.after(async () => {
@@ -185,13 +223,24 @@ async function startCase(t, [width, height], seats) {
     phones.push(await join(...seat));
     if (phones.length === 1) assert.equal(await start.isDisabled(), true);
   }
+  if (watch !== firstWatch) {
+    await button(tv, /^Next watch$/i).click();
+    for (const page of [tv, ...phones]) await page.getByText(/Watch II\b/i).first().waitFor();
+    await tv.getByText(/The Linen Thread/i).waitFor();
+  }
+  if (watch === thirdWatch) {
+    await button(tv, /^Next watch$/i).click();
+    await tv.getByText(/The Clay Sparrow/i).waitFor();
+    await tv.reload();
+    for (const page of [tv, ...phones]) await page.getByText(/Watch III\b/i).first().waitFor();
+  }
   await start.click();
   for (const page of [tv, ...phones]) {
     const plate = page.getByAltText('The Eastern Riders');
     await plate.waitFor();
     await plate.evaluate(image => image.decode());
   }
-  if (seats.length === 2) {
+  if (seats.length === 2 && watch === firstWatch) {
     const plate = tv.getByAltText('The Eastern Riders');
     await tv.keyboard.press('h');
     const controls = tv.getByRole('dialog', { name: 'Host Controls' });
@@ -218,9 +267,16 @@ async function startCase(t, [width, height], seats) {
     await phone.getByRole('heading', { name: gate ? /gate watch/i : /wax standard/i }).waitFor();
     assert.equal(await phone.getByRole('heading', { name: gate ? /wax standard/i : /gate watch/i }).count(), 0);
   }
-  await fileReport(phones[0], ['DISP-53', 'DISP-68'], /file gate report/i);
+  if (watch === secondWatch) {
+    await phones[0].getByText(/Sheep Gate.*Hora IV.*9 drachmae/i).waitFor();
+    await phones[1].getByText(/cobalt wax.*crescent/i).waitFor();
+  } else if (watch === thirdWatch) {
+    await phones[0].getByText(/Valley Gate.*Hora II.*15 drachmae/i).waitFor();
+    await phones[1].getByText(/ochre wax.*six-pointed star/i).waitFor();
+  }
+  await fileReport(phones[0], watch.gate, /file gate report/i);
   for (const page of [tv, ...phones]) await page.getByText(/gate report filed/i).first().waitFor();
-  await fileReport(phones[1], ['DISP-41', 'DISP-53'], /file wax report/i);
+  await fileReport(phones[1], watch.wax, /file wax report/i);
   await tv.getByText('Astrolabe Offset', { exact: true }).waitFor();
   await Promise.all(phones.map(phone => button(phone, /take desk/i).waitFor()));
   async function leaveCase() {
@@ -234,26 +290,50 @@ async function startCase(t, [width, height], seats) {
     assert.equal(tv.url(), host.origin + '/#party');
     assert.deepEqual(errors, []);
   }
-  return { tv, phones, leaveCase };
+  return { tv, phones, leaveCase, watch };
 }
 
-async function finishCase({ tv, phones, leaveCase }) {
+async function swipeCipher(tv, grace) {
+  const drum = grace.getByRole('group', { name: /^Ring C,/ }).locator(':scope > div[aria-hidden="true"]');
+  await drum.scrollIntoViewIfNeeded();
+  const bounds = await drum.boundingBox();
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  // A long stroke is capped at three notches, even across the edge of the drum.
+  for (const [distance, value] of [[-120, 3], [120, 0]]) {
+    await grace.mouse.move(x, y);
+    await grace.mouse.down();
+    await grace.mouse.move(x, y + distance, { steps: 5 });
+    await grace.mouse.up();
+    await tv.getByText('Ring C reads ' + value, { exact: true }).waitFor();
+    await tv.getByTitle('Grace', { exact: true }).waitFor();
+    for (const ring of ['A', 'B', 'D']) assert.ok(await tv.getByText('Ring ' + ring + ' reads 0').isVisible());
+  }
+}
+
+async function finishCase({ tv, phones, leaveCase, watch }) {
   const [ada, grace] = phones;
-  for (const [ring, steps] of [['A', -3], ['B', 1], ['C', -4], ['D', 3]]) {
+  if (watch === secondWatch) await swipeCipher(tv, grace);
+  for (const [ring, code] of Object.entries(watch.ledgers)) {
+    await ada.getByRole('group', { name: 'Ring ' + ring + ', ledger ' + code }).waitFor();
+    const digit = Number(code.at(-1));
+    const steps = digit > 5 ? digit - 10 : digit;
     for (let i = 0; i < Math.abs(steps); i++) {
-      const old = await button(ada, /break red seal/i).innerText();
       await button(ada, (steps > 0 ? 'Increase' : 'Decrease') + ' Ring ' + ring).tap();
-      await ada.getByText(old, { exact: true }).waitFor({ state: 'hidden' });
+      const value = (10 + Math.sign(steps) * (i + 1)) % 10;
+      await grace.getByText('Ring ' + ring + ' reads ' + value, { exact: true }).waitFor();
     }
   }
   await button(ada, /break red seal.*seize child/i).tap();
   await skipPanel(tv);
-  const viaCoast = phones.length === 6;
-  await correctRoute(grace, ada, viaCoast);
-  await ada.getByRole('combobox').selectOption('RD-3');
-  await button(ada, /amber/i).tap();
-  await ada.getByPlaceholder('2 digits').fill('13');
+  const destination = watch === secondWatch ? 'wadi' : phones.length === 6 ? 'coast' : 'well';
+  await correctRoute(grace, ada, destination, watch);
+  await ada.getByRole('combobox').selectOption(watch.road);
+  await button(ada, watch.flame).tap();
+  await ada.getByPlaceholder('2 digits').fill(watch.ledgers.D.slice(-2));
   await button(ada, /light ridge beacon/i).tap();
+  if (watch === secondWatch) await tv.getByAltText('Fire Above Ziph').waitFor();
+  if (watch === thirdWatch) await tv.getByAltText('Fire at the Salt Sea').waitFor();
   await skipPanel(tv);
   await button(grace, /III\. Seal/i).tap();
   await button(grace, /^File$/i).tap();
@@ -261,16 +341,19 @@ async function finishCase({ tv, phones, leaveCase }) {
   await button(file, /see gifts/i).tap();
   await button(file, /^Close$/i).tap();
   await file.waitFor({ state: 'hidden' });
-  for (const [index, amount] of ['34', '13', '26'].entries()) {
-    await grace.getByRole('spinbutton').nth(index).fill(amount);
+  for (const [name, amount] of Object.entries(watch.provisions)) {
+    await grace.getByRole('spinbutton', { name, exact: true }).fill(amount);
   }
   await button(grace, /open border crossing/i).tap();
   await button(tv, /Next Plate/i).click();
-  const road = viaCoast ? 'The bell at Gaza' : 'The last jar';
-  const sender = viaCoast ? 'The bell keeper' : 'The water carrier';
+  const [road, sender] = {
+    coast: ['The bell at Gaza', 'The bell keeper'],
+    well: ['The last jar', 'The water carrier'],
+    wadi: ['The path through the reeds', 'The reed cutter'],
+  }[destination];
   await tv.getByRole('heading', { name: road }).waitFor();
   await tv.getByText(/Route by Grace/).waitFor();
-  await tv.getByText(viaCoast ? /thanks to Iris/ : /thanks to Grace/).waitFor();
+  await tv.getByText(destination === 'coast' ? /thanks to Iris/ : /thanks to Grace/).waitFor();
   assert.ok(await tv.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'The full epilogue fits on the TV');
   const letters = await Promise.all(phones.map(async phone => {
     await phone.getByRole('heading', { name: road }).waitFor();
@@ -295,6 +378,16 @@ async function finishCase({ tv, phones, leaveCase }) {
   await ada.getByRole('dialog', { name: letters[0] }).waitFor();
   await ada.keyboard.press('Escape');
   await tv.getByText(/three stores received supplies/i).waitFor();
+  if (watch === secondWatch) {
+    await tv.keyboard.press('h');
+    const controls = tv.getByRole('dialog', { name: 'Host Controls' });
+    await button(controls, /replay story/i).click();
+    if (await controls.isVisible()) await tv.keyboard.press('Escape');
+    await button(tv, /Next Plate/i).click();
+    await tv.getByRole('heading', { name: road }).waitFor();
+    await button(ada, 'Open letter from ' + sender).waitFor();
+    await button(tv, /story & history/i).click();
+  }
   for (const card of [1, 2, 3, 4, 5, 6]) {
     const next = button(tv, new RegExp('Next \\(' + card + '/', 'i'));
     await next.waitFor();
@@ -332,26 +425,41 @@ test('Bethlehem Dossier shares one TV case with two phones from the shelf throug
   await ada.keyboard.press('Escape');
   await panel.waitFor({ state: 'hidden' });
   assert.ok(await hint.evaluate(el => el === document.activeElement));
+  await solveAsPair(room);
+});
+
+test('The second watch changes every puzzle and replays the wadi crossing with the grain carts', { timeout: 100_000 }, async t => {
+  const room = await startCase(t, [1280, 720], [['Ada', 375, 812], ['Grace', 360, 780]], secondWatch);
+  await solveAsPair(room);
+});
+
+test('The third watch survives a host reload and accepts the last folio through the well road', { timeout: 100_000 }, async t => {
+  const room = await startCase(t, [1280, 720], [['Ada', 360, 750], ['Grace', 320, 568]], thirdWatch);
+  await solveAsPair(room);
+});
+
+async function solveAsPair(room) {
+  const { tv, phones: [ada, grace], watch } = room;
   const house = await openArchive(ada);
   const cache = await openArchive(grace);
-  await restoreHouse(house);
+  await restoreHouse(house, watch);
   await cache.getByText(/restored by Ada/i).waitFor();
   for (const desk of [house, cache]) await button(desk, 'Relief cache').tap();
-  await packCache(cache);
+  await packCache(cache, watch);
   await button(cache, 'Restore relief cache').tap();
   await house.getByText(/restored by Grace/i).waitFor();
   for (const desk of [house, cache]) await button(desk, 'Close archive').tap();
 
   for (const [phone, desk] of [[ada, 'A'], [grace, 'B'], [ada, 'C'], [grace, 'D']]) {
     await claimLedger(phone, desk);
-    const log = await prepareLedger(phone, desk);
+    const log = await prepareLedger(phone, desk, watch);
     await log.tap();
     if (desk !== 'D') await button(phone, new RegExp(desk + ' Logged', 'i')).waitFor();
-    if (desk === 'B') await tv.getByText('75°', { exact: true }).waitFor();
+    if (desk === 'B') await tv.getByText(watch.rotation + '°', { exact: true }).waitFor();
   }
   await skipPanel(tv);
   await finishCase(room);
-});
+}
 
 test('Six clerks hand off a desk, work four ledgers and restore both archives in parallel', { timeout: 100_000 }, async t => {
   const seats = [
@@ -400,6 +508,12 @@ test('Six clerks hand off a desk, work four ledgers and restore both archives in
   assert.equal(await button(cache, 'Sack 6').getAttribute('aria-pressed'), 'true');
   await button(cache, 'Restore relief cache').tap();
   await cache.getByText(/restored by Jo/i).waitFor();
+  // Finishing the archive while the press is open must leave its paper readable.
+  const credit = tv.locator('footer').getByRole('status').filter({ hasText: /Relief cache restored.*Jo/i });
+  await credit.waitFor();
+  const message = await tv.locator('p').filter({ hasText: /Decoded message/i }).boundingBox();
+  const notice = await credit.boundingBox();
+  assert.ok(message.y + message.height <= notice.y, 'The archive credit sits below the cipher');
   await button(cache, 'Close archive').tap();
   await finishCase(room);
 });

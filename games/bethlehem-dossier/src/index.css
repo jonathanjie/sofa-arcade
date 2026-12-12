@@ -413,11 +413,6 @@ svg [class*="anim-"] {
   100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 
-@keyframes toastIn {
-  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.96); }
-  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
-
 @keyframes captionRise {
   0% { opacity: 0; transform: translateY(10px); }
   100% { opacity: 1; transform: translateY(0); }
@@ -455,7 +450,6 @@ svg [class*="anim-"] {
 .anim-jolt { animation: sealJolt 0.42s ease-out 1; }
 .anim-tumbler { animation: tumblerRoll 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) 1; }
 .anim-stamp-slam { animation: stampSlam 0.38s cubic-bezier(0.22, 1, 0.36, 1) 1; }
-.anim-toast-in { transform: translateX(-50%); animation: toastIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) 1; }
 .anim-caption-rise { animation: captionRise 0.32s ease-out both; }
 
 /* --------------------------------------------------------------------------
@@ -469,7 +463,6 @@ svg [class*="anim-"] {
   .comic-ken-burns,
   .panel-reveal,
   .anim-stamp-slam,
-  .anim-toast-in,
   .anim-caption-rise,
   [class*="anim-"] {
     animation: none !important;

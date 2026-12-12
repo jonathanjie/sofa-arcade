@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 import type { RoomState, TrayId } from "../../shared/types";
-import { assignedSlip, HISTORICITY_CARDS, STORY_DECKS, TRAY_META } from "../../shared/puzzleData";
+import { WatchMark } from "./art/WatchMark";
+import { evidenceFor } from "../../shared/casebook";
+import { ledgerHint, watchPlate } from "../lib/watchNotes";
+import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
 import type { Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
 import { TrayB } from "./trays/TrayB";
@@ -56,6 +59,7 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
 };
 
 export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
+  const book = evidenceFor(state);
   const displayName = state.players[playerId]?.name ?? "Clerk";
   const seat = state.players[playerId]?.seatIndex ?? 0;
   const [selectedTray, setActiveTray] = useState<TrayId | null>(null);
@@ -95,7 +99,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   }, [activeTray, state.phase, state.storySlide?.deckId, state.storySlide?.index, state.debriefCardIdx]);
 
   const activeSlide = state.storySlide
-    ? STORY_DECKS[state.storySlide.deckId][state.storySlide.index]
+    ? watchPlate(state.storySlide, book)
     : null;
 
   const note = HISTORICITY_CARDS[state.debriefCardIdx];
@@ -299,6 +303,10 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                 <p className="font-serif text-3xl font-semibold text-[#F7E8CC]">
                   Seated at the Desk
                 </p>
+                <p role="status" className="mt-1 flex items-center justify-center gap-2 font-serif text-lg italic text-[#F1C77B]">
+                  <WatchMark edition={book.edition} className="size-8 shrink-0" />
+                  Watch {book.numeral} · {book.title}
+                </p>
                 <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
                   <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
                     {slip === "gate" ? "The Gate clerks" : "The Wax clerks"}
@@ -364,6 +372,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
 
                 <div hidden={activeTray !== "A"}>
                   <TrayA
+                    book={book}
                     finding={state.pinnedFindings.A}
                     readOnly={readOnly || activeTray !== "A"}
                     solved={Boolean(state.pinnedFindings.A)}
@@ -390,6 +399,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                 </div>
                 <div hidden={activeTray !== "C"}>
                   <TrayC
+                    book={book}
                     finding={state.pinnedFindings.C}
                     readOnly={readOnly || activeTray !== "C"}
                     solved={Boolean(state.pinnedFindings.C)}
@@ -399,6 +409,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                 </div>
                 <div hidden={activeTray !== "D"}>
                   <TrayD
+                    book={book}
                     finding={state.pinnedFindings.D}
                     readOnly={readOnly || activeTray !== "D"}
                     solved={Boolean(state.pinnedFindings.D)}
@@ -508,7 +519,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             <button type="button" onClick={() => setShowHints(false)} className="desk-key px-4">Close</button>
           </div>
           <p className="mt-3 font-serif text-lg leading-snug text-[#F3E8CE]" aria-live="polite">
-            {TRAY_META[activeTray].hints[Math.max(0, hintTier - 1)]}
+            {ledgerHint(activeTray, Math.max(0, hintTier - 1), book)}
           </p>
           <div className="mt-3 flex gap-2">
             {([1, 2, 3] as const).map((t) => (

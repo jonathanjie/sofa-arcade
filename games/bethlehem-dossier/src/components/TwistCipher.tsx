@@ -1,7 +1,11 @@
 import React from "react";
-import { cipherFor, decodeWithDials } from "../../shared/puzzleData";
+import { cipherFor } from "../../shared/casebook";
+import { decodeWithDials } from "../../shared/puzzleData";
 import type { RoomState } from "../../shared/types";
 import { sfx } from "../lib/sfx";
+import { Tumbler } from "./CipherPress";
+
+export { CipherPress } from "./CipherPress";
 
 interface Props {
   state: RoomState;
@@ -25,47 +29,52 @@ const TurnKey: React.FC<{ up?: boolean; ring: string; turn: () => void }> = ({ u
   </button>
 );
 
-const Tumbler: React.FC<{ value: number }> = ({ value }) => {
-  const brass = React.useId();
+function SwipeDrum({ value, turn }: { value: number; turn: (step: -1 | 1) => void }) {
+  const drag = React.useRef<{ pointer: number; startX: number; y: number; remaining: number } | null>(null);
+  const limit = 3;
+  const pitch = 26;
+
+  function roll(event: React.PointerEvent<HTMLDivElement>) {
+    const held = drag.current;
+    if (!held || event.pointerId !== held.pointer || !held.remaining) return;
+    const travel = held.y - event.clientY;
+    if (held.remaining === limit && Math.abs(event.clientX - held.startX) > Math.abs(travel)) return;
+    // A single fast swipe can cross several notches between pointer events.
+    // Send relative steps so another clerk's turn never gets overwritten.
+    const steps = Math.min(held.remaining, Math.floor(Math.abs(travel) / pitch));
+    const direction = travel > 0 ? 1 : -1;
+    held.y -= direction * steps * pitch;
+    held.remaining -= steps;
+    for (let i = 0; i < steps; i++) turn(direction);
+  }
+
+  function release(event: React.PointerEvent<HTMLDivElement>) {
+    if (drag.current?.pointer === event.pointerId) drag.current = null;
+  }
+
   return (
-    <svg viewBox="0 0 68 94" className="w-full max-w-[78px]" aria-hidden="true">
-      <defs>
-        <linearGradient id={brass} x1="0" y1="0" x2="0" y2="1">
-          <stop stopColor="#2e190f" />
-          <stop offset=".16" stopColor="#b88039" />
-          <stop offset=".30" stopColor="#ffe3a0" />
-          <stop offset=".39" stopColor="#ffefbe" />
-          <stop offset=".60" stopColor="#edc377" />
-          <stop offset=".77" stopColor="#b77b35" />
-          <stop offset=".96" stopColor="#513019" />
-          <stop offset="1" stopColor="#28160c" />
-        </linearGradient>
-      </defs>
-      <rect x="5" y="1" width="58" height="92" rx="5" fill={`url(#${brass})`} stroke="#180e08" strokeWidth="2" />
-      {/* Scored edges and the red index marks stay fixed as the numbers roll. */}
-      <path d="M10 3v88m48-88v88" stroke="#522c0c" opacity=".7" />
-      <path d="M11 3v88m48-88v88" stroke="#fff3af" opacity=".6" />
-      <path d="M8 5v84m52-84v84" stroke="#2b1509" strokeWidth="4" strokeDasharray="1 3" opacity=".6" />
-      <path d="M12 24h44M12 70h44" stroke="#542e13" opacity=".55" />
-      <path d="M12 25h44M12 71h44" stroke="#fff4cb" opacity=".6" />
-      <path d="M5 41v12l12-6Zm58 0v12l-12-6Z" fill="#a11e1b" stroke="#ffe8ad" strokeWidth=".9" />
-      <g key={value} className="anim-tumbler" textAnchor="middle" fontFamily="Georgia, serif" fontWeight="bold" fill="#291707">
-        <text x="34" y="20" fontSize="19" opacity=".75">{(value + 1) % 10}</text>
-        <text x="34" y="62" fontSize="40" fill="#fff1bf">{value}</text>
-        <text x="34" y="60.5" fontSize="40">{value}</text>
-        <text x="34" y="88" fontSize="19" opacity=".75">{(value + 9) % 10}</text>
-      </g>
-    </svg>
+    <div aria-hidden="true" className="w-full max-w-[84px] cursor-grab touch-none select-none active:cursor-grabbing"
+      onPointerDown={event => {
+        if (drag.current || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { pointer: event.pointerId, startX: event.clientX, y: event.clientY, remaining: limit };
+      }}
+      onPointerMove={roll}
+      onPointerUp={event => { roll(event); release(event); }}
+      onPointerCancel={release}
+      onLostPointerCapture={release}>
+      <Tumbler value={value} />
+    </div>
   );
-};
+}
 
 export const TwistCipher: React.FC<Props> = ({ state, onTurn, onSubmit }) => {
   const dials = state.cipherDials ?? [0, 0, 0, 0];
-  const { ciphertext, order } = cipherFor(state.escapeState.watch);
+  const { ciphertext, order } = cipherFor(state);
   const decoded = decodeWithDials(ciphertext, dials);
 
   const stepDial = (idx: number, delta: -1 | 1) => {
-    sfx.play("click");
+    sfx.play("detent");
     onTurn(idx, delta);
   };
 
@@ -73,7 +82,7 @@ export const TwistCipher: React.FC<Props> = ({ state, onTurn, onSubmit }) => {
     <section className="mx-auto max-w-[26rem] text-center font-serif text-[#f7ead0]">
       <h2 className="text-2xl font-bold leading-7">The Four-Ring Cipher</h2>
       <p className="mx-auto mt-1 max-w-[21rem] text-balance text-base leading-5 text-[#e3d1af]">
-        Set each ring to the last digit of its code. You can turn different rings together.
+        Match the last digit above each ring. Swipe a drum or tap the arrows.
       </p>
 
       <div className="relative mt-3 rounded-2xl bg-[linear-gradient(110deg,#9a6226,#ebc886_21%,#b88443_52%,#ebc381_75%,#94602a)] px-3 pt-2.5 pb-3 text-[#2e1c0b] shadow-[inset_0_2px_1px_#fff0bd,inset_0_-3px_2px_#593010,0_4px_0_#382316,0_9px_16px_#0009]">
@@ -101,7 +110,7 @@ export const TwistCipher: React.FC<Props> = ({ state, onTurn, onSubmit }) => {
                 </div>
                 <TurnKey up ring={ring} turn={() => stepDial(idx, 1)} />
                 <span className="sr-only" aria-live="polite" aria-atomic="true">Ring {ring} reads {dials[idx]}</span>
-                <Tumbler value={dials[idx]} />
+                <SwipeDrum value={dials[idx]} turn={step => stepDial(idx, step)} />
                 <TurnKey ring={ring} turn={() => stepDial(idx, -1)} />
               </div>
             );

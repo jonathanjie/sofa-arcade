@@ -1,6 +1,7 @@
 import { createInitialState, reduceRoomMessage } from "./gameEngine";
-import { ACT1_DISPATCHES, assignedSlip, ESCAPE_NODES, MAGI_ROADS, cipherFor, decodeWithDials } from "./puzzleData";
-import type { ClientMessage, HostAction, RoomState, TrayId, Slip, RecordId, Watch } from "./types";
+import { ACT1_DISPATCHES, assignedSlip, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
+import { cipherFor, nextWatch } from "./casebook";
+import type { ClientMessage, HostAction, RoomState, TrayId, Slip, RecordId } from "./types";
 
 const playerIds = Object.freeze(["p1", "p2", "p3", "p4", "p5", "p6"]);
 type Viewer = { role: string; playerId?: string };
@@ -45,7 +46,7 @@ function tray(value: unknown) {
 }
 
 const hostActions: readonly HostAction[] = [
-  "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
+  "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
   "COURIER_BURST_IN", "TOGGLE_FOG", "ADVANCE_PHASE", "RESET_ROOM", "STORY_NEXT",
   "STORY_PREV", "STORY_DISMISS", "REPLAY_STORY", "DEBRIEF_NEXT", "DEBRIEF_PREV"
 ];
@@ -160,6 +161,9 @@ function project(state: State, viewer: Viewer, presence?: Presence) {
 
 function hostCommand(game: RoomState, action: HostAction): HostAction {
   switch (action) {
+    case "NEXT_WATCH":
+      check(game.phase === "LOBBY");
+      break;
     case "START_GAME":
       check(game.phase === "LOBBY" && Object.keys(game.players).length >= 2);
       break;
@@ -238,7 +242,7 @@ function authorize(state: State, actor: string, action: Action): Command {
     case "SUBMIT_TWIST":
       check(game.phase === "TWIST_CIPHER");
       if (action.type === "SUBMIT_TWIST") {
-        check(action.phrase === decodeWithDials(cipherFor(escape.watch).ciphertext, game.cipherDials));
+        check(action.phrase === decodeWithDials(cipherFor(game).ciphertext, game.cipherDials));
       }
       break;
     case "SUBMIT_MAGI":
@@ -292,7 +296,7 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     check(matchId && matchId !== state.matchId);
     const fresh = create({ roomCode: state.game.roomCode, matchId });
     fresh.game.players = structuredClone(state.game.players);
-    fresh.game.escapeState.watch = (((state.game.escapeState.watch ?? 0) + 1) % 3) as Watch;
+    fresh.game.escapeState.watch = nextWatch(state.game.escapeState.watch);
     return { state: fresh };
   }
   // Preserve the desk's three-strike cooldown with the match, including on
@@ -319,7 +323,8 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     attempts[key] = count === 3 ? { count: 0, until: now + 15_000 } : { count, until: 0 };
   }
   const phase = game.phase === "LOBBY" ? "lobby" : game.phase === "DEBRIEF_HISTORICITY" ? "finished" : "playing";
-  const boundary = game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
+  const boundary = game.escapeState.watch !== state.game.escapeState.watch
+    || game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
   const phaseId = boundary ? `d${Number(state.phaseId.slice(1)) + 1}` : state.phaseId;
   const next: State = { matchId: state.matchId, phaseId, phase, game, attempts };
   return { state: next, feedback };
