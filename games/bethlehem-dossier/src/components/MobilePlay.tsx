@@ -1,10 +1,16 @@
+import { Inquiries, InquiryIndex } from "./Inquiries";
+import { StarDesk } from "./StarDesk";
+import { WitnessDesk } from "./WitnessDesk";
 import React, { useEffect, useState } from "react";
-import type { RoomState, TrayId } from "../../shared/types";
+import type { RoomState, RecordId, TrayId } from "../../shared/types";
 import { WatchMark } from "./art/WatchMark";
 import { evidenceFor } from "../lib/evidence";
 import { watchPlate } from "../lib/watchNotes";
 import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
-import type { Send } from "../lib/roomClient";
+import { RoadDesk } from "./RoadDesk";
+import { PortersAppeal } from "./PortersAppeal";
+import { DispatchDesk } from "./DispatchDesk";
+import type { Feedback, Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
 import { TrayB } from "./trays/TrayB";
 import { TrayC } from "./trays/TrayC";
@@ -34,7 +40,7 @@ interface Props {
   state: RoomState;
   playerId: string;
   send: Send;
-  error?: string;
+  failure?: Feedback;
 }
 
 const TRAYS: TrayId[] = ["A", "B", "C", "D"];
@@ -62,7 +68,7 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
   );
 };
 
-export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) => {
+export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) => {
   const book = evidenceFor(state);
   const displayName = state.players[playerId]?.name ?? "Clerk";
   const seat = state.players[playerId]?.seatIndex ?? 0;
@@ -82,6 +88,8 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) =>
   const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [record, setRecord] = useState<RecordId>(() =>
+    ((!state.table && seat === 5) || state.archive?.shelter) && !state.archive?.cache ? "cache" : "shelter");
   const [reading, setReading] = useState(false);
   const crossing = state.phase === "DEBRIEF_HISTORICITY" ? crossingFor(state) : null;
   const arrival = crossing && isArrival(state);
@@ -348,7 +356,9 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) =>
                     <p className="mt-3 text-lg leading-snug">Take the gate watch or the wax standard. Find the two packets that fit your slip.</p>
                     <p className="mt-3 text-lg leading-snug">{Object.keys(state.players).length === 1
                       ? "File your report, then take the other slip. Only one packet fits both."
-                      : "File both reports yourself, or pass a slip to another clerk. One packet fits both."}</p>
+                      : Object.keys(state.players).length === 2
+                        ? "Take one slip each. File both reports, then see which packet fits both."
+                        : "Restore damaged packets or investigate the copied seal while two clerks compare the slips."}</p>
                   </article>
                 ) : (
                   <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
@@ -371,16 +381,46 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) =>
               </div>
             )}
 
+            <Inquiries>
+              {state.phase === "ACT_2_DOSSIER" && state.table && (
+                <SharedTable openArchive={cache => {
+                  setRecord(cache ? "cache" : "shelter");
+                  setArchiveOpen(true);
+                }} state={state} playerId={playerId} send={send} guidedMode={guidedMode} />
+              )}
+              {state.table && state.phase === "ACT_2_DOSSIER" && (
+                <InquiryIndex>
+                  <StarDesk state={state} playerId={playerId} send={send} feedback={failure?.message} feedbackType={failure?.source} />
+                  <WitnessDesk state={state} send={send} error={failure?.source === "TABLE_FLASH" ? failure.message : undefined} />
+                </InquiryIndex>
+              )}
+              {state.table && (state.phase === "ACT_1_ONBOARDING" || state.phase === "ACT_2_DOSSIER") && (
+                <div className="shared-table mb-3">
+                  <DispatchDesk state={state} send={send} playerId={playerId}
+                    feedback={failure?.source?.startsWith("DISPATCH_") ? failure.message : undefined} />
+                </div>
+              )}
+              {state.table && (state.phase === "TWIST_CIPHER" || state.phase === "ACT_3_ESCAPE_MAP") && (
+                <div className="shared-table mb-3">
+                  <RoadDesk state={state} send={send} playerId={playerId}
+                    feedback={failure?.source === "ROAD_PIN" ? failure.message : undefined} />
+                </div>
+              )}
+              {state.table && (state.phase === "ACT_2_DOSSIER" || (state.phase === "TWIST_CIPHER"
+                && state.tableWork?.notes.customs && Object.keys(state.tableWork.weighings ?? {}).length >= 2)) && (
+                <div className="shared-table mb-3">
+                  <PortersAppeal state={state} send={send} guidedMode={guidedMode}
+                    error={failure?.source === "TABLE_APPEAL" ? failure.message : undefined} />
+                </div>
+              )}
+            </Inquiries>
+
             {showItems && (
               <ItemTable key={state.phase} state={state} playerId={playerId} send={send} />
             )}
 
             {state.phase === "ACT_1_ONBOARDING" && (
               <DispatchReport state={state} playerId={playerId} send={send} />
-            )}
-
-            {state.phase === "ACT_2_DOSSIER" && state.table && (
-              <SharedTable error={error} state={state} playerId={playerId} send={send} guidedMode={guidedMode} />
             )}
 
             {state.phase === "ACT_2_DOSSIER" && !state.table && (
@@ -493,8 +533,8 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) =>
                   send({ type: "PREVIEW_ESCAPE_PATH", pathNodes })
                 }
                 onSubmitMagi={(road, signal) => send({ type: "SUBMIT_MAGI", road, signal })}
-                onSubmitPath={(pathNodes, escort) =>
-                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes, ...(escort && { escort }) })
+                onSubmitPath={(pathNodes, escort, letter) =>
+                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes, ...(escort && { escort }), ...(letter && { letter }) })
                 }
                 onSubmitGiftSeal={(gold, frankincense, myrrh) =>
                   send({ type: "SUBMIT_GIFT_SEAL", gold, frankincense, myrrh })
@@ -536,7 +576,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) =>
       </div>
 
       {canReadArchive && (
-        <ArchiveDesk preferCache={!state.table && seat === 5} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
+        <ArchiveDesk record={record} setRecord={setRecord} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
       )}
       <DossierLocker state={state} open={lockerOpen && showLockerButton && !paused && !activeSlide} onClose={() => setLockerOpen(false)} />
 

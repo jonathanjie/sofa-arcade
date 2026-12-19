@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import type { RecordId, RoomState } from "../../shared/types";
 import { ESCAPE_NODES } from "../../shared/puzzleData";
+import { POST, roadAt, type RoadId } from "../../shared/roadRoster";
+import { addressed, dispatches } from "./RoadDesk";
 import { heldItem } from "../../shared/tableTypes";
 import { evidenceFor } from "../lib/evidence";
 import { provisionNote, sealGift } from "../lib/watchNotes";
@@ -17,7 +19,7 @@ interface Props {
   onOpenLocker: () => void;
   onPreviewPath: (nodes: string[]) => void;
   onSubmitMagi: (road: string, signal: string) => void;
-  onSubmitPath: (nodes: string[], escort?: RecordId) => void;
+  onSubmitPath: (nodes: string[], escort?: RecordId, letter?: RoadId) => void;
   onSubmitGiftSeal: (gold: number, frankincense: number, myrrh: number) => void;
 }
 
@@ -123,6 +125,7 @@ export const Act3Mobile: React.FC<Props> = ({
   const tab = !state.table ? selectedTab
     : held === "signal" ? "MAGI" : held === "provisions" ? "SEAL" : "PATH";
   const [road, setRoad] = useState("");
+  const [letter, setLetter] = useState<RoadId>();
   const [flame, setFlame] = useState("");
   const [pulse, setPulse] = useState("");
 
@@ -141,6 +144,13 @@ export const Act3Mobile: React.FC<Props> = ({
   const trailNodes = pathLocked ? state.escapeState.pathNodes : previewPathNodes ?? ["N0"];
   const trailEnd = nodes.find(n => n.id === trailNodes[trailNodes.length - 1])!;
   const atBorder = trailEnd.id === FINAL_NODE_ID;
+  const post = state.table && atBorder && !pathLocked ? roadAt(trailNodes) : undefined;
+  const draft = post && state.roadWork?.drafts?.[post];
+  const carried = state.roadWork?.letter;
+  // A carried letter belongs to this exact choice of route and pencil.
+  // It becomes public only when the route is accepted.
+  const sendRoute = (pass?: RecordId) =>
+    onSubmitPath(trailNodes, pass, post === letter && addressed(draft) ? letter : undefined);
   const matchingPass = atBorder && !pathLocked ? escortFor(trailNodes, watch) : undefined;
   const availablePasses = (["shelter", "cache"] as const).filter(record => state.archive?.[record]);
   const hasPass = matchingPass && availablePasses.includes(matchingPass);
@@ -153,6 +163,7 @@ export const Act3Mobile: React.FC<Props> = ({
   const setProvision = { gold: setGold, frankincense: setFrankincense, myrrh: setMyrrh };
 
   const editRoute = (next: string[]) => {
+    setLetter(undefined);
     sfx.play("click");
     onPreviewPath(next);
   };
@@ -164,6 +175,7 @@ export const Act3Mobile: React.FC<Props> = ({
         <div className="space-y-1 text-center text-[#F6D797]" role="status">
           {beaconLit && <p>Beacon lit · {state.escapeState.magiCode}</p>}
           {pathLocked && <p>Route locked · {trailNodes.join(" → ")}</p>}
+          {carried && <p data-carried-letter={carried}>Letter sealed · {dispatches[carried].title}</p>}
           {state.escapeState.giftSealLocked && <p>Provisions cleared · {state.escapeState.giftSealCode}</p>}
           {!held && <p className="text-balance italic text-[#E9D4AD]">
             Take an instrument to work on the crossing, or check the route and case file below.
@@ -343,9 +355,24 @@ export const Act3Mobile: React.FC<Props> = ({
                 <button type="button" disabled={trailNodes.length < 2} onClick={() => editRoute(trailNodes.slice(0, 1))}
                   className="desk-key disabled:opacity-55">Reset</button>
               </div>
+              {post && (addressed(draft) ? (
+                <label className="folio-sheet flex min-h-14 items-center gap-3 px-3 py-3">
+                  <input type="checkbox" data-carry={post} checked={letter === post} className="size-6 shrink-0 accent-[#165044]"
+                    onChange={event => setLetter(event.target.checked ? post : undefined)} />
+                  <span>
+                    <strong className="block text-lg text-[#80262B]">Carry a letter to {draft.recipient.value}</strong>
+                    {dispatches[post].request}
+                    <em className="mt-1 block">{letter ? "This is the only letter they can carry." : "Leave unticked to travel without a letter."}</em>
+                  </span>
+                </label>
+              ) : (
+                <p className="italic text-[#F6D797]">
+                  Optional · Before sending the route, check the two stops and recipient for {POST[post].name} in The Last Dispatches to carry a letter.
+                </p>
+              ))}
               {matchingPass && (hasPass ? (
                 <>
-                  <EscortPass record={matchingPass} watch={watch} onSubmit={() => onSubmitPath(trailNodes, matchingPass)} />
+                  <EscortPass record={matchingPass} watch={watch} onSubmit={() => sendRoute(matchingPass)} />
                   <p className="text-center italic">
                     {fogActive ? "Or go alone. Mist hides you from one patrol." : "Or go alone and risk the patrols."}
                   </p>
@@ -358,7 +385,7 @@ export const Act3Mobile: React.FC<Props> = ({
               ))}
             </>
           )}
-          {mayDraw && <button type="button" disabled={pathLocked || !atBorder} onClick={() => onSubmitPath(trailNodes)}
+          {mayDraw && <button type="button" disabled={pathLocked || !atBorder} onClick={() => sendRoute()}
             className={`${pathLocked ? "brass-btn" : "wax-btn"} min-h-12 w-full py-3 text-lg font-bold ${atBorder ? "" : "opacity-55"}`}>
             {pathLocked ? "Route locked ✓" : "Send escape route"}
           </button>}

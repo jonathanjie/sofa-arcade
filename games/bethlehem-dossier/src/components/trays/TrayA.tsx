@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
+import { OpenRoll } from "../StarDesk";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
+import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
 
 interface Props {
@@ -151,7 +153,78 @@ const RoadSurveyDiagram: React.FC<{ bearing: number }> = ({ bearing }) => {
   );
 };
 
+// A damaged survey retains just the southern sector of the compass.
+// Coordinates are relative to the Temple Mount at the top of the sketch.
+function SurveySector({ book, desk }: { book: Casebook; desk: LedgerDesk }) {
+  const [selected, select] = useState<number | null>(null);
+  const ready = selected === book.survey || !!desk.work?.notes.survey;
+  const marks = ["three stones", "a milepost", "two stones"];
+  const bearings = [210, 195, 180].map((bearing) => {
+    const mark = ((bearing - book.survey) / 15 + 3) % 3;
+    return { bearing, mark };
+  });
+  return (
+    <section className="desk-plate p-3.5">
+      <h3 className="text-xl font-bold leading-tight">Judean road survey</h3>
+      <p className="mt-2 text-base leading-snug">
+        “Face south from the Temple Mount. Our cairn is <strong>three stones</strong> high.
+        The shorter one marks the old road.”
+      </p>
+      <svg viewBox="0 0 268 144" aria-hidden="true" className="mx-auto w-full max-w-80">
+        <g fill="none" stroke="#dbb877" strokeWidth="1" opacity=".65">
+          {[62, 87, 112].map(r => (
+            <path key={r} d={`M${168 - r * .61} ${r * .79 - 34}A${r} ${r} 0 0 0 ${168 + r * .21} ${r * .978 - 34}`}/>
+          ))}
+          {Array.from({ length: 19 }, (_, i) => (
+            <path key={i} transform={`rotate(${i * 3 - 12},168,-34)`} d={i % 5 === 4 ? "M168 68V78" : "M168 73V78"} />
+          ))}
+        </g>
+        {bearings.map(({ bearing, mark }) => {
+          const angle = (bearing - 180) * Math.PI / 180;
+          const x = 168 - 142 * Math.sin(angle), y = 142 * Math.cos(angle) - 34;
+          return (
+            <g key={bearing} fill="#f5cd88">
+              <path d={`M${168 - 40 * Math.sin(angle)} ${40 * Math.cos(angle) - 34}L${x} ${y - 19}`}
+                stroke="#ffd78c" strokeDasharray="3 3" strokeWidth="1.7" />
+              <g transform={`translate(${x},${y})`} stroke="#152030" strokeWidth="1.25">
+                {mark === 1 ? <path d="M-6 0V-16Q0-24 6-16V0ZM-4-11H4M-4-7H3"/> : (
+                  <>
+                    <path d="M-16 0L-12-6L11-7L16 0ZM-11-6L-8-12L6-13L11-7Z"/>
+                    {mark === 0 && <path d="M-7-12L-4-18L4-19L7-13Z"/>}
+                  </>
+                )}
+              </g>
+              <text x={x} y={y + 17} textAnchor="middle" fontSize="14" fontWeight="bold">{bearing}°</text>
+            </g>
+          );
+        })}
+        <text x="228" y="78" fill="#e8cd9b" fontSize="11" textAnchor="middle">SOUTH</text>
+        <path d="M228 83V103L224 97M228 103L232 97" fill="none" stroke="#e8cd9b" />
+      </svg>
+      <p className="text-base italic" role="status">
+        {ready ? `Bethlehem Ridge · ${book.survey}°. Tell the star reader.`
+          : selected ? "That mark belongs to another road. Count the stacked stones."
+          : "Where is the Bethlehem Ridge cairn?"}
+      </p>
+      {!ready && (
+        <div className="mt-2 flex divide-x divide-[#e8cd9b]/40 border-y border-[#e8cd9b]/40">
+          {bearings.map(({ bearing, mark }) => (
+            <button type="button" key={bearing} onClick={() => select(bearing)} data-survey-mark={bearing}
+              aria-label={`${bearing} degrees · ${marks[mark]}`} className="min-h-11 flex-1 text-lg font-bold text-[#f5cd88]"
+              disabled={selected === bearing}>
+              {bearing}°
+            </button>
+          ))}
+        </div>
+      )}
+      {ready ? <PinNote desk={desk} note="survey" />
+        : <button className="table-pin" type="button" data-note="survey" disabled>Pin Ridge survey</button>}
+    </section>
+  );
+}
+
 export function RidgeSurvey({ book, guidedMode, desk }: Pick<Props, "book" | "guidedMode" | "desk">) {
+  if (desk?.state.damagedRoll) return <SurveySector book={book} desk={desk} />;
   return (
     <div className="desk-plate p-3.5 text-[#EFE3C8]">
       <h3 className="text-xl font-bold leading-tight">Judean road survey <span className="text-base font-normal italic text-[#d6b474]"> · 14 BC</span></h3>
@@ -171,11 +244,14 @@ export function RidgeSurvey({ book, guidedMode, desk }: Pick<Props, "book" | "gu
 export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState("");
+  const hasTool = !desk || desk.hasTool;
+  const hasPage = !desk || desk.hasPage;
   const [rate, setRate] = useState<number | null>(desk?.work?.rate ?? null);
+  const [signed, setSigned] = useState<number | null>(null);
   const changeRate = (next: number) => {
     sfx.play("bead");
     setRate(next);
-    desk?.send({ type: "TABLE_RATE", rate: next });
+    if (desk?.paired) desk.send({ type: "TABLE_RATE", rate: next });
   };
   const editable = !readOnly && !solved;
   const exchangeRate = finding?.evidence ?? (editable ? rate : null) ?? 2;
@@ -188,10 +264,17 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
 
   const shekels = Math.floor(DENARII_TOTAL / exchangeRate);
   const remainder = DENARII_TOTAL % exchangeRate;
+  const evidence = signed ?? (hasTool && (!desk || desk.work?.rate === rate) ? rate : null);
+  const change = signed ? DENARII_TOTAL % signed : 0;
+  const reading = signed !== null ? `Signed rate · ${signed} per shekel · ${Math.floor(DENARII_TOTAL / signed)} shekels`
+      + (change ? ` + ${change} ${change === 1 ? "denarius" : "denarii"}` : "")
+    : !hasTool ? "Use a signed rate or take the abacus."
+    : rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`;
 
   return (
     <div className="space-y-4">
       <div className="folio-sheet p-4 font-serif">
+        {hasPage && <>
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">Procurator’s audit slip</h3>
         <p className="mt-2 text-base leading-snug">
           Find the <strong>carpenter</strong> from <strong>Nazareth</strong> in Galilee.
@@ -203,14 +286,16 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               : "Ask Ledger D for the tariff and Ledger C where late arrivals slept."}
           </p>
         )}
-        {(!desk || desk.paired) && (
-        <div className="mt-4 border-t border-[#795631]/35 pt-3">
+        </>}
+        {hasTool && (
+        <div className={hasPage ? "mt-4 border-t border-[#795631]/35 pt-3" : ""}>
           <h4 className="text-lg font-bold">Moneychanger’s abacus</h4>
           {solved ? (
             <p className="text-[15px] italic leading-snug">{finding?.label}</p>
           ) : (
             <p className="text-[15px] leading-snug">
-              Set the rate in denarii per shekel. Each bracket counts one shekel. Log the rate with the matching folio.
+              Set the rate in denarii per shekel. Each bracket counts one shekel.{" "}
+              {hasPage ? "Log the rate with the matching folio." : "Ask for the silver tariff, then pin the rate for the census reader."}
             </p>
           )}
           {(!solved || finding?.evidence !== undefined) && (
@@ -252,14 +337,21 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                   {remainder > 0 && ` + ${remainder} ${remainder === 1 ? "denarius" : "denarii"}`}
                 </p>
               )}
+              {desk && !solved && <ShareReading desk={desk} tray="A" evidence={exchangeRate} />}
             </>
           )}
         </div>
         )}
       </div>
 
-      <div className="folio-sheet p-4 font-serif">
+      {hasPage && <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">Bethlehem census roll</h3>
+        {book.census.some(row => !row.trade) && <p className="mt-2 text-base">
+          Rain washed out four trades. Check the <OpenRoll sheet="census" />.
+        </p>}
+        {desk?.work?.census && <p className="mt-2 text-base">
+          Guild roll · <bdi className="wrap-anywhere">{desk.work.census.by}</bdi> identified the mason at {desk.work.census.folio}.
+        </p>}
         {editable && <p className="mt-1 text-[15px] italic">Tap a household to strike it out. Tap again to restore it.</p>}
         <div className="mt-2 divide-y divide-[#795631]/30">
           {book.census.map((row) => {
@@ -282,23 +374,23 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                   <span className="font-serif">{row.head}</span>
                 </div>
                 <div className="mt-1 grid grid-cols-2 gap-x-2 font-serif text-[15px] text-[#493829]">
-                  <span>{row.origin}</span><span>{row.trade}</span><span>{row.arrears}</span><span>{row.zone}</span>
+                  <span>{row.origin}</span><span>{row.trade || <em>Illegible</em>}</span><span>{row.arrears}</span><span>{row.zone}</span>
                 </div>
               </button>
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {!desk && <RidgeSurvey book={book} guidedMode={guidedMode} />}
-
-      {editable && (
+      {hasPage && desk && !solved && <SignedReadings desk={desk} tray="A" choice={signed} onChoose={setSigned} />}
+      {hasPage && editable && (
         <LedgerEntry
           label="Census folio"
           code={selected}
           onSelect={setSelected}
-          evidence={desk && desk.work?.rate !== rate ? null : rate}
-          reading={rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`}
+          evidence={evidence}
+          reading={reading}
           onPin={onPin}
         >
           {book.census.map((r) => (

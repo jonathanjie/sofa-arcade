@@ -1,3 +1,5 @@
+import { normalizeDispatch, recordDispatch, startDispatch, type DispatchAction } from "./dispatchWork";
+import { normalizeRoad, recordRoad, isRoadId, canCarry } from "./roadWork";
 import { materialFor } from "./projection";
 import { createInitialState, reduceRoomMessage } from "./gameEngine";
 import { ACT1_DISPATCHES, assignedSlip, CARAVAN_CHESTS, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
@@ -10,7 +12,7 @@ import {
 } from "./table";
 import { ITEM_IDS, type Grant, type ItemId } from "./tableTypes";
 import { hintSources, NOTE_LABELS, requiredItems, type NoteId } from "./tableWork";
-import { hasHands, isWork, projectWork, recordedReading, recordWork } from "./tableEvidence";
+import { hasHands, normalizeReading, isWork, projectWork, recordedReading, recordWork } from "./tableEvidence";
 
 const playerIds = Object.freeze(Array.from({ length: 16 }, (_, index) => "p" + (index + 1)));
 const classicLimit = 6;
@@ -81,7 +83,7 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       if (command.type === "LOG_HINT_USED") {
         check(hands.length === 1 && hintSources(command.stage).includes(hands[0].id));
       } else {
-        const required = requiredItems(command);
+        const required = requiredItems(command, hands);
         check(hands.length === required.length && hands.every((ref, i) => ref.id === required[i]));
       }
     }
@@ -91,6 +93,14 @@ function normalizeAction(raw: Record<string, unknown>): Action {
   };
   if (isTableActionType(type)) return finish(normalizeTableAction(raw));
   switch (type) {
+    case "DISPATCH_REPAIR":
+    case "DISPATCH_CHECK":
+    case "DISPATCH_ACCUSE": return finish(normalizeDispatch(raw));
+    case "ROAD_PIN": return finish(normalizeRoad(raw));
+    case "TABLE_READING":
+    case "TABLE_CENSUS":
+    case "TABLE_REGISTER":
+    case "TABLE_FLASH": return finish(normalizeReading(raw));
     case "TABLE_NOTE":
       check(typeof raw.note === "string" && Object.hasOwn(NOTE_LABELS, raw.note));
       return finish({ type, note: raw.note as NoteId });
@@ -136,11 +146,13 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       for (let i = 1; i < nodes.length; i++) {
         check(ESCAPE_NODES.find(n => n.id === nodes[i - 1])?.next.includes(nodes[i]));
       }
-      if (Object.hasOwn(raw, "escort")) {
-        check(type === "SUBMIT_ESCAPE_PATH" && (raw.escort === "shelter" || raw.escort === "cache"));
-        return finish({ type, pathNodes: [...nodes], escort: raw.escort });
-      }
-      return finish({ type, pathNodes: [...nodes] });
+      if (type === "PREVIEW_ESCAPE_PATH") return finish({ type, pathNodes: [...nodes] });
+      const { escort, letter } = raw;
+      if (Object.hasOwn(raw, "escort")) check(escort === "shelter" || escort === "cache");
+      if (Object.hasOwn(raw, "letter")) check(isRoadId(letter));
+      return finish({ type, pathNodes: [...nodes],
+        ...(escort === "shelter" || escort === "cache" ? { escort } : {}),
+        ...(isRoadId(letter) && { letter }) });
     }
     case "SUBMIT_ACT1": {
       check(raw.slip === "gate" || raw.slip === "wax");
@@ -255,6 +267,10 @@ function hostCommand(game: RoomState, action: HostAction): HostAction {
   return action;
 }
 
+function isDispatch(command: { type: string }): command is DispatchAction {
+  return command.type === "DISPATCH_REPAIR" || command.type === "DISPATCH_CHECK" || command.type === "DISPATCH_ACCUSE";
+}
+
 function authorize(state: State, actor: string, action: Action): Command {
   const game = state.game;
   if (action.type === "HOST_COMMAND") {
@@ -274,8 +290,13 @@ function authorize(state: State, actor: string, action: Action): Command {
   check(hasPlayer(state, actor));
   check(hasHands(game, actor, action));
   if (action.type !== "RENAME_PLAYER") check(!game.paused && !game.storySlide);
+  if (isDispatch(action) || action.type === "ROAD_PIN") {
+    check(game.table);
+    return action;
+  }
   if (isWork(action)) {
-    check(game.table && game.phase === "ACT_2_DOSSIER");
+    check(game.table && (game.phase === "ACT_2_DOSSIER"
+      || (action.type === "TABLE_APPEAL" && game.phase === "TWIST_CIPHER")));
     return action;
   }
   const escape = game.escapeState;
@@ -325,6 +346,7 @@ function authorize(state: State, actor: string, action: Action): Command {
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.pathLocked);
       if (action.type === "SUBMIT_ESCAPE_PATH") {
         if (action.escort) check(game.archive?.[action.escort]);
+        if (action.letter) check(game.table && canCarry(game, action.pathNodes, action.letter));
         // Queued actions can receive a new room revision just before delivery.
         // A direct submission may complete the preview, never replace a leg.
         check((escape.previewPathNodes ?? []).every((node, index) => node === action.pathNodes[index]));
@@ -346,8 +368,12 @@ function canRebaseAction(state: State, actor: string, action: Action) {
       catch { return false; }
     }
     if (!hasHands(state.game, actor, action)) return false;
-    if (action.type === "TABLE_APPEAL") return !state.game.tableWork?.appeal;
-    if (isWork(action) || action.type === "PREVIEW_ESCAPE_PATH") return true;
+    const work = state.game.tableWork;
+    if (action.type === "TABLE_APPEAL") return !work?.appeal;
+    if (action.type === "TABLE_REGISTER") return !work?.register;
+    if (action.type === "TABLE_CENSUS") return !work?.census;
+    if (action.type === "TABLE_FLASH") return !work?.flash;
+    if (isDispatch(action) || action.type === "ROAD_PIN" || isWork(action) || action.type === "PREVIEW_ESCAPE_PATH") return true;
   }
   // Independent desk submissions can race. Never overwrite a new owner, a
   // newer path preview or locked submission. Relative ring turns commute.
@@ -398,8 +424,10 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     const table = applyTableAction(state.game, actor, message, now);
     return { state: { ...state, game: { ...state.game, table } } };
   }
-  if (isWork(message)) {
-    const { state: game, feedback } = recordWork(state.game, actor, message);
+  if (isDispatch(message) || message.type === "ROAD_PIN" || isWork(message)) {
+    const { state: game, feedback } = isDispatch(message) ? recordDispatch(state.game, actor, message)
+      : message.type === "ROAD_PIN" ? recordRoad(state.game, actor, message)
+      : recordWork(state.game, actor, message);
     return { state: game === state.game ? state : { ...state, game }, feedback };
   }
   // Preserve the desk's three-strike cooldown with the match, including on
@@ -420,6 +448,13 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
   const result = reduceRoomMessage(state.game, message, now);
   const feedback = result.feedback;
   let game = toggle ? toggleTable(state.game) : result.state;
+  if (game.table && message.type === "HOST_COMMAND" && message.action === "START_GAME") {
+    game = { ...game, dispatchWork: startDispatch(game), damagedRoll: Object.keys(game.players).length >= 4 };
+  }
+  // Seal the chosen letter in the same transaction as the accepted route.
+  if (message.type === "SUBMIT_ESCAPE_PATH" && message.letter && game.escapeState.pathLocked) {
+    game = { ...game, roadWork: { ...game.roadWork, letter: message.letter } };
+  }
   if (key && feedback && !feedback.ok) {
     const count = (prior?.count ?? 0) + 1;
     if (count === 3) {

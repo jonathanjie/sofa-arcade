@@ -4,18 +4,21 @@ This pass uses the local Sofa Arcade server and separate Chromium sessions for t
 
 ## Shared table beta
 
-Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` to include 4, 12 and 16 seats. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
+Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` to include 3, 4, 12 and 16 seats. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
 
 | Simulated phones | Scenarios exercised |
 | --- | --- |
-| 1 | All three watches, including both archive records and the six letters. The narrowest phone was 320 × 568. |
+| 1 | All three watches, including all four paired instruments, the appeal, an empty satchel and the six letters. The narrowest phone was 320 × 568. |
 | 2 | Pin Amos’s account, trade the oil lamp, preserve the hour, recall the lamp from a frozen phone and let an unattended hand expire. |
-| 3 | Join after the first pin, read the earlier note and pick up the original slip. |
-| 4, 6, 8 | Split the ledgers and instruments. The eight-phone check reloads two later seats. |
+| 3 | Freeze the observer, recall the astrolabe, reload the chart and file a saved observation with both names credited. |
+| 4 | Reconstruct a damaged dispatch, then divide the survey, chart, astrolabe and register. Sign a sighting, move the instrument and file the earlier result. Test a separate appeal at 320 × 568. |
+| 8 | Reload the seventh and eighth seats, then pass the lamp and scales to their readers. |
 | 12 | Occupy all four ledgers, all four tools and all four slips at the same time. |
-| 16 | Reload seats seven and sixteen. Pass the four independent slips to the remaining four readers, trade the four instruments, turn a ring on each of four phones and split the escape jobs. Verify all six letters on every phone. |
+| 16 | Repair ten entries and cross-check four workshops. Check for sixteen distinct suggestions. Pass all four instruments after signing evidence. Start an appeal before the fourth finding and finish it during the cipher. Give the rings to seats 8 through 11. Follow the twelve different suggestions on the remaining phones to check the roads. Send one letter and check the reply at dawn. |
 
-Video review covered the TV alongside a solo run and a two-phone handoff. Check the phone’s first visible choice after signing at the bottom of a page. Keep the current notes in view when the board is at 1280 × 720, including during overtime. Compare the cipher positions on both screens after each turn. Use actual device timings to judge latency.
+Additional runs covered the gaps from 1 through 16 seats with opening repairs, suggested tasks and recovery after a lost instrument. Solo and 16-phone groups played all three watches through dawn. The other sizes exercised specific scenes. The additional sizes and watch variants used temporary scripts.
+
+Video review covered the TV alongside a solo run, a two-phone handoff and a four-phone star investigation. Check the phone’s first visible choice after signing at the bottom of a page. Keep the current notes in view when the board is at 1280 × 720, including during overtime. Compare the cipher positions on both screens after each turn. Use actual device timings to judge latency.
 
 A cold burst of phone joins exposed missing modules and opening art. The QR link now loads only the phone interface and its shared services. The LAN server staggers batches of join pages and reclaims completed HTTP asset connections at capacity. Test another simultaneous QR scan on actual Wi-Fi. Watch for downtime during Gate and Wax, confusion over who needs to accept a handoff, and any reader waiting through all four cipher rings.
 
@@ -98,9 +101,9 @@ Additional fault checks used a temporary SQLite database, delayed responses, off
 
 ## Next test with people
 
-Run once with two newcomers and once with six. Give them the join instructions and let the game explain the rest. Keep the 55-minute watch running unless the group needs a break. Record only observations the players have agreed to share.
+Run once with two newcomers, once with six and once with a large group. Give them the join instructions and let the game explain the rest. Keep the 55-minute watch running unless the group needs a break. Record only observations the players have agreed to share.
 
-- Note when each player first contributes something another clerk uses. Record long waits, accidental takeovers and the last useful task before the ending.
+- Note when each player first contributes something another clerk uses. Count spoken deductions as well as signed findings. Exclude pickups, duplicate pins and routine handoffs. Record the longest wait without a fresh decision, accidental takeovers and the last useful task before the ending. Ask each person privately, “What did the group do differently because of something you found?”
 - For each hint, note what players were trying and whether the clue changed their next action. Separate difficulty reading the interface from difficulty solving the puzzle.
 - From the couch, check that players can distinguish the seal shapes, read the patrol list and follow another person’s changes without walking up to the TV.
 - Check touch response, orientation, audio balance, sleep and rejoin on real iOS and Android devices over Wi-Fi. Ask what surprised people before disclosing alternate paths or missed records.

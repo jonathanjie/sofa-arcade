@@ -7,7 +7,7 @@ export function ledgerHint(tray: TrayId, tier: number, book: Casebook, shared = 
   const delay = arrival - 6;
   const prompts = {
     A: [
-      shared ? "Read the Silver tariff and light the faded note in the Gate log to find where late arrivals slept."
+      shared ? "Check the Silver tariff and the note in the gate log. Use the guild roll to restore missing trades."
         : "Ask the manifest clerk for the tariff. The gate clerk knows where late arrivals slept.",
       "Set the rate on the abacus. Look for a carpenter from Nazareth in the lower quarter who owes the number of shekels shown.",
       `24 ÷ ${rate} = ${24 / rate} shekels. The upper inn was full. Only ${["F-47", "F-58", "F-63"][edition]} matches the debt, the trade and Zone S.`
@@ -16,7 +16,7 @@ export function ledgerHint(tray: TrayId, tier: number, book: Casebook, shared = 
       shared ? "Take the Ridge survey. Which bearing marks the cairn?"
         : "Find the survey of Bethlehem Ridge in the margin of the census roll.",
       `Turn the Lion to ${survey}°. Read the Bull a quarter turn counterclockwise from there.`,
-      `${survey}° − 90° = ${survey - 90}°. The beacon above TA-2 is ${["B-31", "B-38", "B-24"][edition]}.`
+      `${survey}° − 90° = ${survey - 90}°. The beacon ${shared ? "in the register" : "above TA-2"} is ${["B-31", "B-38", "B-24"][edition]}.`
     ],
     C: [
       shared ? "Compare the Night watches slip with Amos’s account. When did the Middle Watch begin?"

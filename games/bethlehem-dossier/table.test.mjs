@@ -391,7 +391,7 @@ test('Handing off a ledger moves private readings, preserves public pins and rej
   s = send(s, 'p1', accept(s.game.table.transfers[0].id));
   assert.deepEqual(phone(s, 'p1').tableWork.measured, {});
   assert.deepEqual(phone(s, 'p2').tableWork.measured, { 'CHEST-5': 19 });
-  assert.equal(phone(s, 'p2').material.book.chests.find(c => c.id === 'CHEST-5').gross, 19);
+  assert.equal(phone(s, 'p2').material.book.chests.find(c => c.id === 'CHEST-5').gross, 0);
   assert.throws(() => send(s, 'p1', weighing), invalid);
   s = ask(s, 'p2', 'scales');
   s = send(s, 'p1', accept(s.game.table.transfers[0].id));
@@ -443,7 +443,10 @@ test('An appeal needs both signed weights and a published rule, and remains opti
   assert.throws(() => send(s, 'host', verdict), invalid);
   const cipher = host(host(s, 'ADVANCE_PHASE'), 'STORY_DISMISS');
   assert.throws(() => send(cipher, 'p3', verdict), { code: 'stale_phase' });
-  assert.throws(() => send(cipher, 'p3', appeal('CHEST-1', 'CHEST-5')), invalid);
+  const late = send(cipher, 'p3', appeal('CHEST-1', 'CHEST-5'));
+  assert.equal(late.game.phase, 'TWIST_CIPHER');
+  assert.equal(late.game.tableWork.appeal.by, 'Clerk p3');
+  assert.throws(() => send(cipher, 'p3', { type: 'TABLE_REGISTER', edition: 'dusk' }), invalid);
   const won = send(s, 'p3', verdict);
   assert.equal(engine.canRebaseAction(won, 'p1', verdict), false);
   assert.throws(() => send(won, 'p1', verdict), invalid);
@@ -527,4 +530,183 @@ test('A delayed host removal cannot vacate a replacement in the same seat', () =
   s = send(s, 'host', remove);
   s = engine.join(s, 'p1', 'New clerk', now + 1);
   assert.throws(() => send(s, 'host', remove), invalid);
+});
+
+const tools = { A: 'abacus', B: 'astrolabe', C: 'lamp', D: 'scales' };
+const pages = { A: 'census', B: 'chart', C: 'log', D: 'manifest' };
+const reading = (s, tray, evidence, chest) => ({
+  type: 'TABLE_READING', tray, evidence, ...(chest && { chest }), hands: [ref(s, tools[tray])]
+});
+const file = (s, tray, code, evidence) => ({
+  type: 'PIN_FINDING', tray, code, evidence, hands: [ref(s, pages[tray])]
+});
+
+test('Sixteen independent contributions complete the four ledgers without moving a single item, on every watch', () => {
+  const cases = [
+    { A: ['F-47', 4], B: ['B-31', 105], C: ['CAVE-06', 8], D: ['F-13', 19, 'CHEST-5'] },
+    { A: ['F-58', 3], B: ['B-38', 120], C: ['CAVE-04', 7], D: ['M-12', 18, 'CHEST-6'] },
+    { A: ['F-63', 6], B: ['B-24', 90], C: ['CAVE-02', 6], D: ['F-14', 20, 'CHEST-2'] }
+  ];
+  for (const [watch, entries] of cases.entries()) {
+    let s = open(2, watch);
+    const slips = ['survey', 'tariff', 'hours', 'witness'];
+    for (let n = 4; n <= 16; n++) s = engine.join(s, 'p' + n, 'Clerk p' + n, now);
+    const objects = [...Object.values(pages), ...Object.values(tools), ...slips];
+    for (const [i, id] of objects.entries()) s = take(s, 'p' + (i + 1), id);
+    const grants = engine.leases(s).grants;
+    for (const [i, note] of slips.entries()) {
+      s = send(s, 'p' + (i + 9), { type: 'TABLE_NOTE', note, hands: [ref(s, note)] });
+    }
+    s = send(s, 'p13', { type: 'TABLE_CENSUS', folio: 'F-24' });
+    s = send(s, 'p14', { type: 'TABLE_REGISTER', edition: watch === 1 ? 'dawn' : 'dusk' });
+    s = send(s, 'p15', { type: 'TABLE_FLASH', hour: entries.C[1] - 1 });
+    s = send(s, 'p7', { type: 'TABLE_LIGHT', mark: 'customs', hands: [ref(s, 'lamp')] });
+    assert.deepEqual(phone(s, 'p7').tableWork.litMarks, ['customs']);
+    assert.equal(phone(s, 'p7').tableWork.marks, undefined);
+    assert.equal(tv(s).tableWork.litMarks, undefined);
+    assert.match(phone(s, 'p3').tableWork.marks.customs, /gold/i);
+    s = send(s, 'p3', passage(s, 'customs'));
+    s = send(s, 'p6', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: entries.B[1] - 30, hands: [ref(s, 'astrolabe')] });
+    const actions = Object.entries(entries).map(([tray, [, value, chest]]) =>
+      command(s, reading(s, tray, value, chest)));
+    for (const [i, action] of actions.entries()) {
+      const actor = 'p' + (i + 5);
+      assert.equal(engine.canRebaseAction(s, actor, action), true);
+      s = send(s, actor, action);
+    }
+    assert.equal(tv(s).projectedBearingDeg, entries.B[1]);
+    s = send(s, 'p6', { type: 'STEP_ASTROLABE', step: 1, hands: [ref(s, 'astrolabe')] });
+    assert.notEqual(s.game.astrolabeRotationDeg + 30, entries.B[1]);
+    s = send(s, 'p8', reading(s, 'D', 24, 'CHEST-1'));
+    for (const chest of ['CHEST-1', entries.D[2]]) s = send(s, 'p4', share(s, chest));
+    s = send(s, 'p16', appeal('CHEST-1', entries.D[2]));
+    const work = tv(s).tableWork;
+    assert.deepEqual([work.census.by, work.register.by, work.flash.by, work.appeal.by],
+      ['Clerk p13', 'Clerk p14', 'Clerk p15', 'Clerk p16']);
+    assert.deepEqual(engine.leases(s).grants, grants);
+    s = JSON.parse(JSON.stringify(s));
+    for (const [i, [tray, [code, value]]] of Object.entries(entries).entries()) {
+      s = send(s, 'p' + (i + 1), file(s, tray, code, value));
+      const finding = tv(s).pinnedFindings[tray];
+      assert.equal(finding.pinnedBy, 'Clerk p' + (i + 1));
+      assert.equal(finding.readBy, 'Clerk p' + (i + 5));
+    }
+    assert.equal(s.game.phase, 'TWIST_CIPHER');
+    assert.deepEqual(engine.leases(s).grants, []);
+    const reset = host(s, 'RESET_ROOM', { matchId: 'next' });
+    assert.deepEqual(reset.game.tableWork, { measured: {}, notes: {} });
+    assert.throws(() => send(reset, 'p5', actions[0]), { code: 'stale_match' });
+  }
+});
+
+test('Private measurements cannot be filed from a page alone. Signed readings survive handoffs without changing credit', () => {
+  let s = take(take(open(), 'p1', 'abacus'), 'p1', 'census');
+  const pair = [ref(s, 'census'), ref(s, 'abacus')];
+  s = send(s, 'p1', { type: 'TABLE_RATE', rate: 4, hands: pair });
+  const privatePin = command(s, { ...file(s, 'A', 'F-47', 4), hands: pair });
+  s = send(s, 'p1', offer(s, 'p2', 'abacus'));
+  s = send(s, 'p2', accept(s.game.table.transfers[0].id));
+  assert.equal(phone(s, 'p2').tableWork.rate, undefined);
+  assert.throws(() => send(s, 'p1', file(s, 'A', 'F-47', 4)), invalid);
+  const signed = command(s, reading(s, 'A', 4));
+  assert.throws(() => send(s, 'p1', signed), invalid);
+  s = send(s, 'p2', signed);
+  assert.equal(engine.canRebaseAction(s, 'p1', privatePin), false);
+  assert.throws(() => send(s, 'p1', privatePin), invalid);
+  const oldPage = command(s, file(s, 'A', 'F-47', 4));
+  for (const [actor, id] of [['p2', 'abacus'], ['p1', 'census']]) {
+    s = send(s, actor, giveBack(s, id));
+    s = take(s, actor, id);
+  }
+  for (const [actor, stale] of [['p2', signed], ['p1', oldPage]]) {
+    assert.equal(engine.canRebaseAction(s, actor, stale), false);
+    assert.throws(() => send(s, actor, stale), invalid);
+  }
+  s = send(s, 'host', { type: 'HOST_KICK_PLAYER', targetPlayerId: 'p2' });
+  s = take(s, 'p3', 'abacus');
+  s = send(s, 'p3', reading(s, 'A', 4));
+  s = send(s, 'p3', reading(s, 'A', 6));
+  assert.deepEqual(tv(s).tableWork.readings, [
+    { tray: 'A', evidence: 4, by: 'Clerk p2' },
+    { tray: 'A', evidence: 6, by: 'Clerk p3' }
+  ]);
+  assert.throws(() => send(s, 'p1', file(s, 'A', 'F-47', 3)), invalid);
+  const wrong = send(s, 'p1', file(s, 'A', 'F-47', 6));
+  assert.equal(wrong.attempts.A.count, 1);
+  assert.equal(wrong.game.pinnedFindings.A, undefined);
+  assert.equal(send(wrong, 'p1', file(wrong, 'A', 'F-47', 4)).game.pinnedFindings.A.readBy, 'Clerk p2');
+});
+
+test('Only the live astrolabe can sign, and a later turn does not invalidate the saved sighting', () => {
+  let s = take(take(open(), 'p1', 'astrolabe'), 'p2', 'chart');
+  const delayed = command(s, reading(s, 'B', 30));
+  const rotate = { type: 'SET_ASTROLABE_ROTATION', rotationDeg: 75, hands: [ref(s, 'astrolabe')] };
+  s = send(s, 'p1', rotate);
+  assert.throws(() => send(s, 'p1', delayed), invalid);
+  assert.throws(() => send(s, 'p2', file(s, 'B', 'B-31', 105)), invalid);
+  const current = command(s, reading(s, 'B', 105));
+  s = send(s, 'p1', current);
+  s = send(s, 'p1', { ...rotate, rotationDeg: 60 });
+  s = send(s, 'p1', reading(s, 'B', 90));
+  s = take(send(s, 'p1', giveBack(s, 'astrolabe')), 'p2', 'astrolabe');
+  assert.equal(engine.canRebaseAction(s, 'p1', current), false);
+  assert.throws(() => send(s, 'p1', current), invalid);
+  assert.throws(() => send(s, 'p2', current), invalid);
+  const hands = [ref(s, 'chart'), ref(s, 'astrolabe')];
+  s = send(s, 'p2', { ...file(s, 'B', 'B-31', 105), hands });
+  assert.equal(tv(s).pinnedFindings.B.readBy, 'Clerk p1');
+  assert.equal(s.game.astrolabeRotationDeg, 60);
+});
+
+test('A scales signature discloses the weight alone and cannot stand for another chest of equal weight', () => {
+  let s = take(take(open(), 'p1', 'scales'), 'p2', 'manifest');
+  const operator = phone(s, 'p1').material;
+  assert.deepEqual(operator.scales.find(c => c.id === 'CHEST-5'), { id: 'CHEST-5', gross: 19 });
+  assert.equal(operator.book.chests.every(c => !c.gross && !c.seal), true);
+  assert.equal(phone(s, 'p3').material.scales, undefined);
+  assert.equal(tv(s).material.scales, undefined);
+  assert.throws(() => send(s, 'p1', reading(s, 'D', 20, 'CHEST-6')), invalid);
+  s = send(s, 'p1', reading(s, 'D', 19, 'CHEST-6'));
+  assert.deepEqual(tv(s).tableWork.readings, [{ tray: 'D', evidence: 19, chest: 'CHEST-6', by: 'Clerk p1' }]);
+  assert.deepEqual(phone(s, 'p2').tableWork.measured, { 'CHEST-6': 19 });
+  assert.throws(() => send(s, 'p2', file(s, 'D', 'F-13', 19)), invalid);
+  assert.throws(() => send(s, 'p2', share(s, 'CHEST-5')), invalid);
+  s = send(s, 'p1', reading(s, 'D', 19, 'CHEST-5'));
+  s = send(s, 'p2', file(s, 'D', 'F-13', 19));
+  assert.equal(tv(s).pinnedFindings.D.readBy, 'Clerk p1');
+  s = send(s, 'p1', reading(s, 'D', 24, 'CHEST-1'));
+  assert.equal(phone(s, 'p2').tableWork.measured['CHEST-1'], 24);
+});
+
+test('Public cross-checks accept no forged author, refuse hidden sources and preserve the first valid signature', () => {
+  let s = open();
+  const flash = { type: 'TABLE_FLASH', hour: 7 };
+  const register = { type: 'TABLE_REGISTER', edition: 'dusk' };
+  const census = { type: 'TABLE_CENSUS', folio: 'F-24' };
+  const a = reading(s, 'A', 4);
+  const d = reading(s, 'D', 19, 'CHEST-5');
+  for (const body of [
+    { ...a, by: 'Other' }, { ...a, hands: [ref(s, 'census')] }, { ...a, chest: 'CHEST-1' },
+    { ...a, tray: 'Z' }, { ...a, evidence: 13 }, { ...a, evidence: 4.5 },
+    reading(s, 'B', 360), reading(s, 'C', 0), reading(s, 'D', 19), { ...d, chest: 'CHEST-7' },
+    { ...register, edition: '__proto__' }, { ...flash, hour: '7' }, { ...census, folio: 'F-63' }
+  ]) assert.throws(() => command(s, body), invalid);
+  assert.equal(engine.actionKey(command(s, d)), engine.actionKey(command(s, { ...d, chest: ' chest-5 ' })));
+  for (const note of ['hours', 'witness']) {
+    assert.throws(() => send(s, 'p1', flash), invalid);
+    s = take(s, 'p2', note);
+    s = send(s, 'p2', { type: 'TABLE_NOTE', note, hands: [ref(s, note)] });
+    s = send(s, 'p2', giveBack(s, note));
+  }
+  for (const wrong of [{ ...flash, hour: 8 }, { ...register, edition: 'dawn' }, { ...census, folio: 'F-47' }]) {
+    const failed = engine.apply(s, 'p1', command(s, wrong), { now });
+    assert.deepEqual(failed.state, s);
+    assert.equal(failed.feedback.ok, false);
+    assert.equal(failed.feedback.playerId, 'p1');
+  }
+  for (const body of [flash, register, census]) {
+    s = send(s, 'p1', body);
+    assert.throws(() => send(s, 'p2', body), invalid);
+  }
+  assert.deepEqual(tv(s).tableWork.flash, { hour: 7, by: 'Clerk p1' });
 });

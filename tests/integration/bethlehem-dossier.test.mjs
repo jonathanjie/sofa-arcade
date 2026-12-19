@@ -514,3 +514,66 @@ test('Dossier accepts only one simultaneous direct or escorted route and broadca
   assert.deepEqual(retries[winner].value.feedback, locked.feedback);
   assert.equal(retries[1 - winner].value.code, 'stale_revision');
 });
+
+test('A signed sighting survives a LAN restart and both holders leaving, while private pages stay apart', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sofa-sighting-'));
+  const databasePath = join(dir, 'rooms.sqlite');
+  let elapsed = 0;
+  const leaseNow = () => elapsed;
+  const { live, route, seat, act, close, initial } = await openDesk(t, databasePath, leaseNow);
+  let resumed;
+  t.after(async () => {
+    await resumed?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  let room = await act('host', initial, hostCommand('TOGGLE_TABLE'));
+  for (const name of ['Ada', 'Ruth', 'Jo', 'Mina', 'Eli']) room = await seat(name);
+  for (const action of ['START_GAME', 'STORY_DISMISS', 'ADVANCE_PHASE', 'STORY_DISMISS']) {
+    room = await act('host', room, hostCommand(action));
+  }
+  const ref = id => ({ id, gen: room.state.game.table.items[id].gen });
+  const take = (actor, id, slot) => ({
+    type: 'TABLE_TAKE', ref: ref(id), destSlotRev: room.state.game.table.slots[actor][slot],
+  });
+  for (const [actor, id, slot] of [
+    ['p1', 'chart', 'clue'], ['p2', 'astrolabe', 'tool'], ['p3', 'manifest', 'clue'],
+    ['p4', 'scales', 'tool'], ['p5', 'census', 'clue'],
+  ]) {
+    room = await act(actor, room, take(actor, id, slot));
+    const { book, scales } = room.state.game.material;
+    if (id === 'manifest') {
+      assert.equal(scales, undefined);
+      assert.ok(book.chests.length && book.chests.every(row => row.seal && !row.gross));
+    } else if (id === 'scales') {
+      assert.deepEqual(scales.find(row => row.id === 'CHEST-5'), { id: 'CHEST-5', gross: 19 });
+      assert.ok(book.chests.every(row => !row.seal && !row.gross));
+    }
+  }
+  const mason = () => room.state.game.material.book.census.find(row => row.folio === 'F-24');
+  assert.equal(mason().trade, '');
+  room = await act('p5', room, { type: 'TABLE_CENSUS', folio: 'F-24' });
+  assert.equal(mason().trade, 'Stonemason');
+  const hands = [ref('astrolabe')];
+  room = await act('p2', room, { type: 'SET_ASTROLABE_ROTATION', rotationDeg: 75, hands });
+  room = await act('p2', room, { type: 'TABLE_READING', tray: 'B', evidence: 105, hands });
+  room = await act('p2', room, { type: 'SET_ASTROLABE_ROTATION', rotationDeg: 60, hands });
+
+  await close();
+  resumed = await startFixtureServer({ databasePath, leaseNow });
+  const read = async () => (await request(resumed, route, { token: live.tokens.p5 })).value;
+  assert.equal((await read()).revision, room.revision);
+  elapsed += 31_000;
+  room = await read();
+  assert.equal(room.state.game.table.items.astrolabe.owner, null);
+  assert.deepEqual(room.state.game.tableWork.readings, [{ tray: 'B', evidence: 105, by: 'Ruth' }]);
+  const claimed = await submit(resumed, live, 'p5', packet(room, take('p5', 'chart', 'clue')));
+  assert.equal(claimed.status, 200, claimed.value.error);
+  room = claimed.value;
+  const result = await submit(resumed, live, 'p5', packet(room, {
+    type: 'PIN_FINDING', tray: 'B', code: 'B-31', evidence: 105, hands: [ref('chart')],
+  }));
+  assert.equal(result.status, 200, result.value.error);
+  const finding = result.value.state.game.pinnedFindings.B;
+  assert.equal(finding.readBy, 'Ruth');
+  assert.equal(finding.pinnedBy, 'Eli');
+});

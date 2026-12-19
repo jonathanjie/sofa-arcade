@@ -156,7 +156,7 @@ export function App({ platform }: { platform: Request & Platform }) {
       {platform.mode === "host"
         ? <HostBoard key={seat.state.matchId} state={seat.state.game} send={send} joinOrigin={platform.joinOrigin} pinToast={pinToast} />
         : <div className={offline && seat.state.game.table ? "hidden" : "contents"}>
-            <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} error={feedback?.ok === false ? feedback.message : undefined} />
+            <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} failure={feedback?.ok === false ? feedback : undefined} />
           </div>}
     </>
   );

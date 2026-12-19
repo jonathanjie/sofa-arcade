@@ -22,14 +22,26 @@ The ledger music grows as the table files findings. At the crossing, listen for 
 
 Each phone has room for one clue and one tool. Pick up a free object, tap **Table** to swap it for another, or tap **Return**. Ask someone to pass an occupied object or offer your own. The receiving hand must be empty and the other person has 20 seconds to agree. The TV shows who holds what. The official case file, readings and pinned excerpts stay with the table.
 
-1. **Check the seals.** Compare the public packet faces against the Gate and Wax slips. One phone can file both reports in turn.
-2. **Investigate.** Four readers can consult the Ridge survey, Silver tariff, Night watches and Amos’s account while others work the ledgers. Pin useful passages for the group. To file a finding, hold the page and its instrument together and log a code with a supporting measurement. The Archive stays open to everyone.
-3. **Decode and leave.** Pick up a cipher ring, set it, and pass it on or swap to the next. The settings stay put. The route pencil, signal lamp and provision scales each control a different part of the escape.
-4. **Read the letters.** All six letters are available to every phone. Read marks are local to that phone and clear on reload.
+1. **Compare the dispatches.** The Gate and Wax readers each find two packets that fit their slip. One phone can file both reports in turn. Other readers can reconstruct up to ten damaged entries. **The copied seal** is a separate investigation. Compare four statements, rule out workshops and name the forger before the ledgers close.
+2. **Work the four ledgers.** An instrument holder can sign a reading. The page holder can use it to file a finding even if the instrument has changed hands. Keep both on one phone to do both jobs yourself. In guided mode, three or more phones get suggestions when their hands are free. Tap **Another lead** to browse or **More leads** to find work that requires no object.
+3. **Break the seal.** Up to four clerks can turn the cipher rings. Everyone else can start **The night post**. For each of three roads, identify the stops, check who will be there, compare patrol times and find out whether an escort travels that way.
+4. **Choose a road.** Compare **The Last Dispatches**. The route pencil holder can choose one letter with a verified recipient and stops that match the route, or travel empty-handed. A guide still requires an Archive pass. Other players can signal the travellers and weigh the provisions.
+5. **Read the replies.** At dawn, see who received the letter and whose research made that possible. The original six letters stay open to every phone. Their read marks clear on reload.
+
+### How to divide the work
+
+| Ledger | What to tell the others | What to do with it |
+| --- | --- | --- |
+| Census | Read the silver tariff, work the abacus and match the guild mark to a trade. | The census reader compares debts, family details and the lodging evidence. |
+| Stars | Locate the ridge on the survey, decipher the star chart, pin a bearing and check which beacon register was in force. | The chart reader chooses a sighting and files the beacon code. Moving the ring leaves earlier sightings intact. |
+| Gate | Pin Amos’s account and the night watches. Date the flash, allow for the walk and light the faded entries. | The gate reader uses the hour and the lodging description to choose a stall. |
+| Cargo | Balance chests, compare their seals with the manifest and check the customs rule. | The manifest reader identifies the suspect chest and can pin weighings for the appeal. |
+
+The opening damage is fixed when the host starts the case. Each phone after the first two adds one missing entry, up to ten. With four or more phones the census also needs repair. A late arrival or a sleeping phone never changes the evidence. Anyone can work on the two Archive records.
 
 ### The Porter’s Appeal
 
-A guard has stopped two porters at the south gate. Anyone can open the petition at the top of the table, even with empty hands. It closes when the group logs its fourth finding.
+A guard has stopped two porters at the south gate. Anyone can open the petition under **More leads**, even with empty hands. Pin the customs passage and at least two useful weighings before the fourth finding. You can then finish a draft during the cipher, until the red seal breaks.
 
 - Take the gate log and oil lamp. Slide the lamp toward a mark or tap the mark to read one passage. Pass the log and keep the lamp. The next reader can pin the revealed passage without lighting it again.
 - Take the caravan manifest and scales. Balance a chest and choose **Pin weighing** to sign a slip for the table. If you return the scales, you can still pin saved readings from the manifest.
@@ -39,7 +51,7 @@ The appeal is optional. You can finish the whole case solo and skip it on any wa
 
 ### Rejoining the table
 
-Sleeping phones give up their items after 30 seconds without a check-in during active play. **Host → Recall → Return to table** frees one immediately. Reloading restores the current hand. A reset keeps the mode, clears the notes and moves to the next watch. In larger groups, rotate readers during the two-slip opening and the four-ring cipher. The 16-seat limit is a technical capacity. First-time pacing on physical phones still needs playtesting.
+Sleeping phones give up their items after 30 seconds without a check-in during active play. **Host → Recall → Return to table** frees one immediately. Reloading restores the current hand. A reset keeps the mode, clears the notes and moves to the next watch. The 16-seat limit is a technical capacity. First-time pacing on physical phones still needs playtesting.
 
 ## Classic mode
 

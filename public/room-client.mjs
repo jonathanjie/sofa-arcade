@@ -284,7 +284,9 @@ export function createRoomClient({ code, token, playerId, initialRoom,
           if (groupGameId && value.feedback?.playerId === playerId && typeof value.feedback.ok === 'boolean'
               && typeof value.feedback.message === 'string' && value.state.matchId === room.state.matchId
               && value.state.phaseId === room.state.phaseId) {
-            notify(onFeedback, { ok: value.feedback.ok, message: value.feedback.message });
+            // A table may have several forms open. Identify the originating
+            // action locally, including when its receipt is replayed.
+            notify(receipt => onFeedback(receipt, item.action.type), { ok: value.feedback.ok, message: value.feedback.message });
           }
           uncertain = null;
           status('connected');

@@ -4,6 +4,7 @@ import type { PinnedFinding } from "../../../shared/types";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
 import { LampFold } from "./LampFold";
+import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
 
@@ -107,10 +108,17 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
   const [selected, setSelected] = useState("");
   const marginRef = useRef<HTMLDivElement | null>(null);
   const editable = !readOnly && !solved;
+  const hasLog = !desk || desk.hasPage;
+  const hasLamp = !desk || desk.hasTool;
+  const flash = desk?.work?.flash;
+  const [signed, setSigned] = useState<number | null>(null);
+  // The log can cite a published reading after the lamp changes hands.
+  // A private mark can only travel with a submission from a paired desk.
+  const evidence = signed ?? (!desk || (desk.paired && desk.work?.hour === markedHora) ? markedHora : null);
   const recorded = book.gates.find(row => row.id === finding?.code);
   const selectedHour = finding?.evidence ?? (recorded
     ? HORAE.findIndex(h => recorded.hour === `Hora ${h}`) + 1
-    : editable ? markedHora : null);
+    : editable ? signed ?? markedHora : null);
 
   const handleLampMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lampPinned || !marginRef.current) return;
@@ -127,20 +135,25 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
       <div className="folio-sheet p-4 font-serif">
         {desk ? (
           <>
-            <h3 className="text-xl font-bold leading-tight text-[#812d25]">South Gate register</h3>
+            <h3 className="text-xl font-bold leading-tight text-[#812d25]">{hasLog ? "South Gate register" : "The lamp keeper’s tally"}</h3>
             <p className="mt-2 text-base leading-snug">
-              Find the stall the shepherds visited after the flash. Record when they reached the gate.
+              {hasLog ? "Find the stall the shepherds visited after the flash. Record when they reached the gate."
+                : "The shepherds hurried to the gate after the flash. Send their arrival hour to the clerk with the gate log."}
               {!solved && guidedMode && <em className="text-[#693929]"> Read Amos’s account and Night watches in Loose slips.</em>}
             </p>
+            {flash && <p className="mt-2 border-l-2 border-[#812d25] pl-2 text-base leading-snug [overflow-wrap:anywhere]">
+              <strong>Flash · Hora {HORAE[flash.hour - 1]}</strong> · <bdi>{flash.by}</bdi><br />
+              Amos walked another hour to the gate.
+            </p>}
           </>
         ) : <WitnessAccount book={book} />}
 
         {/* Night-Watch Timeline Strip */}
-        {(!desk || desk.paired) && (
+        {hasLamp && (
         <div className="mt-4 border-t border-[#795631]/35 pt-3">
-          <h4 className="text-lg font-bold">Night-watch tally</h4>
+          <h4 className="text-lg font-bold">{hasLog ? "Night-watch tally" : "Arrival at the gate"}</h4>
           <p className="text-[15px] leading-snug">
-            {solved ? finding?.label : "Mark the Roman hour when the shepherds reached the gate. Log it with the matching stall."}
+            {solved ? finding?.label : hasLog && "Mark the Roman hour when the shepherds reached the gate. Log it with the matching stall."}
             {!desk && !solved && guidedMode && <em className="text-[#693929]"> Check Watch 2 on the back of Ledger B’s astrolabe.</em>}
           </p>
           <div className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-sm bg-[#896942]/35 min-[390px]:grid-cols-6">
@@ -156,8 +169,9 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                   disabled={!editable}
                   onClick={() => {
                     sfx.play("click");
+                    setSigned(null);
                     setMarkedHora(!desk && active ? null : hora);
-                    desk?.send({ type: "TABLE_HOUR", hour: hora });
+                    if (desk?.paired) desk.send({ type: "TABLE_HOUR", hour: hora });
                   }}
                   className={`relative min-h-11 touch-manipulation bg-[#f5e8cc] text-lg font-bold tabular-nums enabled:hover:bg-[#efdab1] enabled:active:bg-[#e5c991] focus-visible:z-10 focus-visible:outline-offset-[-2px] ${
                     active ? "text-[#85271b]" : "text-[#402c19]"
@@ -173,12 +187,18 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               );
             })}
           </div>
+          {desk && editable && selectedHour !== null && (
+            <ShareReading desk={desk} tray="C" evidence={selectedHour} />
+          )}
         </div>
+        )}
+        {!hasLamp && editable && !desk?.work?.readings?.some(r => r.tray === "C") && (
+          <p className="mt-2 italic leading-snug">Ask the lamp keeper to send a reading, or take the oil lamp.</p>
         )}
       </div>
 
       {/* South Gate & Lower Terrace Stalls */}
-      <div className="folio-sheet p-4 font-serif">
+      {hasLog && <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">South Gate stalls</h3>
         {editable && (
           <p className="mt-1 text-[15px] italic leading-snug">Tap a stall to strike it out. Tap again to restore it.</p>
@@ -229,7 +249,7 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
           })}
         </div>
         <PinNote desk={desk} note="tallow" />
-      </div>
+      </div>}
 
       {/* Classic desks can inspect either margin freely. */}
       {!desk && (
@@ -328,13 +348,15 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
       </div>
       )}
 
-      {editable && (
+      {desk && hasLog && editable && <SignedReadings desk={desk} tray="C" choice={signed} onChoose={setSigned} />}
+      {editable && hasLog && (
         <LedgerEntry
           label="Cave stall"
           code={selected}
           onSelect={setSelected}
-          evidence={desk && desk.work?.hour !== markedHora ? null : markedHora}
-          reading={markedHora === null ? "Mark the gate arrival on the time strip." : `Marked · Hora ${HORAE[markedHora - 1]}`}
+          evidence={evidence}
+          reading={evidence !== null ? `${signed ? "Signed" : "Marked"} · Hora ${HORAE[evidence - 1]}`
+            : hasLamp ? "Mark the gate arrival on the time strip." : "Choose a signed arrival time above."}
           onPin={onPin}
         >
           {book.gates.map((r) => (

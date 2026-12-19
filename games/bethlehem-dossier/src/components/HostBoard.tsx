@@ -15,6 +15,7 @@ import { ComicSlideshow } from "./ComicSlideshow";
 import { WarRoomBackdrop } from "./art/WarRoomBackdrop";
 import { JudeaEscapeMapSvg } from "./art/JudeaEscapeMapSvg";
 import { WaxSeal } from "./art/Packet";
+import { DispatchSeal } from "./DispatchReport";
 import { ArchiveCrestSvg, HistoricityMedallion, UiActionIcon } from "./art/PhoneAssets";
 import { useWatch } from "../lib/useWatch";
 import { porterFor } from "../lib/porters";
@@ -98,7 +99,7 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
     return { title: "DISPATCH LOGGED", subtitle: `Verified by ${next.act1PinnedBy ?? "Clerk"}` };
   }
   const appeal = next.tableWork?.appeal;
-  if (next.phase === "ACT_2_DOSSIER" && appeal && !previous.tableWork?.appeal) {
+  if (appeal && !previous.tableWork?.appeal) {
     sfx.play("stamp");
     return {
       title: `${porterFor(appeal.release)} at the south gate`,
@@ -110,7 +111,9 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
     const pin = next.pinnedFindings[tray];
     if (pin && !previous.pinnedFindings[tray]) {
       sfx.play("stamp");
-      return { title: `Ledger ${tray} · ${pin.code}`, subtitle: `Logged by ${pin.pinnedBy}`, tray };
+      const credit = pin.readBy && pin.readBy !== pin.pinnedBy
+        ? `Read by ${pin.readBy} · logged by ${pin.pinnedBy}` : `Logged by ${pin.pinnedBy}`;
+      return { title: `Ledger ${tray} · ${pin.code}`, subtitle: credit, tray };
     }
   }
   for (const record of ["shelter", "cache"] as const) {
@@ -477,8 +480,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     The intercepted dispatches
                   </h2>
                   <p className="mt-1 font-serif text-xl italic text-[#EFD6A7]">
-                    {shared
-                      ? "Take a slip on your phone. Match two envelopes per slip, then file both reports."
+                    {state.dispatchWork?.repairs.some(paper => !paper.signed)
+                      ? "Repair a damaged mark on your phone. Gate and Wax readers, find the two packets that match each slip."
+                      : shared ? "Take a slip on your phone. Match two envelopes per slip, then file both reports."
                       : "Each slip matches two envelopes. File both reports to find the one they share."}
                   </p>
                 </div>
@@ -492,20 +496,20 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     >
                       <header className="flex items-baseline justify-between">
                         <span className="font-mono text-xl font-bold tracking-tight">{d.id}</span>
-                        <span className={`font-serif text-base font-semibold italic ${WAX_TEXT[d.wax]}`}>
-                          {d.wax} wax
+                        <span className={`font-serif text-base font-semibold italic ${WAX_TEXT[d.wax] ?? "ink-lost"}`}>
+                          {d.wax || "Faded"} wax
                         </span>
                       </header>
                       <div className="packet-fold relative my-1">
-                        <WaxSeal glyph={d.glyph} wax={d.wax} className="relative z-10 mx-auto w-[clamp(80px,13dvh,122px)]" />
+                        <DispatchSeal glyph={d.glyph} wax={d.wax} className="relative z-10 mx-auto w-[clamp(80px,13dvh,122px)]" />
                       </div>
                       <span className="mb-2 font-serif text-lg italic leading-tight">
-                        {d.glyph === "Crescent" ? "Crescent" : d.glyph === "Star-8" ? "Eight-pointed star" : "Six-pointed star"}
+                        {!d.glyph ? "Impression lost" : d.glyph === "Crescent" ? "Crescent" : d.glyph === "Star-8" ? "Eight-pointed star" : "Six-pointed star"}
                       </span>
                       <dl className="divide-y divide-[#5E381F]/20 border-t border-[#5E381F]/40 font-serif text-[clamp(16px,1.42vw,22px)]">
-                        <div><dt>Gate</dt><dd>{d.gate}</dd></div>
-                        <div><dt>Watch</dt><dd>{d.hour.replace(" (Night)", "")}</dd></div>
-                        <div><dt>Weight</dt><dd>{d.weight} drachmae</dd></div>
+                        <div><dt>Gate</dt><dd>{d.gate || <em className="ink-loss">Torn</em>}</dd></div>
+                        <div><dt>Watch</dt><dd>{d.hour.replace(" (Night)", "") || <em className="ink-loss">Torn</em>}</dd></div>
+                        <div><dt>Weight</dt><dd>{d.weight ? d.weight + " drachmae" : <em className="ink-loss">Torn</em>}</dd></div>
                       </dl>
                     </article>
                   ))}

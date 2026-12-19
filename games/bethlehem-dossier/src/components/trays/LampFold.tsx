@@ -29,14 +29,18 @@ function Seal({ mark }: { mark: LampMark }) {
   );
 }
 
+// A clerk can work the lamp across the table without seeing the writing.
+function isLit(desk: LedgerDesk, mark: LampMark) {
+  return !!desk.work?.marks?.[mark] || !!desk.work?.litMarks?.includes(mark);
+}
+
 function LampTrack({ desk }: { desk: LedgerDesk }) {
   const drag = useRef<{ id: number; x: number; y: number; span: number } | null>(null);
   const [offset, setOffset] = useState(0);
   const last = useRef<Partial<Record<LampMark, number>>>({});
-  const marks = desk.work?.marks;
 
   function reveal(mark: LampMark, now: number) {
-    if (marks?.[mark] || now - (last.current[mark] ?? -Infinity) < 600) return;
+    if (isLit(desk, mark) || now - (last.current[mark] ?? -Infinity) < 600) return;
     last.current[mark] = now;
     sfx.play("slide");
     desk.send({ type: "TABLE_LIGHT", mark });
@@ -73,12 +77,12 @@ function LampTrack({ desk }: { desk: LedgerDesk }) {
     <div className="relative mt-2 grid grid-cols-3 items-center border-y border-[#70512a]/30 select-none">
       <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px bg-[#543816]/20 shadow-[1px_0_#fff8]" />
       {folds.map(({ mark, sign }, i) => (
-        <button key={mark} type="button" disabled={!!marks?.[mark]} data-mark={mark}
+        <button key={mark} type="button" disabled={isLit(desk, mark)} data-mark={mark}
           className={`row-start-1 flex min-h-20 flex-col items-center justify-center font-bold text-[#723b1d] enabled:active:bg-[#b76c16]/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px] disabled:text-[#8c291c] ${i ? "col-start-3" : "col-start-1"}`}
-          aria-label={marks?.[mark] ? `${sign} revealed` : `Light the ${sign.toLowerCase()}`}
+          aria-label={isLit(desk, mark) ? `${sign} revealed` : `Light the ${sign.toLowerCase()}`}
           onClick={event => reveal(mark, event.timeStamp)}>
           <Seal mark={mark} />
-          <span className={marks?.[mark] ? "line-through" : ""}>{sign}</span>
+          <span className={isLit(desk, mark) ? "line-through" : ""}>{sign}</span>
         </button>
       ))}
       <span data-lamp aria-hidden="true" className="relative col-start-2 row-start-1 flex h-20 touch-pan-y items-center justify-center cursor-grab active:cursor-grabbing"
@@ -102,14 +106,15 @@ function LampTrack({ desk }: { desk: LedgerDesk }) {
 
 export function LampFold({ desk, guidedMode }: { desk: LedgerDesk; guidedMode: boolean }) {
   const marks = desk.work?.marks;
-  const remaining = folds.filter(({ mark }) => !marks?.[mark]);
+  const remaining = folds.filter(({ mark }) => !isLit(desk, mark));
+  const reader = desk.state.table?.items.log.owner;
   return (
     <section className="folio-sheet p-4 font-serif" aria-label="Gate log margin">
       <h3 className="flex items-baseline justify-between gap-2 text-xl leading-tight font-bold text-[#812d25]">
         Along the fold
-        <small className="font-mono text-xs font-normal tracking-wide uppercase">{2 - remaining.length} of 2 read</small>
+        <small className="font-mono text-xs font-normal tracking-wide uppercase">{2 - remaining.length} of 2 lit</small>
       </h3>
-      {remaining.length > 0 && (desk.paired ? (
+      {remaining.length > 0 && (desk.hasTool ? (
         <>
           <p className="mt-1 text-base leading-snug italic">Slide the lamp or tap {remaining.length === 2 ? "either mark" : `the ${remaining[0].sign.toLowerCase()}`}.</p>
           <LampTrack desk={desk} />
@@ -117,10 +122,17 @@ export function LampFold({ desk, guidedMode }: { desk: LedgerDesk; guidedMode: b
       ) : (
         <p className="mt-1 text-base leading-snug italic">
           {remaining.length === 2 ? "Two marks lie under the soot." : `The ${remaining[0].sign.toLowerCase()} is still faint.`}
-          {guidedMode && " Take the oil lamp to read the ink."}
+          {guidedMode && " Ask the lamp keeper to light the fold, or take the oil lamp."}
         </p>
       ))}
       <div aria-live="polite">
+        {!desk.hasPage && (
+          <p className="mt-2 text-base leading-snug [overflow-wrap:anywhere]">
+            {reader
+              ? <>The ink appears in <bdi>{desk.state.players[reader].name}</bdi>’s gate log. Ask them to pin each passage.</>
+              : "The ink stays visible in the gate log. Anyone who takes the log can pin the passages."}
+          </p>
+        )}
         {folds.map(({ mark, sign, ledger }) => marks?.[mark] && (
           <article key={mark} className="pt-3 text-[17px] leading-snug">
             <h4 className="mb-1 font-bold text-[#812d25]">{sign}{guidedMode && ` · Ledger ${ledger}`}</h4>

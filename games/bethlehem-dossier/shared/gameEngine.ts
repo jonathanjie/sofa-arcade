@@ -10,6 +10,7 @@ import {
   validateTwist
 } from "./validation";
 import { cipherFor, evidenceFor, nextWatch } from "./casebook";
+import { bullBearing, readingFor } from "./tableEvidence";
 import { checkRoute } from "./patrols";
 
 export const DEFAULT_DURATION_MS = 55 * 60 * 1000;
@@ -291,7 +292,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
         act1Solved: true,
         act1PinnedBy: signers.join(" & "),
         phase: "ACT_2_DOSSIER",
-        lastCaption: state.table ? `Both reports identify ${result.genuine}. Pick up a clue and a tool from the shared table.` : `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
+        lastCaption: state.table ? `Both reports identify ${result.genuine}. Share a reading or open a ledger to investigate.` : `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
       },
       feedback: { ...feedback, message: `${result.genuine} matches both reports. The ledgers are open.` },
       sfx: "pin"
@@ -299,7 +300,10 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   }
 
   if (msg.type === "PIN_FINDING") {
-    const res = validateTrayPin(msg.tray, msg.code, msg.evidence, state.astrolabeRotationDeg, evidenceFor(state));
+    const reading = state.table && readingFor(state, msg);
+    // A signed sighting captures the ring position before another clerk moves it.
+    const bearing = reading && msg.tray === "B" ? reading.evidence : bullBearing(state);
+    const res = validateTrayPin(msg.tray, msg.code, msg.evidence, bearing, evidenceFor(state));
     if (!res.ok) {
       return {
         state,
@@ -316,6 +320,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
         label: res.label!,
         evidence: msg.evidence,
         pinnedBy: actor,
+        ...(reading && { readBy: reading.by }),
         pinnedAt: now
       }
     };
@@ -525,6 +530,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
           nextPinned[t] = {
             tray: t,
             code: findings[t].code,
+            evidence: findings[t].evidence,
             label: findings[t].label,
             pinnedBy: "Courier Dispatch",
             pinnedAt: now

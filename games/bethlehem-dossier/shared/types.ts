@@ -1,3 +1,5 @@
+import type { DispatchAction, DispatchWork } from "./dispatchWork";
+import type { RoadAction, RoadId, RoadWork } from "./roadWork";
 import type { CaseMaterial } from "./projection";
 import type { TableState, TableAction } from "./tableTypes";
 import type { TableWork, WorkAction } from "./tableWork";
@@ -43,6 +45,7 @@ export interface PinnedFinding {
   label: string;
   evidence?: number;
   pinnedBy: string;
+  readBy?: string;
   pinnedAt: number;
 }
 
@@ -66,6 +69,10 @@ export interface RoomState {
   /** Absent for classic tables, including rooms created before the opt-in. */
   table?: TableState;
   tableWork?: TableWork;
+  dispatchWork?: DispatchWork;
+  roadWork?: RoadWork;
+  /** Set when the case opens. Late arrivals never alter the evidence. */
+  damagedRoll?: boolean;
   reportAuthors?: Partial<Record<Slip, string>>;
   /** Rooms created before the alternate ledgers have no version marker. */
   casebookVersion?: 1;
@@ -127,6 +134,8 @@ export type HostAction =
 export type ClientMessage =
   | TableAction
   | WorkAction
+  | DispatchAction
+  | RoadAction
   | { type: "JOIN_ROOM"; playerId: string; name: string; role: "host" | "player" }
   | { type: "RENAME_PLAYER"; playerId: string; name: string }
   | { type: "HOST_KICK_PLAYER"; targetPlayerId: string; targetJoinedAt?: number }
@@ -142,7 +151,7 @@ export type ClientMessage =
   | { type: "PIN_FINDING"; playerId: string; tray: TrayId; code: string; evidence: number }
   | { type: "SUBMIT_TWIST"; playerId: string; phrase: string }
   | { type: "SUBMIT_MAGI"; playerId: string; road: string; signal: string }
-  | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[]; escort?: RecordId }
+  | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[]; escort?: RecordId; letter?: RoadId }
   | { type: "SUBMIT_GIFT_SEAL"; playerId: string; gold: number; frankincense: number; myrrh: number }
   | { type: "LOG_HINT_USED"; playerId: string; stage: string; tier: 1 | 2 | 3 }
   | { type: "HOST_COMMAND"; action: HostAction };

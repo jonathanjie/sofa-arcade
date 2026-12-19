@@ -6,10 +6,11 @@ import {
 } from "../../shared/tableTypes";
 import { PAIRS as pairs } from "../../shared/tableWork";
 import type { RoomState, TrayId } from "../../shared/types";
+import { NextLead } from "./NextLead";
 import type { Send } from "../lib/roomClient";
 import { DeskDialog } from "./DeskDialog";
 import { TrayEmblemIcon, UiActionIcon } from "./art/PhoneAssets";
-import { PortersAppeal } from "./PortersAppeal";
+import { InquiryLink } from "./Inquiries";
 import { SharedNotes } from "./SharedTableNotes";
 import { RidgeSurvey, TrayA } from "./trays/TrayA";
 import { NightWatches, TrayB } from "./trays/TrayB";
@@ -33,8 +34,9 @@ function clerk(state: RoomState, id: string) {
 
 export function heldTray(state: RoomState, playerId: string) {
   if (!state.table) return;
-  const item = heldItem(state.table, playerId, "clue") ?? heldItem(state.table, playerId, "tool");
-  return trays.find(tray => pairs[tray].some(id => id === item));
+  const clue = heldItem(state.table, playerId, "clue");
+  const tool = heldItem(state.table, playerId, "tool");
+  return trays.find(tray => pairs[tray][0] === clue) ?? trays.find(tray => pairs[tray][1] === tool);
 }
 
 function RecipientList({ state, table, playerId, send, item, close }: Hands & { item: ItemId; close: () => void }) {
@@ -191,9 +193,9 @@ function Catalogue({ state, table, playerId, send, held, guidedMode = true }: Ha
               <p>{held.length
                 ? multiple ? "Swap for a free item. To ask another clerk, return yours first."
                   : "Swap to a new page or tool. Your readings stay with the ledger."
-                : multiple ? "Pin a slip for everyone to read, or pair a ledger with a tool to log a finding."
+                : multiple ? "Take a page to file a finding or a tool to share a reading. You can also use both."
                   : "Pin a slip to keep it in your notes. Pair a ledger with its tool to log a finding."}</p>
-              <h3>Loose slips</h3>
+              <div className="flex items-center justify-between"><h3>Loose slips</h3><InquiryLink /></div>
               {references()}
               <h3>{guidedMode ? "Ledgers & tools" : "Ledgers"}</h3>
               <div className={guidedMode ? undefined : "table-ledgers"}>
@@ -241,7 +243,7 @@ function Catalogue({ state, table, playerId, send, held, guidedMode = true }: Ha
         </div>
       )}
       {!showAll && missing && !guidedMode && (
-        <p className="text-base italic">{held.length === 2 ? "This tool doesn’t fit the ledger." : "Open the table to pair a ledger with its tool."}</p>
+        <p className="text-base italic">{held.length === 2 ? "You can use these separately." : "Use a signed reading or pair a ledger with its tool."}</p>
       )}
       {!showAll && logged && (
         <p className="flex items-center gap-2 text-lg leading-tight text-[#EDCF93]">
@@ -269,49 +271,66 @@ export function ItemTable({ state, playerId, send, children, guidedMode, petitio
   );
 }
 
-export function SharedTable({ state, playerId, send, guidedMode = true, error }: Props & { error?: string }) {
+export function SharedTable({ state, playerId, send, guidedMode = true, openArchive }: Props & {
+  openArchive: (cache: boolean) => void;
+}) {
   const { table, pinnedFindings } = state;
   if (!table) return null;
-  const tray = heldTray(state, playerId);
   const clue = heldItem(table, playerId, "clue");
   const tool = heldItem(table, playerId, "tool");
-  const paired = !!(tray && clue && pairs[tray][1] === tool);
   const book = evidenceFor(state);
-  const finding = tray && pinnedFindings[tray];
-  const props = {
-    guidedMode, finding, solved: !!finding, readOnly: !paired,
-    desk: { send, work: state.tableWork, paired },
-    onPin: (code: string, evidence: number) => {
-      if (tray && paired) send({ type: "PIN_FINDING", tray, code, evidence });
-    }
-  };
+  const base = { send, work: state.tableWork, state, playerId };
+  const slipDesk = { ...base, paired: false, hasPage: false, hasTool: false };
+
+  // A tool keeps working beside an unrelated page. Keep the page mounted
+  // across tool transfers so the reader's unfinished deduction stays put.
+  function deskFor(tray: TrayId) {
+    const [page, instrument] = pairs[tray];
+    const hasPage = clue === page;
+    const hasTool = tool === instrument;
+    if (!hasPage && !hasTool) return null;
+    const finding = pinnedFindings[tray];
+    const props = {
+      guidedMode, finding, solved: !!finding, readOnly: false,
+      desk: { ...base, paired: hasPage && hasTool, hasPage, hasTool },
+      onPin: (code: string, evidence: number) => {
+        if (hasPage) send({ type: "PIN_FINDING", tray, code, evidence });
+      }
+    };
+    const owner = hasPage ? page : instrument;
+    return (
+      <div key={owner + table!.items[owner].gen} data-desk={tray}>
+        {tray === "A" && <TrayA book={book} {...props} />}
+        {tray === "B" && (
+          <TrayB {...props} rotation={state.astrolabeRotationDeg}
+            onStepAstrolabe={step => send({ type: "STEP_ASTROLABE", step })}
+            onRotateAstrolabe={rotationDeg => send({ type: "SET_ASTROLABE_ROTATION", rotationDeg })}
+            onProjectBearing={bearingDeg => send({ type: "PROJECT_BEARING", bearingDeg })} />
+        )}
+        {tray === "C" && <TrayC book={book} {...props} />}
+        {tray === "D" && <TrayD book={book} scales={state.material?.scales} {...props} />}
+      </div>
+    );
+  }
+  const suggest = guidedMode && !clue && !tool && Object.keys(state.players).length >= 3;
   return (
-    <ItemTable state={state} playerId={playerId} send={send} guidedMode={guidedMode}
-      petition={<PortersAppeal state={state} send={send} error={error} guidedMode={guidedMode} />}>
+    <ItemTable state={state} playerId={playerId} send={send} guidedMode={guidedMode} petition={
+      suggest ? <NextLead state={state} playerId={playerId} send={send} openArchive={openArchive} /> : undefined
+    }>
       <SharedNotes state={state} />
-      {/* Keep marks in the margins and a cracked wax seal while this clerk
-          holds the page, even if someone briefly borrows the instrument. */}
-      {clue && (
-        <div key={`${clue}-${table.items[clue].gen}`}>
-          {clue === "survey" && <RidgeSurvey book={book} guidedMode={guidedMode} desk={props.desk} />}
-          {clue === "tariff" && <SilverTariff book={book} guidedMode={guidedMode} desk={props.desk} />}
-          {clue === "hours" && <NightWatches guidedMode={guidedMode} desk={props.desk} />}
+      {clue && slips.some(id => id === clue) && (
+        <div key={clue + table.items[clue].gen}>
+          {clue === "survey" && <RidgeSurvey book={book} guidedMode={guidedMode} desk={slipDesk} />}
+          {clue === "tariff" && <SilverTariff book={book} guidedMode={guidedMode} desk={slipDesk} />}
+          {clue === "hours" && <NightWatches guidedMode={guidedMode} desk={slipDesk} />}
           {clue === "witness" && (
             <div className="folio-sheet p-4">
-              <WitnessAccount book={book} desk={props.desk} />
+              <WitnessAccount book={book} desk={slipDesk} />
             </div>
           )}
-          {tray === "A" && <TrayA book={book} {...props} />}
-          {tray === "B" && (
-            <TrayB key={paired ? "ring" : "chart"} {...props} rotation={state.astrolabeRotationDeg}
-              onStepAstrolabe={step => send({ type: "STEP_ASTROLABE", step })}
-              onRotateAstrolabe={rotationDeg => send({ type: "SET_ASTROLABE_ROTATION", rotationDeg })}
-              onProjectBearing={bearingDeg => send({ type: "PROJECT_BEARING", bearingDeg })} />
-          )}
-          {tray === "C" && <TrayC book={book} {...props} />}
-          {tray === "D" && <TrayD book={book} {...props} />}
         </div>
       )}
+      {trays.map(deskFor)}
     </ItemTable>
   );
 }

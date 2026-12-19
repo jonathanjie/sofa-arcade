@@ -1,3 +1,4 @@
+import { useInquiries } from "./Inquiries";
 import { useState } from "react";
 import type { RoomState } from "../../shared/types";
 import type { Weighing } from "../../shared/tableWork";
@@ -43,9 +44,10 @@ function showError(node: HTMLParagraphElement | null) {
 
 // Drafts stay on this phone. An arriving slip never changes either selection.
 export function PortersAppeal({ state, send, error, guidedMode }: Props) {
-  const [open, setOpen] = useState(false);
+  const { active, show } = useInquiries();
+  const open = active === "appeal";
   const [submitted, setSubmitted] = useState(false);
-  const close = () => { setOpen(false); setSubmitted(false); };
+  const close = () => { show(null); setSubmitted(false); };
   const [release, setRelease] = useState("");
   const [detain, setDetain] = useState("");
   const { notes, weighings, appeal } = state.tableWork!;
@@ -53,17 +55,19 @@ export function PortersAppeal({ state, send, error, guidedMode }: Props) {
   const slips = Object.values(weighings ?? {});
   const ready = rule && slips.length >= 2;
   const last = Object.keys(state.pinnedFindings).length === 3;
+  const atCipher = state.phase === "TWIST_CIPHER";
   const options = slips.map(({ id, seal }) => (
     <option key={id} value={id}>{porterFor(id)} · {seal}</option>
   ));
   return (
     <>
       <button type="button" className="appeal-ribbon" data-open-appeal aria-haspopup="dialog"
-        onClick={() => setOpen(true)}>
+        onClick={() => show("appeal")}>
         <WaxSeal wax={appeal ? "Forest" : "Crimson"} glyph={appeal ? "Check" : "Star-8"} className="size-11 shrink-0" />
         <span>The Porter’s Appeal
           <em>{appeal ? porterFor(appeal.release) + " went free"
-            : last ? "Optional · closes at the next finding"
+            : atCipher ? "Last call · sign before the seal breaks"
+            : last && !ready ? "Gather evidence before the next finding"
             : ready ? "Compare the evidence · open to all"
             : "Optional · anyone can take the case"}</em>
         </span>
@@ -127,11 +131,14 @@ export function PortersAppeal({ state, send, error, guidedMode }: Props) {
                     </button>
                   </form>
                 )}
-                {slips.length < 6 && (
+                {!atCipher && slips.length < 6 && (
                   <p className="appeal-hint">{slips.length < 2 ? "Two signed weighings needed. " : "Need more weighings? "}
                     Balance chests and pin the readings from the manifest.</p>
                 )}
-                <p className="appeal-deadline">Optional · closes with the fourth finding</p>
+                {atCipher && <p className="appeal-hint">The gate clerk has closed the ledgers. If no pair fits, the petition can go unsigned.</p>}
+                <p className="appeal-deadline">{atCipher || ready
+                  ? "Optional · sign before the red seal breaks"
+                  : "Optional · gather evidence before the fourth finding"}</p>
               </>
             )}
           </article>

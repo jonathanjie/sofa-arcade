@@ -1,0 +1,87 @@
+/* A rubbing laid on the blue cloth, with the clerk's place marked in ochre. */
+.ink-ribbon {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  padding: .35rem .6rem;
+  text-align: left;
+  border-block: 1px solid #f0ca804d;
+  color: #fff0d1;
+  font: 600 1.125rem/1.1 var(--font-serif);
+  background: linear-gradient(90deg,#192d3f,#0c1a2c);
+}
+.ink-ribbon > span { flex: 1; }
+.ink-ribbon em { color: #efc680; display: block; font: italic 1rem/1.15 var(--font-serif); }
+.ink-ribbon, .ink-sheet button { touch-action: manipulation; }
+.ink-sheet { --stamp: #8c291c; }
+.ink-sheet h2 { font-size: 1.625rem; margin-bottom: .25rem; }
+.ink-sheet h3 { color: #85361f; font: 700 1.125rem/1.25 var(--font-serif); margin-block: 1rem .35rem; }
+.ink-sheet blockquote { border-left: 2px solid #8a4d24; padding-left: .7rem; }
+.ink-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 .75rem; margin-top: .5rem; }
+.ink-line {
+  width: 100%;
+  min-height: 46px;
+  text-align: left;
+  color: #402918;
+  border-top: 1px solid #78532c70;
+  line-height: 1.1;
+  padding: .4rem .2rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .15rem .35rem;
+}
+.ink-grid .ink-line { display: block; font-size: 1rem; }
+.ink-line[data-lead] { background: linear-gradient(to right,#d6932e3d,transparent); border-left: 3px solid #a24f18; padding-left: .35rem; }
+.ink-grid .ink-line em { display: block; color: #1b503f; }
+.ink-sheet button.ink-line:active { background: #d7b279; }
+.ink-signed { margin-top: 1rem; color: #174633; }
+.ink-signed strong { font-size: 1.3rem; line-height: 1.15; }
+.ink-foot { margin-top: .7rem; font-size: 1rem; font-style: italic; }
+.ink-sheet p[role=alert] { font-weight: 700; color: #82271c; margin-top: .5rem; }
+.ink-lost { color: #8e3820; font-style: italic; }
+.ink-loss {
+  display: inline-block;
+  width: 4.5em;
+  height: .8em;
+  color: transparent;
+  background: repeating-linear-gradient(155deg,#ae793d38 0 3px,#88532266 3px 4px);
+  clip-path: polygon(0 8%,95% 0,100% 74%,96% 90%,7% 100%,2% 78%,5% 60%);
+}
+.ink-smudge {
+  display: block;
+  position: relative;
+  aspect-ratio: 1;
+}
+.ink-smudge::after {
+  content: "";
+  position: absolute;
+  inset: 21%;
+  border-radius: 50%;
+  background: repeating-linear-gradient(135deg,#edd09e 0 4px,#d3ac72 5px 6px);
+  box-shadow: 0 1px 4px #231112bb inset;
+}
+.ink-rubbing {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  background: repeating-linear-gradient(154deg,#86613477 0 1.5px,transparent 2px 5px),#dfc594;
+  clip-path: polygon(0 38%,11% 20%,26% 6%,44% 14%,60% 2%,82% 9%,98% 27%,92% 48%,100% 66%,83% 84%,59% 98%,36% 91%,15% 98%,5% 72%);
+}
+.ink-rubbing::after {
+  content: "?";
+  border: 3px double #7c5432;
+  display: grid;
+  place-items: center;
+  width: 74%;
+  height: 74%;
+  border-radius: 50%;
+  background: #ead5a9;
+  font: 700 1.5em/1 var(--font-serif);
+  color: #85492c;
+  transform: rotate(-8deg);
+}

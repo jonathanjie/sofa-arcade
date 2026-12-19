@@ -170,7 +170,7 @@ export function LedgerBoard({ state, justPinned, justCleared }: Props) {
       <div className="ledger-heading">
         <div>
           <h2>The four ledgers</h2>
-          <p>{state.table ? `${sealed} of 4 sealed. Pair a ledger with its tool.` : sealed
+          <p>{state.table ? `${sealed} of 4 sealed. Share a reading or file it.` : sealed
             ? `${sealed} of 4 sealed. Read your clues aloud before you change desks.`
             : "Take a desk on your phone. Read your clues aloud."}</p>
         </div>

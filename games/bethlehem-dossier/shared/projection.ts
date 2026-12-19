@@ -1,4 +1,5 @@
-import { PAIRS } from "./tableWork";
+import { projectDispatches } from "./dispatchWork";
+import { GUILD_FOLIOS, PAIRS, guildMark } from "./tableWork";
 import { assignedSlip } from "./puzzleData";
 import { evidenceFor, dispatchesFor, cipherFor, type Casebook } from "./casebook";
 import { ledgerHint } from "./hints";
@@ -10,6 +11,8 @@ export interface CaseMaterial {
   dispatches: ReturnType<typeof dispatchesFor>;
   cipher: ReturnType<typeof cipherFor>;
   hints: Record<string, string>;
+  guildSign?: ReturnType<typeof guildMark>;
+  scales?: { id: string; gross: number }[];
 }
 
 // Public packets, patrols and archive extracts retain their original windows.
@@ -41,17 +44,21 @@ export function materialFor(game: RoomState, viewer?: string): CaseMaterial {
   const manifest = desks && held("manifest");
   const census = desks && held("census");
   const gates = desks && held("log");
+  const roll = census && game.damagedRoll && !game.tableWork?.census
+    ? book.census.map(row => GUILD_FOLIOS.includes(row.folio) ? { ...row, trade: "" } : row)
+    : book.census;
   return {
     book: {
       edition: book.edition, title: book.title, numeral: book.numeral,
       survey: (desks && held("survey")) || later ? book.survey : 0,
       arrival: later ? book.arrival : 0,
       rate: desks && held("tariff") ? book.rate : 0,
-      census: census ? book.census : [],
+      census: census ? roll : [],
       gates: gates ? book.gates : archive
         ? book.gates.filter(row => row.lamp === "Tallow Lamp")
           .map(({ lamp, hour }) => ({ lamp, hour, id: "", zone: "", bedding: "", animal: "" })) : [],
-      chests: manifest || (escape && viewer) ? book.chests : archive
+      chests: manifest && !held("scales") ? book.chests.map(row => ({ ...row, gross: 0 }))
+        : manifest || (escape && viewer) ? book.chests : archive
         ? book.chests.map(({ id, gift, category, net }) => ({ id, gift, category, net, gross: 0, seal: "" })) : [],
       roads: escape ? book.roads : [],
       slip: {
@@ -60,7 +67,12 @@ export function materialFor(game: RoomState, viewer?: string): CaseMaterial {
         wax: wax ? book.slip.wax : "", glyph: wax ? book.slip.glyph : ""
       }
     },
-    dispatches: dispatch && (!viewer || game.table) ? dispatchesFor(game) : [],
+    ...(desks && game.table && viewer && {
+      guildSign: guildMark(GUILD_FOLIOS.indexOf(book.census.find(row => row.trade === "Stonemason")!.folio), book.edition)
+    }),
+    ...(desks && game.table && held("scales") && { scales: book.chests.map(({ id, gross }) => ({ id, gross })) }),
+    dispatches: dispatch && (!viewer || game.table)
+      ? game.dispatchWork ? projectDispatches(game) : dispatchesFor(game) : [],
     cipher: cipher ? cipherFor(game) : { order: [], ciphertext: "" },
     hints
   };

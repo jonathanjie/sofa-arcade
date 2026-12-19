@@ -10,6 +10,7 @@ import { UiActionIcon, GiftChestIcon } from "../art/PhoneAssets";
 interface Props {
   desk?: LedgerDesk;
   book: Casebook;
+  scales?: { id: string; gross: number }[];
   readOnly: boolean;
   solved: boolean;
   finding?: PinnedFinding;
@@ -236,34 +237,51 @@ function ShareWeight({ desk, chest }: { desk: LedgerDesk; chest: Casebook["chest
   );
 }
 
-export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
+export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, finding, guidedMode, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
   const [weights, setCounterWeight] = useState(0);
   const [localMeasurements, setLocalMeasurements] = useState<Record<string, number>>({});
   // Shared readings only enter the manifest when the host has accepted
   // the balance. Rebalancing after a failed request must send it again.
-  const measuredGross = desk ? desk.work?.measured ?? {} : localMeasurements;
+  const hasManifest = !desk || desk.hasPage;
+  const operator = !!desk && !desk.hasPage;
+  // A paired clerk can pin a complete weighing without first sending a
+  // separate reading. Keep those chests checked when the scales move.
+  const sent = new Map<string, { evidence: number; by: string; fromManifest?: boolean }>();
+  for (const slip of Object.values(desk?.work?.weighings ?? {})) {
+    sent.set(slip.id, { evidence: slip.gross, by: slip.by, fromManifest: true });
+  }
+  for (const reading of desk?.work?.readings ?? []) {
+    if (reading.tray === "D" && reading.chest) sent.set(reading.chest, reading);
+  }
+  const measuredGross = (id: string) => operator ? sent.get(id)?.evidence
+    : desk ? desk.work?.measured[id] : localMeasurements[id];
   const [selectedSeal, setSelectedSeal] = useState("");
 
   const pans = useRef<HTMLDivElement>(null);
   const chestButton = useRef<HTMLButtonElement>(null);
-  const editable = !readOnly && !solved;
+  const editable = !readOnly && !solved && hasManifest;
   // Filing D settles the escort seal. A clerk may still gather evidence
   // for the separate appeal while the other ledgers are open.
-  const canWeigh = editable || !!desk?.paired;
+  const canWeigh = desk ? desk.hasTool && !readOnly : editable;
   const recordedChest = book.chests.find(c => c.seal === finding?.code);
   const recordedGross = finding?.evidence ?? recordedChest?.gross;
+  // A separate instrument receives the balance for each chest, never the
+  // escort seals or the intercepted memo from a colleague's manifest.
   const activeChest = canWeigh ? book.chests.find(c => c.id === weighedId) : recordedChest;
+  const expectedWeight = operator ? scales?.find(c => c.id === weighedId)?.gross : activeChest?.gross;
+  const signed = activeChest && sent.get(activeChest.id);
   const counterWeight = canWeigh ? weights : recordedGross ?? weights;
 
   const selectedChest = book.chests.find(c => c.seal === selectedSeal);
-  const selectedGross = selectedChest ? measuredGross[selectedChest.id] ?? null : null;
+  const selectedGross = selectedChest && (!desk || desk.paired || sent.has(selectedChest.id))
+    ? measuredGross(selectedChest.id) ?? null : null;
 
   const selectChest = (id: string) => {
     sfx.play("chest");
     setWeighedId(id);
-    setCounterWeight(measuredGross[id] ?? 0);
+    setCounterWeight(measuredGross(id) ?? 0);
     // The six-row manifest can fill the screen. Bring the pans into reach
     // once React has mounted them, without scrolling a second time on a tap.
     requestAnimationFrame(() => {
@@ -275,10 +293,10 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
   const applyCounter = (nextWeight: number) => {
     if (!activeChest) return;
     setCounterWeight(nextWeight);
-    if (nextWeight === activeChest.gross) {
+    if (nextWeight === expectedWeight) {
       sfx.play("balance");
       if (!desk) setLocalMeasurements(prev => ({ ...prev, [activeChest.id]: nextWeight }));
-      else if (measuredGross[activeChest.id] !== nextWeight) {
+      else if (desk.paired && measuredGross(activeChest.id) !== nextWeight) {
         desk.send({ type: "TABLE_WEIGH", chest: activeChest.id, weight: nextWeight });
       }
     } else {
@@ -286,15 +304,15 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
     }
   };
 
-  const isBalanced = activeChest ? counterWeight === activeChest.gross : false;
-  const diff = activeChest ? activeChest.gross - counterWeight : 0;
+  const isBalanced = expectedWeight === counterWeight;
+  const diff = expectedWeight === undefined ? 0 : expectedWeight - counterWeight;
   const beamAngle = activeChest ? Math.max(-14, Math.min(14, -diff * 1.4)) : 0;
   const weightBlocks = Math.min(6, Math.max(0, Math.ceil(counterWeight / 4)));
 
   return (
     <div className="space-y-4">
       {/* 3-Tap Crimson Wax Seal */}
-      <div className="folio-sheet p-4 font-serif">
+      {hasManifest && <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">Intercepted palace memo</h3>
         {peelStage < 3 && !solved ? (
           <div className="mt-3 text-center">
@@ -323,20 +341,24 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
             customs tare{guidedMode && " in Ledger C"} and log the suspect chest’s <strong>escort seal</strong>.&quot;
           </p>
         )}
-      </div>
+      </div>}
 
       {/* Caravan Chests + Brass Balance Scale */}
       <div className="desk-plate p-4 font-serif">
-        <h3 className="text-xl font-bold leading-tight">{desk && !desk.paired ? "Caravan chests" : "Quartermaster’s balance"}</h3>
+        <h3 className="text-xl font-bold leading-tight">{desk && !canWeigh ? "Caravan chests" : "Quartermaster’s balance"}</h3>
         <p className="mt-2 text-base leading-snug text-[#EFE3C8]">
-          {solved && !desk ? finding?.label : desk && !desk.paired ? "The manifest lists declared net weights. Take the scales to weigh each chest." : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
+          {solved && !desk ? finding?.label
+            : operator ? "Ask the manifest reader which chests to weigh. Balance each one, then send its loaded weight to the table."
+            : desk && !canWeigh ? "Compare the signed weights below with the declared cargo. Ask the scales keeper to weigh another chest, or take the scales."
+            : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
         </p>
         {desk && !desk.work?.appeal && <p className="mt-2 text-base italic leading-snug text-[#edca88]">
-          Pin two weighings for the porter before the fourth finding.
+          {operator ? "The manifest reader can pin your readings for the appeal." : "Pin two weighings for the porter before the fourth finding."}
         </p>}
         <div className="mt-3 divide-y divide-[#d5b068]/25">
           {book.chests.map((c) => {
-            const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly && !desk ? undefined : measuredGross[c.id];
+            const reading = sent.get(c.id);
+            const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly && !desk ? undefined : measuredGross(c.id);
             const tare = knownGross !== undefined ? knownGross - c.net : null;
             return (
               <div key={c.id}>
@@ -359,18 +381,21 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                     <div className="min-w-0 flex-1">
                       <div className="flex justify-between text-[15px] leading-snug text-[#e5bf7c] tabular-nums">
                         <span>{c.id}{desk && " · " + porterFor(c.id)}</span>
-                        <span>{c.seal}</span>
+                        {hasManifest && <span>{c.seal}</span>}
                       </div>
                       <p className="text-base font-bold leading-tight text-[#F3E8CE]">{c.gift}</p>
-                      <dl className="mt-1 flex flex-wrap justify-between gap-x-2 text-sm leading-tight text-[#dfcfb2] tabular-nums">
+                      {hasManifest && <dl className="mt-1 flex flex-wrap justify-between gap-x-2 text-sm leading-tight text-[#dfcfb2] tabular-nums">
                         <div className="flex gap-1"><dt>Net</dt><dd>{c.net}m</dd></div>
                         <div className="flex gap-1"><dt>Gross</dt><dd>{knownGross !== undefined ? `${knownGross}m` : "—"}</dd></div>
                         <div className="flex gap-1"><dt>Tare</dt><dd>{tare !== null ? `${tare}m` : "—"}</dd></div>
-                      </dl>
+                      </dl>}
+                      {reading && (operator || !reading.fromManifest) && <p className="mt-1 text-base leading-snug italic text-[#edca88] [overflow-wrap:anywhere]">
+                        {reading.evidence}m loaded · <bdi>{reading.by}</bdi>
+                      </p>}
                     </div>
                   </div>
                 </button>
-                {desk && (!desk.paired || c.id !== activeChest?.id) && (
+                {desk?.hasPage && (!desk.paired || c.id !== activeChest?.id) && (
                   <ShareWeight desk={desk} chest={c} />
                 )}
               </div>
@@ -379,7 +404,7 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
         </div>
 
         {/* Two-Pan Brass Balance Scale */}
-        {activeChest && (!desk || desk.paired) && (
+        {activeChest && (!desk || desk.hasTool) && (
           <div ref={pans} role="group" aria-label={`Balance for ${activeChest.id}`} tabIndex={-1}
             className="scroll-mt-28 scroll-mb-4 border-t border-[#d5b068]/35 pt-4">
             <div className="space-y-1 text-center leading-snug">
@@ -391,7 +416,7 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                 className={`text-base tabular-nums ${isBalanced ? "font-bold text-[#edca88]" : "italic text-[#dfcfb2]"}`}
               >
                 {isBalanced
-                  ? `Balanced · Gross ${counterWeight}m · Tare ${counterWeight - activeChest.net}m`
+                  ? `Balanced · Gross ${counterWeight}m` + (operator ? "" : ` · Tare ${counterWeight - activeChest.net}m`)
                   : `${counterWeight}m · ${diff > 0 ? "Add weight" : "Remove weight"}`}
               </p>
             </div>
@@ -436,7 +461,15 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
             )}
             {desk && (
               <div className="min-h-12">
-                <ShareWeight desk={desk} chest={activeChest} />
+                {operator ? (
+                  <button type="button" className="table-pin text-[#edca88]" data-send-weight={activeChest.id}
+                    disabled={!isBalanced || !!signed}
+                    onClick={() => desk.send({ type: "TABLE_READING", tray: "D", chest: activeChest.id, evidence: counterWeight })}>
+                    <UiActionIcon name={signed ? "verifiedStamp" : "pinTack"} className="size-5 shrink-0" />
+                    {signed ? <span>{signed.evidence}m sent by <bdi>{signed.by}</bdi></span>
+                      : isBalanced ? `Send ${counterWeight}m to the table` : "Level the pans to send a weight"}
+                  </button>
+                ) : <ShareWeight desk={desk} chest={activeChest} />}
               </div>
             )}
           </div>
@@ -452,6 +485,7 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
           onSelect={setSelectedSeal}
           evidence={selectedGross}
           reading={selectedGross !== null ? `Recorded gross · ${selectedGross} minas`
+            : desk && !desk.hasTool ? "Use a signed weight or pin a saved weighing above."
             : selectedChest ? `Balance ${selectedChest.id} to record its gross weight.`
             : "Choose the seal of a chest you have balanced."}
           onPin={onPin}

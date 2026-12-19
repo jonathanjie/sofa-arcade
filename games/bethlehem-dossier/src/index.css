@@ -1,6 +1,9 @@
 @import "tailwindcss" source(none);
 @import "./shared-table.css";
 @import "./appeal.css";
+@import "./dispatch.css";
+@import "./roads.css";
+@import "./star-desk.css";
 @source "./**/*.tsx";
 
 @theme {

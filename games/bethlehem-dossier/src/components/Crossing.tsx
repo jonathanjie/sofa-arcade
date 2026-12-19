@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { RecordId, RoomState } from "../../shared/types";
 import { evidenceFor } from "../lib/evidence";
 import { STORY_DECKS } from "../../shared/puzzleData";
+import { POST, ROADS } from "../../shared/roadRoster";
+import { addressed } from "./RoadDesk";
 import { escortRoad } from "../../shared/patrols";
 import { DeskDialog } from "./DeskDialog";
 import { DawnCrossing } from "./art/DawnCrossing";
@@ -27,12 +29,31 @@ export function isArrival(state: RoomState) {
 
 export function RoadNotes({ state }: { state: RoomState }) {
   const { watch, escort, pathLocked, navigator } = state.escapeState;
+  const { drafts, letter } = state.roadWork ?? {};
   const records = (["shelter", "cache"] as RecordId[]).filter(key => state.archive?.[key]);
   if (pathLocked) return (
     <p className="text-lg">
       {navigator ? <><bdi className="font-semibold text-[#F6C573]">{navigator}</bdi> plotted the road. </> : "The road is marked. "}
       {escort ? passes[escort].credit + "." : "The family travels on its own."}
+      {letter && <strong className="text-[#F6C573]"> Letter sealed · {POST[letter].name}</strong>}
     </p>
+  );
+  if (drafts) return (
+    <ol className="grid grid-cols-3 divide-x divide-[#D89B2B]/40 text-lg leading-tight" data-road-board>
+      {ROADS.map(id => {
+        const draft = drafts[id];
+        const guide = draft?.guide?.value;
+        const pass = guide === "cache" || guide === "shelter" ? guide : undefined;
+        return (
+          <li key={id}>
+            <strong className="text-[#F6C573]">{POST[id].name}</strong>
+            {" · "}{draft?.trail ? draft.trail.value.replace("-", " → ") : "Stops unknown"}
+            {pass && <> · {passes[pass].name}{state.archive?.[pass] ? " ✓" : ""}</>}
+            {addressed(draft) ? <em> · Letter ready</em> : <> · {Object.keys(draft ?? {}).length}/4</>}
+          </li>
+        );
+      })}
+    </ol>
   );
   if (!records.length) return <p className="text-lg italic">A safe house or a load of grain could earn you a guide. Check the Archive on your phone.</p>;
   return (
@@ -68,7 +89,7 @@ export function Arrival({ state, crossing, previous, next }: {
       </article>
       <div className="mt-3 flex items-center justify-between gap-4 font-serif text-lg">
         <button type="button" onClick={previous} className="min-h-11 px-2 text-[#F1C77B]">← Previous</button>
-        <p className="italic">{state.table ? "Six witnesses sent letters. Open any of them on your phone." : "Open the letters on your phones and read them to one another."}</p>
+        <p className="italic">{state.roadWork?.letter ? "Your letter reached the " + POST[state.roadWork.letter].name.toLowerCase() + ". Open the reply on your phone." : state.table ? "Six witnesses sent letters. Open any of them on your phone." : "Open the letters on your phones and read them to one another."}</p>
         <button type="button" onClick={next} className="min-h-11 px-2 font-semibold text-[#F1C77B]">Story &amp; history →</button>
       </div>
     </section>
@@ -113,6 +134,34 @@ function witnesses(crossing: Crossing, state: RoomState) {
 
 type LetterProps = { crossing: Crossing; state: RoomState; seat: number; name: string };
 
+function RoadReply({ state }: { state: RoomState }) {
+  const road = state.roadWork?.letter;
+  const draft = road && state.roadWork?.drafts?.[road];
+  if (!road || !draft?.trail || !draft.recipient) return null;
+  const text = {
+    wadi: "I ran the riverbed back to Marisa with your warning inside my sleeve. The last family left the caves before I had my breath back. A little girl came back for her doll.",
+    coast: "I caught the caravan while the lead camel was still kneeling. By the time the harbour gates slammed shut, all I could see was the last cart turning inland.",
+    well: state.tableWork?.appeal
+      ? "I read the weighing aloud to the magistrate. He sent for the guard. Tomorrow every porter can ask to see the scales."
+      : "The magistrate read your account at the well. When the other porters saw him put down his cup and listen, they came forward one by one."
+  };
+  return (
+    <aside className="folio-sheet my-3 px-4 py-3" data-road-letter={road}>
+      <h3 className="flex items-center gap-2 text-xl font-semibold text-[#18504a]">
+        <WaxSeal wax="Forest" glyph="Crescent" className="size-9 shrink-0" /> A reply from {POST[road].name}
+      </h3>
+      <p className="mt-2 text-lg italic leading-snug">{text[road]}</p>
+      <p className="mt-1 text-right text-base">— {draft.recipient.value}, {POST[road].at}</p>
+      <p className="mt-2 border-t border-[#65422c]/40 pt-2 text-base leading-tight text-[#663e1b] [overflow-wrap:anywhere]">
+        {draft.trail.value.replace("-", " → ")} ·{" "}
+        {draft.trail.by === draft.recipient.by
+          ? <>Addressed by <bdi>{draft.trail.by}</bdi></>
+          : <>Stops traced by <bdi>{draft.trail.by}</bdi> · Recipient found by <bdi>{draft.recipient.by}</bdi></>}
+      </p>
+    </aside>
+  );
+}
+
 // A packet is a public record of this crossing. Keep the reader's position
 // on this phone, independent of how many seats are occupied.
 export function LetterPacket({ crossing, state, name }: Omit<LetterProps, "seat">) {
@@ -123,6 +172,7 @@ export function LetterPacket({ crossing, state, name }: Omit<LetterProps, "seat"
   return (
     <section className="mx-auto max-w-sm font-serif" aria-labelledby="letter-packet">
       <h2 id="letter-packet" className="mb-3 text-center text-2xl font-semibold">{crossing.title}</h2>
+      <RoadReply state={state} />
       <div className="folio-sheet overflow-hidden">
         <img className="aspect-[3.5] w-full object-cover" src="/assets/bethlehem-dossier/comic-08-dawn-egypt.webp" alt="Crossing into Egypt" />
         <h3 className="mx-4 mt-4 flex items-baseline justify-between gap-2">

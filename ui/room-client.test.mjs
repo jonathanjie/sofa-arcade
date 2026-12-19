@@ -302,7 +302,7 @@ test('group phone refreshes presence and receives only its own submission feedba
   let revision = 1;
   const c = client(t, {
     initialRoom: group(1), playerId: 'p1', groupGameId,
-    onRoom: room => updates.push(room), onFeedback: value => messages.push(value),
+    onRoom: room => updates.push(room), onFeedback: (value, source) => messages.push({ value, source }),
     fetcher: async () => json({ ...group(++revision), feedback: {playerId: revision === 2 ? 'p1' : 'p2', ok: false, message: 'Try again.'} }),
   });
   c.receive(group(1, false));
@@ -311,7 +311,7 @@ test('group phone refreshes presence and receives only its own submission feedba
   const action = { type: 'SUBMIT_ACT1', matchId: 'match-one', phaseId: 'council-one' };
   await c.submit(action);
   await c.submit(action);
-  assert.deepEqual(messages, [{ ok: false, message: 'Try again.' }]);
+  assert.deepEqual(messages, [{ value: { ok: false, message: 'Try again.' }, source: 'SUBMIT_ACT1' }]);
   assert.ok(updates.every(room => !('feedback' in room)));
 });
 

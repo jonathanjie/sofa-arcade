@@ -12,7 +12,8 @@ interface Props {
   state: RoomState;
   send: Send;
   open: boolean;
-  preferCache: boolean;
+  record: RecordId;
+  setRecord: (id: RecordId) => void;
   onClose: () => void;
 }
 
@@ -335,8 +336,7 @@ function ReliefCache({ send, evidence }: PuzzleProps) {
   );
 }
 
-export function ArchiveDesk({ preferCache, state, send, open, onClose }: Props) {
-  const [record, setRecord] = useState<RecordId>(() => (preferCache || state.archive?.shelter) && !state.archive?.cache ? "cache" : "shelter");
+export function ArchiveDesk({ record, setRecord, state, send, open, onClose }: Props) {
   const close = useRef<HTMLButtonElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const restored = state.archive?.[record];

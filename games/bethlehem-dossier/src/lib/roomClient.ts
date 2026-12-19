@@ -11,7 +11,7 @@ const TOKEN = /^[A-Za-z0-9_-]{24,128}$/;
 type Command<T> = T extends { type: "JOIN_ROOM" } ? never : Omit<T, "playerId">;
 type Action = Command<ClientMessage>;
 export type Send = (action: Action) => void;
-export type Feedback = { ok: boolean; message: string };
+export type Feedback = { ok: boolean; message: string; source?: Action["type"] };
 export type Projection = { matchId: string; phaseId: string; game: RoomState };
 type Room = { code: string; gameId: string; state: Projection; players: Record<string, { connected: boolean }> };
 type Session = { token: string; playerId: string };
@@ -32,7 +32,7 @@ export type Platform = {
   }): () => void;
   createRoomClient(options: {
     code: string; token: string; playerId: string; groupGameId: string;
-    initialRoom: Room; onRoom(room: Room): void; onFeedback(value: Feedback): void;
+    initialRoom: Room; onRoom(room: Room): void; onFeedback(value: Feedback, source?: Action["type"]): void;
   }): Client;
 };
 
@@ -167,7 +167,7 @@ export function connectCase(platform: Platform, route: Request, events: {
         projection = next.state;
         events.onRoom(next.state, playerId);
       },
-      onFeedback: events.onFeedback
+      onFeedback: (value, source) => events.onFeedback({ ...value, source })
     });
     client = commands;
     // Only a visible phone can keep items. A connected event stream or a
@@ -260,7 +260,7 @@ export function connectCase(platform: Platform, route: Request, events: {
         if ((error as {code?: string}).code === "unconfirmed_action") {
           try { await client?.reconnect(); return; } catch { /* Keep the original message. */ }
         }
-        if (!closed) events.onFeedback({ ok: false, message: error instanceof Error ? error.message : "Check the board and try again." });
+        if (!closed) events.onFeedback({ ok: false, source: action.type, message: error instanceof Error ? error.message : "Check the board and try again." });
       }
     }
   };

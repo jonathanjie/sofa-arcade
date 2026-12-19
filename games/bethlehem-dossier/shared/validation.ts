@@ -40,15 +40,15 @@ export function validateReport(slip: Slip, dispatchIds: string[], state: RoomSta
 }
 
 const evidencePrompts = {
-  A: "Recheck your abacus against the moneychanger’s stamp in Ledger D.",
-  B: "Sight TA-2 with the ring aligned to the ridge on Ledger A. The beacon must sit on that bearing.",
+  A: "Recheck the abacus against the moneychanger’s silver tariff.",
+  B: "Align the Lion with the ridge. Check the beacon at the Bull’s bearing.",
   C: "Mark the arrival hour on the watch strip. Allow time for the walk after the sighting.",
   D: "Balance the chest bearing that seal. Compare its empty weight to the customs note in Ledger C."
 };
 
-export function validateTrayPin(tray: TrayId, code: string, evidence: number, rotation: number, book: Casebook) {
+export function validateTrayPin(tray: TrayId, code: string, evidence: number, bearing: number, book: Casebook) {
   const meta = findingsFor(book)[tray];
-  const aligned = tray !== "B" || evidence === (rotation + 30) % 360;
+  const aligned = tray !== "B" || evidence === bearing;
   return code === meta.code && evidence === meta.evidence && aligned
     ? { ok: true, message: `Logged · ${meta.label}`, label: meta.label }
     : { ok: false, message: evidencePrompts[tray] };

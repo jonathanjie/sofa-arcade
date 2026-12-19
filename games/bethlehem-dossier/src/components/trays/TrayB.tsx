@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import { ASTROLABE_BEACONS, HEBREW_WATCHES, ZODIAC_HOUSES } from "../../../shared/puzzleData";
 import type { PinnedFinding } from "../../../shared/types";
+import { OpenRoll } from "../StarDesk";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
+import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
 
 interface Props {
@@ -72,7 +74,7 @@ const RETE_TRACERY = Array.from({ length: 24 }, (_, i) => onFace(i % 2 === 0 ? 5
   .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
   .join(" ");
 
-const AstrolabeFace: React.FC<{ rotation: number; isDragging: boolean }> = ({ rotation, isDragging }) => (
+const AstrolabeFace: React.FC<{ rotation: number; isDragging: boolean; shared: boolean }> = ({ rotation, isDragging, shared }) => (
   <>
     <defs>
       <linearGradient id="astro-brass" x1="0" y1="0" x2=".55" y2="1">
@@ -106,12 +108,13 @@ const AstrolabeFace: React.FC<{ rotation: number; isDragging: boolean }> = ({ ro
       const label = onFace(134, b.deg);
       return (
         <g key={b.deg}>
-          <text x={label.x} y={label.y - 3} textAnchor="middle" fill="#2b1b13" fontSize="9.8" fontWeight="bold">
+          <text x={label.x} y={label.y + (shared ? 4 : -3)} textAnchor="middle" fill="#2b1b13"
+            fontSize={shared ? "11.5" : "9.8"} fontWeight="bold">
             {b.deg}°
           </text>
-          <text x={label.x} y={label.y + 6} textAnchor="middle" fill="#382218" fontSize="8.8" fontWeight="bold">
+          {!shared && <text x={label.x} y={label.y + 6} textAnchor="middle" fill="#382218" fontSize="8.8" fontWeight="bold">
             {b.code}
-          </text>
+          </text>}
         </g>
       );
     })}
@@ -151,12 +154,18 @@ const AstrolabeFace: React.FC<{ rotation: number; isDragging: boolean }> = ({ ro
               stroke="#060D18"
               strokeWidth="0.6"
             />
-            <text x={label.x} y={label.y - 3} textAnchor="middle" dominantBaseline="middle" fill="#F4E7CE" fontSize="9.6" fontWeight="bold">
-              {z.code}
-            </text>
-            <text x={label.x} y={label.y + 6} textAnchor="middle" dominantBaseline="middle" fill="#DFCFAF" fontSize="8.3">
-              {z.name}
-            </text>
+            <g style={shared ? {
+              transformOrigin: `${label.x}px ${label.y}px`,
+              transform: `rotate(${-rotation}deg)`,
+              transition: isDragging ? "none" : "transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1)"
+            } : undefined}>
+              <text x={label.x} y={label.y - 3} textAnchor="middle" dominantBaseline="middle" fill="#F4E7CE" fontSize="9.6" fontWeight="bold">
+                {z.code}
+              </text>
+              <text x={label.x} y={label.y + 6} textAnchor="middle" dominantBaseline="middle" fill="#DFCFAF" fontSize="8.3">
+                {z.name}
+              </text>
+            </g>
           </g>
         );
       })}
@@ -234,16 +243,23 @@ export const TrayB: React.FC<Props> = ({
 }) => {
   const [flippedBack, setFlippedBack] = useState(false);
   const [selectedBeacon, setSelectedBeacon] = useState("");
+  const [signed, setSigned] = useState<number | null>(null);
+  const hasTool = !desk || desk.hasTool;
+  const hasPage = !desk || desk.hasPage;
   // Preview a relative turn locally. Commit just one snapped reading on
   // release so a finger sweep cannot fill the room's network queue.
   const [drag, setDrag] = useState<{ start: number; offset: number; angle: number } | null>(null);
   // A handoff or flip may unmount the captured face before pointer-up.
   // Discard that preview instead of displaying it as the host’s bearing.
-  if (drag && (readOnly || solved || flippedBack)) setDrag(null);
+  if (drag && (!hasTool || readOnly || solved || flippedBack)) setDrag(null);
   const loggedBearing = finding?.evidence ?? ASTROLABE_BEACONS.find(beacon => beacon.code === finding?.code)?.deg;
   const ring = loggedBearing !== undefined ? normalizeDeg(loggedBearing - 30) : drag?.angle ?? rotation;
   const ta2Az = normalizeDeg(30 + ring);
   const le5Az = normalizeDeg(120 + ring);
+  const evidence = signed ?? (hasTool && rotation !== 0 && !drag ? ta2Az : null);
+  const reading = signed !== null ? `Signed sighting · ${signed}°`
+    : !hasTool ? "Use a signed sighting or take the astrolabe."
+    : rotation === 0 ? "Turn the zodiac ring to take a sighting." : `TA-2 sighting · ${ta2Az}°`;
 
   // A tap is a relative step. The host applies it against the last committed
   // angle even when the previous tap is still travelling over the network.
@@ -275,7 +291,7 @@ export const TrayB: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {(!desk || desk.paired) && <div className="desk-plate p-3.5 font-serif">
+      {hasTool && <div className="desk-plate p-3.5 font-serif">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-xl font-bold leading-tight">
             {flippedBack ? "Night watches" : "Brass astrolabe"}
@@ -296,6 +312,10 @@ export const TrayB: React.FC<Props> = ({
           </button>}
         </div>
 
+        {!hasPage && !solved && <p className="mb-2 text-base text-[#e4d4b9]">
+          Ask the chart reader which house to set on the ridge. Pin the sighting for them to use.
+        </p>}
+
         {!flippedBack ? (
           <div className="flex flex-col items-center">
             <svg
@@ -313,12 +333,12 @@ export const TrayB: React.FC<Props> = ({
               }}
               onLostPointerCapture={() => setDrag(null)}
             >
-              <AstrolabeFace rotation={displayRotation} isDragging={!!drag} />
+              <AstrolabeFace rotation={displayRotation} isDragging={!!drag} shared={!!desk} />
             </svg>
 
             <div role="status" className="mt-4 grid w-full grid-cols-2 divide-x divide-[#d6b474]/40 text-center text-lg font-bold leading-tight text-[#edd095] tabular-nums">
-              <span>LE-5 · {le5Az}°</span>
-              <span>TA-2 · {ta2Az}°</span>
+              <span>{desk ? "Lion" : "LE-5"} · {le5Az}°</span>
+              <span>{desk ? "Bull" : "TA-2"} · {ta2Az}°</span>
             </div>
 
             {!readOnly && !solved && (
@@ -339,7 +359,11 @@ export const TrayB: React.FC<Props> = ({
                 >
                   +15° CW<span aria-hidden="true"> ↷</span>
                 </button>
-                <button
+                {desk ? (
+                  <div className="col-span-2">
+                    <ShareReading desk={desk} tray="B" evidence={ta2Az} disabled={!!drag} />
+                  </div>
+                ) : <button
                   type="button"
                   onClick={() => onProjectBearing(ta2Az)}
                   disabled={!!drag}
@@ -347,7 +371,7 @@ export const TrayB: React.FC<Props> = ({
                   className="brass-btn col-span-2 min-h-11 px-3 py-2"
                 >
                   Pulse beacon sighting
-                </button>
+                </button>}
               </div>
             )}
           </div>
@@ -356,30 +380,59 @@ export const TrayB: React.FC<Props> = ({
         )}
       </div>}
 
-      <div className="folio-sheet p-4 font-serif">
+      {hasPage && <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">Scroll of the scepter</h3>
-        <p className="mt-2 text-base leading-snug">
+        {desk ? (
+          <>
+            <p className="mt-2 text-lg leading-snug italic">
+              “Set the mane above the cairn. From there, a quarter turn against the sun,
+              read the sign between the horns.”
+            </p>
+            <svg viewBox="0 0 260 64" role="img"
+              aria-label="A horned bull on the left and a lion on the right, joined by an arc pointing counterclockwise"
+              className="mx-auto w-full max-w-72" fill="none" stroke="#7e3325" strokeWidth="1.75"
+              strokeLinecap="round" strokeLinejoin="round">
+              <g transform="translate(37 30)">
+                <path d="M-11-6Q-30-4-29-24Q-23-11-8-14L0-12L8-14Q23-11 29-24Q30-4 11-6
+                  M-10-6Q-17-10-23-4L-10 2L-5 17Q0 21 5 17L10 2L23-4Q17-10 10-6L8-12M-10-6L-8-12" />
+                <path d="M-7-4L-3-2M7-4L3-2M-5 11Q0 9 5 11M-3 14H-2M2 14H3"/>
+              </g>
+              <path d="M178 46Q130-12 82 46L94 43M82 46L83 34" strokeDasharray="3 3" />
+              <path d="M130 30L132 37L139 39L132 41L130 48L128 41L121 39L128 37Z" fill="#7e3325"/>
+              <g transform="translate(222 29)">
+                <path d="M-19-11L-11-20L-8-17L0-24L7-18L11-20L20-9L18-1L24 5L20 16L15 13L8 23L6 19L0 27L-6 19L-8 23L-15 13L-20 16L-24 5L-18-1Z"/>
+                <path d="M-10-7Q-18-16-15-3L-12 8Q0 24 12 8L15-3Q18-16 10-7Q0-14-10-7
+                  M-8-3L-3-1L-2 4H2L3-1L8-3M-6 7Q-3 11 0 5Q3 11 6 7M-10 4L-17 2M10 4L17 2" />
+              </g>
+            </svg>
+            <p className="text-base leading-snug">
+              {guidedMode && "Ask the Ridge survey reader for the cairn bearing. "}
+              Look up the Bull’s sighting in the <OpenRoll sheet="register" />.
+            </p>
+          </>
+        ) : <p className="mt-2 text-base leading-snug">
           Turn the ring until <strong>LE-5 (Lion)</strong> meets the bearing of Bethlehem Ridge from Jerusalem
-          {guidedMode && <em>{desk ? " on the Ridge survey in Loose slips" : " on Ledger A’s survey"}</em>}. Sight <strong>90° counterclockwise</strong> from the Lion.
+          {guidedMode && <em> on Ledger A’s survey</em>}. Sight <strong>90° counterclockwise</strong> from the Lion.
           Read the beacon on the outer rim above <strong>TA-2 (Bull)</strong>.
-        </p>
-        {(!desk || desk.paired) && <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
+        </p>}
+        {(!desk || solved) && <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
           {solved ? finding?.label : "Leave the ring in place for the host to check. A pulse shares the sighting with the table."}
         </p>}
-      </div>
+      </div>}
 
-      {!solved && !readOnly && (
+      {hasPage && desk && !solved && <SignedReadings desk={desk} tray="B" choice={signed} onChoose={setSigned} />}
+      {hasPage && !solved && !readOnly && (
         <LedgerEntry
           label="Ridge beacon"
           code={selectedBeacon}
           onSelect={setSelectedBeacon}
-          evidence={rotation === 0 || drag ? null : ta2Az}
-          reading={rotation === 0 ? "Turn the zodiac ring to take a sighting." : `TA-2 sighting · ${ta2Az}°`}
+          evidence={evidence}
+          reading={reading}
           onPin={onPin}
         >
           {ASTROLABE_BEACONS.map((b) => (
             <option key={b.code} value={b.code}>
-              {b.code} ({b.deg}°)
+              {b.code}{!desk && ` (${b.deg}°)`}
             </option>
           ))}
         </LedgerEntry>

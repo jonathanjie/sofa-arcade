@@ -67,6 +67,19 @@ function Envelopes({ slip, send, shared }: { slip: Slip; send: Send; shared: boo
   );
 }
 
+// Worn seals retain any legible edge or impression. Never use a default
+// glyph in place of a missing mark.
+export function DispatchSeal({ wax, glyph, className }: { wax: string; glyph: string; className: string }) {
+  if (wax && glyph) return <WaxSeal wax={wax} glyph={glyph} className={className} />;
+  if (!wax && !glyph) return <span aria-hidden="true" className={"ink-rubbing " + className} />;
+  if (!wax) return <WaxSeal wax="Forest" glyph={glyph} className={"grayscale " + className} />;
+  return (
+    <span aria-hidden="true" className={"ink-smudge " + className}>
+      <WaxSeal wax={wax} glyph="Gate" className="size-full" />
+    </span>
+  );
+}
+
 // The outside of every packet is public. The instructions inside a slip
 // appear only while that slip is in this clerk's hand.
 function PacketFaces({ state }: { state: RoomState }) {
@@ -78,11 +91,11 @@ function PacketFaces({ state }: { state: RoomState }) {
           <li key={packet.id} className="flex items-center gap-2 py-2">
             <strong className="text-xl tabular-nums text-[#82271C]">{packet.id.slice(5)}</strong>
             <div className="min-w-0 flex-1">
-              <p>{packet.gate} · {packet.hour.replace(" (Night)", "")} · {packet.weight} drachmae</p>
-              <p className="italic">{packet.wax} wax · {packet.glyph === "Crescent" ? "crescent"
+              <p>{packet.gate || "Gate ?"} · {packet.hour.replace(" (Night)", "") || "Hora ?"} · {packet.weight || "?"} drachmae</p>
+              <p className="italic">{packet.wax || "?"} wax · {!packet.glyph ? "impression lost" : packet.glyph === "Crescent" ? "crescent"
                 : packet.glyph === "Star-6" ? "six-pointed star" : "eight-pointed star"}</p>
             </div>
-            <WaxSeal glyph={packet.glyph} wax={packet.wax} className="size-10 shrink-0" />
+            <DispatchSeal glyph={packet.glyph} wax={packet.wax} className="size-10 shrink-0" />
           </li>
         ))}
       </ol>
