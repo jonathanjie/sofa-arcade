@@ -704,3 +704,200 @@ test('Shared table lets a single phone investigate all three watches, read the a
     assert.equal(t.state.game.escapeState.watch, (watch + 1) % 3);
   }
 });
+
+test('One lobby choice sets the puzzle guidance for every seat, independent of the seating mode', () => {
+  const t = table();
+  const tv = () => engine.project(t.state, { role: 'host' }).game;
+  const phone = () => engine.project(t.state, { role: 'player', playerId: 'p1' }).game;
+  assert.equal(tv().guidance, 'ESCAPE_ROOM');
+  assert.equal(phone().table, undefined);
+  for (const action of ['GUIDED', 'ESCAPE_ROOM', 'MASTER_DETECTIVE']) {
+    const old = t.command({ type: 'HOST_COMMAND', action: 'START_GAME' });
+    assert.throws(() => t.send('p1', { type: 'HOST_COMMAND', action }), { code: 'invalid_action' });
+    t.host(action);
+    assert.throws(() => engine.apply(t.state, 'host', old, { now: 1001 }), { code: 'stale_phase' });
+    assert.equal(tv().guidance, action);
+    assert.equal(phone().guidance, action);
+  }
+  t.host('TOGGLE_TABLE');
+  t.host('NEXT_WATCH');
+  assert.equal(phone().guidance, 'MASTER_DETECTIVE');
+  t.open();
+  assert.equal(phone().dispatchWork.repairs.length, 4, 'A small master table still has torn packets');
+  assert.equal(tv().damagedRoll, true);
+  assert.throws(() => t.host('GUIDED'), { code: 'invalid_action' });
+  t.host('RESET_ROOM', { matchId: 'fresh' });
+  assert.equal(tv().guidance, 'MASTER_DETECTIVE');
+  assert.equal(phone().escapeState.watch, 2);
+  t.host('GUIDED');
+  t.open();
+  assert.equal(phone().dispatchWork.repairs.length, 0);
+  assert.equal(tv().damagedRoll, false);
+  const old = structuredClone(t.state);
+  delete old.game.guidance;
+  const legacy = resume(old);
+  legacy.host('RESET_ROOM', { matchId: 'again' });
+  assert.equal(legacy.state.game.guidance, 'GUIDED');
+});
+
+test('Private steps respect report assignments, pause, the current act and seat replacement', () => {
+  const t = table();
+  const read = playerId => engine.project(t.state, playerId ? { role: 'player', playerId } : { role: 'host' }).game;
+  const hint = { type: 'LOG_HINT_USED', stage: 'GATE', tier: 1 };
+  const invalid = { code: 'invalid_action' };
+  assert.throws(() => t.send('p1', hint), invalid);
+  t.host('START_GAME');
+  assert.throws(() => t.send('p1', hint), invalid);
+  t.host('STORY_DISMISS');
+  for (const stage of ['WAX', 'CIPHER', 'TRAY_A', 'ACCUSE', 'SHELTER', 'TRACE_0', 'SIGNAL', 'GIFTS', 'ROUTE']) {
+    assert.throws(() => t.send('p1', { ...hint, stage }), invalid);
+  }
+  for (const invalidAction of [{ tier: 4 }, { tier: 0 }, { tier: 1.5 }, { stage: 'TRACE_8' },
+    { stage: 'TRAY_E' }, { stage: '__proto__' }, { stage: 'REPAIR_10' }, { playerId: 'p2' }, { text: 'spoiler' }]) {
+    assert.throws(() => t.command({ ...hint, ...invalidAction }), invalid);
+  }
+  t.send('p1', hint);
+  assert.doesNotMatch(read('p1').material.hints['GATE-1'], /53|68/);
+  assert.deepEqual(read('p2').material.hints, {});
+  assert.deepEqual(read().material.hints, {});
+  for (const viewer of [read(), read('p1'), read('p2')]) {
+    assert.equal(viewer.hintReads, undefined);
+    assert.equal(viewer.openedHints, undefined);
+  }
+  t.host('TOGGLE_PAUSE');
+  assert.deepEqual(read('p1').material.hints, {});
+  assert.throws(() => t.send('p1', hint), invalid);
+  t.host('TOGGLE_PAUSE');
+  t.send('p1', { ...hint, tier: 3 });
+  assert.deepEqual(Object.keys(read('p1').material.hints), ['GATE-3']);
+  assert.doesNotMatch(read('p1').material.hints['GATE-3'], /Crimson|Star-8/);
+  t.send('host', { type: 'HOST_KICK_PLAYER', targetPlayerId: 'p1' });
+  const replacement = engine.join(t.state, 'p1', 'New clerk', 1200);
+  assert.equal(replacement.game.hintReads?.p1, undefined);
+  assert.deepEqual(engine.project(replacement, { role: 'player', playerId: 'p1' }).game.material.hints, {});
+});
+
+test('All three casebooks can be completed from the private worked answers through normal controls', () => {
+  const t = table();
+  for (const [watch, expected] of rotas.entries()) {
+    function rescue(stage, playerId = 'p1') {
+      const messages = [];
+      for (const tier of [1, 2, 3]) {
+        const { timerEndsAt, phase, lastCaption } = t.state.game;
+        t.send(playerId, { type: 'LOG_HINT_USED', stage, tier });
+        const projection = engine.project(t.state, { role: 'player', playerId }).game;
+        assert.equal(projection.timerEndsAt, timerEndsAt);
+        assert.equal(projection.phase, phase);
+        assert.equal(projection.lastCaption, lastCaption);
+        assert.deepEqual(Object.keys(projection.material.hints), [stage + '-' + tier]);
+        const step = projection.material.hints[stage + '-' + tier];
+        assert.ok(step?.length > 15, stage);
+        assert.doesNotMatch(step, /undefined|NaN/);
+        messages.push(step);
+      }
+      assert.equal(new Set(messages).size, 3);
+      return messages[2];
+    }
+    t.open();
+    for (const [slip, actor] of [['gate', 'p1'], ['wax', 'p2']]) {
+      const answer = rescue(slip.toUpperCase(), actor);
+      const dispatchIds = answer.match(/\d{2}/g).slice(0, 2).map(id => 'DISP-' + id);
+      assert.deepEqual(dispatchIds, expected[slip]);
+      assert.ok(t.send(actor, { type: 'SUBMIT_ACT1', slip, dispatchIds }).ok);
+    }
+    const shelter = rescue('SHELTER').match(/Palm|Reed|Jar|Dove/g).map(name => name[0]).join('');
+    assert.ok(t.send('p1', restore('shelter', shelter)).ok);
+    const cache = [...rescue('CACHE').matchAll(/(\d) & (\d)/g)].map(m => m[1] + m[2]).join('');
+    assert.ok(t.send('p1', restore('cache', cache)).ok);
+    for (const [tray, [code, evidence]] of Object.entries(expected.ledgers)) {
+      t.send('p1', claim(tray));
+      const text = rescue('TRAY_' + tray);
+      const entry = text.match(/(?:CAVE|[FBM])-\d\d/)[0];
+      assert.equal(entry, code);
+      const reading = tray === 'A' ? Number(text.match(/24 ÷ (\d+)/)[1])
+        : tray === 'B' ? Number(text.match(/Bull (\d+)°/)[1])
+        : tray === 'C' ? 4 + text.match(/gives Hora (VI+)/)[1].length
+        : Number(text.match(/weighs (\d+) −/)[1]);
+      assert.equal(reading, evidence);
+      if (tray === 'B') t.send('p1', { type: 'SET_ASTROLABE_ROTATION', rotationDeg: reading - 30 });
+      assert.ok(t.send('p1', pin(tray, entry, reading)).ok);
+    }
+    t.host('STORY_DISMISS');
+    const settings = [...rescue('CIPHER').matchAll(/→ (\d)/g)].map(m => Number(m[1]));
+    assert.deepEqual(settings, expected.key);
+    turnDials(t, settings);
+    assert.ok(t.send('p1', { type: 'SUBMIT_TWIST', phrase: 'SEIZE CHILD AT DAWN' }).ok);
+    t.host('STORY_DISMISS');
+    const pathNodes = rescue('ROUTE').match(/N\d ·/g).map(m => m.slice(0, 2));
+    assert.deepEqual(pathNodes, expected.clear);
+    assert.ok(t.send('p1', { type: 'SUBMIT_ESCAPE_PATH', pathNodes }).ok);
+    const signal = rescue('SIGNAL');
+    const road = signal.match(/RD-\d/)[0];
+    const flame = signal.match(/AMBER|VIOLET/)[0];
+    const pulse = signal.match(/Pulse (\d\d)/)[1];
+    assert.ok(t.send('p1', { type: 'SUBMIT_MAGI', road, signal: flame + '-' + pulse }).ok);
+    t.host('STORY_DISMISS');
+    const [gold, frankincense, myrrh] = [...rescue('GIFTS').matchAll(/= (\d+)/g)].map(m => Number(m[1]));
+    assert.ok(t.send('p1', { type: 'SUBMIT_GIFT_SEAL', gold, frankincense, myrrh }).ok);
+    assert.equal(t.state.game.phase, 'DEBRIEF_HISTORICITY');
+    assert.equal(t.state.game.hintsUsedCount, 36);
+    t.host('RESET_ROOM', { matchId: 'hint-test-' + watch });
+    assert.equal(t.state.game.hintsUsedCount, 0);
+    assert.equal(t.state.game.hintReads, undefined);
+  }
+});
+
+test('The visible evidence leaves one solution per ledger and Archive case on each watch', () => {
+  // Solve from the printed constraints independently of scoring and hints.
+  function permutations(items) {
+    if (!items.length) return [[]];
+    return items.flatMap(item => permutations(items.filter(other => other !== item)).map(rest => [item, ...rest]));
+  }
+  const t = table();
+  for (const [watch, expected] of rotas.entries()) {
+    t.open();
+    const forSeat = playerId => engine.project(t.state, { role: 'player', playerId }).game.material.book;
+    const packets = engine.project(t.state, { role: 'host' }).game.material.dispatches;
+    const gate = forSeat('p1').slip;
+    const wax = forSeat('p2').slip;
+    const arrived = packets.filter(p => p.gate === gate.gate && p.hour === gate.hour + ' (Night)' && p.weight === gate.weight);
+    const stamped = packets.filter(p => p.wax === wax.wax && p.glyph === wax.glyph);
+    assert.deepEqual(arrived.filter(p => stamped.includes(p)).map(p => p.id), [expected.genuine]);
+    for (const [slip, matches] of [['gate', arrived], ['wax', stamped]]) {
+      assert.equal(matches.length, 2);
+      assert.ok(t.send(slip === 'gate' ? 'p1' : 'p2', { type: 'SUBMIT_ACT1', slip, dispatchIds: matches.map(p => p.id) }).ok);
+    }
+
+    const { rate, survey, census, gates, chests } = forSeat('p1');
+    const { A, B, C, D } = expected.ledgers;
+    const families = census.filter(c => c.origin === 'Nazareth' && c.trade === 'Carpenter');
+    const debt = families.filter(c => c.arrears === 24 / rate + ' Tyrian Shekels');
+    assert.ok(debt.length >= 2, 'the tariff alone should still leave a plausible decoy');
+    assert.deepEqual(debt.filter(c => c.zone.startsWith('Zone S')).map(c => c.folio), [A[0]]);
+    assert.equal(survey - 90, B[1]);
+    const stalls = gates.filter(g => g.lamp === 'Olive-Oil Lantern' && g.bedding === 'Barley Straw' &&
+      g.animal === 'Grey Donkey (Unbranded)');
+    assert.ok(stalls.length >= 2, 'the witness description should still require a time');
+    const arrival = ['Hora VIII', 'Hora VII', 'Hora VI'][watch];
+    assert.deepEqual(stalls.filter(row => row.hour === arrival).map(g => g.id), [C[0]]);
+    const overweight = chests.filter(c => c.gross - c.net > (c.category === 'Gold' ? 6 : 4));
+    assert.deepEqual(overweight.map(c => [c.seal, c.gross]), [D]);
+
+    const roster = permutations(['P', 'J', 'R', 'D']).filter(order => {
+      const [p, j, r, d] = ['P', 'J', 'R', 'D'].map(name => order.indexOf(name));
+      if (watch === 0) return j === p + 2 && (d === 0 || d === 3) && r < d;
+      if (watch === 1) return d < p && p < j && Math.abs(j - r) === 1 && Math.abs(p - r) === 2;
+      return j === 3 - p && d >= 2 && r === j + 1;
+    });
+    assert.equal(roster.length, 1);
+    assert.deepEqual(gates.filter(g => g.lamp === 'Tallow Lamp').map(g => g.hour), ['Hora VI']);
+    const key = roster[0][1 + [1, -1, 2][watch]]; // Middle Watch starts at V.
+    assert.equal(roster[0].join('') + key, expected.archive.shelter);
+    const stores = permutations(chests).filter(([a, b, c, d, e, f]) =>
+      a.id < b.id && c.id < d.id && e.id < f.id &&
+      (a.gift === 'Myrrh Oil' || b.gift === 'Myrrh Oil') && c.category !== 'Gold' && d.category !== 'Gold' &&
+      a.net + b.net === c.net + d.net && c.net + d.net === e.net + f.net);
+    assert.deepEqual(stores.map(all => all.map(c => c.id.slice(-1)).join('')), [expected.archive.cache]);
+    t.host('RESET_ROOM', { matchId: 'printed-' + watch });
+  }
+});

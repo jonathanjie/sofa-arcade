@@ -1,3 +1,4 @@
+import { HintButton } from "./HintDesk";
 import { Folio, Leaf, TurnTo } from "./Folio";
 import { useInquiries } from "./Inquiries";
 import { useState } from "react";
@@ -79,6 +80,7 @@ export function PortersAppeal({ state, send, error, guidedMode }: Props) {
         <DeskDialog label="The Porter’s Appeal" className="folio-sheet field-book appeal-sheet" onClose={close}>
           <header>
             <h2>The Porter’s Appeal</h2>
+            <HintButton topic="APPEAL" />
             <button type="button" onClick={close}>Close</button>
           </header>
           <Folio name="Petition" hand={appeal ? "settled" : "open"}
@@ -106,7 +108,7 @@ export function PortersAppeal({ state, send, error, guidedMode }: Props) {
                 <>
                   {!atCipher && slips.length < 6 && (
                     <p className="appeal-hint">{slips.length < 2 ? "Two signed weighings needed. " : "Need more weighings? "}
-                      Balance chests and pin the readings from the manifest.</p>
+                      {guidedMode ? "Balance chests and pin the readings from the manifest." : "Each slip needs a seal and a loaded weight."}</p>
                   )}
                   {atCipher && <p className="appeal-hint">The gate clerk has closed the ledgers. If no pair fits, the petition can go unsigned.</p>}
                   <p className="appeal-deadline">{atCipher || ready

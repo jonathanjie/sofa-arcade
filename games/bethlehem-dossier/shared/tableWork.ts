@@ -56,12 +56,27 @@ export type WorkAction =
 export const PAIRS: Record<TrayId, [ItemId, ItemId]> = {
   A: ["census", "abacus"], B: ["chart", "astrolabe"], C: ["log", "lamp"], D: ["manifest", "scales"]
 };
+// The TV and phone use the same independent tool shelf outside Guided.
+export const TOOL_ORDER: TrayId[] = ["B", "D", "A", "C"];
+
 const sources: Record<NoteId, ItemId> = {
   survey: "survey", tariff: "tariff", hours: "hours", witness: "witness", customs: "log", lodging: "log", tallow: "log"
 };
 
+const hintItems: Record<string, ItemId[]> = {
+  GATE: ["gate"], WAX: ["wax"],
+  TRAY_A: PAIRS.A, TRAY_B: PAIRS.B, TRAY_C: PAIRS.C, TRAY_D: PAIRS.D,
+  LAMP: PAIRS.C, SURVEY: ["survey"], TARIFF: ["tariff"], HOURS: ["hours"], WITNESS: ["witness"],
+  CIPHER: ["ring0", "ring1", "ring2", "ring3"], ROUTE: ["pencil"], SIGNAL: ["signal"], GIFTS: ["provisions"]
+};
+export function appealAvailable(game: RoomState) {
+  const work = game.tableWork;
+  return !!work && (game.phase === "ACT_2_DOSSIER" ||
+    (game.phase === "TWIST_CIPHER" && !!work.notes.customs && Object.keys(work.weighings ?? {}).length >= 2));
+}
+
 export function hintSources(stage: string) {
-  return PAIRS[stage.slice(-1) as TrayId];
+  return hintItems[stage] ?? [];
 }
 
 type Interaction = { type: string; stage?: string; tray?: TrayId; note?: NoteId; slip?: "gate" | "wax"; ring?: number };
@@ -93,9 +108,10 @@ export function requiredItems(command: Interaction, hands?: Grant[]): ItemId[] {
 export function withHands<T extends Interaction>({ game }: {game: RoomState}, actor: string, action: T): T & {hands?: Grant[]} {
   const table = game.table;
   if (!table) return action;
-  // A ledger or its instrument is sufficient to reveal a hint.
   if (action.type === "LOG_HINT_USED") {
-    const source = hintSources(action.stage!).find(id => table.items[id].owner === actor);
+    const sources = hintSources(action.stage!);
+    if (!sources.length) return action;
+    const source = sources.find(id => table.items[id].owner === actor);
     return { ...action, hands: source ? [grant(table, source)] : [] };
   }
   const required = requiredItems(action);

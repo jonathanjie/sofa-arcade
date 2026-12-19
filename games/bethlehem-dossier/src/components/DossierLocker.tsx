@@ -1,3 +1,4 @@
+import { guided } from "../../shared/guidance";
 import React from "react";
 import { passes, roadStory } from "../lib/roads";
 import { DeskDialog } from "./DeskDialog";
@@ -117,8 +118,8 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
                   </dt>
                   <dd>
                     {pin?.label ?? "Not yet filed"}
-                    {pin && tray === "A" && <p>Check the folio band at the first gate. The ridge lies at {book.survey}°.</p>}
-                    {pin && tray === "C" && <p>The family leaves N0 at this hour.</p>}
+                    {pin && tray === "A" && guided(state) && <p>Check the folio band at the first gate. The ridge lies at {book.survey}°.</p>}
+                    {pin && tray === "C" && guided(state) && <p>The family leaves N0 at this hour.</p>}
                   </dd>
                 </div>
               );

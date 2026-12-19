@@ -1,3 +1,4 @@
+import { guided } from "../../shared/guidance";
 import { useInquiries, type Inquiry } from "./Inquiries";
 import { useState } from "react";
 import { PAIRS } from "../../shared/tableWork";
@@ -72,7 +73,8 @@ export function NextLead({ state, playerId, send, openArchive }: {
     else show(lead.target);
   };
   const label = "item" in lead ? TABLE_ITEMS[lead.item].title : lead.title;
-  const question = "item" in lead && lead.item === "manifest" && state.pinnedFindings.D
+  const question = !guided(state) && "item" in lead ? (TABLE_ITEMS[lead.item].slot === "clue" ? "Available on the table" : "Free at the bench")
+    : "item" in lead && lead.item === "manifest" && state.pinnedFindings.D
     ? "Which weighings can you pin for the porters?" : lead.question;
   return (
     <aside className="table-lead" aria-label="A lead to follow">

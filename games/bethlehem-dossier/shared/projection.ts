@@ -1,9 +1,9 @@
 import { projectDispatches } from "./dispatchWork";
-import { GUILD_FOLIOS, PAIRS, guildMark } from "./tableWork";
+import { GUILD_FOLIOS, guildMark } from "./tableWork";
 import { assignedSlip } from "./puzzleData";
 import { evidenceFor, dispatchesFor, cipherFor, type Casebook } from "./casebook";
-import { ledgerHint } from "./hints";
-import type { RoomState, TrayId } from "./types";
+import { requestedHint } from "./hints";
+import type { RoomState } from "./types";
 import type { ItemId } from "./tableTypes";
 
 export interface CaseMaterial {
@@ -30,15 +30,7 @@ export function materialFor(game: RoomState, viewer?: string): CaseMaterial {
     ? assignedSlip(game, game.players[viewer]) : undefined;
   const gate = dispatch && held("gate") && assigned !== "wax";
   const wax = dispatch && held("wax") && assigned !== "gate";
-  const hints: Record<string, string> = {};
-  if (desks && viewer) {
-    for (const key of game.openedHints ?? []) {
-      const match = /^TRAY_([ABCD])-([123])$/.exec(key);
-      if (!match) continue;
-      const tray = match[1] as TrayId;
-      if (PAIRS[tray].some(held)) hints[key] = ledgerHint(tray, Number(match[2]) - 1, book, !!game.table);
-    }
-  }
+  const hints = requestedHint(game, viewer);
 
   const later = escape || game.phase === "DEBRIEF_HISTORICITY";
   const manifest = desks && held("manifest");

@@ -9,6 +9,7 @@
 @import "./lobby.css";
 @import "./night-watch.css";
 @import "./short-screen.css";
+@import "./guidance.css";
 @source "./**/*.tsx";
 
 @theme {

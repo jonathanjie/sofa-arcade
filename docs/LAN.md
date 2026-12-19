@@ -51,6 +51,8 @@ See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authori
 
 Choose **Party → The Bethlehem Dossier → Host on the TV**. Leave the TV in classic mode for 2–6 phones or enable **Shared table** for 1–16 phones before seating the group. Each phone scans the QR code or enters the six-character code under **Join a party**. Enter a clerk name and tap **Sit Down**. The host can cycle through **The Star Reader**, **The Linen Thread** and **The Clay Sparrow** with **Next watch**. Select **Open the Dossier** once the players are seated. Shared table can start with one phone. Compare phone clues out loud and watch the TV for the next step.
 
+**Puzzle guidance** starts at **Escape Room** in new rooms. The host can choose **Guided** for explicit directions or **Master Detective** for fewer clues before opening the case. This choice works with either seating arrangement and carries over to the next watch. Tap **Hint** on a phone for a private nudge, then ask to see how the clues connect. A worked answer requires a separate confirmation. The watch keeps running, with no hint penalty.
+
 On a phone, use **Practice** while everyone joins. Tap a page name or swipe across the paper. Tap your name for sound and player settings.
 
 **Shared table.** Each phone can hold one clue and one tool. Picking something up opens **My desk**. Each object has one holder. Tap **Table** to swap a held item for a free one or **Return** to set it down. Ask a holder for an occupied item, or offer yours to a player with a free hand. The other person has 20 seconds to accept. The Gate and Wax readers can tap **Packets** to compare and mark matches while others restore missing entries or investigate the copied seal.

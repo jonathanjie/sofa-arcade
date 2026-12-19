@@ -8,9 +8,9 @@ const folds = [
   { mark: "customs", sign: "Knot", ledger: "D" }
 ] as const;
 
-function Seal({ mark }: { mark: LampMark }) {
+export function FoldMark({ mark, label }: { mark: LampMark; label?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 48 40" fill="none" stroke="currentColor" strokeLinecap="round"
+    <svg role={label ? "img" : undefined} aria-label={label} aria-hidden={!label} viewBox="0 0 48 40" fill="none" stroke="currentColor" strokeLinecap="round"
       strokeLinejoin="round" className="h-10 w-12">
       {mark === "lodging" ? (
         <g strokeWidth="2">
@@ -81,7 +81,7 @@ function LampTrack({ desk }: { desk: LedgerDesk }) {
           className={`row-start-1 flex min-h-20 flex-col items-center justify-center font-bold text-[#723b1d] enabled:active:bg-[#b76c16]/15 focus-visible:outline-2 focus-visible:outline-offset-[-2px] disabled:text-[#8c291c] ${i ? "col-start-3" : "col-start-1"}`}
           aria-label={isLit(desk, mark) ? `${sign} revealed` : `Light the ${sign.toLowerCase()}`}
           onClick={event => reveal(mark, event.timeStamp)}>
-          <Seal mark={mark} />
+          <FoldMark mark={mark} />
           <span className={isLit(desk, mark) ? "line-through" : ""}>{sign}</span>
         </button>
       ))}
@@ -109,7 +109,7 @@ export function LampFold({ desk, guidedMode }: { desk: LedgerDesk; guidedMode: b
   const remaining = folds.filter(({ mark }) => !isLit(desk, mark));
   const reader = desk.state.table?.items.log.owner;
   return (
-    <section className="folio-sheet p-4 font-serif" aria-label="Gate log margin">
+    <section className="folio-sheet p-4 font-serif" aria-label={guidedMode || desk.hasPage || remaining.length < 2 ? "Gate log margin" : "Soot marks"}>
       <h3 className="flex items-baseline justify-between gap-2 text-xl leading-tight font-bold text-[#812d25]">
         Along the fold
         <small className="font-mono text-xs font-normal tracking-wide uppercase">{2 - remaining.length} of 2 lit</small>
@@ -121,6 +121,9 @@ export function LampFold({ desk, guidedMode }: { desk: LedgerDesk; guidedMode: b
         </>
       ) : (
         <p className="mt-1 text-base leading-snug italic">
+          {!guidedMode && <span className="faded-marks">
+            {remaining.map(({ sign, mark }) => <FoldMark key={mark} mark={mark} label={sign} />)}
+          </span>}
           {remaining.length === 2 ? "Two marks lie under the soot." : `The ${remaining[0].sign.toLowerCase()} is still faint.`}
           {guidedMode && " Ask the lamp keeper to light the fold, or take the oil lamp."}
         </p>
@@ -128,14 +131,14 @@ export function LampFold({ desk, guidedMode }: { desk: LedgerDesk; guidedMode: b
       <div aria-live="polite">
         {!desk.hasPage && (
           <p className="mt-2 text-base leading-snug [overflow-wrap:anywhere]">
-            {reader
+            {!guidedMode && remaining.length === 2 ? "“Carry this flame to the ink lost under soot.”" : reader
               ? <>The ink appears in <bdi>{desk.state.players[reader].name}</bdi>’s gate log. Ask them to pin each passage.</>
               : "The ink stays visible in the gate log. Anyone who takes the log can pin the passages."}
           </p>
         )}
         {folds.map(({ mark, sign, ledger }) => marks?.[mark] && (
           <article key={mark} className="pt-3 text-[17px] leading-snug">
-            <h4 className="mb-1 font-bold text-[#812d25]">{sign}{guidedMode && ` · Ledger ${ledger}`}</h4>
+            <h4 className="mb-1 flex items-center gap-2 font-bold text-[#812d25]">{!guidedMode && <FoldMark mark={mark} />}{sign}{guidedMode && ` · Ledger ${ledger}`}</h4>
             <p>{marks[mark]}</p>
             <PinNote desk={desk} note={mark} />
           </article>

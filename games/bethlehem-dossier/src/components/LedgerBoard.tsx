@@ -1,6 +1,7 @@
 import type { RoomState, TrayId } from "../../shared/types";
 import { TABLE_ITEMS } from "../../shared/tableTypes";
-import { PAIRS, type TableWork, type Weighing } from "../../shared/tableWork";
+import { guided } from "../../shared/guidance";
+import { PAIRS, TOOL_ORDER, type TableWork, type Weighing } from "../../shared/tableWork";
 import { porterFor } from "../lib/porters";
 import { BrassAstrolabe, LedgerTool, RecordSeal } from "./art/LedgerTools";
 import { holderName } from "./TableBoard";
@@ -54,7 +55,7 @@ function LooseSlips({ state }: { state: RoomState }) {
 
 function TableLeaf({ state, justPinned, tools }: Props & { tools?: boolean }) {
   // Keep the same row order as the index on the phones.
-  const rows: TrayId[] = ["A", "B", "C", "D"];
+  const rows: TrayId[] = tools && !guided(state) ? TOOL_ORDER : ["A", "B", "C", "D"];
   return (
     <section className="ledger-leaf" aria-label={tools ? "Tools" : "Clues"}>
       {rows.map(tray => {
@@ -91,7 +92,7 @@ function Receipt({ slip }: { slip?: Weighing }) {
   );
 }
 
-function AppealMargin({ work, justCleared }: { work: TableWork; justCleared?: boolean }) {
+function AppealMargin({ work, justCleared, showLinks }: { work: TableWork; justCleared?: boolean; showLinks: boolean }) {
   const { notes, appeal, weighings = {} } = work;
   const rule = notes.customs;
   // Show the two most recent public slips in posting order, never a hint
@@ -120,11 +121,11 @@ function AppealMargin({ work, justCleared }: { work: TableWork; justCleared?: bo
           <h4>Customs rule <bdi title={rule.by}>{rule.by}</bdi></h4>
           <p>{rule.text}</p>
         </div>
-      ) : <p className="ledger-blank">Pin the customs passage from the gate log.</p>}
+      ) : <p className="ledger-blank">{showLinks ? "Pin the customs passage from the gate log." : "Customs rule missing"}</p>}
       {pair.length ? <>
         <Receipt slip={pair[0]} />
         <Receipt slip={pair[1]} />
-      </> : <p className="ledger-blank ledger-await">Share two weighings from the manifest.<br />Anyone can make the case on a phone.</p>}
+      </> : <p className="ledger-blank ledger-await">{showLinks ? "Share two weighings from the manifest." : "Two signed weighings needed."}<br />Anyone can make the case on a phone.</p>}
     </section>
   );
 }
@@ -151,7 +152,7 @@ function Entry({ tray, state, justPinned }: Props & { tray: TrayId }) {
         ) : (
           <>
             <p className="ledger-hand">{holder ? `With ${holder.name}` : "Open"}</p>
-            <p>{entries[tray].cue}</p>
+            <p>{guided(state) ? entries[tray].cue : questions[tray]}</p>
           </>
         )}
       </div>
@@ -199,7 +200,7 @@ export function LedgerBoard({ state, justPinned, justCleared }: Props) {
           </>}
         </div>
       </div>
-      {state.table && state.tableWork && <AppealMargin work={state.tableWork} justCleared={justCleared} />}
+      {state.table && state.tableWork && <AppealMargin work={state.tableWork} showLinks={guided(state)} justCleared={justCleared} />}
     </section>
   );
 }

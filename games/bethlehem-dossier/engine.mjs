@@ -337,7 +337,7 @@ function admits(band, folio) {
   const number = Number(/^F-(\d+)$/.exec(folio)?.[1]);
   return Boolean(range && Number(range[1]) <= number && number <= Number(range[2]));
 }
-function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47", escort, departure = 8) {
+function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47", escort, departure = 8, guided2 = true) {
   const nodes = patrolNodes(watch, departure);
   const start = nodes.find((node) => node.layer === 0);
   const border = nodes.find((node) => !node.next.length);
@@ -356,12 +356,12 @@ function checkRoute(pathNodes, fogActive, watch = 0, folio = "F-47", escort, dep
       return { ok: false, message: `Follow a marked road out of ${current2.id}.` };
     }
     if (next.band && !admits(next.band, folio)) {
-      return { ok: false, message: `${next.id} refused folio ${folio}. Match Ledger A to the band at the first gate.` };
+      return { ok: false, message: `${next.id} refused folio ${folio}.` + (guided2 ? " Match Ledger A to the band at the first gate." : "") };
     }
     if (!escort && next.patrolledHoras.includes(next.hora)) {
       if (!fogActive || hiddenFrom) {
         const hint = hiddenFrom ? `The mist already hid you at ${hiddenFrom}. It covers only one crossing.` : "Compare your arrival at each stop with the patrol schedule.";
-        return { ok: false, message: `Patrol at ${next.id} during ${next.hora}. ${hint}` };
+        return { ok: false, message: `Patrol at ${next.id} during ${next.hora}.` + (guided2 || hiddenFrom ? " " + hint : "") };
       }
       hiddenFrom = next.id;
     }
@@ -466,8 +466,11 @@ var papers = [
 function offset(game) {
   return 2 * evidenceFor(game).edition;
 }
+function clearedWorkshop(game, index) {
+  return workshops[(index + offset(game)) % workshops.length];
+}
 function startDispatch(game) {
-  const count = Math.max(0, Object.keys(game.players).length - 2);
+  const count = Math.max(game.guidance === "MASTER_DETECTIVE" ? 4 : 0, Object.keys(game.players).length - 2);
   const repairs = dispatchesFor(game).flatMap((packet, i) => [gatePaper(packet, i), waxPaper(packet, i)]).slice(0, count);
   const traces = papers.map(({ source, title, text: text2, entries }) => ({
     source,
@@ -538,7 +541,7 @@ function recordDispatch(game, actor, action) {
   if (action.type === "DISPATCH_CHECK") {
     const index = work.traces.findIndex((p) => p.source === action.source);
     check(index >= 0 && !work.traces[index].signed);
-    if (answer !== workshops[(index + offset(game)) % workshops.length]) {
+    if (answer !== clearedWorkshop(game, index)) {
       return decline("That workshop still fits the evidence. Find the one you can rule out.");
     }
     return update({ traces: work.traces.map((p, i) => i === index ? { ...p, signed: { answer, by } } : p) });
@@ -551,110 +554,6 @@ function recordDispatch(game, actor, action) {
     exposedBy: by,
     warning: `At ${patrol.hora} the guard at ${patrol.name} will turn back travellers without an escort.`
   });
-}
-
-// games/bethlehem-dossier/shared/roadRoster.ts
-var POST = {
-  wadi: {
-    name: "Reeds",
-    stops: ["N5", "N8"],
-    leg: 3,
-    at: "the reed beds",
-    staff: ["Oren", "Ruth", "Yael"],
-    note: "The runner heard his own steps echo in the caves before he crossed the dry riverbed."
-  },
-  coast: {
-    name: "Harbour",
-    stops: ["N5", "N7"],
-    leg: 3,
-    at: "the fish quay",
-    staff: ["Leah", "Micah", "Tamar"],
-    note: "The runner passed under the limestone arches. At the next stop he could smell salt on the nets."
-  },
-  well: {
-    name: "Well",
-    stops: ["N6", "N8"],
-    leg: 2,
-    at: "the watering trough",
-    staff: ["Joel", "Dinah", "Asa"],
-    note: "Someone tied a water jar to the saddle before the runner took the dry riverbed."
-  }
-};
-var ROADS = Object.keys(POST);
-var LEADS = ["trail", "recipient", "patrol", "guide"];
-function roadAt(path) {
-  return ROADS.find((id) => POST[id].stops.every((node, i) => path[i + 2] === node));
-}
-function onDuty(road) {
-  const post = POST[road];
-  return post.staff.map((name, i) => ({ name, hour: 6 + post.leg + i }));
-}
-function roadChoices(road, lead) {
-  const { stops } = POST[road];
-  switch (lead) {
-    case "trail":
-      return ROADS.map((id) => POST[id].stops.join("-"));
-    case "recipient":
-      return POST[road].staff;
-    case "patrol":
-      return ["clear", ...stops, "both"];
-    case "guide":
-      return ["shelter", "cache", "alone"];
-  }
-}
-
-// games/bethlehem-dossier/shared/roadWork.ts
-function invalid() {
-  throw Object.assign(new Error("invalid_action"), { code: "invalid_action" });
-}
-function isRoadId(id) {
-  return ROADS.some((road) => road === id);
-}
-function normalizeRoad(raw) {
-  const { type, road, choice } = raw;
-  const lead = LEADS.find((id) => id === raw.lead);
-  if (type !== "ROAD_PIN" || !isRoadId(road) || !lead || typeof choice !== "string" || !roadChoices(road, lead).includes(choice)) invalid();
-  return { type, road, lead, choice };
-}
-function reading(game, road, lead) {
-  const { watch } = game.escapeState;
-  const { stops, leg } = POST[road];
-  const departure = evidenceFor(game).arrival;
-  switch (lead) {
-    case "trail":
-      return stops.join("-");
-    case "recipient":
-      return onDuty(road).find((entry) => entry.hour === departure + leg).name;
-    case "guide":
-      return escortFor(["N0", "N3", ...stops, "N9"], watch) ?? "alone";
-    case "patrol": {
-      const guards = patrolNodes(watch, departure).filter((node) => stops.some((stop) => node.id === stop) && node.patrolledHoras.includes(node.hora));
-      return guards.length > 1 ? "both" : guards[0]?.id ?? "clear";
-    }
-  }
-}
-var corrections = {
-  trail: "Match both landmarks in the runner\u2019s account, in order.",
-  recipient: "Start at the hour in Ledger C. Count one hour for each leg to the post.",
-  patrol: "Compare the hour you reach each stop with its patrol hour. Count both stops.",
-  guide: "A guide must pass through both stops in order. Check the two schedules."
-};
-function recordRoad(game, actor, action) {
-  if (!game.table || game.escapeState.pathLocked || game.phase !== "TWIST_CIPHER" && game.phase !== "ACT_3_ESCAPE_MAP") invalid();
-  const { road, lead, choice } = action;
-  const drafts = game.roadWork?.drafts;
-  const draft = drafts?.[road];
-  if (draft?.[lead]) return { state: game };
-  const value = reading(game, road, lead);
-  if (choice !== value) {
-    return { state: game, feedback: { playerId: actor, ok: false, message: corrections[lead] } };
-  }
-  const updated = { ...draft, [lead]: { value, by: game.players[actor].name } };
-  return { state: { ...game, roadWork: { drafts: { ...drafts, [road]: updated } } } };
-}
-function canCarry(game, path, road) {
-  const draft = game.roadWork?.drafts?.[road];
-  return !!(game.table && draft?.recipient && draft.trail && path.length === 5 && roadAt(path) === road);
 }
 
 // games/bethlehem-dossier/shared/tableTypes.ts
@@ -737,8 +636,29 @@ var sources = {
   lodging: "log",
   tallow: "log"
 };
+var hintItems = {
+  GATE: ["gate"],
+  WAX: ["wax"],
+  TRAY_A: PAIRS.A,
+  TRAY_B: PAIRS.B,
+  TRAY_C: PAIRS.C,
+  TRAY_D: PAIRS.D,
+  LAMP: PAIRS.C,
+  SURVEY: ["survey"],
+  TARIFF: ["tariff"],
+  HOURS: ["hours"],
+  WITNESS: ["witness"],
+  CIPHER: ["ring0", "ring1", "ring2", "ring3"],
+  ROUTE: ["pencil"],
+  SIGNAL: ["signal"],
+  GIFTS: ["provisions"]
+};
+function appealAvailable(game) {
+  const work = game.tableWork;
+  return !!work && (game.phase === "ACT_2_DOSSIER" || game.phase === "TWIST_CIPHER" && !!work.notes.customs && Object.keys(work.weighings ?? {}).length >= 2);
+}
 function hintSources(stage) {
-  return PAIRS[stage.slice(-1)];
+  return hintItems[stage] ?? [];
 }
 function requiredItems(command, hands) {
   const single = hands?.length === 1;
@@ -779,37 +699,578 @@ function requiredItems(command, hands) {
   }
 }
 
-// games/bethlehem-dossier/shared/hints.ts
-function ledgerHint(tray2, tier, book, shared = false) {
-  const { rate, edition, survey, arrival } = book;
-  const delay = arrival - 6;
-  const prompts = {
-    A: [
-      shared ? "Check the Silver tariff and the note in the gate log. Use the guild roll to restore missing trades." : "Ask the manifest clerk for the tariff. The gate clerk knows where late arrivals slept.",
-      "Set the rate on the abacus. Look for a carpenter from Nazareth in the lower quarter who owes the number of shekels shown.",
-      `24 \xF7 ${rate} = ${24 / rate} shekels. The upper inn was full. Only ${["F-47", "F-58", "F-63"][edition]} matches the debt, the trade and Zone S.`
-    ],
-    B: [
-      shared ? "Take the Ridge survey. Which bearing marks the cairn?" : "Find the survey of Bethlehem Ridge in the margin of the census roll.",
-      `Turn the Lion to ${survey}\xB0. Read the Bull a quarter turn counterclockwise from there.`,
-      `${survey}\xB0 \u2212 90\xB0 = ${survey - 90}\xB0. The beacon ${shared ? "in the register" : "above TA-2"} is ${["B-31", "B-38", "B-24"][edition]}.`
-    ],
-    C: [
-      shared ? "Compare the Night watches slip with Amos\u2019s account. When did the Middle Watch begin?" : "Ask the star reader when the Middle Watch starts. The conversion is on the back of the dial.",
-      "Count from Hora V to the flash, then add an hour for the walk to the South Gate.",
-      `Hora V + ${delay} + 1 = ${hora(arrival)}. The lantern, barley straw and unbranded grey donkey identify ${["CAVE-06", "CAVE-04", "CAVE-02"][edition]}.`
-    ],
-    D: [
-      "Ask the gate clerk to light the customs note. Which chests should weigh more when empty?",
-      "Subtract net from gross. A gold chest weighs six minas empty. For any other gift, expect only four.",
-      [
-        "CHEST-5 weighs 19 \u2212 13 = 6 minas empty. The extra two are under the frankincense. Log F-13.",
-        "CHEST-6 weighs 18 \u2212 12 = 6 minas empty. The extra two are under the myrrh. Log M-12.",
-        "CHEST-2 weighs 20 \u2212 14 = 6 minas empty. The extra two are under the frankincense. Log F-14."
-      ][edition]
-    ]
+// games/bethlehem-dossier/shared/guidance.ts
+function guidance(game) {
+  return game.guidance ?? "GUIDED";
+}
+function guided(game) {
+  return guidance(game) === "GUIDED";
+}
+var TOPICS = {
+  GATE: "Gate report",
+  WAX: "Wax report",
+  TRAY_A: "Ledger A",
+  TRAY_B: "Ledger B",
+  TRAY_C: "Arrival hour and stall",
+  TRAY_D: "Ledger D",
+  LAMP: "Faded ink",
+  SURVEY: "Ridge survey",
+  TARIFF: "Silver tariff",
+  HOURS: "Night watches",
+  WITNESS: "Amos\u2019s account",
+  CIPHER: "the seal press",
+  ROUTE: "the family\u2019s route",
+  SIGNAL: "the scholars\u2019 signal",
+  GIFTS: "the provisions",
+  SHELTER: "the baker\u2019s shelter",
+  CACHE: "the relief cache",
+  GUILD: "the guild marks",
+  OIL: "the oil account",
+  FLASH: "the flash",
+  APPEAL: "the porters",
+  REPAIR_0: "the torn packet",
+  REPAIR_1: "the torn packet",
+  REPAIR_2: "the torn packet",
+  REPAIR_3: "the torn packet",
+  REPAIR_4: "the torn packet",
+  REPAIR_5: "the torn packet",
+  REPAIR_6: "the torn packet",
+  REPAIR_7: "the torn packet",
+  REPAIR_8: "the torn packet",
+  REPAIR_9: "the torn packet",
+  TRACE_0: "the dyer\u2019s invoice",
+  TRACE_1: "the gate receipt",
+  TRACE_2: "the broken mould",
+  TRACE_3: "the porter\u2019s account",
+  ACCUSE: "the copied seal",
+  WADI: "Reeds post",
+  COAST: "Harbour post",
+  WELL: "Well post"
+};
+function isHintStage(key) {
+  return Object.hasOwn(TOPICS, key);
+}
+function canReadHint(game, actor, stage) {
+  if (game.paused || game.storySlide || !game.players[actor]) return false;
+  const { phase, table, dispatchWork: ink, tableWork: work, escapeState: escape } = game;
+  const sources2 = hintSources(stage);
+  if (table && sources2.length && !sources2.some((id) => table.items[id].owner === actor)) return false;
+  const opening = phase === "ACT_1_ONBOARDING";
+  const desks = phase === "ACT_2_DOSSIER";
+  const press = phase === "TWIST_CIPHER";
+  const crossing = phase === "ACT_3_ESCAPE_MAP";
+  switch (stage) {
+    case "GATE":
+    case "WAX": {
+      const slip = stage === "GATE" ? "gate" : "wax";
+      return opening && !game.reports?.[slip] && (!!table || Object.keys(game.players).length === 1 || assignedSlip(game, game.players[actor]) === slip);
+    }
+    case "TRAY_A":
+    case "TRAY_B":
+    case "TRAY_C":
+    case "TRAY_D":
+      return desks;
+    case "LAMP":
+      return desks;
+    case "SURVEY":
+    case "TARIFF":
+    case "HOURS":
+    case "WITNESS":
+      return desks && !!table;
+    case "CIPHER":
+      return press;
+    case "ROUTE":
+      return crossing && !escape.pathLocked;
+    case "SIGNAL":
+      return crossing && !escape.magiRerouted;
+    case "GIFTS":
+      return crossing && !escape.giftSealLocked;
+    case "SHELTER":
+      return (desks || press || crossing) && !game.archive?.shelter;
+    case "CACHE":
+      return (desks || press || crossing) && !game.archive?.cache;
+    case "GUILD":
+      return desks && !!table && !work?.census;
+    case "OIL":
+      return desks && !!table && !work?.register;
+    case "FLASH":
+      return desks && !!table && !work?.flash;
+    case "APPEAL":
+      return appealAvailable(game) && !work?.appeal;
+    case "WADI":
+    case "COAST":
+    case "WELL":
+      return (press || crossing) && !!table && !escape.pathLocked;
+    case "ACCUSE":
+      return (opening || desks) && !!table && !!ink && !ink.forger && ink.traces.every((p) => p.signed);
+    default: {
+      if (!table || !ink) return false;
+      const index = Number(stage.slice(-1));
+      if (stage.startsWith("TRACE_")) return (opening || desks) && !!ink.traces[index] && !ink.traces[index].signed;
+      return opening && !!ink.repairs[index] && !ink.repairs[index].signed;
+    }
+  }
+}
+
+// games/bethlehem-dossier/shared/roadRoster.ts
+var POST = {
+  wadi: {
+    name: "Reeds",
+    stops: ["N5", "N8"],
+    leg: 3,
+    at: "the reed beds",
+    staff: ["Oren", "Ruth", "Yael"],
+    note: "The runner heard his own steps echo in the caves before he crossed the dry riverbed."
+  },
+  coast: {
+    name: "Harbour",
+    stops: ["N5", "N7"],
+    leg: 3,
+    at: "the fish quay",
+    staff: ["Leah", "Micah", "Tamar"],
+    note: "The runner passed under the limestone arches. At the next stop he could smell salt on the nets."
+  },
+  well: {
+    name: "Well",
+    stops: ["N6", "N8"],
+    leg: 2,
+    at: "the watering trough",
+    staff: ["Joel", "Dinah", "Asa"],
+    note: "Someone tied a water jar to the saddle before the runner took the dry riverbed."
+  }
+};
+var ROADS = Object.keys(POST);
+var LEADS = ["trail", "recipient", "patrol", "guide"];
+function roadAt(path) {
+  return ROADS.find((id) => POST[id].stops.every((node, i) => path[i + 2] === node));
+}
+function onDuty(road) {
+  const post = POST[road];
+  return post.staff.map((name, i) => ({ name, hour: 6 + post.leg + i }));
+}
+function roadChoices(road, lead) {
+  const { stops } = POST[road];
+  switch (lead) {
+    case "trail":
+      return ROADS.map((id) => POST[id].stops.join("-"));
+    case "recipient":
+      return POST[road].staff;
+    case "patrol":
+      return ["clear", ...stops, "both"];
+    case "guide":
+      return ["shelter", "cache", "alone"];
+  }
+}
+
+// games/bethlehem-dossier/shared/roadWork.ts
+function invalid() {
+  throw Object.assign(new Error("invalid_action"), { code: "invalid_action" });
+}
+function isRoadId(id) {
+  return ROADS.some((road) => road === id);
+}
+function normalizeRoad(raw) {
+  const { type, road, choice } = raw;
+  const lead = LEADS.find((id) => id === raw.lead);
+  if (type !== "ROAD_PIN" || !isRoadId(road) || !lead || typeof choice !== "string" || !roadChoices(road, lead).includes(choice)) invalid();
+  return { type, road, lead, choice };
+}
+function roadReading(game, road, lead) {
+  const { watch } = game.escapeState;
+  const { stops, leg } = POST[road];
+  const departure = evidenceFor(game).arrival;
+  switch (lead) {
+    case "trail":
+      return stops.join("-");
+    case "recipient":
+      return onDuty(road).find((entry) => entry.hour === departure + leg).name;
+    case "guide":
+      return escortFor(["N0", "N3", ...stops, "N9"], watch) ?? "alone";
+    case "patrol": {
+      const guards = patrolNodes(watch, departure).filter((node) => stops.some((stop) => node.id === stop) && node.patrolledHoras.includes(node.hora));
+      return guards.length > 1 ? "both" : guards[0]?.id ?? "clear";
+    }
+  }
+}
+var corrections = {
+  trail: "Match both landmarks in the runner\u2019s account, in order.",
+  recipient: "Start at the hour in Ledger C. Count one hour for each leg to the post.",
+  patrol: "Compare the hour you reach each stop with its patrol hour. Count both stops.",
+  guide: "A guide must pass through both stops in order. Check the two schedules."
+};
+function recordRoad(game, actor, action) {
+  if (!game.table || game.escapeState.pathLocked || game.phase !== "TWIST_CIPHER" && game.phase !== "ACT_3_ESCAPE_MAP") invalid();
+  const { road, lead, choice } = action;
+  const drafts = game.roadWork?.drafts;
+  const draft = drafts?.[road];
+  if (draft?.[lead]) return { state: game };
+  const value = roadReading(game, road, lead);
+  if (choice !== value) {
+    return { state: game, feedback: { playerId: actor, ok: false, message: guided(game) ? corrections[lead] : "The runner\u2019s account disagrees with this entry." } };
+  }
+  const updated = { ...draft, [lead]: { value, by: game.players[actor].name } };
+  return { state: { ...game, roadWork: { drafts: { ...drafts, [road]: updated } } } };
+}
+function canCarry(game, path, road) {
+  const draft = game.roadWork?.drafts?.[road];
+  return !!(game.table && draft?.recipient && draft.trail && path.length === 5 && roadAt(path) === road);
+}
+
+// games/bethlehem-dossier/shared/validation.ts
+function suspect(book) {
+  return book.chests.find((c) => c.gross - c.net > chestAllowance(c.category));
+}
+function findingsFor(book) {
+  const family = book.census.find((row) => row.trade === "Carpenter" && row.origin === "Nazareth" && row.zone.startsWith("Zone S") && row.arrears === 24 / book.rate + " Tyrian Shekels");
+  const beacon = ASTROLABE_BEACONS.find((b) => b.deg === book.survey - 90);
+  const stall = book.gates.find((g) => g.hour === hora(book.arrival) && g.lamp === "Olive-Oil Lantern" && g.bedding === "Barley Straw" && g.animal === "Grey Donkey (Unbranded)");
+  const chest = suspect(book);
+  return {
+    A: { code: family.folio, evidence: book.rate, label: `Folio ${family.folio} \xB7 ${family.head} (Zone S)` },
+    B: { code: beacon.code, evidence: beacon.deg, label: `Beacon ${beacon.code} \xB7 Azimuth ${beacon.deg}\xB0 (TA-2)` },
+    C: { code: stall.id, evidence: book.arrival, label: `${stall.id} \xB7 ${stall.hour} (Lower Terrace)` },
+    D: { code: chest.seal, evidence: chest.gross, label: `Seal ${chest.seal} \xB7 ${chest.id} (${chest.category}, +2m)` }
   };
-  return prompts[tray2][tier];
+}
+function matchingPackets(state) {
+  const packets = dispatchesFor(state);
+  const clue = evidenceFor(state).slip;
+  const gate = packets.filter((d) => d.gate === clue.gate && d.hour === clue.hour + " (Night)" && d.weight === clue.weight);
+  const wax = packets.filter((d) => d.wax === clue.wax && d.glyph === clue.glyph);
+  return { gate, wax };
+}
+function validateReport(slip, dispatchIds, state) {
+  const { gate, wax } = matchingPackets(state);
+  const matches = slip === "gate" ? gate : wax;
+  const genuine = gate.find((d) => wax.includes(d));
+  if (!matches.every((d) => dispatchIds.includes(d.id))) {
+    return { ok: false, message: slip === "gate" ? "Recheck gate, watch and weight. Both packets must match every line of your slip." : "Recheck the colour and impression of each seal. Both packets must match." };
+  }
+  return { ok: true, message: slip === "gate" ? "Gate report filed." : "Wax report filed.", genuine: genuine.id };
+}
+var evidencePrompts = {
+  A: "Recheck the abacus against the moneychanger\u2019s silver tariff.",
+  B: "Align the Lion with the ridge. Check the beacon at the Bull\u2019s bearing.",
+  C: "Mark the arrival hour on the watch strip. Allow time for the walk after the sighting.",
+  D: "Balance the chest bearing that seal. Compare its empty weight to the customs note in Ledger C."
+};
+function validateTrayPin(tray2, code, evidence, bearing, book) {
+  const meta = findingsFor(book)[tray2];
+  const aligned = tray2 !== "B" || evidence === bearing;
+  return code === meta.code && evidence === meta.evidence && aligned ? { ok: true, message: `Logged \xB7 ${meta.label}`, label: meta.label } : { ok: false, message: evidencePrompts[tray2] };
+}
+function archiveAnswer(record, book) {
+  return (record === "shelter" ? ["PRJDJ", "DPJRD", "JRDPP"] : ["132645", "342516", "135624"])[book.edition];
+}
+function validateRecord(record, answer, book) {
+  if (record === "shelter") {
+    return answer === archiveAnswer(record, book) ? { ok: true, message: "The baker turns the key. Four couriers have shelter until dawn." } : { ok: false, message: "Check the relay order, then count from the hour of the tallow lamp." };
+  }
+  return answer === archiveAnswer(record, book) ? { ok: true, message: "Three stores receive equal rations. The night crews can eat." } : { ok: false, message: "Check both the load totals and the marks each store accepts." };
+}
+function validateTwist(rawPhrase) {
+  const normalized = rawPhrase.trim().toUpperCase().replace(/[^A-Z]/g, "");
+  if (normalized === "SEIZECHILDATDAWN") {
+    return { ok: true, message: "Red Seal broken: SEIZE CHILD AT DAWN." };
+  }
+  return {
+    ok: false,
+    message: "Cipher garbled \u2014 match each ring to the last digit on the ledger stamped above it."
+  };
+}
+function signalFor(book) {
+  const beacon = findingsFor(book).B.code;
+  const trail = book.roads.find((route) => route.beacon === beacon && route.status === "Clear");
+  const chest = suspect(book);
+  const colour = chest.category === "Myrrh" ? "VIOLET" : "AMBER";
+  return { trail, chest, colour };
+}
+function validateMagiReroute(road, signal, book) {
+  const r = road.trim().toUpperCase();
+  const s = signal.trim().toUpperCase().replace(/\s+/g, "");
+  if (!r || !s || s.startsWith("-") || s.endsWith("-")) {
+    return { ok: false, message: "Choose a clear return road, beacon flame color, and 2-digit seal pulse first." };
+  }
+  const { trail, chest, colour } = signalFor(book);
+  if (r === trail.code && s === colour + chest.seal.slice(1)) {
+    return { ok: true, message: `Beacon lit. The scholars take the ${trail.name} (${r} / ${s}).` };
+  }
+  return {
+    ok: false,
+    message: "Signal rejected \u2014 match the clear road to the beacon from Ledger B, then use the gift and seal in Ledger D."
+  };
+}
+function giftAmounts(book, gift) {
+  const chest = suspect(book);
+  const sealed = chest.category === gift;
+  const amounts = sealed ? [Number(chest.seal.slice(2))] : book.chests.filter((c) => c.category === gift).map((c) => c.net);
+  return { amounts, sealed, total: amounts.reduce((sum, weight) => sum + weight, 0) };
+}
+function validateGiftSeal(gold, frankincense, myrrh, book) {
+  if (!Number.isFinite(gold) || !Number.isFinite(frankincense) || !Number.isFinite(myrrh)) {
+    return { ok: false, message: "Enter numeric values for Gold, Frankincense, and Myrrh from the Evidence Locker." };
+  }
+  const chest = suspect(book);
+  const total = (gift) => giftAmounts(book, gift).total;
+  if (gold === total("Gold") && frankincense === total("Frankincense") && myrrh === total("Myrrh")) {
+    return { ok: true, message: `Provision seal ${gold}-${frankincense}-${myrrh} cleared. The border is open.` };
+  }
+  return {
+    ok: false,
+    message: `Copy the two digits on the ${chest.category.toLowerCase()} seal. Add the net weights for each other gift.`
+  };
+}
+
+// games/bethlehem-dossier/shared/hints.ts
+function requestedHint(game, viewer) {
+  const page = viewer && game.hintReads?.[viewer];
+  if (!page || !viewer) return {};
+  const { key, hand } = page;
+  if (hand && game.table?.items[hand.id].gen !== hand.gen) return {};
+  const [stage, tier] = key.split("-");
+  if (!isHintStage(stage) || !canReadHint(game, viewer, stage)) return {};
+  return { [key]: steps(game, stage)[Number(tier) - 1] };
+}
+function impression(glyph) {
+  return glyph === "Star-8" ? "Eight-pointed star" : glyph === "Star-6" ? "Six-pointed star" : glyph;
+}
+function oilAccount(book) {
+  const { stored, received } = beaconOil(book.edition);
+  const jars = stored + received - 1;
+  return `${stored} + ${received} \u2212 1 = ${jars} sound jars. Open the ${jars >= 4 ? "dusk" : "dawn"} roll.`;
+}
+function safeRoad(game, book) {
+  const watch = game.escapeState.watch;
+  const folio = findingsFor(book).A.code;
+  const nodes = patrolNodes(watch, book.arrival);
+  const paths = ROADS.map((road2) => ["N0", "N3", ...POST[road2].stops, "N9"]);
+  const road = paths.find((path) => checkRoute(path, false, watch, folio, void 0, book.arrival).ok);
+  const times = road.map((id) => id + " \xB7 " + nodes.find((n) => n.id === id).hora.slice(5));
+  return `${folio} passes N3. Travel alone, one hour per leg. ${times.join(" \u2192 ")}. No patrol meets you at these hours.`;
+}
+function appeal(game) {
+  const work = game.tableWork;
+  const slips = Object.values(work.weighings ?? {});
+  const detain = slips.find((c) => c.gross - c.net > chestAllowance(c.category));
+  const free = slips.find((c) => detain && c.gross - c.net === detain.gross - detain.net && c.gross - c.net <= chestAllowance(c.category));
+  if (detain && free && work.notes.customs) {
+    return `Both boxes weigh six empty. Release ${free.id} (${free.seal}), allowed six for gold. Detain ${detain.id} (${detain.seal}), allowed only four.`;
+  }
+  if (game.phase === "TWIST_CIPHER") return "The ledgers closed before the evidence was complete. Leave this optional petition unsigned and finish the press.";
+  if (!work.notes.customs) return "Light the knot on the oil lamp. Pin the customs note from the gate log. Come back with the signed weighings.";
+  if (!free && !slips.some((c) => c.category === "Gold")) return "Weigh CHEST-1 and pin its weighing on the manifest. Its gold box weighs six empty. Find another box of that weight.";
+  return "Pin the weighings for the resin, tears, oil and balm on the manifest. Compare them to the gold box. Reopen this hint once they\u2019re signed.";
+}
+function steps(game, stage) {
+  const book = evidenceFor(game);
+  const { rate, survey, arrival, slip, edition } = book;
+  const shared = !!game.table;
+  const found = findingsFor(book);
+  const flash = `Hora V + ${arrival - 6} = ${hora(arrival - 1)}`;
+  const lodging = shared ? "Light the door with the oil lamp, then read the gate log." : "Light the faded ink in Ledger C.";
+  const census2 = `24 \xF7 ${rate} = ${24 / rate} shekels. The inn was full. The Nazareth carpenter in Zone S with that debt is ${found.A.code}.`;
+  const sighting = `Lion ${survey}\xB0 \u2212 90\xB0 = Bull ${survey - 90}\xB0. ${shared ? oilAccount(book) + " " : ""}File ${found.B.code}.`;
+  const stall = `${flash}. Another hour on foot gives ${hora(arrival)}. The olive-oil lantern, barley straw and unbranded grey donkey identify ${found.C.code}.`;
+  switch (stage) {
+    case "GATE":
+    case "WAX": {
+      const gate = stage === "GATE";
+      const ids = matchingPackets(game)[gate ? "gate" : "wax"].map((d) => d.id.slice(5));
+      const torn = game.dispatchWork?.repairs.some((p) => p.slip === (gate ? "gate" : "wax") && !p.signed);
+      const marks2 = gate ? `${slip.gate}, ${slip.hour}, ${slip.weight} drachmae` : `${slip.wax.toLowerCase()} wax with ${slip.glyph === "Star-8" ? "an" : "a"} ${impression(slip.glyph).toLowerCase()}`;
+      return [
+        gate ? "An envelope can reach the right gate at the wrong time. Which details did the watchman record?" : "A dyer could copy a colour. What else would a forger need?",
+        (gate ? "Keep only envelopes with the same gate, hour and weight." : "Keep only seals that match both colour and impression.") + (torn ? " Open the damaged dispatches on the Table to restore torn entries." : shared ? " Compare them in Packets." : " Compare them on the TV."),
+        `Seal ${ids.join(" and ")}. Both show ${marks2}. File this report.`
+      ];
+    }
+    case "TRAY_A":
+      return [
+        "Look closely at the units beside the two sums. Would the same debt look different to a Roman clerk?",
+        (shared ? "The silver tariff in Loose slips gives the rate for the abacus. " : "Use the tariff in Ledger D on the abacus. ") + lodging + " Compare town, trade and lodging.",
+        census2 + (game.damagedRoll && !game.tableWork?.census ? " The guild roll under Leads restores the missing trades." : "")
+      ];
+    case "TRAY_B":
+      return [
+        "The mane and the horns are different landmarks. Which one stays above the cairn?",
+        (shared ? "Find the ridge survey in Loose slips. " : "Find the ridge survey in Ledger A. ") + "Set the Lion to its bearing on the astrolabe. Read the Bull 90\xB0 counterclockwise." + (shared ? " Check that angle in Leads \u2192 Beacon register." : ""),
+        sighting
+      ];
+    case "TRAY_C":
+      return [
+        "Amos saw the light from a distance. Would a gate clerk have recorded that same moment?",
+        (shared ? "In Loose slips, compare Amos\u2019s account with Night watches. " : "Read Night watches on the back of Ledger B\u2019s dial. ") + "Count from Hora V to the flash. Add an hour for the walk. " + (shared ? "Mark the arrival on the oil lamp\u2019s Hour tab, then compare stalls." : "Mark the arrival on the Hour tab, then compare stalls."),
+        stall
+      ];
+    case "TRAY_D": {
+      const box = suspect(book);
+      return [
+        "A porter carries something the merchant never sells. Is it included in both weights?",
+        (shared ? "Light the knot with the lamp. Read the rule in the gate log. " : "Reveal the customs rule in Ledger C. ") + "Subtract net cargo from the loaded weight on the scales. Compare the difference to that gift\u2019s allowance.",
+        `${box.id} weighs ${box.gross} \u2212 ${box.net} = ${box.gross - box.net} minas empty. ${box.category} allows only ${chestAllowance(box.category)}. Log ${box.seal}.`
+      ];
+    }
+    case "LAMP":
+      return [
+        "Soot obscures two marks. Where have you seen the same door and knot?",
+        shared ? "Light each mark with the oil lamp. Read the fold in the gate log. Both passages stay legible after you put the lamp down." : "Pin the lamp open in Ledger C. Match the door and knot with the other ledgers.",
+        "The door tells you to use Zone S for late arrivals in the census. The knot allows six minas for an empty gold chest and four for the others." + (shared ? " Pin both passages in the gate log." : "")
+      ];
+    case "SURVEY":
+      return [
+        game.damagedRoll ? "Count the stones in each stack. The milepost stands alone." : "Who else mentions a cairn? The angle describes a landmark as seen from Jerusalem.",
+        (game.damagedRoll ? "Look for three stones together. " : "") + "Pin the survey. The star chart\u2019s mane is the Lion on the astrolabe. Align it with the cairn.",
+        `Align the Lion at ${survey}\xB0. Read the Bull at ${survey - 90}\xB0. The beacon register turns that bearing into a chart entry.`
+      ];
+    case "TARIFF":
+      return [
+        "Read the names of both currencies. Where have you seen one written beside an unpaid sum?",
+        "Pin the rate for the census. Set that many denarii to the shekel on the abacus. " + lodging,
+        `Use ${rate} on the abacus. A 24 denarii debt is ${24 / rate} shekels. Check the census for that debt and compare the lodging rule.`
+      ];
+    case "HOURS":
+    case "WITNESS":
+      return [
+        stage === "HOURS" ? "Which witness tells time by the name of a watch?" : "Amos and the clerk count the night in different ways.",
+        "Pin Night watches and Amos\u2019s account. Count from the start of the Middle Watch. The oil lamp\u2019s Hour tab records the arrival, one hour after the flash.",
+        `${flash}. Add the one-hour walk to reach ${hora(arrival)}. Mark that arrival on the oil lamp\u2019s hour strip.`
+      ];
+    case "CIPHER": {
+      const settings = cipherFor(game).order.map((tray2) => `${tray2} \xB7 ${found[tray2].code} \u2192 ${found[tray2].code.slice(-1)}`);
+      return [
+        "A long file number leaves room for only one mark on a ring. Which end of the number survives?",
+        "Set each ring to the last digit of the code above it. Read the letters on this press from left to right.",
+        settings.join("   /   ") + ". Turn the rings, then open the order."
+      ];
+    }
+    case "ROUTE":
+      return [
+        "The first guard checks papers. Which number would you show him?",
+        "Find the band containing Ledger A\u2019s folio. Depart at Ledger C\u2019s hour. Add one hour per leg. A patrol blocks a stop only if you arrive at the same hour.",
+        safeRoad(game, book)
+      ];
+    case "SIGNAL": {
+      const { trail, chest, colour } = signalFor(book);
+      return [
+        "Several roads are clear. Look for an old friend among the beacon marks.",
+        "Choose the clear road matching Ledger B. Ledger D\u2019s gift determines the flame and its seal gives the two pulse digits.",
+        `${trail.beacon} marks ${trail.name} (${trail.code}). ${chest.category} calls for ${colour}. Pulse ${chest.seal.slice(2)} from ${chest.seal}.`
+      ];
+    }
+    case "GIFTS":
+      return [
+        "The customs officer seized one kind of gift. Would the border clerk still have it to weigh?",
+        "Add net weights for each kind. For the gift flagged in Ledger D, use the two seal digits in place of the entire sum.",
+        ["Gold", "Frankincense", "Myrrh"].map((gift) => {
+          const { amounts, sealed, total } = giftAmounts(book, gift);
+          return gift + (sealed ? ` \xB7 seal ${found.D.code}` : " \xB7 " + amounts.join(" + ")) + " = " + total;
+        }).join(". ") + "."
+      ];
+    case "SHELTER": {
+      const names = { P: "Palm", J: "Jar", R: "Reed", D: "Dove" };
+      const answer = [...archiveAnswer("shelter", book)].map((mark) => names[mark]);
+      const tallow = book.gates.find((row) => row.lamp === "Tallow Lamp").hour;
+      return [
+        ["If Reed signed before Dove, can Dove be first?", "How much room must there be before Jar?", "Fold the roster between lines two and three. Which marks should touch?"][edition],
+        ["Dove must be last. Leave a space between Palm and Jar.", "Jar and Reed occupy the last two lines. Leave a space between Palm and Reed.", "Jar and Palm are mirror images. Reed must fit immediately after Jar."][edition] + " Label the lines V to VIII. Count from the tallow lamp to the key.",
+        answer.slice(0, 4).join(" \u2192 ") + `. Tallow at ${tallow}. ${["One hour later", "One hour earlier", "Two hours later"][edition]} the key goes to ${answer[4]}.`
+      ];
+    }
+    case "CACHE": {
+      const load = book.chests.reduce((sum, c) => sum + c.net, 0) / 3;
+      const pairs = archiveAnswer("cache", book).match(/../g);
+      return [
+        "All three crews are equally hungry. How much grain should reach each one?",
+        "Divide the total by three. Pair the heaviest sack first. The Mill gets Myrrh Oil and the Well refuses gold.",
+        `${load * 3} \xF7 3 = ${load} minas each. ` + pairs.map((pair, i) => ["Mill", "Well", "Oven"][i] + " \xB7 " + [...pair].join(" & ")).join(". ") + "."
+      ];
+    }
+    case "GUILD": {
+      const mason = book.census.find((c) => c.trade === "Stonemason");
+      const sign = guildMark(GUILD_FOLIOS.indexOf(mason.folio), edition);
+      return [
+        "The lintel and the chisel belonged to the same man. Each preserves only part of his mark.",
+        "Keep the two forks pointing the right way. Count the crossbars to distinguish them.",
+        `The branch goes ${sign.left ? "left" : "right"} with ${sign.double ? "two crossbars" : "one crossbar"}. The mason signed ${mason.folio}.`
+      ];
+    }
+    case "OIL":
+      return [
+        "Which jars could still hold oil at sunset?",
+        "Add the delivery to the stock, then take away the broken jar. Four or more sound jars means dusk.",
+        oilAccount(book)
+      ];
+    case "FLASH":
+      return [
+        "The witness saw the sky light up before he took a single step.",
+        "Pin Night watches and Amos\u2019s account from Loose slips. Start at Hora V. Leave the walk out of this report.",
+        game.tableWork?.notes.hours && game.tableWork.notes.witness ? `${flash}. Mark ${hora(arrival - 1)} for the flash.` : "You need two signed notes before you can file. Pin Night watches and Amos\u2019s account from Loose slips. The hour will be here when both arrive."
+      ];
+    case "APPEAL":
+      return [
+        "What would the two porters carry if the goods were unloaded?",
+        "Pin the knot\u2019s rule from the gate log and sign the weighings from the manifest. Find equal empty weights with different allowances.",
+        appeal(game)
+      ];
+    case "WADI":
+    case "COAST":
+    case "WELL": {
+      const road = stage === "WADI" ? "wadi" : stage === "COAST" ? "coast" : "well";
+      const post = POST[road];
+      const guard = roadReading(game, road, "patrol");
+      const guide = roadReading(game, road, "guide");
+      return [
+        "The runner passed two landmarks. Their order fixes the address. Where along that road does the letter change hands?",
+        `Match both landmarks. Start at the stall hour and count ${post.leg} legs to the post. Check patrols and escorts at both stops.`,
+        `${post.stops.join(" \u2192 ")}. ${hora(arrival)} + ${post.leg} = ${hora(arrival + post.leg)}. Give it to ${roadReading(game, road, "recipient")}. Patrol \xB7 ${guard}. Travel ${guide === "shelter" ? "with couriers" : guide === "cache" ? "with grain carts" : "alone"}.`
+      ];
+    }
+    case "ACCUSE": {
+      const work = game.dispatchWork;
+      const last = work.workshops.find((name) => !work.traces.some((t) => t.signed?.answer === name));
+      return [
+        "The four witnesses have been clearing people. Whose name never came up?",
+        "Cross out the workshop named on each of the four signed statements.",
+        `Accuse ${last}. Every other workshop has a signed alibi.`
+      ];
+    }
+    default: {
+      const i = Number(stage.slice(-1));
+      if (stage.startsWith("TRACE_")) {
+        const name = clearedWorkshop(game, i);
+        return [
+          "Find the one workshop that could not have made the copy.",
+          [
+            "Count each pair as two cakes. The copy took three.",
+            "Count two hours after each arrival. Who left before Hora IV?",
+            "The seal must fit from edge to edge. Double the radius.",
+            "The porter stayed on the west side."
+          ][i],
+          `Clear ${name}. ` + [
+            "One pair gives only two cakes.",
+            "A visit starting at I ended at III.",
+            "Three fingers cannot hold a four-finger seal.",
+            "The porter never reached the east bank."
+          ][i]
+        ];
+      }
+      const repair = game.dispatchWork.repairs[i];
+      const packet = dispatchesFor(game).find((p) => p.id === repair.packet);
+      const value = repair.field === "glyph" ? impression(packet.glyph) : String(packet[repair.field]).replace(" (Night)", "");
+      const approach = {
+        gate: "Match the toll to the trade of the people at that gate.",
+        weight: "Subtract the weight of a single sleeve from the combined load.",
+        hour: "The notch count gives the hour the sentry checked. Move one hour toward the arrival.",
+        glyph: "Each straight stroke leaves two points. Curved strokes meet to form a crescent.",
+        wax: i === 7 ? "Take off one coin for string. Divide the rest between two cakes." : i === 9 ? "Cross out the two pots still on the shelf." : "Match the trapped pigment to the dyer\u2019s colour."
+      }[repair.field];
+      return [
+        `Read the surviving fragment for packet ${repair.packet.slice(5)}. Which detail can you reconstruct?`,
+        approach,
+        `Restore ${repair.title.toLowerCase()} on ${repair.packet.slice(5)} \xB7 ${value}${repair.field === "weight" ? " drachmae" : ""}.`
+      ];
+    }
+  }
 }
 
 // games/bethlehem-dossier/shared/projection.ts
@@ -824,15 +1285,7 @@ function materialFor(game, viewer) {
   const assigned = dispatch && viewer && !game.table && Object.keys(game.players).length > 1 ? assignedSlip(game, game.players[viewer]) : void 0;
   const gate = dispatch && held("gate") && assigned !== "wax";
   const wax = dispatch && held("wax") && assigned !== "gate";
-  const hints = {};
-  if (desks && viewer) {
-    for (const key of game.openedHints ?? []) {
-      const match = /^TRAY_([ABCD])-([123])$/.exec(key);
-      if (!match) continue;
-      const tray2 = match[1];
-      if (PAIRS[tray2].some(held)) hints[key] = ledgerHint(tray2, Number(match[2]) - 1, book, !!game.table);
-    }
-  }
+  const hints = requestedHint(game, viewer);
   const later = escape || game.phase === "DEBRIEF_HISTORICITY";
   const manifest2 = desks && held("manifest");
   const census2 = desks && held("census");
@@ -868,93 +1321,6 @@ function materialFor(game, viewer) {
   };
 }
 
-// games/bethlehem-dossier/shared/validation.ts
-function suspect(book) {
-  return book.chests.find((c) => c.gross - c.net > chestAllowance(c.category));
-}
-function findingsFor(book) {
-  const family = book.census.find((row) => row.trade === "Carpenter" && row.origin === "Nazareth" && row.zone.startsWith("Zone S") && row.arrears === 24 / book.rate + " Tyrian Shekels");
-  const beacon = ASTROLABE_BEACONS.find((b) => b.deg === book.survey - 90);
-  const stall = book.gates.find((g) => g.hour === hora(book.arrival) && g.lamp === "Olive-Oil Lantern" && g.bedding === "Barley Straw" && g.animal === "Grey Donkey (Unbranded)");
-  const chest = suspect(book);
-  return {
-    A: { code: family.folio, evidence: book.rate, label: `Folio ${family.folio} \xB7 ${family.head} (Zone S)` },
-    B: { code: beacon.code, evidence: beacon.deg, label: `Beacon ${beacon.code} \xB7 Azimuth ${beacon.deg}\xB0 (TA-2)` },
-    C: { code: stall.id, evidence: book.arrival, label: `${stall.id} \xB7 ${stall.hour} (Lower Terrace)` },
-    D: { code: chest.seal, evidence: chest.gross, label: `Seal ${chest.seal} \xB7 ${chest.id} (${chest.category}, +2m)` }
-  };
-}
-function validateReport(slip, dispatchIds, state) {
-  const packets = dispatchesFor(state);
-  const clue = evidenceFor(state).slip;
-  const gate = packets.filter((d) => d.gate === clue.gate && d.hour === clue.hour + " (Night)" && d.weight === clue.weight);
-  const wax = packets.filter((d) => d.wax === clue.wax && d.glyph === clue.glyph);
-  const matches = slip === "gate" ? gate : wax;
-  const genuine = gate.find((d) => wax.includes(d));
-  if (!matches.every((d) => dispatchIds.includes(d.id))) {
-    return { ok: false, message: slip === "gate" ? "Recheck gate, watch and weight. Both packets must match every line of your slip." : "Recheck the colour and impression of each seal. Both packets must match." };
-  }
-  return { ok: true, message: slip === "gate" ? "Gate report filed." : "Wax report filed.", genuine: genuine.id };
-}
-var evidencePrompts = {
-  A: "Recheck the abacus against the moneychanger\u2019s silver tariff.",
-  B: "Align the Lion with the ridge. Check the beacon at the Bull\u2019s bearing.",
-  C: "Mark the arrival hour on the watch strip. Allow time for the walk after the sighting.",
-  D: "Balance the chest bearing that seal. Compare its empty weight to the customs note in Ledger C."
-};
-function validateTrayPin(tray2, code, evidence, bearing, book) {
-  const meta = findingsFor(book)[tray2];
-  const aligned = tray2 !== "B" || evidence === bearing;
-  return code === meta.code && evidence === meta.evidence && aligned ? { ok: true, message: `Logged \xB7 ${meta.label}`, label: meta.label } : { ok: false, message: evidencePrompts[tray2] };
-}
-function validateRecord(record, answer, book) {
-  if (record === "shelter") {
-    return answer === ["PRJDJ", "DPJRD", "JRDPP"][book.edition] ? { ok: true, message: "The baker turns the key. Four couriers have shelter until dawn." } : { ok: false, message: "Check the relay order, then count from the hour of the tallow lamp." };
-  }
-  return answer === ["132645", "342516", "135624"][book.edition] ? { ok: true, message: "Three stores receive equal rations. The night crews can eat." } : { ok: false, message: "Check both the load totals and the marks each store accepts." };
-}
-function validateTwist(rawPhrase) {
-  const normalized = rawPhrase.trim().toUpperCase().replace(/[^A-Z]/g, "");
-  if (normalized === "SEIZECHILDATDAWN") {
-    return { ok: true, message: "Red Seal broken: SEIZE CHILD AT DAWN." };
-  }
-  return {
-    ok: false,
-    message: "Cipher garbled \u2014 match each ring to the last digit on the ledger stamped above it."
-  };
-}
-function validateMagiReroute(road, signal, book) {
-  const r = road.trim().toUpperCase();
-  const s = signal.trim().toUpperCase().replace(/\s+/g, "");
-  if (!r || !s || s.startsWith("-") || s.endsWith("-")) {
-    return { ok: false, message: "Choose a clear return road, beacon flame color, and 2-digit seal pulse first." };
-  }
-  const trail = book.roads.find((route) => route.code === r && route.status === "Clear");
-  const chest = suspect(book);
-  const colour = chest.category === "Myrrh" ? "VIOLET" : "AMBER";
-  if (trail?.beacon === findingsFor(book).B.code && s === colour + chest.seal.slice(1)) {
-    return { ok: true, message: `Beacon lit. The scholars take the ${trail.name} (${r} / ${s}).` };
-  }
-  return {
-    ok: false,
-    message: "Signal rejected \u2014 match the clear road to the beacon from Ledger B, then use the gift and seal in Ledger D."
-  };
-}
-function validateGiftSeal(gold, frankincense, myrrh, book) {
-  if (!Number.isFinite(gold) || !Number.isFinite(frankincense) || !Number.isFinite(myrrh)) {
-    return { ok: false, message: "Enter numeric values for Gold, Frankincense, and Myrrh from the Evidence Locker." };
-  }
-  const chest = suspect(book);
-  const total = (gift) => chest.category === gift ? Number(chest.seal.slice(2)) : book.chests.reduce((sum, c) => sum + (c.category === gift ? c.net : 0), 0);
-  if (gold === total("Gold") && frankincense === total("Frankincense") && myrrh === total("Myrrh")) {
-    return { ok: true, message: `Provision seal ${gold}-${frankincense}-${myrrh} cleared. The border is open.` };
-  }
-  return {
-    ok: false,
-    message: `Copy the two digits on the ${chest.category.toLowerCase()} seal. Add the net weights for each other gift.`
-  };
-}
-
 // games/bethlehem-dossier/shared/tableEvidence.ts
 function bullBearing(game) {
   return (game.astrolabeRotationDeg + 30) % 360;
@@ -977,6 +1343,7 @@ function isWork(action) {
 function hasHands(game, actor, action) {
   const table = game.table;
   if (table && action.type === "LOG_HINT_USED") {
+    if (!hintSources(action.stage).length) return !action.hands;
     const ref = action.hands?.[0];
     return !!ref && hintSources(action.stage).includes(ref.id) && table.items[ref.id].owner === actor && table.items[ref.id].gen === ref.gen;
   }
@@ -1068,7 +1435,7 @@ function recordWork(game, actor, action) {
       if (work.register) invalid2();
       const { received, stored } = beaconOil(evidenceFor(game).edition);
       const current2 = received + stored - 1 >= 4 ? "dusk" : "dawn";
-      if (action.edition !== current2) return correction("Count the jars in store and the delivery, then subtract the broken jar.");
+      if (action.edition !== current2) return correction(guided(game) ? "Count the jars in store and the delivery, then subtract the broken jar." : "The keeper\u2019s oil count disagrees with that roll.");
       work.register = { edition: action.edition, by };
       return { state: { ...game, tableWork: work } };
     }
@@ -1122,7 +1489,7 @@ function recordWork(game, actor, action) {
       if (work.appeal || !work.notes.customs || !a || !b || release === detain) invalid2();
       const tare = a.gross - a.net;
       if (tare !== b.gross - b.net || tare > chestAllowance(a.category) || tare <= chestAllowance(b.category)) {
-        return correction("Subtract the cargo from each weighing. The empty weights must match, and only one may exceed its allowance.");
+        return correction(guided(game) ? "Subtract the cargo from each weighing. The empty weights must match, and only one may exceed its allowance." : "The two porters\u2019 statements don\u2019t support that verdict.");
       }
       work.appeal = { release, detain, by };
       return { state: { ...game, tableWork: work } };
@@ -1183,6 +1550,7 @@ function createInitialState(roomCode) {
   return {
     roomCode: roomCode.toUpperCase(),
     casebookVersion: 1,
+    guidance: "ESCAPE_ROOM",
     phase: "LOBBY",
     paused: false,
     timerEndsAt: null,
@@ -1299,6 +1667,8 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
     if (!state.players[msg.targetPlayerId]) return { state };
     const nextPlayers = { ...state.players };
     delete nextPlayers[msg.targetPlayerId];
+    const hintReads = { ...state.hintReads };
+    delete hintReads[msg.targetPlayerId];
     const reports = { ...state.reports };
     if (!state.table && state.phase === "ACT_1_ONBOARDING") {
       if (reports.gate === msg.targetPlayerId) delete reports.gate;
@@ -1317,6 +1687,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
       state: {
         ...state,
         players: nextPlayers,
+        hintReads,
         reports,
         trayOwners: nextOwners
       },
@@ -1382,8 +1753,15 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
   if (msg.type === "LOG_HINT_USED") {
     const key = `${msg.stage}-${msg.tier}`;
     const opened = state.openedHints ?? [];
-    if (opened.includes(key)) return { state };
-    return { state: { ...state, openedHints: [...opened, key], hintsUsedCount: state.hintsUsedCount + 1 } };
+    const fresh = !opened.includes(key);
+    const hand = msg.hands?.[0];
+    const page = { key, ...hand && { hand } };
+    return { state: {
+      ...state,
+      hintReads: { ...state.hintReads, [msg.playerId]: page },
+      openedHints: fresh ? [...opened, key] : opened,
+      hintsUsedCount: state.hintsUsedCount + Number(fresh)
+    } };
   }
   if (msg.type === "RESTORE_RECORD") {
     const result = validateRecord(msg.record, msg.answer, evidenceFor(state));
@@ -1396,7 +1774,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
   }
   if (msg.type === "SUBMIT_ACT1") {
     const result = validateReport(msg.slip, msg.dispatchIds, state);
-    const feedback = { playerId: msg.playerId, ok: result.ok, message: result.message };
+    const feedback = { playerId: msg.playerId, ok: result.ok, message: !result.ok && !guided(state) ? "At least one packet contradicts the slip. Check the original marks." : result.message };
     if (!result.ok) return { state, feedback, sfx: "error" };
     const reports = { ...state.reports, [msg.slip]: msg.playerId };
     const signed = state.table ? { reportAuthors: { ...state.reportAuthors, [msg.slip]: state.players[msg.playerId].name } } : {};
@@ -1417,13 +1795,18 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
     };
   }
   if (msg.type === "PIN_FINDING") {
-    const reading2 = state.table && readingFor(state, msg);
-    const bearing = reading2 && msg.tray === "B" ? reading2.evidence : bullBearing(state);
+    const reading = state.table && readingFor(state, msg);
+    const bearing = reading && msg.tray === "B" ? reading.evidence : bullBearing(state);
     const res = validateTrayPin(msg.tray, msg.code, msg.evidence, bearing, evidenceFor(state));
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : {
+          A: "The debt and the household record don\u2019t agree.",
+          B: "That beacon doesn\u2019t fit the sighting on the ridge.",
+          C: "The stall and the witness\u2019s account don\u2019t agree.",
+          D: "The seal and the evidence of a false bottom don\u2019t agree."
+        }[msg.tray] },
         sfx: "error"
       };
     }
@@ -1436,7 +1819,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
         label: res.label,
         evidence: msg.evidence,
         pinnedBy: actor,
-        ...reading2 && { readBy: reading2.by },
+        ...reading && { readBy: reading.by },
         pinnedAt: now
       }
     };
@@ -1459,7 +1842,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : "The order is still unreadable. Check the impressions on the press." },
         sfx: "error"
       };
     }
@@ -1480,7 +1863,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : "The scholars didn\u2019t recognise the signal on that road." },
         sfx: "error"
       };
     }
@@ -1514,7 +1897,8 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
       state.escapeState.watch,
       state.pinnedFindings.A?.code,
       msg.escort,
-      evidenceFor(state).arrival
+      evidenceFor(state).arrival,
+      guided(state)
     );
     if (!res.ok) {
       return {
@@ -1547,7 +1931,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : "The customs clerk refused the declaration. Check the decree." },
         sfx: "error"
       };
     }
@@ -1569,6 +1953,9 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
   }
   if (msg.type === "HOST_COMMAND") {
     const a = msg.action;
+    if (a === "GUIDED" || a === "ESCAPE_ROOM" || a === "MASTER_DETECTIVE") {
+      return { state: { ...state, guidance: a }, sfx: "click" };
+    }
     if (a === "NEXT_WATCH") {
       const watch = nextWatch(state.escapeState.watch);
       return {
@@ -2029,6 +2416,9 @@ function chestId(value) {
   return id;
 }
 var hostActions = [
+  "GUIDED",
+  "ESCAPE_ROOM",
+  "MASTER_DETECTIVE",
   "TOGGLE_TABLE",
   "NEXT_WATCH",
   "START_GAME",
@@ -2176,8 +2566,8 @@ function normalizeAction(raw) {
         myrrh: integer(raw.myrrh, 0, 9999)
       });
     case "LOG_HINT_USED": {
-      const stage = text(raw.stage, 8);
-      check3(/^TRAY_[A-D]$/.test(stage));
+      const stage = text(raw.stage, 12);
+      check3(isHintStage(stage));
       return finish({ type, stage, tier: integer(raw.tier, 1, 3) });
     }
     default:
@@ -2205,6 +2595,8 @@ function project(state, viewer, presence) {
   const game = structuredClone(state.game);
   const playerId = viewer.role === "player" ? viewer.playerId : void 0;
   game.material = structuredClone(materialFor(game, playerId));
+  delete game.hintReads;
+  delete game.openedHints;
   if (game.table) {
     game.tableWork = projectWork(game, playerId);
     game.table = projectTable(game.table, playerId, Date.now());
@@ -2219,6 +2611,9 @@ function hostCommand(game, action) {
     case "TOGGLE_TABLE":
       check3(game.phase === "LOBBY" && (!game.table || Object.keys(game.players).every((id) => playerIds.indexOf(id) < classicLimit)));
       break;
+    case "GUIDED":
+    case "ESCAPE_ROOM":
+    case "MASTER_DETECTIVE":
     case "NEXT_WATCH":
       check3(game.phase === "LOBBY");
       break;
@@ -2301,7 +2696,7 @@ function authorize(state, actor, action) {
       check3(game.phase === "ACT_2_DOSSIER");
       break;
     case "LOG_HINT_USED":
-      check3(game.phase === "ACT_2_DOSSIER");
+      check3(canReadHint(game, actor, action.stage));
       break;
     case "RELEASE_TRAY":
       check3(!game.table && game.phase === "ACT_2_DOSSIER" && game.trayOwners[action.tray] === actor);
@@ -2402,6 +2797,7 @@ function apply(state, actor, action, { now, matchId }) {
   if (resetsMatch(action)) {
     check3(matchId && matchId !== state.matchId);
     const fresh = create({ roomCode: state.game.roomCode, matchId });
+    fresh.game.guidance = guidance(state.game);
     fresh.game.players = structuredClone(state.game.players);
     fresh.game.escapeState.watch = nextWatch(state.game.escapeState.watch);
     if (state.game.table) fresh.game = toggleTable(fresh.game);
@@ -2426,7 +2822,7 @@ function apply(state, actor, action, { now, matchId }) {
   const feedback = result.feedback;
   let game = toggle ? toggleTable(state.game) : result.state;
   if (game.table && message.type === "HOST_COMMAND" && message.action === "START_GAME") {
-    game = { ...game, dispatchWork: startDispatch(game), damagedRoll: Object.keys(game.players).length >= 4 };
+    game = { ...game, dispatchWork: startDispatch(game), damagedRoll: game.guidance === "MASTER_DETECTIVE" || Object.keys(game.players).length >= 4 };
   }
   if (message.type === "SUBMIT_ESCAPE_PATH" && message.letter && game.escapeState.pathLocked) {
     game = { ...game, roadWork: { ...game.roadWork, letter: message.letter } };
@@ -2440,7 +2836,7 @@ function apply(state, actor, action, { now, matchId }) {
     attempts[key] = count === 3 ? { count: 0, until: now + 15e3 } : { count, until: 0 };
   }
   const phase = game.phase === "LOBBY" ? "lobby" : game.phase === "DEBRIEF_HISTORICITY" ? "finished" : "playing";
-  const boundary = toggle || game.escapeState.watch !== state.game.escapeState.watch || game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
+  const boundary = toggle || game.guidance !== state.game.guidance || game.escapeState.watch !== state.game.escapeState.watch || game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
   if (game.table) game = { ...game, table: reconcileTable(game, boundary, now) };
   const phaseId = boundary ? `d${Number(state.phaseId.slice(1)) + 1}` : state.phaseId;
   const next = { matchId: state.matchId, phaseId, phase, game, attempts };

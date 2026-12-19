@@ -1,3 +1,4 @@
+import { HintButton } from "./HintDesk";
 import { useState } from "react";
 import { escortRoad, hora, patrolNodes } from "../../shared/patrols";
 import { LEADS, POST, ROADS, onDuty, roadChoices, type RoadId, type RoadLead } from "../../shared/roadRoster";
@@ -164,6 +165,7 @@ export function RoadDesk(props: Props) {
                 ← {POST[road].name} · All lines
               </button>
             ) : <h2>{title}</h2>}
+            <HintButton topic={road === "coast" ? "COAST" : road === "well" ? "WELL" : "WADI"} />
             <button type="button" data-close-roads onClick={close}>Close</button>
           </header>
           <div className="post-body">

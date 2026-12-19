@@ -1,3 +1,5 @@
+import { guided } from "../../shared/guidance";
+import { HintButton } from "./HintDesk";
 import { useInquiries } from "./Inquiries";
 import { useState } from "react";
 import type { RoomState } from "../../shared/types";
@@ -65,7 +67,7 @@ function BeaconRegister({ state, send, feedback, feedbackType }: Props) {
     <section data-verified-register>
       <p className="star-signed" ref={revealRegister} tabIndex={-1} role="status"><strong>{signed.edition === "dusk" ? "Dusk" : "Dawn"} roll in force</strong>
         <em>Verified by <bdi>{signed.by}</bdi></em></p>
-      <p>Find the Bull’s bearing and call the beacon number to the chart reader.</p>
+      <p>{guided(state) ? "Find the Bull’s bearing and call the beacon number to the chart reader." : "The keeper entered each beacon by its angle from Jerusalem."}</p>
       {observations.length > 0 && (
         <p className="star-sightings">Signed sightings · {observations.map(r => `${r.evidence}°`).join(" / ")}</p>
       )}
@@ -178,6 +180,7 @@ export function StarDesk(props: Props) {
           <article>
             <header>
               <span>{sheet === "register" ? "Ridge guard" : "Bethlehem yard"}</span>
+              <HintButton topic={sheet === "register" ? "OIL" : "GUILD"} />
               <button type="button" onClick={close}>Close</button>
             </header>
             <h2>{title}</h2>

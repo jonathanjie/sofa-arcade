@@ -511,7 +511,7 @@ test('Loose references can be read independently of four occupied desks and are 
 });
 
 test('Hint content follows a desk or instrument and opening it needs a live hand', () => {
-  let s = take(open(), 'p1', 'scales');
+  let s = take(take(open(), 'p1', 'scales'), 'p2', 'manifest');
   const hint = { type: 'LOG_HINT_USED', stage: 'TRAY_D', tier: 3 };
   const action = { ...hint, hands: [ref(s, 'scales')] };
   assert.throws(() => send(s, 'p1', hint), invalid);
@@ -520,8 +520,25 @@ test('Hint content follows a desk or instrument and opening it needs a live hand
   s = send(s, 'p1', action);
   assert.match(phone(s, 'p1').material.hints['TRAY_D-3'], /F-13/);
   assert.deepEqual(phone(s, 'p2').material.hints, {});
+  const other = { ...hint, tier: 1, hands: [ref(s, 'manifest')] };
+  s = send(s, 'p2', other);
+  assert.deepEqual(Object.keys(phone(s, 'p2').material.hints), ['TRAY_D-1']);
+  assert.match(phone(s, 'p1').material.hints['TRAY_D-3'], /F-13/);
+  assert.deepEqual(tv(s).material.hints, {});
+  assert.equal(s.game.hintsUsedCount, 2);
   s = take(send(s, 'p1', giveBack(s, 'scales')), 'p1', 'scales');
+  assert.deepEqual(phone(s, 'p1').material.hints, {});
   assert.throws(() => send(s, 'p1', action), invalid);
+  // A delayed request was signed on the scales. Picking up the page in
+  // the meantime must not move that reading to a different hand.
+  s = take(send(s, 'p2', giveBack(s, 'manifest')), 'p1', 'manifest');
+  const sign = { ...hint, hands: [ref(s, 'scales')] };
+  s = send(s, 'p1', sign);
+  assert.match(phone(s, 'p1').material.hints['TRAY_D-3'], /F-13/);
+  assert.deepEqual(phone(s, 'p2').material.hints, {});
+  s = send(s, 'p1', giveBack(s, 'scales'));
+  assert.deepEqual(phone(s, 'p1').material.hints, {});
+  assert.equal(s.game.hintsUsedCount, 2);
 });
 
 test('A delayed host removal cannot vacate a replacement in the same seat', () => {
@@ -709,4 +726,60 @@ test('Public cross-checks accept no forged author, refuse hidden sources and pre
     assert.throws(() => send(s, 'p2', body), invalid);
   }
   assert.deepEqual(tv(s).tableWork.flash, { hour: 7, by: 'Clerk p1' });
+});
+
+test('Shared side cases use tonight’s evidence and wait for signed notes before revealing a verdict', () => {
+  for (const [watch, stamp] of ['F-13', 'M-12', 'F-14'].entries()) {
+    let s = open(2, watch);
+    function read(stage, actor = 'p3', item) {
+      const hints = [];
+      for (const tier of [1, 2, 3]) {
+        const body = { type: 'LOG_HINT_USED', stage, tier, ...(item && { hands: [ref(s, item)] }) };
+        s = send(s, actor, body);
+        const messages = phone(s, actor).material.hints;
+        assert.deepEqual(Object.keys(messages), [stage + '-' + tier]);
+        assert.doesNotMatch(messages[stage + '-' + tier], /undefined|NaN/);
+        hints.push(messages[stage + '-' + tier]);
+      }
+      assert.equal(new Set(hints).size, 3);
+      assert.deepEqual(tv(s).material.hints, {});
+      return hints[2];
+    }
+    const roll = read('GUILD').match(/F-\d+/)[0];
+    s = send(s, 'p3', { type: 'TABLE_CENSUS', folio: roll });
+    assert.equal(s.game.tableWork.census.folio, roll);
+    const register = read('OIL').match(/dusk|dawn/)[0];
+    s = send(s, 'p3', { type: 'TABLE_REGISTER', edition: register });
+    assert.equal(s.game.tableWork.register.edition, register);
+    const expectedHour = ['VII', 'VI', 'V'][watch];
+    for (const item of ['hours', 'witness', 'tariff', 'survey']) {
+      if (item === 'hours' || item === 'witness') assert.doesNotMatch(read('FLASH'), /Hora/);
+      s = take(s, 'p1', item);
+      const text = read(item.toUpperCase(), 'p1', item);
+      if (item === 'hours' || item === 'witness') assert.ok(text.includes('= Hora ' + expectedHour + '.'));
+      s = send(s, 'p1', { type: 'TABLE_NOTE', note: item, hands: [ref(s, item)] });
+      s = send(s, 'p1', giveBack(s, item));
+    }
+    assert.ok(read('FLASH').includes('Mark Hora ' + expectedHour));
+    s = send(s, 'p3', { type: 'TABLE_FLASH', hour: 7 - watch });
+    assert.equal(s.game.tableWork.flash.hour, 7 - watch);
+    assert.deepEqual(phone(s, 'p3').material.hints, {});
+    assert.doesNotMatch(read('APPEAL'), /Release|Detain/);
+    s = take(take(s, 'p2', 'log'), 'p2', 'lamp');
+    assert.match(read('LAMP', 'p2', 'lamp'), /door.*knot/i);
+    assert.match(read('TRAY_C', 'p2', 'log'), /CAVE-/);
+    s = send(s, 'p2', illuminate(s, 'customs'));
+    s = send(s, 'p2', passage(s, 'customs'));
+    assert.doesNotMatch(read('APPEAL'), /Release|Detain/);
+    s = take(take(s, 'p1', 'manifest'), 'p1', 'scales');
+    const boxes = phone(s, 'p1').material.book.chests;
+    for (const { id, gross } of boxes.filter(row => row.seal === stamp || row.id === 'CHEST-1')) {
+      s = send(s, 'p1', weigh(s, id, gross));
+      s = send(s, 'p1', share(s, id));
+    }
+    const [release, detain] = read('APPEAL').match(/CHEST-\d/g);
+    s = send(s, 'p3', appeal(release, detain));
+    assert.equal(s.game.tableWork.appeal.detain, detain);
+    assert.deepEqual(phone(s, 'p3').material.hints, {});
+  }
 });

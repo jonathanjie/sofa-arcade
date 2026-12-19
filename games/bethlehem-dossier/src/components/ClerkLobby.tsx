@@ -1,3 +1,4 @@
+import { LEVELS, guidance, guided } from "../../shared/guidance";
 import { useState } from "react";
 import type { RoomState } from "../../shared/types";
 import { assignedSlip } from "../../shared/puzzleData";
@@ -54,17 +55,17 @@ export function ClerkLobby({ state, playerId }: { state: RoomState; playerId: st
           {state.table ? (
             <article className="folio-sheet">
               <h2>Two slips, one dispatch</h2>
-              <p>Take the gate watch or the wax standard. Find the two packets that fit your slip.</p>
+              <p>{guided(state) ? "Take the gate watch or the wax standard. Find the two packets that fit your slip." : "Five packets arrived after dark. Only one came from the envoys."}</p>
               <p>{players.length === 1
-                ? "File one report, then take the other slip. Only one packet fits both."
+                ? "Take either slip, file its report, then pick up the other slip."
                 : players.length === 2
-                  ? "Take one slip each. Which packet appears on both lists?"
+                  ? "Take one slip each. Compare your reports aloud."
                   : "While two clerks compare slips, the rest can repair packets or investigate a copied seal."}</p>
             </article>
           ) : (
             <article className="folio-sheet">
               <h2>{slip === "gate" ? "The Gate clerks" : "The Wax clerks"}</h2>
-              <p>{slip === "gate"
+              <p>{!guided(state) ? "Five packets arrived after dark. Only one came from the envoys. Compare your report with the other clerks’." : slip === "gate"
                 ? "Read out the gate, hour and weight on your slip. Ask the Wax clerks what was pressed into the seal."
                 : "Look at the impression in the wax. The Gate clerks can tell you where and when the packet arrived."}</p>
               <p aria-live="polite" className="italic">{players.filter(p => assignedSlip(state, p) === slip).map(p => p.name).join(" · ")}</p>
@@ -75,7 +76,7 @@ export function ClerkLobby({ state, playerId }: { state: RoomState; playerId: st
           <Practice />
         </Leaf>
       </Folio>
-      <footer>The host opens the case on the TV.</footer>
+      <footer><strong>{LEVELS[guidance(state)].title}</strong> · Hints stay on your phone.</footer>
     </section>
   );
 }

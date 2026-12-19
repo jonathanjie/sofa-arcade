@@ -55,6 +55,7 @@ export function ReturnRoad({ roads, code, choose }: {
 }
 
 type TallyProps = {
+  guided: boolean;
   name: string;
   gift?: string;
   value: string;
@@ -71,8 +72,8 @@ function Imprint({ value }: { value: string }) {
   );
 }
 
-function StampDesk({ name, gift, value, onMark, close }: TallyProps & { close: () => void }) {
-  const seal = name === "Seal digits";
+function StampDesk({ guided, name, gift, value, onMark, close }: TallyProps & { close: () => void }) {
+  const seal = !gift || name === "Seal digits";
   const limit = seal ? 2 : 4;
   const [draft, setDraft] = useState(value);
   const [replace, setReplace] = useState(!!value);
@@ -116,7 +117,7 @@ function StampDesk({ name, gift, value, onMark, close }: TallyProps & { close: (
             <span className="sr-only">{draft || "Blank"}</span><Imprint value={draft} />
           </output>
         </div>
-        <p>{replace ? "Tap a digit to start again." : seal ? "Copy both digits from the seal." : "Add the net weights in the File."}</p>
+        <p>{replace ? "Tap a digit to start again." : !guided ? (gift ? "Enter the declared amount." : "Set a two-digit pulse.") : seal ? "Copy both digits from the seal." : "Add the net weights in the File."}</p>
         <div className="stamp-block">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(digit => (
             <button type="button" key={digit} disabled={!replace && draft.length >= limit} onClick={() => enterDigit(digit)}>{digit}</button>

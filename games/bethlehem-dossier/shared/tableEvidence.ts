@@ -1,3 +1,4 @@
+import { guided } from "./guidance";
 import { chestAllowance, evidenceFor } from "./casebook";
 import { CARAVAN_CHESTS } from "./puzzleData";
 import type { ReduceResult } from "./gameEngine";
@@ -22,6 +23,7 @@ type Intent = Parameters<typeof requiredItems>[0] & { hands?: Grant[] };
 export function hasHands(game: RoomState, actor: string, action: Intent) {
   const table = game.table;
   if (table && action.type === "LOG_HINT_USED") {
+    if (!hintSources(action.stage!).length) return !action.hands;
     const ref = action.hands?.[0];
     return !!ref && hintSources(action.stage!).includes(ref.id)
       && table.items[ref.id].owner === actor && table.items[ref.id].gen === ref.gen;
@@ -118,7 +120,7 @@ export function recordWork(game: RoomState, actor: string, action: WorkAction): 
       if (work.register) invalid();
       const { received, stored } = beaconOil(evidenceFor(game).edition);
       const current = received + stored - 1 >= 4 ? "dusk" : "dawn";
-      if (action.edition !== current) return correction("Count the jars in store and the delivery, then subtract the broken jar.");
+      if (action.edition !== current) return correction(guided(game) ? "Count the jars in store and the delivery, then subtract the broken jar." : "The keeper’s oil count disagrees with that roll.");
       work.register = { edition: action.edition, by };
       return { state: { ...game, tableWork: work } };
     }
@@ -169,7 +171,8 @@ export function recordWork(game: RoomState, actor: string, action: WorkAction): 
       if (work.appeal || !work.notes.customs || !a || !b || release === detain) invalid();
       const tare = a.gross - a.net;
       if (tare !== b.gross - b.net || tare > chestAllowance(a.category) || tare <= chestAllowance(b.category)) {
-        return correction("Subtract the cargo from each weighing. The empty weights must match, and only one may exceed its allowance.");
+        return correction(guided(game) ? "Subtract the cargo from each weighing. The empty weights must match, and only one may exceed its allowance."
+          : "The two porters’ statements don’t support that verdict.");
       }
       work.appeal = { release, detain, by };
       return { state: { ...game, tableWork: work } };

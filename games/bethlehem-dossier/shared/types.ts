@@ -1,7 +1,8 @@
+import type { Guidance, HintStage } from "./guidance";
 import type { DispatchAction, DispatchWork } from "./dispatchWork";
 import type { RoadAction, RoadId, RoadWork } from "./roadWork";
 import type { CaseMaterial } from "./projection";
-import type { TableState, TableAction } from "./tableTypes";
+import type { TableState, TableAction, Grant } from "./tableTypes";
 import type { TableWork, WorkAction } from "./tableWork";
 
 export type TrayId = "A" | "B" | "C" | "D";
@@ -76,6 +77,9 @@ export interface RoomState {
   reportAuthors?: Partial<Record<Slip, string>>;
   /** Rooms created before the alternate ledgers have no version marker. */
   casebookVersion?: 1;
+  guidance?: Guidance;
+  /** Last page requested per seat. Kept out of room projections. */
+  hintReads?: Partial<Record<string, { key: string; hand?: Grant }>>;
   roomCode: string;
   phase: RoomPhase;
   paused: boolean;
@@ -114,6 +118,7 @@ export interface RoomState {
 }
 
 export type HostAction =
+  | Guidance
   | "TOGGLE_TABLE"
   | "NEXT_WATCH"
   | "START_GAME"
@@ -153,7 +158,7 @@ export type ClientMessage =
   | { type: "SUBMIT_MAGI"; playerId: string; road: string; signal: string }
   | { type: "SUBMIT_ESCAPE_PATH"; playerId: string; pathNodes: string[]; escort?: RecordId; letter?: RoadId }
   | { type: "SUBMIT_GIFT_SEAL"; playerId: string; gold: number; frankincense: number; myrrh: number }
-  | { type: "LOG_HINT_USED"; playerId: string; stage: string; tier: 1 | 2 | 3 }
+  | { type: "LOG_HINT_USED"; playerId: string; stage: HintStage; tier: 1 | 2 | 3 }
   | { type: "HOST_COMMAND"; action: HostAction };
 
 export type ServerMessage =

@@ -1,5 +1,6 @@
 import { normalizeDispatch, recordDispatch, startDispatch, type DispatchAction } from "./dispatchWork";
 import { normalizeRoad, recordRoad, isRoadId, canCarry } from "./roadWork";
+import { canReadHint, guidance, isHintStage } from "./guidance";
 import { materialFor } from "./projection";
 import { createInitialState, reduceRoomMessage } from "./gameEngine";
 import { ACT1_DISPATCHES, assignedSlip, CARAVAN_CHESTS, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
@@ -64,7 +65,7 @@ function chestId(value: unknown) {
 }
 
 const hostActions: readonly HostAction[] = [
-  "TOGGLE_TABLE", "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
+  "GUIDED", "ESCAPE_ROOM", "MASTER_DETECTIVE", "TOGGLE_TABLE", "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
   "COURIER_BURST_IN", "TOGGLE_FOG", "ADVANCE_PHASE", "RESET_ROOM", "STORY_NEXT",
   "STORY_PREV", "STORY_DISMISS", "REPLAY_STORY", "DEBRIEF_NEXT", "DEBRIEF_PREV"
 ];
@@ -183,8 +184,8 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       return finish({ type, gold: integer(raw.gold, 0, 9999), frankincense: integer(raw.frankincense, 0, 9999),
         myrrh: integer(raw.myrrh, 0, 9999) });
     case "LOG_HINT_USED": {
-      const stage = text(raw.stage, 8);
-      check(/^TRAY_[A-D]$/.test(stage));
+      const stage = text(raw.stage, 12);
+      check(isHintStage(stage));
       return finish({ type, stage, tier: integer(raw.tier, 1, 3) as 1 | 2 | 3 });
     }
     default: throw new Error("Unknown dossier action");
@@ -217,6 +218,8 @@ function project(state: State, viewer: Viewer, presence?: Presence) {
   const game = structuredClone(state.game);
   const playerId = viewer.role === "player" ? viewer.playerId : undefined;
   game.material = structuredClone(materialFor(game, playerId));
+  delete game.hintReads;
+  delete game.openedHints;
   if (game.table) {
     game.tableWork = projectWork(game, playerId);
     game.table = projectTable(game.table, playerId, Date.now());
@@ -232,6 +235,9 @@ function hostCommand(game: RoomState, action: HostAction): HostAction {
     case "TOGGLE_TABLE":
       check(game.phase === "LOBBY" && (!game.table || Object.keys(game.players).every(id => playerIds.indexOf(id) < classicLimit)));
       break;
+    case "GUIDED":
+    case "ESCAPE_ROOM":
+    case "MASTER_DETECTIVE":
     case "NEXT_WATCH":
       check(game.phase === "LOBBY");
       break;
@@ -317,7 +323,7 @@ function authorize(state: State, actor: string, action: Action): Command {
       check(game.phase === "ACT_2_DOSSIER");
       break;
     case "LOG_HINT_USED":
-      check(game.phase === "ACT_2_DOSSIER");
+      check(canReadHint(game, actor, action.stage));
       break;
     case "RELEASE_TRAY":
       check(!game.table && game.phase === "ACT_2_DOSSIER" && game.trayOwners[action.tray] === actor);
@@ -415,6 +421,7 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
   if (resetsMatch(action)) {
     check(matchId && matchId !== state.matchId);
     const fresh = create({ roomCode: state.game.roomCode, matchId });
+    fresh.game.guidance = guidance(state.game);
     fresh.game.players = structuredClone(state.game.players);
     fresh.game.escapeState.watch = nextWatch(state.game.escapeState.watch);
     if (state.game.table) fresh.game = toggleTable(fresh.game);
@@ -449,7 +456,7 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
   const feedback = result.feedback;
   let game = toggle ? toggleTable(state.game) : result.state;
   if (game.table && message.type === "HOST_COMMAND" && message.action === "START_GAME") {
-    game = { ...game, dispatchWork: startDispatch(game), damagedRoll: Object.keys(game.players).length >= 4 };
+    game = { ...game, dispatchWork: startDispatch(game), damagedRoll: game.guidance === "MASTER_DETECTIVE" || Object.keys(game.players).length >= 4 };
   }
   // Seal the chosen letter in the same transaction as the accepted route.
   if (message.type === "SUBMIT_ESCAPE_PATH" && message.letter && game.escapeState.pathLocked) {
@@ -464,7 +471,7 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     attempts[key] = count === 3 ? { count: 0, until: now + 15_000 } : { count, until: 0 };
   }
   const phase = game.phase === "LOBBY" ? "lobby" : game.phase === "DEBRIEF_HISTORICITY" ? "finished" : "playing";
-  const boundary = toggle || game.escapeState.watch !== state.game.escapeState.watch
+  const boundary = toggle || game.guidance !== state.game.guidance || game.escapeState.watch !== state.game.escapeState.watch
     || game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
   if (game.table) game = { ...game, table: reconcileTable(game, boundary, now) };
   const phaseId = boundary ? `d${Number(state.phaseId.slice(1)) + 1}` : state.phaseId;

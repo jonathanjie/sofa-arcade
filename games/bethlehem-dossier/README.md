@@ -12,6 +12,12 @@ The TV host can use **H** for controls and **Space** to pause during puzzles. Us
 
 See the [opening book](docs/story.jpg), then the first puzzle on the [TV](docs/tv.jpg) and [one phone](docs/phone.jpg). The [playtest notes](docs/PLAYTEST.md) cover the multiplayer checks and the remaining live-table questions.
 
+## Choosing puzzle guidance
+
+New rooms start in **Escape Room**. Compare the words, shapes and units on different objects. The controls explain how to handle each tool. It’s up to the table to decide which evidence belongs together. The host can choose **Guided** for explicit directions or **Master Detective** for fewer notes and extra repair work on small shared tables.
+
+Tap **Hint** on your phone for a private nudge. **Show the link** explains how the clues fit together. **See solution** asks before it reveals a worked answer for this watch. Close the note at any point to go back to your work. Hints never submit an answer or deduct time. The TV counts each distinct hint step once in the debrief.
+
 ## Using the phone
 
 While the TV waits for everyone, open **Practice** and try the seals. Your choice stays on your phone. Tap your name to adjust sound or change your name.
@@ -19,7 +25,7 @@ While the TV waits for everyone, open **Practice** and try the seals. Your choic
 On the shared table, the controls along the bottom move to the side when you turn the phone sideways.
 
 - **Table** shows what’s free, who has each item and what’s in your hands. Take an object to start using it. Tap its title to return to the table.
-- **My desk** opens your work. Tap a page name or swipe across the paper. Slide the abacus coins, sweep the lamp or turn a dial. You can also use the instrument buttons. You can leave a page half finished to check a clue.
+- **My desk** opens your work. Crossed-out rows and unfiled choices stay on your phone when you swap pages. Reloading clears those pencil marks. Tap a page name or swipe across the paper. Slide the abacus coins, sweep the lamp or turn a dial. You can also use the instrument buttons. You can leave a page half finished to check a clue.
 - **Packets** lets you compare seals and mark a pair during the opening. **Leads** opens side investigations at the ledgers. During the cipher and crossing, **Roads** lets you research a route.
 - **Notes** collects pinned clues, signed readings, cargo weights and filed findings. Choose **File** on a ledger to review your answer, then press the wax seal marked **Log**.
 
@@ -36,12 +42,14 @@ The ledger music grows as the table files findings. At the crossing, listen for 
 Each phone has room for one clue and one tool. Pick up a free object, tap **Table** to swap it for another, or tap **Return**. Ask someone to pass an occupied object or offer your own. The receiving hand must be empty and the other person has 20 seconds to agree. The TV shows who holds what. The official case file, readings and pinned excerpts stay with the table.
 
 1. **Compare the dispatches.** The Gate and Wax readers each find two packets that fit their slip. One phone can file both reports in turn. Other readers can reconstruct up to ten damaged entries. **The copied seal** is a separate investigation. Compare four statements, rule out workshops and name the forger before the ledgers close.
-2. **Work the four ledgers.** An instrument holder can sign a reading. The page holder can use it to file a finding even if the instrument has changed hands. Keep both on one phone to do both jobs yourself. In guided mode, three or more phones get suggestions when their hands are free. Tap **Another lead** to browse or **Leads** to find work that requires no object.
+2. **Work the four ledgers.** An instrument holder can sign a reading. The page holder can use it to file a finding even if the instrument has changed hands. Keep both on one phone to do both jobs yourself. With three or more phones, Escape Room points out free objects and Guided suggests what to try. Master Detective leaves the choice entirely to you. Tap **Another lead** to browse or **Leads** to find work that requires no object.
 3. **Break the seal.** Up to four clerks can turn the cipher rings. Everyone else can start **The night post**. For each of three roads, identify the stops, check who will be there, compare patrol times and find out whether an escort travels that way.
 4. **Choose a road.** Compare **The Last Dispatches**. The route pencil holder can choose one letter with a verified recipient and stops that match the route, or travel empty-handed. A guide still requires an Archive pass. Other players can signal the travellers and tally the provisions. Choose a return road and a lamp, then tap the seal digits. Tap each gift to set its tally. Nothing is sent until you light the beacon or open the crossing.
 5. **Read the replies.** At dawn, see who received the letter and whose research made that possible. The original six letters stay open to every phone. Their read marks clear on reload.
 
 ### How to divide the work
+
+This section and the [puzzle and hint plan](docs/ESCAPE_ROOM.md) contain spoilers. Skip the tables if you want to discover the connections yourself.
 
 | Ledger | What to tell the others | What to do with it |
 | --- | --- | --- |
@@ -50,7 +58,7 @@ Each phone has room for one clue and one tool. Pick up a free object, tap **Tabl
 | Gate | Pin Amos’s account and the night watches. Date the flash, allow for the walk and light the faded entries. | The gate reader uses the hour and the lodging description to choose a stall. |
 | Cargo | Balance chests, compare their seals with the manifest and check the customs rule. | The manifest reader identifies the suspect chest and can pin weighings for the appeal. |
 
-The opening damage is fixed when the host starts the case. Each phone after the first two adds one missing entry, up to ten. With four or more phones the census also needs repair. A late arrival or a sleeping phone never changes the evidence. Anyone can work on the two Archive records.
+The opening damage is fixed when the host starts the case. Each phone after the first two adds one missing entry, up to ten. With four or more phones the census also needs repair. Master Detective starts with at least four damaged entries and a damaged census, even with one shared phone. A late arrival or a sleeping phone never changes the evidence. Anyone can work on the two Archive records.
 
 ### The Porter’s Appeal
 

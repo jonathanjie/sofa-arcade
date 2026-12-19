@@ -1,3 +1,4 @@
+import { guided } from "./guidance";
 import { evidenceFor } from "./casebook";
 import type { ReduceResult } from "./gameEngine";
 import { escortFor, patrolNodes } from "./patrols";
@@ -30,7 +31,7 @@ export function normalizeRoad(raw: Record<string, unknown>): RoadAction {
   return { type, road, lead, choice };
 }
 
-function reading(game: RoomState, road: RoadId, lead: RoadLead) {
+export function roadReading(game: RoomState, road: RoadId, lead: RoadLead) {
   const { watch } = game.escapeState;
   const { stops, leg } = POST[road];
   const departure = evidenceFor(game).arrival;
@@ -60,9 +61,9 @@ export function recordRoad(game: RoomState, actor: string, action: RoadAction): 
   const drafts = game.roadWork?.drafts;
   const draft = drafts?.[road];
   if (draft?.[lead]) return { state: game }; // A faster reader already signed this line.
-  const value = reading(game, road, lead);
+  const value = roadReading(game, road, lead);
   if (choice !== value) {
-    return { state: game, feedback: { playerId: actor, ok: false, message: corrections[lead] } };
+    return { state: game, feedback: { playerId: actor, ok: false, message: guided(game) ? corrections[lead] : "The runner’s account disagrees with this entry." } };
   }
   const updated = { ...draft, [lead]: { value, by: game.players[actor].name } };
   return { state: { ...game, roadWork: { drafts: { ...drafts, [road]: updated } } } };

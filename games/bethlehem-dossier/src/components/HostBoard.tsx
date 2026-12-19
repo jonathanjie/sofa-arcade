@@ -4,6 +4,7 @@ import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
 import { dispatchesFor, evidenceFor } from "../lib/evidence";
 import { patrolNodes, patrolSchedule } from "../../shared/patrols";
 import { CipherPress } from "./TwistCipher";
+import { LEVELS, guidance, guided, type Guidance } from "../../shared/guidance";
 import { LedgerBoard } from "./LedgerBoard";
 import { holderName, TableMargin, TableRecall } from "./TableBoard";
 import { WatchMark } from "./art/WatchMark";
@@ -410,10 +411,18 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                       <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] tabular-nums">{state.roomCode}</div>
                       <div className="mt-3 break-all font-mono text-xs text-[#594532]">{joinUrl}</div>
                     </div>
+                    <label className="guidance-choice">
+                      <span>Puzzle guidance</span>
+                      <select aria-label="Puzzle guidance" value={guidance(state)}
+                        onChange={event => sendHost(event.target.value as Guidance)}>
+                        {Object.entries(LEVELS).map(([id, level]) => <option key={id} value={id}>{level.title}</option>)}
+                      </select>
+                      <small aria-live="polite">{LEVELS[guidance(state)].note}</small>
+                    </label>
                     <button type="button" aria-label="Shared table" aria-pressed={shared}
                       title={needsShared ? "Seats seven and above need the shared table." : "Allow anyone to pick up an available clue or tool."}
                       disabled={needsShared} onClick={() => sendHost("TOGGLE_TABLE")}
-                      className="mt-3 flex min-h-11 w-full max-w-80 items-center gap-3 border-y border-[#80532B]/40 font-serif text-xl font-semibold text-[#772B20] enabled:hover:underline">
+                      className="mt-1 flex min-h-11 w-full max-w-80 items-center gap-3 border-y border-[#80532B]/40 font-serif text-xl font-semibold text-[#772B20] enabled:hover:underline">
                       <span aria-hidden="true" className="size-5 border border-[#772B20] text-xl leading-5">{shared ? "✓" : ""}</span>
                       Shared table
                       <span className="ml-auto text-base font-normal italic text-[#704726]">1–16 phones</span>
@@ -480,7 +489,10 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     The intercepted dispatches
                   </h2>
                   <p className="mt-1 font-serif text-xl italic text-[#EFD6A7]">
-                    {state.dispatchWork?.repairs.some(paper => !paper.signed)
+                    {!guided(state) ? (state.dispatchWork?.repairs.some(paper => !paper.signed)
+                      ? "Some marks were lost in transit. Repair the packets and file both reports."
+                      : "Five packets, two reports. Which dispatch came from the envoys?")
+                      : state.dispatchWork?.repairs.some(paper => !paper.signed)
                       ? "Repair a damaged mark on your phone. Gate and Wax readers, find the two packets that match each slip."
                       : shared ? "Take a slip on your phone. Match two envelopes per slip, then file both reports."
                       : "Each slip matches two envelopes. File both reports to find the one they share."}
@@ -640,7 +652,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                       <div className="font-mono text-xl font-bold tabular-nums">{formatElapsed(state.completedElapsedMs)}</div>
                     </div>
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">Ledger hints</div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">Hints opened</div>
                       <div className="font-mono text-xl font-bold tabular-nums">{state.hintsUsedCount}</div>
                     </div>
                     <div className="col-span-2 truncate font-serif text-base">
@@ -719,7 +731,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
             : state.phase === "ACT_3_ESCAPE_MAP" ? <RoadNotes state={state} /> : (
             <p className="mx-auto max-w-[1440px] font-serif text-base italic text-[#EFE3C8] md:text-lg">
               {shared && lobby ? "Start with one phone. Each clerk can hold one clue and one tool, then pass them on."
-                : shared && state.phase === "ACT_1_ONBOARDING" ? "Work together or file the reports in turn. Only one dispatch matches both slips."
+                : shared && state.phase === "ACT_1_ONBOARDING" ? (guided(state) ? "Work together or file the reports in turn. Only one dispatch matches both slips." : "File the two reports together or in turn. Tap Hint for a private nudge.")
                 : shared && isTwist ? (playerList.length === 1
                   ? "Open Table on your phone and swap rings. Each ring keeps its setting."
                   : "Put down a ring to let another clerk turn it. Each ring keeps its setting.")

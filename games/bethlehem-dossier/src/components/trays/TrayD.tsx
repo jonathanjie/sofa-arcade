@@ -1,8 +1,10 @@
+import { FoldMark } from "./LampFold";
 import { Folio, Leaf, TurnTo } from "../Folio";
 import React, { useRef, useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
+import { usePencilMarks } from "./Notebook";
 import { LedgerEntry, Receipt } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { porterFor } from "../../lib/porters";
@@ -16,6 +18,7 @@ interface Props {
   solved: boolean;
   finding?: PinnedFinding;
   guidedMode: boolean;
+  showMargins: boolean;
   onPin: (code: string, evidence: number) => void;
 }
 
@@ -239,7 +242,7 @@ function ShareWeight({ desk, chest, small }: { desk: LedgerDesk; chest: Casebook
   );
 }
 
-export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, finding, guidedMode, onPin }) => {
+export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, finding, guidedMode, showMargins, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
   const [weights, setCounterWeight] = useState(0);
@@ -259,7 +262,7 @@ export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, f
   }
   const measuredGross = (id: string) => operator ? sent.get(id)?.evidence
     : desk ? desk.work?.measured[id] : localMeasurements[id];
-  const [selectedSeal, setSelectedSeal] = useState("");
+  const { selected: selectedSeal, choose } = usePencilMarks("D");
 
   const pans = useRef<HTMLDivElement>(null);
   const chestButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -336,11 +339,21 @@ export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, f
                 </button>
                 {guidedMode && <p className="mt-2 text-[15px] italic text-[#693929]">Ledger C holds the customs tare rule.</p>}
               </div>
+            ) : !guidedMode ? (
+              <>
+                <p className="mt-2 text-base italic leading-snug">
+                  “I hid a lead plate under the floor of one chest. Two minas of lead, and the gold went untouched.
+                  Bring me the escort seal before the porters leave.”
+                </p>
+                {showMargins && (
+                  <p className="case-mark"><FoldMark mark="customs" label="Knot mark" />“Customs knows the weight of cedar.”</p>
+                )}
+              </>
             ) : (
               <p className="mt-2 text-base italic leading-snug">
                 &quot;Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
                 <strong>one non-Gold chest</strong>. Subtract the listed net weight from the gross. Compare that difference with the
-                customs tare{guidedMode && " in Ledger C"} and log the suspect chest’s <strong>escort seal</strong>.&quot;
+                customs tare in Ledger C and log the suspect chest’s <strong>escort seal</strong>.&quot;
               </p>
             )}
             <TurnTo page="chests">Inspect the chests</TurnTo>
@@ -437,7 +450,9 @@ export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, f
                 );
               })}
             </div>
-            <p className="chest-advice">{operator
+            <p className="chest-advice">{!guidedMode
+              ? operator ? "Level both pans. Pin a weight to share it." : "Net · goods alone. Gross · full chest."
+              : operator
               ? "Send the weights to the manifest reader."
               : !canWeigh && desk ? "Compare net and gross weights."
               : desk && !desk.work?.appeal ? "Pin two weights for the porter."
@@ -453,10 +468,10 @@ export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, f
               <LedgerEntry
                 label="Escort seal"
                 code={selectedSeal}
-                onSelect={setSelectedSeal}
+                onSelect={choose}
                 evidence={selectedGross}
                 reading={selectedGross !== null ? `Recorded gross · ${selectedGross} minas`
-                  : desk && !desk.hasTool ? "Use a signed weight or pin a saved weighing in Chests."
+                  : desk && !desk.hasTool ? guidedMode ? "Use a signed weight or pin a saved weighing in Chests." : "A recorded gross weight is missing."
                   : selectedChest ? `Balance ${selectedChest.id} to record its gross weight.`
                   : "Choose the seal of a chest you have balanced."}
                 candidates={book.chests.map(c => ({ code: c.seal, detail: c.id }))}

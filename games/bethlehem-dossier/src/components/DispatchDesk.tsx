@@ -1,3 +1,5 @@
+import { HintButton } from "./HintDesk";
+import { isHintStage } from "../../shared/guidance";
 import { useInquiries } from "./Inquiries";
 import { useState } from "react";
 import type { DispatchWork, Repair, Trace } from "../../shared/dispatchWork";
@@ -117,6 +119,8 @@ export function DispatchDesk({ state, playerId, send, feedback }: Props) {
   const gate = repairs.filter(p => p.slip === "gate");
   const wax = repairs.filter(p => p.slip === "wax");
   const selected = papers.find(p => keyFor(p) === page);
+  const topic = !selected ? "ACCUSE" : "packet" in selected
+    ? "REPAIR_" + repairs.indexOf(selected) : "TRACE_" + work.traces.indexOf(selected);
   const choose = (paper?: Paper) => { setSubmitted(false); select(paper ? keyFor(paper) : ""); };
   const close = () => { show(null); choose(); };
   const submit: Send = action => { setSubmitted(true); send(action); };
@@ -159,6 +163,7 @@ export function DispatchDesk({ state, playerId, send, feedback }: Props) {
         <DeskDialog label="Dispatch desk" className="folio-sheet field-book ink-sheet" onClose={close}>
           <header>
             {selected ? <button type="button" onClick={() => choose()}>← Back to desk</button> : <span>Chancery · {opening ? "I" : "II"}</span>}
+            {isHintStage(topic) && <HintButton topic={topic} />}
             <button type="button" onClick={close}>Close</button>
           </header>
           {selected && (

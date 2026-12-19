@@ -140,3 +140,41 @@ test('The dispatch desk rejects fake signatures, actions outside their chapter a
   const rings = host(host(ledgers, 'ADVANCE_PHASE'), 'STORY_DISMISS');
   assert.throws(() => apply(rings, 'p1', clear('invoice', 'Hadas')), invalid);
 });
+
+test('Repairs and workshop notes explain only the selected entry and retire when signed', () => {
+  for (const [watch, names] of watches.entries()) {
+    let state = start(16, watch);
+    const help = (stage, tier = 3) => ({ type: 'LOG_HINT_USED', stage, tier });
+    const read = stage => {
+      for (const tier of [1, 2, 3]) {
+        state = apply(state, 'p1', help(stage, tier)).state;
+        const messages = view(state, 'p1').material.hints;
+        assert.deepEqual(Object.keys(messages), [stage + '-' + tier]);
+        assert.doesNotMatch(messages[stage + '-' + tier], /undefined|NaN/);
+        assert.deepEqual(view(state, 'p2').material.hints, {});
+        if (tier === 3) return messages[stage + '-3'];
+      }
+    };
+    const desk = view(state, 'p1').dispatchWork;
+    for (const [i, paper] of desk.repairs.entries()) {
+      const printed = read('REPAIR_' + i).split(' · ').at(-1).replace(/( drachmae)?\.$/, '');
+      if (paper.field === 'glyph') assert.match(printed, /^(Crescent|(Six|Eight)-pointed star)$/);
+      const answer = printed === 'Six-pointed star' ? 'Star-6' : printed === 'Eight-pointed star' ? 'Star-8' : printed;
+      assert.ok(paper.choices.includes(answer), paper.packet + ' ' + answer);
+      state = apply(state, 'p1', mend(paper, answer)).state;
+      assert.deepEqual(view(state, 'p1').material.hints, {});
+      assert.throws(() => apply(state, 'p1', help('REPAIR_' + i)), invalid);
+    }
+    for (const [i, trace] of desk.traces.entries()) {
+      assert.throws(() => apply(state, 'p1', help('ACCUSE')), invalid);
+      const name = read('TRACE_' + i).match(/^Clear (\w+)\./)[1];
+      assert.equal(name, names[i]);
+      state = apply(state, 'p1', clear(trace.source, name)).state;
+      assert.deepEqual(view(state, 'p1').material.hints, {});
+    }
+    const name = read('ACCUSE').match(/^Accuse (\w+)\./)[1];
+    assert.equal(name, names[4]);
+    state = apply(state, 'p1', accuse(name)).state;
+    assert.deepEqual(view(state, 'p1').material.hints, {});
+  }
+});

@@ -1,3 +1,5 @@
+import { FoldMark } from "./LampFold";
+import { guided } from "../../../shared/guidance";
 import { Folio, Leaf, Register, TurnTo } from "../Folio";
 import { GateEtching } from "../art/Packet";
 import React, { useState } from "react";
@@ -5,6 +7,7 @@ import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { OpenRoll } from "../StarDesk";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
+import { usePencilMarks } from "./Notebook";
 import { LedgerEntry, Receipt } from "./LedgerEntry";
 import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
@@ -16,6 +19,7 @@ interface Props {
   solved: boolean;
   finding?: PinnedFinding;
   guidedMode: boolean;
+  showMargins: boolean;
   onPin: (code: string, evidence: number) => void;
 }
 
@@ -317,7 +321,7 @@ function SurveySector({ book, desk }: { book: Casebook; desk: LedgerDesk }) {
         <path d="M228 83V103L224 97M228 103L232 97" fill="none" stroke="#e8cd9b" />
       </svg>
       <p className="text-base italic" role="status">
-        {ready ? `Bethlehem Ridge · ${book.survey}°. Tell the star reader.`
+        {ready ? `Bethlehem Ridge · ${book.survey}°.${guided(desk.state) ? " Tell the star reader." : ""}`
           : selected ? "That mark belongs to another road. Count the stacked stones."
           : "Where is the Bethlehem Ridge cairn?"}
       </p>
@@ -356,9 +360,8 @@ export function RidgeSurvey({ book, guidedMode, desk }: Pick<Props, "book" | "gu
   );
 }
 
-export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
-  const [crossed, setCrossed] = useState<Record<string, boolean>>({});
-  const [selected, setSelected] = useState("");
+export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, showMargins, onPin }) => {
+  const { selected, crossed, strike, choose } = usePencilMarks("A");
   const hasTool = !desk || desk.hasTool;
   const hasPage = !desk || desk.hasPage;
   const [rate, setRate] = useState<number | null>(desk?.work?.rate ?? null);
@@ -375,16 +378,15 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
   const toggleCross = (folio: string) => {
     if (!editable) return;
     sfx.play("click");
-    if (folio === selected) setSelected("");
-    setCrossed((prev) => ({ ...prev, [folio]: !prev[folio] }));
+    strike(folio);
   };
 
   const evidence = signed ?? (hasTool && (!desk || desk.work?.rate === rate) ? rate : null);
   const change = signed ? DENARII_TOTAL % signed : 0;
   const reading = signed !== null ? `Signed rate · ${signed} per shekel · ${Math.floor(DENARII_TOTAL / signed)} shekels`
       + (change ? ` + ${change} ${change === 1 ? "denarius" : "denarii"}` : "")
-    : !hasTool ? "Use a signed rate or take the abacus."
-    : rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`;
+    : !hasTool ? guidedMode ? "Use a signed rate or take the abacus." : "An exchange rate is missing."
+    : rate === null ? guidedMode ? "Set the abacus to the exchange tariff." : "Record a rate in denarii per shekel." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`;
 
   return (
     <Folio name="Census" hand={desk?.active} start={desk?.active === "abacus" ? "abacus" : "clue"}>
@@ -403,6 +405,9 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                   : "Ask Ledger D for the tariff and Ledger C where late arrivals slept."}
               </p>
             )}
+            {showMargins && (
+              <p className="case-mark"><FoldMark mark="lodging" label="Door mark" />“Which door was still open?”</p>
+            )}
             <TurnTo page="roll">Examine the census</TurnTo>
           </article>
         </Leaf>
@@ -412,7 +417,7 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
           <div className="folio-sheet register-page">
             <h3 className="text-xl font-bold leading-tight text-[#812d25]">Bethlehem census roll</h3>
             {book.census.some(row => !row.trade) && <p className="mt-2 text-base">
-              Rain washed out four trades. Check the <OpenRoll sheet="census" />.
+              Rain washed out four trades. {guidedMode ? <>Check the <OpenRoll sheet="census" />.</> : "The yard still keeps the makers’ marks."}
             </p>}
             {desk?.work?.census && <p className="mt-2 text-base">
               Guild roll · <bdi className="wrap-anywhere">{desk.work.census.by}</bdi> identified the mason at {desk.work.census.folio}.
@@ -457,7 +462,7 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
             ) : (
               <p className="text-[15px] leading-snug">
                 {editable ? "Slide the coins or tap − and +." : "Check the exchange rate."} Each bracket is one shekel.{" "}
-                {hasPage ? "Log the rate with the matching folio." : "Use the silver tariff. Pin the rate for the reader."}
+                {guidedMode && (hasPage ? "Log the rate with the matching folio." : "Use the silver tariff. Pin the rate for the reader.")}
               </p>
             )}
             {(!solved || finding?.evidence !== undefined) && (
@@ -476,10 +481,7 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               <LedgerEntry
                 label="Census folio"
                 code={selected}
-                onSelect={id => {
-                  setSelected(id);
-                  if (crossed[id]) setCrossed(rows => ({ ...rows, [id]: false }));
-                }}
+                onSelect={choose}
                 evidence={evidence}
                 reading={reading}
                 candidates={book.census.map(r => ({ code: r.folio, detail: r.head, crossed: crossed[r.folio] }))}

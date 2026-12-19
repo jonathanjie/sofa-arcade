@@ -5,7 +5,7 @@ import type { RecordId, RoomState, Slip, TrayId } from "./types";
 
 // Only the server grades an instrument. Host assistance must supply the
 // same findings the current clues would yield to a player.
-function suspect(book: Casebook) {
+export function suspect(book: Casebook) {
   return book.chests.find(c => c.gross - c.net > chestAllowance(c.category))!;
 }
 
@@ -24,11 +24,16 @@ export function findingsFor(book: Casebook) {
   };
 }
 
-export function validateReport(slip: Slip, dispatchIds: string[], state: RoomState) {
+export function matchingPackets(state: RoomState) {
   const packets = dispatchesFor(state);
   const clue = evidenceFor(state).slip;
   const gate = packets.filter(d => d.gate === clue.gate && d.hour === clue.hour + " (Night)" && d.weight === clue.weight);
   const wax = packets.filter(d => d.wax === clue.wax && d.glyph === clue.glyph);
+  return { gate, wax };
+}
+
+export function validateReport(slip: Slip, dispatchIds: string[], state: RoomState) {
+  const { gate, wax } = matchingPackets(state);
   const matches = slip === "gate" ? gate : wax;
   const genuine = gate.find(d => wax.includes(d))!;
   if (!matches.every(d => dispatchIds.includes(d.id))) {
@@ -56,13 +61,17 @@ export function validateTrayPin(tray: TrayId, code: string, evidence: number, be
 
 // The archive is optional. Its two independent records can be recovered
 // concurrently while other players operate the four main instruments.
+export function archiveAnswer(record: RecordId, book: Casebook) {
+  return (record === "shelter" ? ["PRJDJ", "DPJRD", "JRDPP"] : ["132645", "342516", "135624"])[book.edition];
+}
+
 export function validateRecord(record: RecordId, answer: string, book: Casebook) {
   if (record === "shelter") {
-    return answer === ["PRJDJ", "DPJRD", "JRDPP"][book.edition]
+    return answer === archiveAnswer(record, book)
       ? { ok: true, message: "The baker turns the key. Four couriers have shelter until dawn." }
       : { ok: false, message: "Check the relay order, then count from the hour of the tallow lamp." };
   }
-  return answer === ["132645", "342516", "135624"][book.edition]
+  return answer === archiveAnswer(record, book)
     ? { ok: true, message: "Three stores receive equal rations. The night crews can eat." }
     : { ok: false, message: "Check both the load totals and the marks each store accepts." };
 }
@@ -78,16 +87,22 @@ export function validateTwist(rawPhrase: string): { ok: boolean; message: string
   };
 }
 
+export function signalFor(book: Casebook) {
+  const beacon = findingsFor(book).B.code;
+  const trail = book.roads.find(route => route.beacon === beacon && route.status === "Clear")!;
+  const chest = suspect(book);
+  const colour = chest.category === "Myrrh" ? "VIOLET" : "AMBER";
+  return { trail, chest, colour };
+}
+
 export function validateMagiReroute(road: string, signal: string, book: Casebook): { ok: boolean; message: string } {
   const r = road.trim().toUpperCase();
   const s = signal.trim().toUpperCase().replace(/\s+/g, "");
   if (!r || !s || s.startsWith("-") || s.endsWith("-")) {
     return { ok: false, message: "Choose a clear return road, beacon flame color, and 2-digit seal pulse first." };
   }
-  const trail = book.roads.find(route => route.code === r && route.status === "Clear");
-  const chest = suspect(book);
-  const colour = chest.category === "Myrrh" ? "VIOLET" : "AMBER";
-  if (trail?.beacon === findingsFor(book).B.code && s === colour + chest.seal.slice(1)) {
+  const { trail, chest, colour } = signalFor(book);
+  if (r === trail.code && s === colour + chest.seal.slice(1)) {
     return { ok: true, message: `Beacon lit. The scholars take the ${trail.name} (${r} / ${s}).` };
   }
   return {
@@ -96,14 +111,19 @@ export function validateMagiReroute(road: string, signal: string, book: Casebook
   };
 }
 
+export function giftAmounts(book: Casebook, gift: string) {
+  const chest = suspect(book);
+  const sealed = chest.category === gift;
+  const amounts = sealed ? [Number(chest.seal.slice(2))] : book.chests.filter(c => c.category === gift).map(c => c.net);
+  return { amounts, sealed, total: amounts.reduce((sum, weight) => sum + weight, 0) };
+}
+
 export function validateGiftSeal(gold: number, frankincense: number, myrrh: number, book: Casebook): { ok: boolean; message: string } {
   if (!Number.isFinite(gold) || !Number.isFinite(frankincense) || !Number.isFinite(myrrh)) {
     return { ok: false, message: "Enter numeric values for Gold, Frankincense, and Myrrh from the Evidence Locker." };
   }
   const chest = suspect(book);
-  const total = (gift: string) => chest.category === gift
-    ? Number(chest.seal.slice(2))
-    : book.chests.reduce((sum, c) => sum + (c.category === gift ? c.net : 0), 0);
+  const total = (gift: string) => giftAmounts(book, gift).total;
   if (gold === total("Gold") && frankincense === total("Frankincense") && myrrh === total("Myrrh")) {
     return { ok: true, message: `Provision seal ${gold}-${frankincense}-${myrrh} cleared. The border is open.` };
   }

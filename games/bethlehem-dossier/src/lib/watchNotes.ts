@@ -1,5 +1,6 @@
 import { STORY_DECKS, type StorySlide } from "../../shared/puzzleData";
 import type { Casebook } from "../../shared/casebook";
+import { guided } from "../../shared/guidance";
 import { hora } from "../../shared/patrols";
 import type { RoomState, StorySlideState } from "../../shared/types";
 
@@ -43,7 +44,14 @@ export function sealGift(state: RoomState) {
 }
 
 export function provisionNote(state: RoomState) {
+  if (!guided(state)) return state.guidance === "MASTER_DETECTIVE"
+    ? "The border admits goods by net weight. Forfeit goods travel by seal alone."
+    : "Count each gift by its net weight. Where a seal was tampered with, its two figures stand for the whole kind.";
   return sealGift(state) === "Myrrh"
     ? "Total the net weights of gold and frankincense separately. For myrrh, copy the two digits from the tampered seal."
     : "Total the net weights of gold and myrrh separately. For frankincense, copy the two digits from the tampered seal.";
+}
+
+export function pressMark(state: RoomState) {
+  return state.guidance === "MASTER_DETECTIVE" ? "The tail alone takes ink." : "Test impressions · R-42 → 2   K-70 → 0";
 }

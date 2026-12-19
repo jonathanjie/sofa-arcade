@@ -1,3 +1,4 @@
+import { guided } from "./guidance";
 import { HISTORICITY_CARDS, SCRIPTS, STORY_DECKS } from "./puzzleData";
 import type { ClientMessage, RoomPhase, RoomState, StoryDeckId, TrayId } from "./types";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./validation";
 import { cipherFor, evidenceFor, nextWatch } from "./casebook";
 import { bullBearing, readingFor } from "./tableEvidence";
+import type { Grant } from "./tableTypes";
 import { checkRoute } from "./patrols";
 
 export const DEFAULT_DURATION_MS = 55 * 60 * 1000;
@@ -32,6 +34,7 @@ export function createInitialState(roomCode: string): RoomState {
   return {
     roomCode: roomCode.toUpperCase(),
     casebookVersion: 1,
+    guidance: "ESCAPE_ROOM",
     phase: "LOBBY",
     paused: false,
     timerEndsAt: null,
@@ -114,7 +117,7 @@ function completeAct3IfReady(state: RoomState, now = Date.now()): RoomState {
   return state;
 }
 
-export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Date.now()): ReduceResult {
+export function reduceRoomMessage(state: RoomState, msg: ClientMessage & { hands?: Grant[] }, now = Date.now()): ReduceResult {
   if (msg.type === "JOIN_ROOM") {
     if (msg.role === "player") {
       const existing = state.players[msg.playerId];
@@ -161,6 +164,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!state.players[msg.targetPlayerId]) return { state };
     const nextPlayers = { ...state.players };
     delete nextPlayers[msg.targetPlayerId];
+    const hintReads = { ...state.hintReads };
+    delete hintReads[msg.targetPlayerId];
     // If a clerk leaves before the second signature, a new occupant must
     // never inherit authorship of an earlier player's report.
     const reports = { ...state.reports };
@@ -182,6 +187,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
       state: {
         ...state,
         players: nextPlayers,
+        hintReads,
         reports,
         trayOwners: nextOwners
       },
@@ -260,8 +266,16 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
   if (msg.type === "LOG_HINT_USED") {
     const key = `${msg.stage}-${msg.tier}`;
     const opened = state.openedHints ?? [];
-    if (opened.includes(key)) return { state };
-    return { state: { ...state, openedHints: [...opened, key], hintsUsedCount: state.hintsUsedCount + 1 } };
+    const fresh = !opened.includes(key);
+    // The adapter validated this exact grant. A clerk can hold both sources,
+    // and only the one used to open the note owns this private reading.
+    const hand = msg.hands?.[0];
+    const page = { key, ...(hand && { hand }) };
+    return { state: {
+      ...state, hintReads: { ...state.hintReads, [msg.playerId]: page },
+      openedHints: fresh ? [...opened, key] : opened,
+      hintsUsedCount: state.hintsUsedCount + Number(fresh)
+    } };
   }
 
   if (msg.type === "RESTORE_RECORD") {
@@ -276,7 +290,8 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
 
   if (msg.type === "SUBMIT_ACT1") {
     const result = validateReport(msg.slip, msg.dispatchIds, state);
-    const feedback = { playerId: msg.playerId, ok: result.ok, message: result.message };
+    const feedback = { playerId: msg.playerId, ok: result.ok, message: !result.ok && !guided(state)
+      ? "At least one packet contradicts the slip. Check the original marks." : result.message };
     if (!result.ok) return { state, feedback, sfx: "error" };
     const reports = { ...state.reports, [msg.slip]: msg.playerId };
     const signed = state.table
@@ -307,7 +322,12 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : ({
+          A: "The debt and the household record don’t agree.",
+          B: "That beacon doesn’t fit the sighting on the ridge.",
+          C: "The stall and the witness’s account don’t agree.",
+          D: "The seal and the evidence of a false bottom don’t agree."
+        })[msg.tray] },
         sfx: "error"
       };
     }
@@ -346,7 +366,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : "The order is still unreadable. Check the impressions on the press." },
         sfx: "error"
       };
     }
@@ -368,7 +388,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : "The scholars didn’t recognise the signal on that road." },
         sfx: "error"
       };
     }
@@ -398,7 +418,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
 
   if (msg.type === "SUBMIT_ESCAPE_PATH") {
     const res = checkRoute(msg.pathNodes, state.escapeState.fogActive, state.escapeState.watch,
-      state.pinnedFindings.A?.code, msg.escort, evidenceFor(state).arrival);
+      state.pinnedFindings.A?.code, msg.escort, evidenceFor(state).arrival, guided(state));
     if (!res.ok) {
       return {
         state,
@@ -431,7 +451,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     if (!res.ok) {
       return {
         state,
-        feedback: { playerId: msg.playerId, ok: false, message: res.message },
+        feedback: { playerId: msg.playerId, ok: false, message: guided(state) ? res.message : "The customs clerk refused the declaration. Check the decree." },
         sfx: "error"
       };
     }
@@ -454,6 +474,9 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
 
   if (msg.type === "HOST_COMMAND") {
     const a = msg.action;
+    if (a === "GUIDED" || a === "ESCAPE_ROOM" || a === "MASTER_DETECTIVE") {
+      return { state: { ...state, guidance: a }, sfx: "click" };
+    }
     if (a === "NEXT_WATCH") {
       const watch = nextWatch(state.escapeState.watch);
       return {

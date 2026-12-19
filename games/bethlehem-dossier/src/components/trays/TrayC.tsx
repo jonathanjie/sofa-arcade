@@ -4,9 +4,10 @@ import React, { useRef, useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
+import { usePencilMarks } from "./Notebook";
 import { LedgerEntry, Receipt } from "./LedgerEntry";
 import { HourDial, HORAE } from "./HourDial";
-import { LampFold } from "./LampFold";
+import { LampFold, FoldMark } from "./LampFold";
 import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
@@ -105,9 +106,8 @@ export function WitnessAccount({ book, desk }: Pick<Props, "book" | "desk">) {
 export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [lampPinned, setLampPinned] = useState(false);
   const [lampPos, setLampPos] = useState<{ x: number; y: number } | null>(null);
-  const [crossed, setCrossed] = useState<Record<string, boolean>>({});
+  const { selected, crossed, strike, choose } = usePencilMarks("C");
   const [markedHora, setMarkedHora] = useState<number | null>(desk?.work?.hour ?? null);
-  const [selected, setSelected] = useState("");
   const marginRef = useRef<HTMLDivElement | null>(null);
   const editable = !readOnly && !solved;
   const hasLog = !desk || desk.hasPage;
@@ -141,7 +141,8 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               <h3 className="text-xl font-bold leading-tight text-[#812d25]">{hasLog ? "South Gate register" : "The lamp keeper’s tally"}</h3>
               <p className="mt-2 text-base leading-snug">
                 {hasLog ? "Find the stall the shepherds visited after the flash. Record when they reached the gate."
-                  : "The shepherds hurried to the gate after the flash. Send their arrival hour to the clerk with the gate log."}
+                  : guidedMode ? "The shepherds hurried to the gate after the flash. Send their arrival hour to the clerk with the gate log."
+                  : "Our tally records the arrival, though the flame was seen earlier."}
                 {!solved && guidedMode && <em className="text-[#693929]"> Read Amos’s account and Night watches in Loose slips.</em>}
               </p>
               {flash && <p className="mt-2 border-l-2 border-[#812d25] pl-2 text-base leading-snug [overflow-wrap:anywhere]">
@@ -200,13 +201,15 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                 }
               >
                 <p>
+                  {!guidedMode && <span className="marginal-sign"><FoldMark mark="lodging" label="Door mark" /></span>}
                   <strong>Overflow rule{guidedMode && " for Ledger A"}. </strong>The upper inn (Zone N) filled at sunset. Clerks sent all later
                   Galilean census arrivals to <strong>Zone S (Lower Terrace)</strong>.
                 </p>
                 <p>
+                  {!guidedMode && <span className="marginal-sign"><FoldMark mark="customs" label="Knot mark" /></span>}
                   <strong>Customs tare{guidedMode && " for Ledger D"}. </strong>Empty Eastern cedar chests weigh{" "}
                   <strong>4 minas</strong>, except <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
-                  If gross minus net exceeds the standard tare, the chest has a false bottom.
+                  {guidedMode && "If gross minus net exceeds the standard tare, the chest has a false bottom."}
                 </p>
               </div>
 
@@ -301,8 +304,7 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                     disabled={!editable}
                     onClick={() => {
                       sfx.play("click");
-                      if (row.id === selected) setSelected("");
-                      setCrossed((p) => ({ ...p, [row.id]: !p[row.id] }));
+                      strike(row.id);
                     }}
                     className={`flex touch-manipulation flex-col text-left text-[15px] leading-tight transition ${
                       isOut ? "opacity-55 line-through decoration-[#812d25]" : "hover:bg-[#795631]/5"
@@ -345,13 +347,11 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               <LedgerEntry
                 label="Cave stall"
                 code={selected}
-                onSelect={id => {
-                  setSelected(id);
-                  if (crossed[id]) setCrossed(rows => ({ ...rows, [id]: false }));
-                }}
+                onSelect={choose}
                 evidence={evidence}
                 reading={evidence !== null ? `${signed ? "Signed" : "Marked"} · Hora ${HORAE[evidence - 1]}`
-                  : hasLamp ? "Mark the gate arrival on the dial." : "Choose a signed arrival time above."}
+                  : hasLamp ? "Mark the gate arrival on the dial." : desk?.work?.readings?.some(r => r.tray === "C")
+                    ? "Choose a signed arrival time above." : "An arrival hour is missing."}
                 candidates={book.gates.map(r => ({ code: r.id, detail: r.hour, crossed: crossed[r.id] }))}
                 onPin={onPin}
               />

@@ -1,3 +1,5 @@
+import { guided } from "../../shared/guidance";
+import { pressMark } from "../lib/watchNotes";
 import React from "react";
 import { cipherFor } from "../lib/evidence";
 import { decodeWithDials } from "../../shared/puzzleData";
@@ -88,7 +90,10 @@ export const TwistCipher: React.FC<Props> = ({ state, playerId, onTurn, onSubmit
     <section className="cipher-console mx-auto max-w-[26rem] text-center font-serif text-[#f7ead0]">
       <h2 className="text-2xl font-bold leading-7">The Four-Ring Cipher</h2>
       <p className="mx-auto mt-1 max-w-[21rem] text-balance text-base leading-5 text-[#e3d1af]">
-        {state.table
+        {!guided(state) ? <>
+          {state.table && !held ? "Take a ring at the table." : "Swipe a drum or tap the arrows."}
+          <em className="block">{pressMark(state)}</em>
+        </> : state.table
           ? held ? "Swipe your drum or tap its arrows. Match the last digit above the ring."
             : "Take a drum to turn it. Each ring keeps its setting when you put it down."
           : "Match the last digit above each ring. Swipe a drum or tap the arrows."}
@@ -116,7 +121,7 @@ export const TwistCipher: React.FC<Props> = ({ state, playerId, onTurn, onSubmit
                 <div className="h-10 whitespace-nowrap [text-shadow:0_1px_#ffebb677]">
                   <div className="text-base font-bold leading-5">{state.table ? `${idx + 1} · ${ring}` : `Ring ${ring}`}</div>
                   <div className="font-mono text-[13px] font-semibold leading-5">
-                    {code.slice(0, -1)}<strong className="text-[15px] text-[#711614]">{code.slice(-1)}</strong>
+                    {guided(state) ? <>{code.slice(0, -1)}<strong className="text-[15px] text-[#711614]">{code.slice(-1)}</strong></> : code}
                   </div>
                 </div>
                 <TurnKey up disabled={!canTurn} ring={ring} turn={() => stepDial(idx, 1)} />

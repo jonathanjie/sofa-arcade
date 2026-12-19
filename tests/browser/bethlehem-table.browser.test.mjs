@@ -41,7 +41,7 @@ async function fitsPhone(phone, scene) {
   assert.deepEqual(cropped, [], `${scene} should fit a ${phone.viewportSize().width}px screen`);
 }
 
-async function openTable(t, count, leaseNow) {
+async function openTable(t, count, leaseNow, level = 'ESCAPE_ROOM') {
   const host = await startLanServer({ host: '127.0.0.1', port: 0, databasePath: ':memory:', leaseNow });
   const errors = [];
   let browser;
@@ -63,6 +63,8 @@ async function openTable(t, count, leaseNow) {
 
   const tv = await screen(1280, 720);
   await tv.goto(host.origin + '/?dossier=host');
+  const selector = tv.getByLabel('Puzzle guidance');
+  assert.equal(await selector.inputValue(), 'ESCAPE_ROOM');
   const shared = button(tv, 'Shared table');
   assert.equal(await shared.getAttribute('aria-pressed'), 'false');
   await shared.click();
@@ -81,6 +83,14 @@ async function openTable(t, count, leaseNow) {
   for (const [i, phone] of phones.entries()) {
     await button(phone, /^Sit down$/i).tap();
     await tv.getByText(names[i], { exact: true }).first().waitFor();
+  }
+  if (level !== 'ESCAPE_ROOM') {
+    await selector.selectOption(level);
+    const display = level === 'GUIDED' ? 'Guided' : 'Master Detective';
+    await Promise.all(phones.map(p => p.getByText(display, { exact: true }).waitFor()));
+    await tv.reload();
+    assert.equal(await selector.inputValue(), level);
+    assert.equal(await shared.getAttribute('aria-pressed'), 'true');
   }
   await checkLayout(tv, phones);
   if (count === 2) {
@@ -844,12 +854,28 @@ async function signRoads(phones) {
     await visit(phone, 'leads');
     await phone.locator('[data-open-roads]').filter({ hasText: `Check ${title} · ${task}` }).tap();
     await phone.locator(`[data-road="${road}"][aria-pressed="true"]`).waitFor();
+    if (i === 0) await workedHint(phone, /two landmarks/, /Give it to/, phone.locator('dialog[open]'));
     await phone.locator(`[data-lead="${lead}"]`).filter({ hasText: 'Try this' }).tap();
     await phone.locator(`[data-road-choice="${answer}"]`).tap();
     await phone.locator('[data-sign-road]').tap();
     await phone.locator(`[data-road-read="${lead}"]`).waitFor();
     await closePaper(phone);
   }));
+}
+
+async function workedHint(phone, firstLine, answer, scope = phone) {
+  const note = phone.locator('dialog.private-note');
+  await button(scope, 'Hint').tap();
+  await note.getByText(firstLine).waitFor();
+  assert.doesNotMatch(await note.innerText(), answer);
+  await button(note, /Show the link/).tap();
+  await button(note, 'See solution…').tap();
+  assert.doesNotMatch(await note.innerText(), answer);
+  await button(note, 'Reveal answer').tap();
+  await note.getByText(answer).waitFor();
+  await inView(button(note, /Back to work/));
+  await button(note, /Back to work/).tap();
+  await note.waitFor({ state: 'detached' });
 }
 
 async function finishCase(table) {
@@ -859,15 +885,21 @@ async function finishCase(table) {
   await skip(tv);
   if (!solo) await appeal(table, at(10));
 
-  async function turnRing(turns, i) {
+  async function turnRing(steps, i) {
     const phone = at(7 + i);
-    const ring = 'ABCD'[i];
+    const rings = 'ABCD';
+    const ring = rings[i];
     if (solo) await take(phone, 'ring' + i);
     if (solo) await fitsPhone(phone, 'cipher press');
+    if (solo && i === 1) {
+      await workedHint(phone, /one mark on a ring/, /Turn the rings/);
+      // Reading the hint for the new ring must leave the first setting in place.
+      await tv.getByText(`Ring ${rings[0]} reads ${(10 + turns[0]) % 10}`, { exact: true }).waitFor();
+    }
     assert.equal(await button(phone, 'Increase Ring ' + 'BCDA'[i]).isDisabled(), true);
-    for (let j = 1; j <= Math.abs(turns); j++) {
-      await button(phone, (turns < 0 ? 'Decrease' : 'Increase') + ' Ring ' + ring).tap();
-      await tv.getByText(`Ring ${ring} reads ${(10 + Math.sign(turns) * j) % 10}`, { exact: true }).waitFor();
+    for (let j = 1; j <= Math.abs(steps); j++) {
+      await button(phone, (steps < 0 ? 'Decrease' : 'Increase') + ' Ring ' + ring).tap();
+      await tv.getByText(`Ring ${ring} reads ${(10 + Math.sign(steps) * j) % 10}`, { exact: true }).waitFor();
     }
   }
 
@@ -896,6 +928,7 @@ async function finishCase(table) {
     await checkLayout(tv, phones);
   }
   await take(navigator, 'pencil');
+  if (solo) await workedHint(navigator, /first guard/, /No patrol meets/);
   const trail = ['N0'];
   for (const step of ['N3', 'N5', 'N8', 'N9']) {
     await button(navigator, new RegExp('^' + step + ' ')).tap();
@@ -913,6 +946,7 @@ async function finishCase(table) {
   await navigator.getByText(/route locked/i).first().waitFor();
   if (!solo) await navigator.locator('[data-carried-letter="wadi"]').waitFor();
   await take(signal, 'signal');
+  if (solo) await workedHint(signal, /Several roads/, /Pulse [0-9]{2} from/);
   await signal.locator('[data-choose-road]').tap();
   await inView(signal.locator('[data-return-road]').last());
   const road = 'RD-3';
@@ -947,9 +981,12 @@ async function finishCase(table) {
   await button(signal, /light ridge beacon/i).tap();
   await skip(tv);
   await take(provisions, 'provisions');
+  if (solo) await workedHint(provisions, /customs officer seized/, /Frankincense ·.*Myrrh ·/);
   for (const [name, amount] of [['Gold (Net)', '34'], ['Frankincense', '13'], ['Myrrh (Net)', '26']]) {
     const key = name.split(' ')[0];
-    assert.match(await provisions.locator(`[data-stamp="${key}"]`).innerText(), name.includes('Net') ? /Net minas/ : /Seal digits/);
+    const declaration = await provisions.locator(`[data-stamp="${key}"]`).innerText();
+    assert.match(declaration, /Declaration/);
+    assert.doesNotMatch(declaration, /Net minas|Seal digits/, 'The clerk must interpret the customs rule');
     await stamp(provisions, key, amount);
   }
   await fitsPhone(provisions, 'provisions');
@@ -1156,4 +1193,213 @@ test('sixteen phones restore packets, split all four ledgers, compare three road
   timeout: 180_000, skip: process.env.SOFA_DOSSIER_FULL_TABLE !== '1',
 }, async t => {
   await checkLargeTable(t, 16);
+});
+
+test('Escape Room hints are private, deliberate and follow a live hand without disturbing a draft', {
+  timeout: 75_000,
+}, async t => {
+  const room = await openTable(t, 2);
+  const { tv, phones: [clerk, partner] } = room;
+  const hint = button(clerk, 'Hint');
+  const note = clerk.locator('dialog.private-note');
+  await hint.tap();
+  await note.getByText('Where to begin').waitFor();
+  await button(note, 'Close').tap();
+  await take(clerk, 'gate');
+  await button(clerk, 'DISP-53').tap();
+  await hint.tap();
+  await note.getByText(/watchman/).waitFor();
+  await button(note, /Step 2/).tap();
+  await button(note, 'See solution…').tap();
+  await note.getByText(/only you will see it/i).waitFor();
+  assert.doesNotMatch(await note.innerText(), /53 and 68/);
+  await button(note, 'Keep trying').tap();
+  await note.getByText(/same gate/).waitFor();
+  await button(note, 'See solution…').tap();
+  await button(note, 'Reveal answer').tap();
+  await note.getByText(/Seal 53 and 68/).waitFor();
+  assert.equal(await tv.getByText(/Seal 53 and 68/).count(), 0);
+  assert.equal(await partner.getByText(/Seal 53 and 68/).count(), 0);
+  await button(note, /Back to work/).tap();
+  assert.equal(await button(clerk, 'DISP-53').getAttribute('aria-pressed'), 'true');
+  await hint.tap();
+  await note.getByText(/watchman/).waitFor();
+  assert.doesNotMatch(await note.innerText(), /53 and 68/);
+  await recall(tv, 'Gate watch');
+  await note.waitFor({ state: 'detached' });
+  await openLedgers(room);
+  await clerk.locator('[data-notice]').waitFor({ state: 'hidden' });
+  await clerk.setViewportSize({ width: 320, height: 488 });
+  await fitsPhone(clerk, 'escape shelves');
+  assert.deepEqual(await tv.locator('[aria-label="Tools"] .ledger-line h3').allTextContents(),
+    ['Astrolabe', 'Scales', 'Abacus', 'Oil lamp']);
+  assert.deepEqual(await clerk.locator('.tool-shelf [data-item]').evaluateAll(els => els.map(el => el.dataset.item)),
+    ['astrolabe', 'scales', 'abacus', 'lamp']);
+  await take(clerk, 'census');
+  assert.equal(await clerk.locator('[data-quick]').count(), 0);
+  assert.doesNotMatch(await clerk.locator('.audit-order').innerText(), /tariff|abacus|gate log/i);
+  await take(partner, 'abacus');
+  await hint.tap();
+  await note.getByText(/two sums/).waitFor();
+  assert.doesNotMatch(await note.innerText(), /F-47|tariff|abacus|gate log/i);
+  await button(note, /Step 2/).tap();
+  await note.getByText(/tariff.*abacus/i).waitFor();
+  await clerk.setViewportSize({ width: 640, height: 320 });
+  await inView(button(note, 'See solution…'));
+  await button(note, 'See solution…').tap();
+  await inView(button(note, 'Reveal answer'));
+  await button(note, 'Reveal answer').tap();
+  await note.getByText(/24 ÷ 4.*F-47/).waitFor();
+  await inView(button(note, /Back to work/));
+  await button(partner, 'Hint').tap();
+  const other = partner.locator('dialog.private-note');
+  await other.getByText(/two sums/).waitFor();
+  assert.doesNotMatch(await other.innerText(), /F-47|tariff/);
+  await button(other, 'Close').tap();
+  await tv.keyboard.press('Space');
+  await note.waitFor({ state: 'detached' });
+  await tv.keyboard.press('Space');
+  await hint.waitFor();
+  assert.equal(await note.count(), 0);
+  await clerk.setViewportSize({ width: 320, height: 568 });
+  await button(clerk, 'Archive').tap();
+  const archive = clerk.getByRole('dialog', { name: 'Archive desk' });
+  await archive.locator('[data-leaf=copies]:visible').tap();
+  const extracts = archive.locator('[data-page=copies]:visible');
+  assert.match(await extracts.innerText(), /tallow lamp/i);
+  assert.doesNotMatch(await extracts.innerText(), /Ledger/);
+  await button(archive, 'Relief cache').tap();
+  assert.doesNotMatch(await archive.innerText(), /Ledger D/);
+  await archive.locator('[data-leaf=solve]:visible').tap();
+  await button(archive, 'Sack 1').tap();
+  await button(archive, 'Hint').tap();
+  await note.getByText(/three crews/).waitFor();
+  await clerk.keyboard.press('Escape');
+  await note.waitFor({ state: 'detached' });
+  assert.equal(await button(archive, 'Sack 1').getAttribute('aria-pressed'), 'true');
+  await button(archive, 'Hint').tap();
+  await note.getByText(/three crews/).waitFor();
+  await tv.keyboard.press('Space');
+  await note.waitFor({ state: 'detached' });
+  await archive.waitFor({ state: 'hidden' });
+  await tv.keyboard.press('Space');
+  await archive.waitFor();
+  assert.equal(await note.count(), 0);
+  assert.equal(await button(archive, 'Sack 1').getAttribute('aria-pressed'), 'true');
+  await button(archive, 'Close archive').tap();
+  await visit(clerk, 'leads');
+  await clerk.locator('[data-open-register]').tap();
+  const oil = clerk.getByRole('dialog', { name: 'Beacon register' });
+  await button(oil, 'Hint').tap();
+  await note.getByText(/hold oil/).waitFor();
+  await verifyLead(partner, 'register', 'dusk');
+  await note.waitFor({ state: 'detached' });
+  await oil.locator('[data-verified-register]').waitFor();
+  await closePaper(clerk);
+  await take(clerk, 'log');
+  await take(clerk, 'lamp');
+  await hint.tap();
+  await button(note, /Faded ink/).tap();
+  await note.getByText(/Soot obscures/).waitFor();
+  assert.doesNotMatch(await note.innerText(), /Amos|stall|Hora/);
+  await button(note, 'Close').tap();
+  await turn(clerk, 'hour');
+  await hint.tap();
+  await button(note, /Arrival hour/).tap();
+  await note.getByText(/Amos/).waitFor();
+  assert.doesNotMatch(await note.innerText(), /knot|door|soot|oil lamp/i);
+  await button(note, /Show the link/).tap();
+  await note.getByText(/oil lamp’s Hour tab/).waitFor();
+  assert.doesNotMatch(await note.innerText(), /CAVE-/);
+  await button(note, 'Close').tap();
+  await clerk.locator('[data-hour-dial]:visible').waitFor();
+});
+
+test('Private pencil marks follow the clerk through clue swaps and stay off the next phone', async t => {
+  const room = await openTable(t, 2);
+  const [writer, reader] = room.phones;
+  await openLedgers(room);
+  for (const [id, leaf, selector, code] of [
+    ['census', 'roll', '.households', 'F-47'],
+    ['log', 'stalls', '.stall-pair', 'CAVE-06']
+  ]) {
+    const first = phone => phone.locator(selector + ' button:visible').first();
+    await take(writer, id);
+    await turn(writer, leaf);
+    await first(writer).tap();
+    assert.equal(await first(writer).getAttribute('aria-pressed'), 'true');
+    await turn(writer, 'file');
+    await writer.locator('[data-candidate]:visible').tap();
+    await writer.locator('[data-option="' + code + '"]').tap();
+    await take(writer, 'tariff');
+    await take(reader, id);
+    await turn(reader, leaf);
+    assert.equal(await first(reader).getAttribute('aria-pressed'), 'false');
+    await turn(reader, 'file');
+    assert.equal(await reader.locator('[data-candidate]:visible').getAttribute('data-candidate'), '');
+    await take(reader, 'survey');
+    await take(writer, id);
+    await turn(writer, leaf);
+    assert.equal(await first(writer).getAttribute('aria-pressed'), 'true');
+    await turn(writer, 'file');
+    assert.equal(await writer.locator('[data-candidate]:visible').getAttribute('data-candidate'), code);
+  }
+});
+
+test('Guided keeps tool shortcuts and the paired desk order after a TV reload', async t => {
+  const room = await openTable(t, 1, undefined, 'GUIDED');
+  await openLedgers(room);
+  const [p] = room.phones;
+  assert.deepEqual(await room.tv.locator('[aria-label="Tools"] .ledger-line h3').allTextContents(),
+    ['Abacus', 'Astrolabe', 'Oil lamp', 'Scales']);
+  await take(p, 'census');
+  await p.getByText(/silver tariff in Loose slips/i).waitFor();
+  await p.locator('[data-quick=abacus]').tap();
+  await turn(p, 'abacus');
+  await fitsPhone(p, 'guided abacus');
+});
+
+test('Master Detective on one phone offers private help for the extra torn records', async t => {
+  const { phones: [p] } = await openTable(t, 1, undefined, 'MASTER_DETECTIVE');
+  await p.locator('[data-dispatch-open]').tap();
+  const desk = p.getByRole('dialog', { name: 'Dispatch desk' });
+  await desk.locator('[data-review="DISP-14-gate"]').waitFor();
+  await button(desk, 'Hint').tap();
+  const note = p.locator('dialog.private-note');
+  await note.getByText(/surviving fragment/).waitFor();
+  await button(note, /Step 2/).tap();
+  await note.getByText(/single sleeve/).waitFor();
+  await button(note, 'See solution…').tap();
+  await button(note, 'Reveal answer').tap();
+  await note.getByText(/12 drachmae/).waitFor();
+  await button(note, 'Close').tap();
+  await button(desk, '12 drachmae').tap();
+  await desk.locator('[data-dispatch-signed]').waitFor();
+  await closePaper(p);
+});
+
+test('A rejected hint can be retried on the same step without changing the report', async t => {
+  const { phones: [clerk] } = await openTable(t, 1);
+  await take(clerk, 'gate');
+  await button(clerk, 'DISP-53').tap();
+  const note = clerk.locator('dialog.private-note');
+  const requests = [];
+  await clerk.route('**/action', async route => {
+    const action = route.request().postDataJSON()?.action;
+    if (action?.type === 'LOG_HINT_USED') {
+      requests.push([action.stage, action.tier]);
+      if (requests.length === 1) {
+        await route.fulfill({ status: 409, json: { code: 'room_changed' } });
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await button(clerk, 'Hint').tap();
+  await button(note, 'Try again').tap();
+  await note.getByText(/watchman/).waitFor();
+  assert.deepEqual(requests, [['GATE', 1], ['GATE', 1]]);
+  assert.doesNotMatch(await note.innerText(), /53 and 68/);
+  await button(note, 'Close').tap();
+  assert.equal(await button(clerk, 'DISP-53').getAttribute('aria-pressed'), 'true');
 });

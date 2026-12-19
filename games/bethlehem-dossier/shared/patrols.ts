@@ -63,7 +63,7 @@ function admits(band: string, folio: string) {
 }
 
 /** The server checks each leg using the same map and rota shown to players. */
-export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, folio = "F-47", escort?: RecordId, departure = 8) {
+export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, folio = "F-47", escort?: RecordId, departure = 8, guided = true) {
   const nodes = patrolNodes(watch, departure);
   const start = nodes.find(node => node.layer === 0)!;
   const border = nodes.find(node => !node.next.length)!;
@@ -83,7 +83,7 @@ export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, f
       return { ok: false, message: `Follow a marked road out of ${current.id}.` };
     }
     if (next.band && !admits(next.band, folio)) {
-      return { ok: false, message: `${next.id} refused folio ${folio}. Match Ledger A to the band at the first gate.` };
+      return { ok: false, message: `${next.id} refused folio ${folio}.` + (guided ? " Match Ledger A to the band at the first gate." : "") };
     }
     // Each layer is exactly one hour from the last, starting at the gate log entry.
     if (!escort && next.patrolledHoras.includes(next.hora)) {
@@ -91,7 +91,7 @@ export function checkRoute(pathNodes: string[], fogActive: boolean, watch = 0, f
         const hint = hiddenFrom
           ? `The mist already hid you at ${hiddenFrom}. It covers only one crossing.`
           : "Compare your arrival at each stop with the patrol schedule.";
-        return { ok: false, message: `Patrol at ${next.id} during ${next.hora}. ${hint}` };
+        return { ok: false, message: `Patrol at ${next.id} during ${next.hora}.` + (guided || hiddenFrom ? " " + hint : "") };
       }
       hiddenFrom = next.id;
     }

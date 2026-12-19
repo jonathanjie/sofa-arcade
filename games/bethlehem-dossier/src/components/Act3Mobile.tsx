@@ -1,3 +1,4 @@
+import { guided } from "../../shared/guidance";
 import React, { useState } from "react";
 import { Folio, Leaf } from "./Folio";
 import { DeskDialog } from "./DeskDialog";
@@ -194,7 +195,9 @@ export const Act3Mobile: React.FC<Props> = ({
           </div>
         ) : (
           <>
-            <p>Find a clear road for Ledger B’s beacon. Match the flame and digits to Ledger D’s seal.</p>
+            <p>{guided(state) ? "Find a clear road for Ledger B’s beacon. Match the flame and digits to Ledger D’s seal."
+              : state.guidance === "MASTER_DETECTIVE" ? "Follow the star. Burn what was seized. Beat out its mark."
+              : "“Follow our beacon. Burn the colour of the seized gift. Beat out its mark.”"}</p>
             <ReturnRoad roads={book.roads} code={road} choose={setRoad} />
             <div role="group" aria-label="Flame colour" className="grid grid-cols-[1fr_1.2fr_1fr] gap-1.5">
               {FLAME_OPTIONS.map(option => {
@@ -218,7 +221,7 @@ export const Act3Mobile: React.FC<Props> = ({
                 );
               })}
             </div>
-            <BorderSeal name="Seal digits" value={pulse} onMark={setPulse} />
+            <BorderSeal guided={guided(state)} name={guided(state) ? "Seal digits" : "Pulse"} value={pulse} onMark={setPulse} />
             <button
               type="button"
               disabled={!road || !flame || pulse.length !== 2}
@@ -255,7 +258,8 @@ export const Act3Mobile: React.FC<Props> = ({
               </header>
               <Folio name="Night watch">
                 <Leaf id="posts" title="Patrols">
-                  <p>Leave N0 at Ledger C’s hour. Each stop takes an hour. Avoid the patrol times below or use an escort.</p>
+                  <p>{guided(state) ? "Leave N0 at Ledger C’s hour. Each stop takes an hour. Avoid the patrol times below or use an escort."
+                    : "The family leaves as the stall is recorded. One hour per leg. Guards work only the hours listed."}</p>
                   <dl className="mt-2 divide-y divide-[#433220]/25">
                     {patrolSchedule(watch, book.arrival).map(p => (
                       <div key={p.nodeId} className="flex items-baseline justify-between gap-2 py-1.5">
@@ -273,7 +277,9 @@ export const Act3Mobile: React.FC<Props> = ({
           )}
           {!pathLocked && !atBorder && <p className="route-brief">
             {!mayDraw ? "Follow the pencil on the table. Compare each stop with its patrol time."
-              : trailEnd.layer === 0 ? "Match Ledger A’s folio to a gate. Check each stop against the patrol schedule."
+              : trailEnd.layer === 0 ? guided(state) ? "Match Ledger A’s folio to a gate. Check each stop against the patrol schedule."
+                : state.guidance === "MASTER_DETECTIVE" ? "One hour per leg. The gatekeeper checks your papers."
+                : "“Papers at the gate. One hour between posts. Keep clear of the watch.”"
               : "Choose the next stop. Each leg takes one hour."}
           </p>}
           {fogActive && !pathLocked && !hasPass && (
@@ -349,10 +355,11 @@ export const Act3Mobile: React.FC<Props> = ({
           </div>
         ) : (
           <>
-            <p>Check the File. {provisionNote(state)}</p>
+            <p>{guided(state) ? "Check the File. " : "“"}{provisionNote(state)}{!guided(state) && "”"}</p>
             <div className="provisions folio-sheet">
               {PROVISION_FIELDS.map(({ key, category }) => (
-                <BorderSeal key={key} gift={category} name={category === stamped ? "Seal digits" : "Net minas"}
+                <BorderSeal key={key} gift={category} guided={guided(state)}
+                  name={!guided(state) ? "Declaration" : category === stamped ? "Seal digits" : "Net minas"}
                   value={provisions[key]} onMark={setProvision[key]} />
               ))}
             </div>

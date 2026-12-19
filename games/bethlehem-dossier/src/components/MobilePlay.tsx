@@ -1,5 +1,8 @@
 import React, { Activity, useEffect, useState } from "react";
 import type { RoomState, RecordId, TrayId } from "../../shared/types";
+import { Notebook } from "./trays/Notebook";
+import { HintDesk, HintButton } from "./HintDesk";
+import { guided } from "../../shared/guidance";
 import { ClerkLobby } from "./ClerkLobby";
 import { evidenceFor } from "../lib/evidence";
 import { watchPlate } from "../lib/watchNotes";
@@ -74,13 +77,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
   // and are dismissed when its holder changes, even after a fast hand-back.
   const activeTray = state.table ? inHand ?? "A"
     : selectedTray ?? TRAYS.find(id => state.trayOwners[id] === playerId) ?? TRAYS[seat] ?? "A";
-  const hintKey = slots ? `${activeTray}/${view.signature}` : activeTray;
-  const [guidedMode, setGuidedMode] = useState(() => {
-    try { return localStorage.getItem("bethlehem_guided") !== "false"; } catch { return true; }
-  });
-  const [openHint, setOpenHint] = useState<string | null>(null);
-  const showHints = openHint === hintKey && (!state.table || !!inHand);
-  const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
+  const guidedMode = guided(state);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [record, setRecord] = useState<RecordId>(() =>
@@ -167,6 +164,9 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
     </>
   );
   return (
+    <Notebook>
+    <HintDesk state={state} playerId={playerId} send={send} signature={view.signature} tray={activeTray}
+      active={view.active} failed={failure?.source === "LOG_HINT_USED"}>
     <div className="clerk-desk text-[#EFE3C8]" data-playing={state.phase === "LOBBY" || (playing && !activeSlide) || !!history || (state.table && !!arrival) || undefined}>
       {/* Sticky Minimal Chancery Header */}
       <div className="clerk-bar sticky top-0 z-20">
@@ -266,52 +266,21 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
             )}
           </div>
 
-          {canReadArchive && !activeSlide && !paused ? (
+          {playing && !activeSlide && !paused ? (
             <div className="clerk-tools flex shrink-0 items-center">
-              <button aria-label="Archive" type="button" onClick={() => {
-                setArchiveOpen(true);
-                setOpenHint(null);
-              }}>
-                <UiActionIcon name="dossier" className="h-5 w-5" />
-                <span>Archive <small>{archiveCount}/2</small></span>
-              </button>
+              {canReadArchive && (
+                <button aria-label="Archive" type="button" onClick={() => setArchiveOpen(true)}>
+                  <UiActionIcon name="dossier" className="h-5 w-5" />
+                  <span>Archive <small>{archiveCount}/2</small></span>
+                </button>
+              )}
               {showLockerButton && (
                 <button type="button" onClick={() => setLockerOpen(true)}>
                   <UiActionIcon name="peekEye" className="h-5 w-5" />
                   File
                 </button>
               )}
-              {state.phase === "ACT_2_DOSSIER" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !guidedMode;
-                      setGuidedMode(next);
-                      try { localStorage.setItem("bethlehem_guided", String(next)); } catch { /* Current session only. */ }
-                    }}
-                    title={guidedMode ? "Cross-table prompts visible" : "Minimal guidance"}
-                  >
-                    <UiActionIcon name={guidedMode ? "guided" : "expert"} className="h-5 w-5" />
-                    {guidedMode ? "Guided" : "Expert"}
-                  </button>
-                  <button
-                    type="button"
-                    aria-expanded={showHints}
-                    disabled={!!state.table && !inHand}
-                    title={state.table && !inHand ? "Take a clue or tool for a hint" : undefined}
-                    className="disabled:opacity-50"
-                    onClick={() => {
-                      if (!showHints) send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: 1 });
-                      setOpenHint(showHints ? null : hintKey);
-                      setHintTier(1);
-                    }}
-                  >
-                    <UiActionIcon name="hints" className="h-5 w-5" />
-                    Hint
-                  </button>
-                </>
-              )}
+              <HintButton />
             </div>
           ) : (
             <span className="clerk-act font-serif text-lg italic text-[#E3D3B1]">
@@ -335,8 +304,6 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                   aria-label={`${id} ${status}`}
                   onClick={() => {
                     setActiveTray(id);
-                    setHintTier(0);
-                    setOpenHint(null);
                     workspace.current?.scrollTo({ top: 0, behavior: "instant" });
                   }}
                 >
@@ -438,6 +405,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                   <TrayA
                     book={book}
                     finding={state.pinnedFindings.A}
+                    showMargins={state.guidance === "ESCAPE_ROOM"}
                     readOnly={state.trayOwners.A !== playerId}
                     solved={Boolean(state.pinnedFindings.A)}
                     guidedMode={guidedMode}
@@ -447,6 +415,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                 <div className="classic-work" hidden={activeTray !== "B"}>
                   <TrayB
                     finding={state.pinnedFindings.B}
+                    showMargins={state.guidance === "ESCAPE_ROOM"}
                     readOnly={state.trayOwners.B !== playerId}
                     solved={Boolean(state.pinnedFindings.B)}
                     guidedMode={guidedMode}
@@ -475,6 +444,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                   <TrayD
                     book={book}
                     finding={state.pinnedFindings.D}
+                    showMargins={state.guidance === "ESCAPE_ROOM"}
                     readOnly={state.trayOwners.D !== playerId}
                     solved={Boolean(state.pinnedFindings.D)}
                     guidedMode={guidedMode}
@@ -550,36 +520,8 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
           </div>
         </DeskDialog>
       )}
-
-      {/* Private 3-Tier Hints Drawer */}
-      {showHints && !paused && !activeSlide && state.phase === "ACT_2_DOSSIER" && (
-        <DeskDialog label={`Hint for ledger ${activeTray}`} onClose={() => setOpenHint(null)}
-          className="desk-plate fixed inset-x-0 bottom-0 top-auto mx-auto mb-3 max-h-[92dvh] w-[calc(100%-1rem)] max-w-md p-4 shadow-2xl backdrop:bg-[#030811]/70">
-          <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-1.5">
-            <h2 className="font-serif text-xl font-semibold text-[#EEC183]">Ledger {activeTray} · Hint {hintTier} of 3</h2>
-            <button type="button" onClick={() => setOpenHint(null)} className="desk-key px-4">Close</button>
-          </div>
-          <p className="mt-3 font-serif text-lg leading-snug text-[#F3E8CE]" aria-live="polite">
-            {state.material?.hints[`TRAY_${activeTray}-${hintTier}`] ?? "Unfolding the hint…"}
-          </p>
-          <div className="mt-3 flex gap-2">
-            {([1, 2, 3] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  setHintTier(t);
-                  send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: t });
-                }}
-                aria-pressed={hintTier === t}
-                className={`flex-1 ${hintTier === t ? "brass-btn" : "desk-key"}`}
-              >
-                Step {t}
-              </button>
-            ))}
-          </div>
-        </DeskDialog>
-      )}
     </div>
+    </HintDesk>
+    </Notebook>
   );
 };

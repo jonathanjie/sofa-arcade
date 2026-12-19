@@ -4,7 +4,7 @@ import {
   TABLE_ITEMS, activeItems, askItem, heldItem, offerItem, returnItem, takeItem,
   type ItemId, type TableState, type Transfer
 } from "../../shared/tableTypes";
-import { PAIRS as pairs } from "../../shared/tableWork";
+import { appealAvailable, PAIRS as pairs, TOOL_ORDER } from "../../shared/tableWork";
 import type { RoomState, TrayId } from "../../shared/types";
 import { NextLead } from "./NextLead";
 import type { Send } from "../lib/roomClient";
@@ -30,8 +30,7 @@ type Props = { state: RoomState; playerId: string; send: Send; guidedMode?: bool
 type Hands = Props & { table: TableState };
 const trays = Object.keys(pairs) as TrayId[];
 const slips = ["survey", "tariff", "hours", "witness"] as const;
-// In expert mode, bench positions give no hint about ledger pairings.
-const tools = ["astrolabe", "scales", "abacus", "lamp"] as const;
+
 
 // Two clerks can pick the same name. Keep offers and consent unambiguous.
 function clerk(state: RoomState, id: string) {
@@ -171,13 +170,13 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
   const other = held.find(g => g.id !== active)?.id;
   const partner = guidedMode && tray && !paired && !other ? pairs[tray].find(id => id !== active) : null;
   const multiple = Object.keys(state.players).length > 1;
-  const suggest = guidedMode && !pending.length && !held.length && Object.keys(state.players).length >= 3;
+  const suggest = state.guidance !== "MASTER_DETECTIVE" && !pending.length && !held.length && Object.keys(state.players).length >= 3;
   const filed = Object.keys(state.pinnedFindings).length;
   const pinned = slips.filter(id => state.tableWork?.notes[id]);
   const ids = activeItems(state);
   const desk = { state, playerId, send };
   const goal = opening ? "The intercepted dispatch" : ledgers ? "The four ledgers" : cipher ? "The cipher press" : "The crossing";
-  const appeal = ledgers || (cipher && state.tableWork?.notes.customs && Object.keys(state.tableWork.weighings ?? {}).length >= 2);
+  const appeal = appealAvailable(state);
   const showRoads = (escape || cipher) && !state.escapeState.pathLocked;
   const showLeads = ledgers || showRoads;
   const carried = state.roadWork?.letter;
@@ -213,7 +212,7 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
               : <span className="object-art"><ItemArt id={id} /></span>}
             <span className="object-name">
               <strong>{title}</strong>
-              {opening && <span>{id === "gate" ? "Gate, hour & weight" : "Colour & impression"}</span>}
+              {opening && <span>{!guidedMode ? (id === "gate" ? "The sentry’s record" : "The envoy’s seal") : id === "gate" ? "Gate, hour & weight" : "Colour & impression"}</span>}
               {references && ledgers && slips.some(note => note === id) &&
                 <span>{slipTasks[id as keyof typeof slipTasks]}</span>}
               <em>{verb}{!mine && owner && !asked && <> {by}</>}{saved && " · Pinned"}{!owner && " →"}</em>
@@ -266,12 +265,23 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
               <div className="pick-stack slip-stack">
                 {slips.map(id => <div key={id} className="folio-sheet">{entry(id)}</div>)}
               </div>
+            ) : !guidedMode ? (
+              <div className="object-shelves ledger-stack">
+                <section className="folio-sheet" aria-label="Ledgers">
+                  <h3>Ledgers</h3>
+                  {trays.map(letter => entry(pairs[letter][0]))}
+                </section>
+                <section className="tool-shelf" aria-label="Tools">
+                  <h3>Tools</h3>
+                  {TOOL_ORDER.map(letter => entry(pairs[letter][1]))}
+                </section>
+              </div>
             ) : (
               <div className="pick-stack ledger-stack">
-                {trays.map((letter, i) => (
+                {trays.map(letter => (
                   <div className="pick-pair folio-sheet" key={letter}>
                     {entry(pairs[letter][0])}
-                    {entry(guidedMode ? pairs[letter][1] : tools[i])}
+                    {entry(pairs[letter][1])}
                   </div>
                 ))}
               </div>
@@ -279,11 +289,12 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
             {!suggest && !pending.length && <p className="table-guide">{held.length
               ? "Swap returns the item in that hand."
               : multiple ? "Take a ledger to file a finding, a tool to share a reading, or both."
-              : "Take a ledger, then its tool. Open Loose slips for clues."}</p>}
+              : guidedMode ? "Take a ledger, then its tool. Open Loose slips for clues." : "One page, one tool. Swap them as you investigate."}</p>}
           </>
         ) : (
           <>
-            <p className="table-guide">{opening ? "Take a slip. Find the two packets that match it on the TV or in Packets."
+            <p className="table-guide">{opening ? guidedMode ? "Take a slip. Find the two packets that match it on the TV or in Packets."
+              : "Take a slip and file a report. The packets are here and on the TV."
               : cipher ? "Take a ring to turn it. Check the roads while others work the press."
               : "Choose a job. Check the case file for evidence."}</p>
             <div className={cipher ? "pick-rings" : "pick-stack mission-stack"}>
@@ -375,7 +386,7 @@ function LedgerWork({ state, playerId, send, guidedMode = true, active }: Props 
     // turns belong to that desk, even while this one is hidden.
     const focus = hasPage && hasTool ? active : owner;
     const props = {
-      guidedMode, finding, solved: !!finding, readOnly: false,
+      guidedMode, showMargins: state.guidance === "ESCAPE_ROOM", finding, solved: !!finding, readOnly: false,
       desk: { ...base, active: focus, paired: hasPage && hasTool, hasPage, hasTool },
       onPin: (code: string, evidence: number) => {
         if (hasPage) send({ type: "PIN_FINDING", tray, code, evidence });

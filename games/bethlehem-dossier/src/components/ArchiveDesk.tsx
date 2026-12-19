@@ -1,7 +1,9 @@
+import { HintButton } from "./HintDesk";
 import { Folio, Leaf, TurnTo } from "./Folio";
 import { Activity, useEffect, useRef, useState } from "react";
 import { DeskDialog } from "./DeskDialog";
 import { evidenceFor } from "../lib/evidence";
+import { guided } from "../../shared/guidance";
 import { HEBREW_WATCHES } from "../../shared/puzzleData";
 import type { RecordId, RoomState } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
@@ -27,12 +29,7 @@ const rosters = [
       "Dove signed first or last.",
       "Reed signed before Dove."
     ],
-    keyTime: "one hour after",
-    hints: [
-      "Which end of the line can Dove take if Reed has already signed in?",
-      "Leave one space between Palm and Jar. Fit them around the place you reserved for Dove.",
-      "Write the hours of the Middle Watch over your four marks. Move one place forward from the tallow lamp."
-    ]
+    keyTime: "one hour after"
   },
   {
     clues: [
@@ -40,12 +37,7 @@ const rosters = [
       "Jar and Reed left wet ink on consecutive lines.",
       "One name stood between Palm and Reed."
     ],
-    keyTime: "one hour before",
-    hints: [
-      "Keep Jar and Reed together. How much space do you need ahead of Jar for Dove and Palm?",
-      "Jar and Reed share the last two lines. Which one must Reed take to leave a name between Reed and Palm?",
-      "Find the tallow lamp’s hour in Ledger C. Count back one hour on the watch in Ledger B."
-    ]
+    keyTime: "one hour before"
   },
   {
     clues: [
@@ -53,12 +45,7 @@ const rosters = [
       "Dove signed in the second half of the watch.",
       "Reed signed on the line just below Jar."
     ],
-    keyTime: "two hours after",
-    hints: [
-      "Fold the roster between the second and third lines. Jar’s mark must land on Palm’s.",
-      "If Jar signed second, Palm and Reed would need the same line. If Jar signed third, where would Dove have to go?",
-      "Lay out the Middle Watch in hours. Start at the tallow lamp and move forward two lines to find the key bearer."
-    ]
+    keyTime: "two hours after"
   }
 ] as const;
 
@@ -69,12 +56,7 @@ const records = {
   },
   cache: {
     title: passes.cache.source,
-    result: "Three stores receive equal rations. The miller offers you a place among the grain carts.",
-    hints: [
-      "Add the six net weights. Divide by the number of stores to find one load.",
-      "Begin with the heaviest sack. Find the one partner that brings it up to a full load.",
-      "Use the oil mark to place the Mill pair. Look for a pair with no gold for the Well."
-    ]
+    result: "Three stores receive equal rations. The miller offers you a place among the grain carts."
   }
 };
 const stores = ["Mill", "Well", "Oven"] as const;
@@ -139,22 +121,6 @@ function GrainSack({ number, weight, site }: { number: string; weight: number; s
   );
 }
 
-function ArchiveHints({ hints }: { hints: readonly string[] }) {
-  const [count, setCount] = useState(0);
-  return (
-    <div>
-      <button type="button" className="flex min-h-11 w-full items-center gap-2 font-serif text-base font-bold text-[#852719]"
-        onClick={() => setCount((count + 1) % (hints.length + 1))}>
-        <UiActionIcon name="hints" />
-        {count === hints.length ? "Put clues away" : `Read margin clue ${count + 1} of ${hints.length}`}
-      </button>
-      <ol className="ml-5 list-decimal space-y-1 text-base leading-snug" aria-live="polite">
-        {hints.slice(0, count).map(hint => <li key={hint}>{hint}</li>)}
-      </ol>
-    </div>
-  );
-}
-
 function RestoreButton({ record, answer, send }: { record: RecordId; answer: string; send: Send }) {
   return (
     <button type="button" disabled={!answer} className="wax-btn min-h-12 w-full scroll-mb-28 font-serif text-lg font-bold"
@@ -165,11 +131,12 @@ function RestoreButton({ record, answer, send }: { record: RecordId; answer: str
 }
 
 interface PuzzleProps {
+  guidedMode: boolean;
   evidence: ReturnType<typeof evidenceFor>;
   send: Send;
 }
 
-function SafeHouse({ send, evidence }: PuzzleProps) {
+function SafeHouse({ send, evidence, guidedMode }: PuzzleProps) {
   const [order, setOrder] = useState<Courier[]>([]);
   const [keyHolder, setKeyHolder] = useState<Courier | null>(null);
   const full = order.length === couriers.length;
@@ -199,10 +166,10 @@ function SafeHouse({ send, evidence }: PuzzleProps) {
       </Leaf>
       <Leaf id="copies" title="Records">
         <article className="folio-sheet archive-excerpt">
-          <h3>Ledgers B and C</h3>
+          <h3>{guidedMode ? "Ledgers B and C" : "Extracts from the night watch"}</h3>
           <div className="space-y-1 pb-2 text-base">
-            <p>B · {watch?.label} runs from {watch?.horae}.</p>
-            <p>C · The gate clerk recorded a {lamp?.lamp.toLowerCase()} at {lamp?.hour}.</p>
+            <p>{guidedMode && "B · "}{watch?.label} runs from {watch?.horae}.</p>
+            <p>{guidedMode && "C · "}The gate clerk recorded a {lamp?.lamp.toLowerCase()} at {lamp?.hour}.</p>
           </div>
           <TurnTo page="solve">Arrivals</TurnTo>
         </article>
@@ -250,18 +217,11 @@ function SafeHouse({ send, evidence }: PuzzleProps) {
         <RestoreButton record="shelter" send={send}
           answer={full && keyHolder ? [...order, keyHolder].map(mark => mark[0]).join("") : ""} />
       </Leaf>
-      <Leaf id="help" title="Hints">
-        <article className="folio-sheet archive-excerpt">
-          <h3>Notes in the margin</h3>
-          <ArchiveHints hints={roster.hints} />
-          <TurnTo page="solve">Back to the puzzle</TurnTo>
-        </article>
-      </Leaf>
     </Folio>
   );
 }
 
-function ReliefCache({ send, evidence }: PuzzleProps) {
+function ReliefCache({ send, evidence, guidedMode }: PuzzleProps) {
   const [store, setStore] = useState<Store>("Mill");
   const [assigned, setAssigned] = useState<Partial<Record<string, Store>>>({});
   // The manifest order defines the marks on the grain sacks. Each pair is
@@ -284,7 +244,9 @@ function ReliefCache({ send, evidence }: PuzzleProps) {
         <article className="folio-sheet p-3.5 text-base leading-snug">
           <p className="text-sm font-bold text-[#91232B]">II · Grain allotment</p>
           <h3 className="text-xl font-bold">Three hungry crews</h3>
-          <p className="mt-1">The sacks of barley copy the chest numbers and net weights in Ledger D. Each store must receive two sacks and the same weight of grain.</p>
+          <p className="mt-1">{guidedMode
+            ? "The sacks of barley copy the chest numbers and net weights in Ledger D."
+            : "The miller marked six sacks of barley with the merchants’ stamps."} Each store must receive two sacks and the same weight of grain.</p>
           <ul className="my-2 list-disc border-t border-[#121B2B]/25 pt-2 pl-5">
             <li>The Mill gets the sack marked for Myrrh Oil.</li>
             <li>The Well accepts neither gold mark.</li>
@@ -295,7 +257,7 @@ function ReliefCache({ send, evidence }: PuzzleProps) {
       </Leaf>
       <Leaf id="copies" title="Records">
         <article className="folio-sheet archive-excerpt">
-          <h3>Ledger D · Sack marks</h3>
+          <h3>{guidedMode && "Ledger D · "}Sack marks</h3>
           <ul className="space-y-1 pb-2 text-base">
             {evidence.chests.map(chest => (
               <li key={chest.id} className="flex justify-between gap-1">
@@ -351,13 +313,6 @@ function ReliefCache({ send, evidence }: PuzzleProps) {
         <RestoreButton record="cache" send={send}
           answer={ready ? loads.flatMap(load => load.sacks.map(sack => sack.id.slice(-1))).join("") : ""} />
       </Leaf>
-      <Leaf id="help" title="Hints">
-        <article className="folio-sheet archive-excerpt">
-          <h3>Notes in the margin</h3>
-          <ArchiveHints hints={records.cache.hints} />
-          <TurnTo page="solve">Back to the puzzle</TurnTo>
-        </article>
-      </Leaf>
     </Folio>
   );
 }
@@ -388,6 +343,7 @@ export function ArchiveDesk({ record, setRecord, state, send, open, onClose, err
               <h2 className="text-2xl font-bold leading-tight">Archive desk</h2>
               <p className="text-sm text-[#E7C994]">Optional · {count} of 2 restored</p>
             </div>
+            <HintButton topic={record === "shelter" ? "SHELTER" : "CACHE"} />
             <button type="button" ref={close} aria-label="Close archive" onClick={onClose}
               className="desk-key whitespace-nowrap px-4">Close <span aria-hidden="true">×</span></button>
           </div>
@@ -421,8 +377,8 @@ export function ArchiveDesk({ record, setRecord, state, send, open, onClose, err
                     <p className="mt-4 border-t border-[#121B2B]/25 pt-3 text-base font-bold [overflow-wrap:anywhere]">Restored by {state.archive[id]}</p>
                   </div>
                 ) : id === "shelter"
-                  ? <SafeHouse send={submit} evidence={evidence} />
-                  : <ReliefCache send={submit} evidence={evidence} />}
+                  ? <SafeHouse send={submit} evidence={evidence} guidedMode={guided(state)} />
+                  : <ReliefCache send={submit} evidence={evidence} guidedMode={guided(state)} />}
               </div>
             ))}
           </div>

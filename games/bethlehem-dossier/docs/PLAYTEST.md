@@ -2,6 +2,17 @@
 
 This pass uses the local Sofa Arcade server and separate Chromium sessions for the TV and each phone. The clients enter through the Party shelf or its direct TV and phone links and play using the on-screen controls. They share the ordinary room service. The scripted players already know the answers, so their run time says nothing about first-time difficulty.
 
+## Escape Room
+
+Start a new case in the TV lobby and verify **Escape Room** is selected. Change guidance and reload the TV. Check joining phones and the next watch. The [puzzle plan](ESCAPE_ROOM.md) contains spoilers.
+
+- Try a first pass without hints. A clerk should be able to describe what the evidence means and why they picked a tool. Check a wrong entry before asking for help.
+- Ask for a nudge on one phone and a worked answer on another. Verify that the TV and partner never see a private hint. Back out at the warning, close the note, reopen it and check the first nudge is safe.
+- Try both topics in the gate log. Start an Archive answer, open a hint and press Escape. Repeat with a host pause. Recall the item during a hint. Solve an open lead from another phone. Check that an obsolete note closes and the underlying desk survives.
+- Interrupt a hint request. Tap **Try again** and verify the same step arrives with no change to the underlying report. Keep one ring in place while opening a hint for the second ring. Check the route, signal, provisions and a runner’s letter separately.
+- Swap the census for a slip. Have someone else take it. Check their roll starts clean and your own pencil marks return when you take it back. Refresh to clear these local notes.
+- The engine tests submit worked answers for every watch. The [browser tests](../../../tests/browser/bethlehem-table.browser.test.mjs) exercise the room setting, separate shelves, handoffs, drafts, hints and extra opening repairs. Cold playtests with people still need to establish where the clues are too subtle or too direct.
+
 ## Shared table beta
 
 Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, four players reconstructing a dispatch and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` to add 3, 12 and 16 seats and a four-player appeal. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
@@ -54,6 +65,8 @@ The [table tests](../table.test.mjs) check both verdict directions for all 15 ch
 
 | During play | What changed | Check |
 | --- | --- | --- |
+| Switching to a loose slip cleared private pencil marks. | Keep only row identifiers and choices in the clerk’s notebook. | Swap a page, let a partner use it, then take it back and check both phones. |
+| A failed hint request could leave a blank note. | Allow the player to request the same step again. | Reject one hint submission and check that the retry returns only the nudge. |
 | A single slip or the introductory narration could identify the dispatch. | Removed the gate name from the introduction and the Wax clue from the Gate artwork. | Try all ten pairs on both slips in each version. Check both signing orders on small phones. |
 | Players could reuse most answers after a reset. | Tie the clues, archive records, cipher key, signal and patrols to the selected watch. | File old answers on a new watch, then finish two older saves with their original evidence. |
 | The third watch’s correct folio fell outside the gate ranges. | Include F-63 in the last band. | Finish the third watch through the gate on a phone and test all ten trails. |

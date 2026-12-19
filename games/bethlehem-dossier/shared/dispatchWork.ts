@@ -100,10 +100,14 @@ function offset(game: RoomState) {
   return 2 * evidenceFor(game).edition;
 }
 
+export function clearedWorkshop(game: RoomState, index: number) {
+  return workshops[(index + offset(game)) % workshops.length];
+}
+
 export function startDispatch(game: RoomState): DispatchWork {
   // Freeze the difficulty on opening. A late join or a lost seat must never
   // erase a packet that someone has already started comparing.
-  const count = Math.max(0, Object.keys(game.players).length - 2);
+  const count = Math.max(game.guidance === "MASTER_DETECTIVE" ? 4 : 0, Object.keys(game.players).length - 2);
   const repairs = dispatchesFor(game).flatMap((packet, i) =>
     [gatePaper(packet, i), waxPaper(packet, i)]).slice(0, count);
   const traces = papers.map(({ source, title, text, entries }) => ({
@@ -178,7 +182,7 @@ export function recordDispatch(game: RoomState, actor: string, action: DispatchA
   if (action.type === "DISPATCH_CHECK") {
     const index = work.traces.findIndex(p => p.source === action.source);
     check(index >= 0 && !work.traces[index].signed);
-    if (answer !== workshops[(index + offset(game)) % workshops.length]) {
+    if (answer !== clearedWorkshop(game, index)) {
       return decline("That workshop still fits the evidence. Find the one you can rule out.");
     }
     return update({ traces: work.traces.map((p, i) => i === index ? { ...p, signed: { answer, by } } : p) });

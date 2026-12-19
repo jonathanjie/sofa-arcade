@@ -1,3 +1,5 @@
+import { guided } from "../../shared/guidance";
+import { pressMark } from "../lib/watchNotes";
 import { useId, useLayoutEffect, useRef } from "react";
 import { cipherFor } from "../lib/evidence";
 import { decodeWithDials } from "../../shared/puzzleData";
@@ -192,7 +194,7 @@ export function CipherPress({ state }: { state: RoomState }) {
     <section className="mx-auto w-full max-w-[min(138vh,1210px)] text-center font-serif text-[#f9e8c8]">
       <h2 className="text-[clamp(30px,5.6vh,52px)] font-bold leading-tight">The four-ring cipher</h2>
       <p className="mb-[1.9vh] text-[clamp(18px,2.9vh,28px)] italic leading-tight text-[#f4d397]">
-        {state.table ? "Take a ring on your phone." : "Turn the rings together on your phones."} Match the last digit of each ledger code.
+        {state.table ? "Take a ring on your phone." : "Turn the rings together on your phones."} {guided(state) ? "Match the last digit of each ledger code." : pressMark(state)}
       </p>
       <div className="relative drop-shadow-[0_12px_14px_#02070fbb] [container-type:inline-size]">
         <Housing />
@@ -205,7 +207,7 @@ export function CipherPress({ state }: { state: RoomState }) {
             return (
               <div key={ring} className="flex min-w-0 flex-col items-center">
                 <div className="flex h-[6.04cqw] items-center pt-[1.2cqw] text-[1.97cqw] font-bold leading-none whitespace-nowrap text-[#2c180a] [text-shadow:0_1px_#ffedb888]">
-                  {state.table ? `${index + 1} / ${ring}` : `Ring ${ring}`} · {code.slice(0, -1)}<span className="text-[#711614]">{code.slice(-1)}</span>
+                  {state.table ? `${index + 1} / ${ring}` : `Ring ${ring}`} · {guided(state) ? <>{code.slice(0, -1)}<span className="text-[#711614]">{code.slice(-1)}</span></> : code}
                 </div>
                 <div className="w-[14cqw]">
                   <Tumbler value={dials[index]} />

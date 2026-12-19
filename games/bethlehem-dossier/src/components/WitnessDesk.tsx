@@ -1,3 +1,4 @@
+import { HintButton } from "./HintDesk";
 import { useInquiries } from "./Inquiries";
 import { useState } from "react";
 import { hora } from "../../shared/patrols";
@@ -51,6 +52,7 @@ export function WitnessDesk({ state, send, error }: Props) {
           <article>
             <header>
               <span>East ridge · Testimony</span>
+              <HintButton topic="FLASH" />
               <button type="button" onClick={close}>Close</button>
             </header>
             <div className="star-statement">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { guided } from "../../shared/guidance";
 import { assignedSlip, PACKET_IDS } from "../../shared/puzzleData";
 import { dispatchesFor, evidenceFor } from "../lib/evidence";
 import { heldItem } from "../../shared/tableTypes";
@@ -48,7 +49,8 @@ function Envelopes({ slip, send, state, packets }: { slip: Slip; send: Send; sta
   return (
     <div className="dispatch-picks text-center">
       <h3 id="dispatch-prompt" className="text-xl leading-6 font-bold text-balance text-[#FFF2D1]">
-        {shared ? (slip === "gate" ? "Which two match the gate, watch and weight?" : "Which two match the wax and impression?")
+        {!guided(state) ? (state.guidance === "MASTER_DETECTIVE" ? "Seal two packets." : "Which two packets could be ours?")
+          : shared ? (slip === "gate" ? "Which two match the gate, watch and weight?" : "Which two match the wax and impression?")
           : slip === "gate"
           ? "On the TV, which two match the gate, watch and weight?"
           : "Which two envelopes on the TV match this seal?"}
@@ -131,9 +133,9 @@ function PacketFaces({ state, draft }: { state: RoomState; draft?: PacketDraft }
             <>
               <strong>{packet.id.slice(5)}</strong>
               <span>
-                {draft?.slip === "gate" ? (
+                {guided(state) && draft?.slip === "gate" ? (
                   <>{gate} · {hour}<em>{weight} drachmae</em></>
-                ) : draft?.slip === "wax" ? (
+                ) : guided(state) && draft?.slip === "wax" ? (
                   <>{wax} wax<em>{mark}</em></>
                 ) : (
                   <>{gate} · {hour} · {weight} dr.<em>{wax} · {mark}</em></>

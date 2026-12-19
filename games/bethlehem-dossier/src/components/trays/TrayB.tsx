@@ -4,6 +4,7 @@ import { ASTROLABE_BEACONS, HEBREW_WATCHES, ZODIAC_HOUSES } from "../../../share
 import type { PinnedFinding } from "../../../shared/types";
 import { OpenRoll } from "../StarDesk";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
+import { usePencilMarks } from "./Notebook";
 import { LedgerEntry, Receipt } from "./LedgerEntry";
 import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
@@ -14,6 +15,7 @@ interface Props {
   solved: boolean;
   finding?: PinnedFinding;
   guidedMode: boolean;
+  showMargins: boolean;
   rotation: number;
   onRotateAstrolabe: (deg: number) => void;
   onStepAstrolabe: (step: -1 | 1) => void;
@@ -236,6 +238,7 @@ export const TrayB: React.FC<Props> = ({
   solved,
   finding,
   guidedMode,
+  showMargins,
   rotation,
   onRotateAstrolabe,
   onStepAstrolabe,
@@ -243,7 +246,7 @@ export const TrayB: React.FC<Props> = ({
   onProjectBearing
 }) => {
   const [flippedBack, setFlippedBack] = useState(false);
-  const [selectedBeacon, setSelectedBeacon] = useState("");
+  const { selected: selectedBeacon, choose } = usePencilMarks("B");
   const [signed, setSigned] = useState<number | null>(null);
   const hasTool = !desk || desk.hasTool;
   const hasPage = !desk || desk.hasPage;
@@ -259,8 +262,8 @@ export const TrayB: React.FC<Props> = ({
   const le5Az = normalizeDeg(120 + ring);
   const evidence = signed ?? (hasTool && rotation !== 0 && !drag ? ta2Az : null);
   const reading = signed !== null ? `Signed sighting · ${signed}°`
-    : !hasTool ? "Use a signed sighting or take the astrolabe."
-    : rotation === 0 ? "Turn the zodiac ring to take a sighting." : `TA-2 sighting · ${ta2Az}°`;
+    : !hasTool ? guidedMode ? "Use a signed sighting or take the astrolabe." : "A bearing in degrees is missing."
+    : rotation === 0 ? "Turn the zodiac ring to take a sighting." : `${guidedMode ? "TA-2" : "Bull"} sighting · ${ta2Az}°`;
 
   // A tap is a relative step. The host applies it against the last committed
   // angle even when the previous tap is still travelling over the network.
@@ -296,7 +299,7 @@ export const TrayB: React.FC<Props> = ({
         <Leaf id="chart" title="Chart">
           <div className="folio-sheet star-chart">
             <h3 className="text-xl font-bold leading-tight text-[#812d25]">Scroll of the scepter</h3>
-            {desk ? (
+            {desk || !guidedMode ? (
               <>
                 <p className="mt-2 text-lg leading-snug italic">
                   “Set the mane above the cairn. From there, a quarter turn against the sun,
@@ -319,14 +322,17 @@ export const TrayB: React.FC<Props> = ({
                       M-8-3L-3-1L-2 4H2L3-1L8-3M-6 7Q-3 11 0 5Q3 11 6 7M-10 4L-17 2M10 4L17 2" />
                   </g>
                 </svg>
-                <p className="text-base leading-snug">
-                  {guidedMode && "Ask the Ridge survey reader for the cairn bearing. "}
-                  Look up the Bull’s sighting in the <OpenRoll sheet="register" />.
-                </p>
+                {guidedMode && desk ? (
+                  <p className="text-base leading-snug">
+                    Ask the Ridge survey reader for the cairn bearing. Look up the Bull’s sighting in the <OpenRoll sheet="register" />.
+                  </p>
+                ) : showMargins && (
+                  <p className="text-base italic leading-snug">“The beacon keeper records each sighting by its angle.”</p>
+                )}
               </>
             ) : <p className="mt-2 text-base leading-snug">
               Turn the ring until <strong>LE-5 (Lion)</strong> meets the bearing of Bethlehem Ridge from Jerusalem
-              {guidedMode && <em> on Ledger A’s survey</em>}. Sight <strong>90° counterclockwise</strong> from the Lion.
+              <em> on Ledger A’s survey</em>. Sight <strong>90° counterclockwise</strong> from the Lion.
               Read the beacon on the outer rim above <strong>TA-2 (Bull)</strong>.
             </p>}
             {(!desk || solved) && <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
@@ -360,7 +366,7 @@ export const TrayB: React.FC<Props> = ({
             </div>
 
             {!hasPage && !solved && <p className="mb-2 text-base text-[#e4d4b9]">
-              Ask the chart reader what to align. Pin your sighting.
+              {guidedMode ? "Ask the chart reader what to align. Pin your sighting." : "Turn the brass ring. The fixed rim measures degrees."}
             </p>}
 
             {!flippedBack ? (
@@ -384,8 +390,8 @@ export const TrayB: React.FC<Props> = ({
                 </svg>
 
                 <div role="status" className="mt-4 grid w-full grid-cols-2 divide-x divide-[#d6b474]/40 text-center text-lg font-bold leading-tight text-[#edd095] tabular-nums">
-                  <span>{desk ? "Lion" : "LE-5"} · {le5Az}°</span>
-                  <span>{desk ? "Bull" : "TA-2"} · {ta2Az}°</span>
+                  <span>{desk || !guidedMode ? "Lion" : "LE-5"} · {le5Az}°</span>
+                  <span>{desk || !guidedMode ? "Bull" : "TA-2"} · {ta2Az}°</span>
                 </div>
 
                 {!readOnly && !solved && (
@@ -436,7 +442,7 @@ export const TrayB: React.FC<Props> = ({
               <LedgerEntry
                 label="Ridge beacon"
                 code={selectedBeacon}
-                onSelect={setSelectedBeacon}
+                onSelect={choose}
                 evidence={evidence}
                 reading={reading}
                 candidates={ASTROLABE_BEACONS.map(b => ({ code: b.code, detail: desk ? undefined : b.deg + "°" }))}

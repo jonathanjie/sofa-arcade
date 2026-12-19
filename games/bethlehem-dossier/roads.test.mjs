@@ -117,3 +117,27 @@ test('Wrong road advice stays private, and inactive or malformed research cannot
   const next = advance(press);
   assert.throws(() => engine.apply(next, 'p1', command(press, trail('coast')), { now }), { code: 'stale_phase' });
 });
+
+test('A private road hint gives the stops, recipient, patrol and escort for just that letter', () => {
+  for (const watch of [0, 1, 2]) {
+    for (const [road, post] of Object.entries(offices)) {
+      const stage = road.toUpperCase();
+      let s = atPress(watch);
+      for (const tier of [1, 2, 3]) {
+        s = send(s, 'p2', { type: 'LOG_HINT_USED', stage, tier });
+        const forClerk = playerId => engine.project(s, { role: 'player', playerId }).game.material.hints;
+        assert.deepEqual(forClerk('p1'), {});
+        assert.deepEqual(Object.keys(forClerk('p2')), [stage + '-' + tier]);
+        const text = forClerk('p2')[stage + '-' + tier];
+        if (tier < 3) {
+          assert.ok(!text.includes(post.staff[watch]));
+          continue;
+        }
+        assert.ok(text.includes(post.stops.join(' → ')));
+        assert.ok(text.includes(post.staff[watch]));
+        assert.ok(text.includes('Patrol · ' + post.guard[watch]));
+        assert.ok(text.includes({ shelter: 'couriers', cache: 'grain carts', alone: 'alone' }[post.guides[watch]]));
+      }
+    }
+  }
+});

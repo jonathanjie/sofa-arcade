@@ -115,10 +115,10 @@ async function prepareLedger(phone, desk, watch = firstWatch) {
     await turn.evaluate((key, count) => {
       for (let i = 0; i < count; i++) key.click();
     }, burst);
-    await phone.getByText('TA-2 · ' + (30 + burst * 15) + '°', { exact: true }).waitFor();
+    await phone.getByText('Bull · ' + (30 + burst * 15) + '°', { exact: true }).waitFor();
     if (watch === secondWatch) {
       await turn.tap();
-      await phone.getByText('TA-2 · 120°', { exact: true }).waitFor();
+      await phone.getByText('Bull · 120°', { exact: true }).waitFor();
     }
   } else if (desk === 'C') {
     await phone.getByRole('button', { name: 'Mark Hora ' + watch.hour, exact: true }).tap();
