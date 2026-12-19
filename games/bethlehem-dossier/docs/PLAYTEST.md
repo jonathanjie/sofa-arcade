@@ -1,0 +1,82 @@
+# The Bethlehem Dossier playtest
+
+This pass uses the local Sofa Arcade server and separate Chromium sessions for the TV and each phone. The clients join through the Party shelf and play using the on-screen controls. They share the ordinary room service. The scripted players already know the answers, so their run time says nothing about first-time difficulty.
+
+## What the players see
+
+1. **Compare dispatches.** Choose a watch on the TV before opening the case. The [TV](tv.jpg) lays out five sealed envelopes. Each [phone](phone.jpg) has one slip. Two envelopes fit each report and only one fits both. A signer's report stays attached to that player if a different seat leaves.
+2. **Divide the work.** The [ledgers](ledgers.jpg) open at different desks by seat. Filing a code requires a matching reading. Clerks can read each other’s reference material, and the other two seats get separate optional assignments. Losing a desk locks its controls.
+3. **Turn the rings.** Swipe a drum on the [phone](drums.jpg) or tap the arrows. The [TV press](cipher.jpg) names the last clerk to move each ring. Turning one drum preserves a teammate’s move on another. The red seal reveals the next assignment.
+4. **Plan together.** The [route board](route.jpg) and phones share a trail. The navigator can back up a leg after a failed attempt. Other players can read the manifest, signal or prepare provisions at the same time.
+5. **Choose a crossing.** Check both passes in the patrol schedule. One archive record sends the couriers and the other brings the grain carts. Each can shield the family along one specific road. Plotting those stops still requires the correct folio gate. Send the route alone to risk a patrol, or spend the matching pass. The first accepted submission locks the shared road.
+6. **Read the letters.** The [TV panorama](arrival.jpg) and the first witness change with the road. The other clerks hear from people they encountered during the case. Each phone can [open its letter](letter.jpg) while the table is still on that page or later during the discussion. The letters are fictional.
+7. **Compare the accounts.** The closing cards follow the TV. Each card separates a detail invented for the case from the passage it draws on and asks the table a question. Recovered records credit their solvers.
+
+## Problems reproduced and checked
+
+| During play | What changed | Check |
+| --- | --- | --- |
+| A single slip or the introductory narration could identify the dispatch. | Removed the gate name from the introduction and the Wax clue from the Gate artwork. | Try all ten pairs on both slips in each version. Check both signing orders on small phones. |
+| Players could reuse most answers after a reset. | Tie the clues, archive records, cipher key, signal and patrols to the selected watch. | File old answers on a new watch, then finish two older saves with their original evidence. |
+| The third watch’s correct folio fell outside the gate ranges. | Include F-63 in the last band. | Finish the third watch through the gate on a phone and test all ten trails. |
+| Every phone started at Ledger A. A correct selection could skip the instrument. | Suggest a different task by seat and check the finding against the reading on the server. | Four desks and two records in parallel. Try the code alone and an incorrect reading. |
+| Five fast taps under 470 ms of delay moved the astrolabe only once. | Apply each key turn relative to the current angle. Direct dragging still sets a bearing. | Five turns advanced 75°. Dropping one committed response and retrying produced exactly one full turn from 24 steps. |
+| A story panel interrupted an archivist mid-puzzle. | Preserve the draft while a panel is visible, the host pauses or the clerk consults a ledger. | Resume the interrupted cache, complete it and check both credits. Refresh still clears unfiled phone drafts. |
+| Old feedback covered a route button. A completed room said “PAUSED”. | Clear notices at phase boundaries and display “CLOSED” on all screens. | Try a rejected route, undo twice, reroute and finish. |
+| The first closing card ran 117 px below a 720p TV. | Place results beside each other, shorten the card and follow the TV’s current page on phones. | Measure all six cards at 1280 × 720. |
+| A delayed route could overwrite a teammate’s newer plan. | Check the shared trail on receipt. Only rebase a late submission if it matches the full preview. | Race two routes and confirm a single lock. Replay a committed request across a SQLite restart. |
+| A notice hid the eastern return roads. Restoring the cache during the cipher also covered the printed text. | Keep TV announcements in the bottom caption. | Check long names and reduced motion. Restore the cache after a story interruption and check its credit below the press at 720p. |
+
+## Reproduce
+
+From the repository root, install the locked dependencies and Playwright Chromium as described in the [release guide](../../../docs/LOCAL_RELEASE.md). Run these checks.
+
+```sh
+npm run build:dossier
+node --test games/bethlehem-dossier/engine.test.mjs tests/integration/bethlehem-dossier.test.mjs
+node --test tests/browser/bethlehem-dossier.browser.test.mjs
+```
+
+The browser suite plays The Star Reader with two and six seats, plus The Linen Thread and The Clay Sparrow with two seats each. The TVs are 1440 × 900 and 1280 × 720. Phone viewports range from 320 to 412 pixels wide in that suite. The separate recorded run includes a 430-pixel phone. The engine suite covers three watches. For each watch the ten possible routes yield one clear path. Without a guide, mist permits three, two and two paths respectively. Both archive passes together make all three roads available on every watch. The opening reports, evidence at all four desks and both archive answers vary by watch. The story follows the same family, with details specific to each watch.
+
+The first two-seat browser case turns back after a patrol and joins the grain carts. The six-seat case tries the couriers on the same road that just rejected the family. Both check distinct letters, reopening after a reload, and a TV page turn while a phone is reading. A separate unassisted run tested the wadi ending with reduced motion, 24-character names and an empty archive.
+
+In The Linen Thread, turn the cipher’s first drum three places up and back. Check both the reading and the clerk’s name on the TV. In the separate six-seat recording, one clerk hands off a desk, four operate the instruments and two restore the archive records. The Clay Sparrow has a two-phone test with a host reload, a 320 × 568 phone and a grain cart crossing.
+
+## Listening pass
+
+The TV plays *Thread of Light* through Sofa Arcade’s shared Web Audio engine. Its 280 bars share a 6/8 pulse at 54 dotted-quarter beats per minute. Played once each, the six pieces last about 10 minutes 22 seconds before the last note dies away. In play each piece loops until the table moves on.
+
+Open [Audio in the lobby](music.jpg) and try a few tracks. They switch on a downbeat. Stopping, muting, taking the volume to zero, closing the panel or pressing **H** should end the preview. Listen to at least five bars of the first piece before starting a case. Check that the opening starts at the first bar.
+
+| Cue | Listen for |
+| --- | --- |
+| The Night Watch | A flute call over lute and bowed strings while the clerks compare dispatches |
+| Ink by Lamplight | A second plucked part, a higher answer and a frame drum enter as findings arrive |
+| The Red Seal | Pairs of short plucks around the cipher clicks |
+| Beyond the Ridge | Frame drum and a faster melody on the flight south |
+| Across the Brook | A coastal bell, rippling lute at the well or flute among the reeds |
+| Light on the Hills | The opening tune returns in D major during the discussion |
+
+File the first three ledgers several bars apart. Listen for extra parts over the continuing 96-bar melody. The fourth finding opens the cipher. The lobby preview plays the arrangement for two findings. The road heard in the lobby is the wadi.
+
+Let a note ring while a clerk submits the last finding. The cipher should take over on the next available downbeat without cutting the note short. Repeat with a quick story skip. Pause and resume, mute music and effects separately and check that no second clock starts. Listen for a spike when muting just before an attack. On a phone, enabling effects should leave the music on the TV.
+
+On the TV, replay the ending from the discussion and skip it in under one bar. The discussion melody should carry on from the same place if the replay never sounded. Reload an active case and check the **Enable audio** prompt. Phones start quiet. Set phone volume to zero, then raise it from the clerk menu and test the stamp.
+
+In a two-phone test, the Wax clerk advanced the room while the Gate clerk’s response was delayed. The old confirmation used to play over the new screen. A late reply or a retry after a lost response now stays quiet across chapters and resets. The server still acknowledges the original action. A retry within its resulting chapter keeps its confirmation.
+
+The original TV recording had long gaps and a plucked note beneath nearly every flute attack. The current score keeps a bowed part under the rests. Page turns use a short rustle so they do not compete with the melody. The seven-screen recording takes audio from the TV’s master output. Loudness is adjusted for the recording.
+
+Additional fault checks used a temporary SQLite database, delayed responses, offline browser contexts, a host process restart, and a phone that lost its seat while disconnected. These are simulated faults on a single computer.
+
+## Next test with people
+
+Run once with two newcomers and once with six. Give them the join instructions and let the game explain the rest. Keep the 55-minute watch running unless the group needs a break. Record only observations the players have agreed to share.
+
+- Note when each player first contributes something another clerk uses. Record long waits, accidental takeovers and the last useful task before the ending.
+- For each hint, note what players were trying and whether the clue changed their next action. Separate difficulty reading the interface from difficulty solving the puzzle.
+- From the couch, check that players can distinguish the seal shapes, read the patrol list and follow another person’s changes without walking up to the TV.
+- Check touch response, orientation, audio balance, sleep and rejoin on real iOS and Android devices over Wi-Fi. Ask what surprised people before disclosing alternate paths or missed records.
+
+The target length, replay interest and group difficulty still need first-time players. Browser automation cannot establish them.

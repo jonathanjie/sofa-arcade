@@ -1,6 +1,7 @@
 import { createInitialState, reduceRoomMessage } from "./gameEngine";
-import { ACT1_DISPATCHES, ESCAPE_NODES, MAGI_ROADS, TWIST_CIPHER, decodeWithDials } from "./puzzleData";
-import type { ClientMessage, HostAction, RoomState, TrayId } from "./types";
+import { ACT1_DISPATCHES, assignedSlip, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
+import { cipherFor, nextWatch } from "./casebook";
+import type { ClientMessage, HostAction, RoomState, TrayId, Slip, RecordId } from "./types";
 
 const playerIds = Object.freeze(["p1", "p2", "p3", "p4", "p5", "p6"]);
 type Viewer = { role: string; playerId?: string };
@@ -10,7 +11,7 @@ type State = {
   phaseId: string;
   phase: "lobby" | "playing" | "finished";
   game: RoomState;
-  attempts: Partial<Record<"dispatch" | TrayId, { count: number; until: number }>>;
+  attempts: Partial<Record<Slip | TrayId | RecordId | "cipher" | "magi" | "seal" | "route", { count: number; until: number }>>;
 };
 
 // The room service alone can issue seats and identify the actor.
@@ -45,7 +46,7 @@ function tray(value: unknown) {
 }
 
 const hostActions: readonly HostAction[] = [
-  "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
+  "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
   "COURIER_BURST_IN", "TOGGLE_FOG", "ADVANCE_PHASE", "RESET_ROOM", "STORY_NEXT",
   "STORY_PREV", "STORY_DISMISS", "REPLAY_STORY", "DEBRIEF_NEXT", "DEBRIEF_PREV"
 ];
@@ -77,10 +78,12 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       return finish({ type, bearingDeg: integer(raw.bearingDeg, 0, 359) });
     case "SET_ASTROLABE_ROTATION":
       return finish({ type, rotationDeg: integer(raw.rotationDeg, 0, 359) });
-    case "SET_CIPHER_DIALS": {
-      const dials = raw.dials;
-      check(Array.isArray(dials) && dials.length === 4);
-      return finish({ type, dials: [0, 1, 2, 3].map(i => integer(dials[i], 0, 9)) as RoomState["cipherDials"] });
+    case "STEP_ASTROLABE":
+      check(raw.step === -1 || raw.step === 1);
+      return finish({ type, step: raw.step });
+    case "TURN_RING": {
+      check(raw.step === -1 || raw.step === 1);
+      return finish({ type, ring: integer(raw.ring, 0, 3), step: raw.step });
     }
     case "PREVIEW_ESCAPE_PATH":
     case "SUBMIT_ESCAPE_PATH": {
@@ -89,17 +92,29 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       for (let i = 1; i < nodes.length; i++) {
         check(ESCAPE_NODES.find(n => n.id === nodes[i - 1])?.next.includes(nodes[i]));
       }
+      if (Object.hasOwn(raw, "escort")) {
+        check(type === "SUBMIT_ESCAPE_PATH" && (raw.escort === "shelter" || raw.escort === "cache"));
+        return finish({ type, pathNodes: [...nodes], escort: raw.escort });
+      }
       return finish({ type, pathNodes: [...nodes] });
     }
     case "SUBMIT_ACT1": {
-      const dispatchId = text(raw.dispatchId, 16);
-      check(ACT1_DISPATCHES.some(d => d.id === dispatchId));
-      return finish({ type, dispatchId });
+      check(raw.slip === "gate" || raw.slip === "wax");
+      check(Array.isArray(raw.dispatchIds) && raw.dispatchIds.length === 2);
+      const ids = raw.dispatchIds.map(id => text(id, 16)).sort();
+      check(ids[0] !== ids[1] && ids.every(id => ACT1_DISPATCHES.some(d => d.id === id)));
+      return finish({ type, slip: raw.slip, dispatchIds: [ids[0], ids[1]] });
+    }
+    case "RESTORE_RECORD": {
+      check(raw.record === "shelter" || raw.record === "cache");
+      const answer = text(raw.answer, 12);
+      check(raw.record === "shelter" ? /^[PRJD]{5}$/.test(answer) : /^[1-6]{6}$/.test(answer));
+      return finish({ type, record: raw.record, answer });
     }
     case "PIN_FINDING": {
       const code = text(raw.code, 16);
       check(/^(?:[A-Z]|CAVE)-\d{2}$/.test(code));
-      return finish({ type, tray: tray(raw.tray), code });
+      return finish({ type, tray: tray(raw.tray), code, evidence: integer(raw.evidence, 0, 359) });
     }
     case "SUBMIT_TWIST":
       return finish({ type, phrase: text(raw.phrase, 64) });
@@ -146,6 +161,9 @@ function project(state: State, viewer: Viewer, presence?: Presence) {
 
 function hostCommand(game: RoomState, action: HostAction): HostAction {
   switch (action) {
+    case "NEXT_WATCH":
+      check(game.phase === "LOBBY");
+      break;
     case "START_GAME":
       check(game.phase === "LOBBY" && Object.keys(game.players).length >= 2);
       break;
@@ -193,8 +211,20 @@ function authorize(state: State, actor: string, action: Action): Command {
   const escape = game.escapeState;
   switch (action.type) {
     case "RENAME_PLAYER": break;
-    case "SUBMIT_ACT1": check(game.phase === "ACT_1_ONBOARDING"); break;
+    case "SUBMIT_ACT1": {
+      check(game.phase === "ACT_1_ONBOARDING" && !game.reports?.[action.slip]);
+      const assigned = assignedSlip(game, game.players[actor]);
+      check(action.slip === assigned || Object.keys(game.players).length === 1);
+      break;
+    }
+    case "RESTORE_RECORD":
+      check(["ACT_2_DOSSIER", "TWIST_CIPHER", "ACT_3_ESCAPE_MAP"].includes(game.phase)
+        && !game.archive?.[action.record]);
+      break;
     case "CLAIM_TRAY":
+      check(!game.pinnedFindings[action.tray]);
+      check(game.phase === "ACT_2_DOSSIER");
+      break;
     case "LOG_HINT_USED":
       check(game.phase === "ACT_2_DOSSIER");
       break;
@@ -205,13 +235,14 @@ function authorize(state: State, actor: string, action: Action): Command {
       break;
     case "PROJECT_BEARING":
     case "SET_ASTROLABE_ROTATION":
-      check(game.phase === "ACT_2_DOSSIER" && game.trayOwners.B === actor);
+    case "STEP_ASTROLABE":
+      check(game.phase === "ACT_2_DOSSIER" && !game.pinnedFindings.B && game.trayOwners.B === actor);
       break;
-    case "SET_CIPHER_DIALS":
+    case "TURN_RING":
     case "SUBMIT_TWIST":
       check(game.phase === "TWIST_CIPHER");
       if (action.type === "SUBMIT_TWIST") {
-        check(action.phrase === decodeWithDials(TWIST_CIPHER.ciphertext, game.cipherDials));
+        check(action.phrase === decodeWithDials(cipherFor(game).ciphertext, game.cipherDials));
       }
       break;
     case "SUBMIT_MAGI":
@@ -220,6 +251,12 @@ function authorize(state: State, actor: string, action: Action): Command {
     case "SUBMIT_ESCAPE_PATH":
     case "PREVIEW_ESCAPE_PATH":
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.pathLocked);
+      if (action.type === "SUBMIT_ESCAPE_PATH") {
+        if (action.escort) check(game.archive?.[action.escort]);
+        // Queued actions can receive a new room revision just before delivery.
+        // A direct submission may complete the preview, never replace a leg.
+        check((escape.previewPathNodes ?? []).every((node, index) => node === action.pathNodes[index]));
+      }
       break;
     case "SUBMIT_GIFT_SEAL":
       check(game.phase === "ACT_3_ESCAPE_MAP" && !escape.giftSealLocked);
@@ -231,10 +268,15 @@ function authorize(state: State, actor: string, action: Action): Command {
 function canRebaseAction(state: State, actor: string, action: Action) {
   if (action.matchId !== state.matchId || action.phaseId !== state.phaseId || !hasPlayer(state, actor)) return false;
   // Independent desk submissions can race. Never overwrite a new owner, a
-  // different analyst's cipher setting, or a newer path preview on a stale read.
+  // newer path preview or locked submission. Relative ring turns commute.
   if (action.type === "CLAIM_TRAY") return state.game.trayOwners[action.tray] === null;
-  return ["PIN_FINDING", "RELEASE_TRAY", "LOG_HINT_USED", "SUBMIT_ACT1", "SUBMIT_MAGI",
-    "SUBMIT_GIFT_SEAL", "SUBMIT_ESCAPE_PATH", "SET_ASTROLABE_ROTATION", "PROJECT_BEARING"].includes(action.type);
+  if (action.type === "SUBMIT_ESCAPE_PATH") {
+    const { pathLocked, previewPathNodes } = state.game.escapeState;
+    return !pathLocked && previewPathNodes?.length === action.pathNodes.length
+      && previewPathNodes.every((node, index) => node === action.pathNodes[index]);
+  }
+  return ["RESTORE_RECORD", "TURN_RING", "STEP_ASTROLABE", "PIN_FINDING", "RELEASE_TRAY", "LOG_HINT_USED", "SUBMIT_ACT1", "SUBMIT_MAGI",
+    "SUBMIT_GIFT_SEAL", "SET_ASTROLABE_ROTATION", "PROJECT_BEARING"].includes(action.type);
 }
 
 function isHostAction(action: Action) {
@@ -254,24 +296,35 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     check(matchId && matchId !== state.matchId);
     const fresh = create({ roomCode: state.game.roomCode, matchId });
     fresh.game.players = structuredClone(state.game.players);
+    fresh.game.escapeState.watch = nextWatch(state.game.escapeState.watch);
     return { state: fresh };
   }
   // Preserve the desk's three-strike cooldown with the match, including on
   // host restart. The room service deduplicates retries before this transition.
-  const key = message.type === "SUBMIT_ACT1" ? "dispatch" : message.type === "PIN_FINDING" ? message.tray : null;
+  const key = message.type === "SUBMIT_ACT1" ? message.slip
+    : message.type === "PIN_FINDING" ? message.tray
+    : message.type === "RESTORE_RECORD" ? message.record
+    : message.type === "SUBMIT_TWIST" ? "cipher"
+    : message.type === "SUBMIT_MAGI" ? "magi"
+    : message.type === "SUBMIT_GIFT_SEAL" ? "seal"
+    : message.type === "SUBMIT_ESCAPE_PATH" ? "route" : null;
   const attempts = { ...state.attempts };
   const prior = key ? attempts[key] : undefined;
   if (prior && prior.until > now) {
-    return { state, feedback: { playerId: actor, ok: false, message: "Wait a moment before resubmitting.", cooldownMs: prior.until - now } };
+    return { state, feedback: { playerId: actor, ok: false, message: `Review this clue for ${Math.ceil((prior.until - now) / 1000)}s before trying again.`, cooldownMs: prior.until - now } };
   }
   const { state: game, feedback } = reduceRoomMessage(state.game, message, now);
   if (key && feedback && !feedback.ok) {
     const count = (prior?.count ?? 0) + 1;
-    if (count === 3) feedback.cooldownMs = 15_000;
+    if (count === 3) {
+      feedback.cooldownMs = 15_000;
+      feedback.message += " Take 15 seconds to compare notes.";
+    }
     attempts[key] = count === 3 ? { count: 0, until: now + 15_000 } : { count, until: 0 };
   }
   const phase = game.phase === "LOBBY" ? "lobby" : game.phase === "DEBRIEF_HISTORICITY" ? "finished" : "playing";
-  const boundary = game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
+  const boundary = game.escapeState.watch !== state.game.escapeState.watch
+    || game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
   const phaseId = boundary ? `d${Number(state.phaseId.slice(1)) + 1}` : state.phaseId;
   const next: State = { matchId: state.matchId, phaseId, phase, game, attempts };
   return { state: next, feedback };

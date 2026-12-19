@@ -1,20 +1,28 @@
 import React, { useEffect, useState } from "react";
 import type { RoomState, TrayId } from "../../shared/types";
-import { ACT1_DISPATCHES, HISTORICITY_CARDS, STORY_DECKS, TRAY_META } from "../../shared/puzzleData";
+import { WatchMark } from "./art/WatchMark";
+import { evidenceFor } from "../../shared/casebook";
+import { ledgerHint, watchPlate } from "../lib/watchNotes";
+import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
 import type { Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
 import { TrayB } from "./trays/TrayB";
 import { TrayC } from "./trays/TrayC";
 import { TrayD } from "./trays/TrayD";
+import { DispatchReport } from "./DispatchReport";
+import { ArchiveDesk } from "./ArchiveDesk";
+import { crossingFor, isArrival, OpenLetter, SealedLetter } from "./Crossing";
+import { ArchiveOutcome } from "./ArchiveOutcome";
 import { Act3Mobile } from "./Act3Mobile";
 import { TwistCipher } from "./TwistCipher";
+import { DeskDialog } from "./DeskDialog";
 import { DossierLocker } from "./DossierLocker";
+import { useWatch } from "../lib/useWatch";
 import { sfx } from "../lib/sfx";
+import { getAudio } from "../lib/soundtrack";
 import {
-  Act1ShiftVisual,
   ArchiveCrestSvg,
   DeskStandbySvg,
-  DispatchEnvelopeIcon,
   HistoricityMedallion,
   TrayEmblemIcon,
   UiActionIcon
@@ -26,14 +34,7 @@ interface Props {
   send: Send;
 }
 
-const PHASE_STEPS: { id: RoomState["phase"]; label: string }[] = [
-  { id: "ACT_1_ONBOARDING", label: "I" },
-  { id: "ACT_2_DOSSIER", label: "II" },
-  { id: "TWIST_CIPHER", label: "IX" },
-  { id: "ACT_3_ESCAPE_MAP", label: "III" },
-  { id: "DEBRIEF_HISTORICITY", label: "Debrief" }
-];
-
+const TRAYS: TrayId[] = ["A", "B", "C", "D"];
 /** Framed 16:9 copy of the plate shown on the main screen. */
 const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> = ({ src, alt, onZoom }) => {
   const [failed, setFailed] = useState(false);
@@ -49,7 +50,7 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
           <ArchiveCrestSvg className="h-20 w-20 opacity-80" />
         </div>
       ) : (
-        <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+        <img src={src} alt={alt} decoding="sync" onError={() => setFailed(true)} className="h-full w-full object-cover" />
       )}
       <span className="absolute bottom-2 right-2 border border-[#D89B2B]/60 bg-[#060C16]/90 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#D89B2B]">
         Inspect Plate
@@ -59,26 +60,33 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
 };
 
 export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
+  const book = evidenceFor(state);
   const displayName = state.players[playerId]?.name ?? "Clerk";
-  const [activeTray, setActiveTray] = useState<TrayId>("A");
+  const seat = state.players[playerId]?.seatIndex ?? 0;
+  const [selectedTray, setActiveTray] = useState<TrayId | null>(null);
+  // Suggest different work without claiming a desk. A reload returns its holder to it.
+  const activeTray = selectedTray ?? TRAYS.find(id => state.trayOwners[id] === playerId) ?? TRAYS[seat] ?? "A";
   const [guidedMode, setGuidedMode] = useState(() => {
     try { return localStorage.getItem("bethlehem_guided") !== "false"; } catch { return true; }
   });
   const [showHints, setShowHints] = useState(false);
   const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
   const [lockerOpen, setLockerOpen] = useState(false);
-  const [soloShowAllCards, setSoloShowAllCards] = useState(false);
-  const [act1Pick, setAct1Pick] = useState("");
-  const [now, setNow] = useState(Date.now);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [reading, setReading] = useState(false);
+  const crossing = state.phase === "DEBRIEF_HISTORICITY" ? crossingFor(state) : null;
+  const arrival = crossing && isArrival(state);
+  const openLetter = () => {
+    sfx.play("wax");
+    setReading(true);
+  };
+  const { clock, inGraceTime } = useWatch(state);
   const [profileOpen, setProfileOpen] = useState(false);
   const [draftName, setDraftName] = useState(displayName);
   const [sfxMuted, setSfxMuted] = useState(() => sfx.muted);
+  const [volume, setVolume] = useState(() => getAudio().getSettings().volume);
   const [zoomedSlide, setZoomedSlide] = useState<string | null>(null);
   const paused = state.paused && state.phase !== "DEBRIEF_HISTORICITY";
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const currentOwnerId = state.trayOwners[activeTray];
   const isOwner = currentOwnerId === playerId;
@@ -86,54 +94,47 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   const ownerName = currentOwnerId ? state.players[currentOwnerId]?.name ?? "Clerk" : null;
   const readOnly = !isOwner;
 
-  const playerCount = Object.keys(state.players).length;
-  const seatIndex = state.players[playerId]?.seatIndex ?? 0;
-  const showCard1 = soloShowAllCards || playerCount < 2 || seatIndex % 2 === 0;
-  const showCard2 = soloShowAllCards || playerCount < 2 || seatIndex % 2 === 1;
+  const canReadArchive = ["ACT_2_DOSSIER", "TWIST_CIPHER", "ACT_3_ESCAPE_MAP"].includes(state.phase);
+  const archiveCount = Object.keys(state.archive ?? {}).length;
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [activeTray, state.phase, state.storySlide?.deckId, state.storySlide?.index, state.debriefCardIdx]);
 
   const activeSlide = state.storySlide
-    ? STORY_DECKS[state.storySlide.deckId][state.storySlide.index]
+    ? watchPlate(state.storySlide, book)
     : null;
 
-  const showLockerButton = state.phase === "TWIST_CIPHER" || state.phase === "ACT_3_ESCAPE_MAP";
-  const remainingMs = state.paused
-    ? state.remainingMsWhenPaused
-    : state.timerEndsAt
-    ? Math.max(0, state.timerEndsAt - now)
-    : 55 * 60 * 1000;
-  const mins = Math.floor(remainingMs / 60000);
-  const secs = Math.floor((remainingMs % 60000) / 1000);
-  const inGraceTime =
-    state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY" && !state.paused && remainingMs === 0;
-  const activeStepIdx = PHASE_STEPS.findIndex((p) => p.id === state.phase);
-  const pinnedList = (["A", "B", "C", "D"] as TrayId[]).filter((t) => Boolean(state.pinnedFindings[t]));
+  const note = HISTORICITY_CARDS[state.debriefCardIdx];
+  const slip = assignedSlip(state, state.players[playerId]);
+  const showLockerButton = state.phase === "ACT_3_ESCAPE_MAP";
 
   return (
-    <div className="min-h-screen bg-[#070E1A] pb-24 text-[#EFE3C8]">
+    <div className="clerk-desk min-h-screen pb-24 text-[#EFE3C8]">
       {/* Sticky Minimal Chancery Header */}
-      <div className="sticky top-0 z-20 border-b border-[#D89B2B]/30 bg-[#060C16]/96 px-4 py-2 backdrop-blur">
-        <div className="flex items-center justify-between gap-2">
-          <div className="relative flex min-w-0 items-center gap-2">
+      <div className="clerk-bar sticky top-0 z-20">
+        <div className="flex min-h-14 items-center justify-between gap-2 px-3">
+          <div className="relative min-w-0">
             <button
               type="button"
               onClick={() => {
                 setDraftName(displayName);
                 setProfileOpen((v) => !v);
               }}
-              className="flex min-w-0 items-center gap-1 border-b border-[#D89B2B]/35 px-1 py-0.5 text-left font-serif text-sm font-semibold text-[#F3E8CE] hover:border-[#D89B2B]"
+              className="flex min-h-12 max-w-full flex-col justify-center text-left"
               title="Rename, change case or adjust sound"
+              aria-expanded={profileOpen}
             >
-              <span className="truncate">{displayName}</span>
-              <span className="shrink-0 font-mono text-[10px] text-[#D89B2B]">▾</span>
-            </button>
-            {state.phase === "LOBBY" && (
-              <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.14em] text-[#D89B2B] tabular-nums">
-                {state.roomCode}
+              <span className="flex max-w-full items-center gap-1 font-serif text-base font-semibold leading-tight">
+                <span className="truncate">{displayName}</span>
+                <span className="text-xs text-[#E6B566]" aria-hidden="true">▾</span>
               </span>
-            )}
+              <span className={`font-mono text-sm font-medium leading-tight tabular-nums ${inGraceTime ? "text-red-300" : "text-[#F1BD6D]"}`}>
+                {state.phase === "LOBBY" ? state.roomCode : clock}
+              </span>
+            </button>
 
             {profileOpen && (
-              <div className="desk-plate reg-corners absolute left-0 top-9 z-40 w-64 space-y-2.5 p-3.5 text-xs shadow-2xl">
+              <div className="desk-plate absolute left-0 top-full z-40 max-h-[calc(100dvh-4rem)] w-64 space-y-2.5 overflow-y-auto p-3.5 text-xs shadow-2xl">
                 <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-1.5">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
                     Clerk Seat · {state.roomCode}
@@ -162,15 +163,17 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   </button>
                 </form>
                 <div className="flex items-center justify-between">
-                  <span className="font-serif text-xs text-[#DFCFAF]">Desk Effects</span>
+                  <span className="font-serif text-base text-[#DFCFAF]">Desk effects</span>
                   <button
+                    aria-label="Desk effects"
+                    aria-pressed={!sfxMuted}
                     type="button"
                     onClick={() => {
                       const next = !sfxMuted;
                       setSfxMuted(next);
                       sfx.setMuted(next);
                     }}
-                    className={`border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    className={`min-h-11 min-w-14 border px-2 font-mono text-xs font-bold ${
                       sfxMuted
                         ? "border-[#EFE3C8]/25 bg-[#0B1628] text-[#DFCFAF]"
                         : "border-[#D89B2B] bg-[#D89B2B] text-[#070E1A]"
@@ -179,161 +182,121 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                     {sfxMuted ? "MUTED" : "ON"}
                   </button>
                 </div>
+                {!sfxMuted && (
+                  <div className="flex items-center gap-3">
+                    <label className="flex min-w-0 flex-col font-serif text-sm">
+                      Volume · {Math.round(volume * 100)}%
+                      <input type="range" aria-label="Effects volume" className="h-8 w-full accent-[#D89B2B]"
+                        min={0} max={100} value={Math.round(volume * 100)}
+                        onChange={event => {
+                          const value = event.target.valueAsNumber / 100;
+                          setVolume(value);
+                          getAudio().setVolume(value);
+                        }} />
+                    </label>
+                    <button type="button" className="min-h-11 shrink-0 font-serif text-base italic text-[#F1BD6D] disabled:opacity-50"
+                      disabled={!volume} onClick={() => sfx.play("stamp")}>Test sound</button>
+                  </div>
+                )}
                 <a href="/?dossier=join" className="block py-2 font-serif text-sm text-[#F3E8CE]">Change case</a>
                 <a href="/#party" className="block py-2 font-serif text-sm text-[#D89B2B]">Back to Sofa Arcade</a>
               </div>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {showLockerButton && (
-              <button
-                type="button"
-                onClick={() => setLockerOpen(true)}
-                className="inline-flex items-center gap-1 border border-[#D89B2B]/60 bg-[#0A1322] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#D89B2B]"
-              >
-                <UiActionIcon name="dossier" className="h-3.5 w-3.5 shrink-0" />
-                File
+          {canReadArchive && !activeSlide && !paused ? (
+            <div className="clerk-tools flex shrink-0 items-center">
+              <button aria-label="Archive" type="button" onClick={() => {
+                setArchiveOpen(true);
+                setShowHints(false);
+              }}>
+                <UiActionIcon name="dossier" className="h-5 w-5" />
+                <span>Archive <small>{archiveCount}/2</small></span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                const next = !guidedMode;
-                setGuidedMode(next);
-                try { localStorage.setItem("bethlehem_guided", String(next)); } catch { /* Current session only. */ }
-              }}
-              className="inline-flex items-center gap-1 border border-[#EFE3C8]/25 bg-[#0A1322] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-[#EFE3C8]"
-              title={guidedMode ? "Cross-table prompts visible" : "Minimal solo mode"}
-            >
-              <UiActionIcon name={guidedMode ? "guided" : "expert"} className="h-3.5 w-3.5 shrink-0" />
-              {guidedMode ? "Notes" : "Solo"}
-            </button>
-            {state.phase === "ACT_2_DOSSIER" && !paused && !activeSlide && <button
-              type="button"
-              onClick={() => {
-                if (!showHints) send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: 1 });
-                setShowHints((v) => !v);
-                setHintTier(1);
-              }}
-              className="brass-btn inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider"
-            >
-              <UiActionIcon name="hints" className="h-3.5 w-3.5 shrink-0" />
-              Hint
-            </button>}
-          </div>
-        </div>
-
-        {/* Row 2: Synced Countdown + Chapter Track */}
-        {state.phase !== "LOBBY" && (
-          <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#D89B2B]/15 pt-1.5 text-[10px]">
-            <span
-              className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                inGraceTime
-                  ? "animate-pulse border-[#A62127] bg-[#6E1217] text-[#F3E8CE]"
-                  : "border-[#D89B2B]/40 bg-[#0B1628] text-[#D89B2B]"
-              }`}
-            >
-              {state.paused
-                ? "PAUSED"
-                : inGraceTime
-                ? "00:00"
-                : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`}
-            </span>
-            <div className="flex flex-1 items-center justify-end gap-1">
-              {PHASE_STEPS.map((step, idx) => {
-                const done = activeStepIdx > idx;
-                const current = activeStepIdx === idx;
-                return (
-                  <div
-                    key={step.id}
-                    className={`flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                      current
-                        ? "border-b-2 border-[#D89B2B] text-[#D89B2B]"
-                        : done
-                        ? "text-[#DFCFAF]/90"
-                        : "text-[#DFCFAF]/40"
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        current ? "bg-[#D89B2B]" : done ? "bg-[#A62127]" : "bg-[#EFE3C8]/20"
-                      }`}
-                    />
-                    <span>{step.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Flush Manila Folder Tabs (Act 2) */}
-        {state.phase === "ACT_2_DOSSIER" && (
-          <>
-            <div className="mt-2 grid grid-cols-4 border-b border-[#D89B2B]/40">
-              {(["A", "B", "C", "D"] as TrayId[]).map((tid) => {
-                const pinned = Boolean(state.pinnedFindings[tid]);
-                const holder = state.trayOwners[tid];
-                const holderLabel = pinned
-                  ? "Logged"
-                  : holder === playerId
-                  ? "Yours"
-                  : holder
-                  ? state.players[holder]?.name?.slice(0, 6) || "Held"
-                  : "Open";
-                const holderIcon = pinned ? "verifiedStamp" : holder === playerId ? "claimHand" : holder ? "peekEye" : null;
-                return (
+              {showLockerButton && (
+                <button type="button" onClick={() => setLockerOpen(true)}>
+                  <UiActionIcon name="peekEye" className="h-5 w-5" />
+                  File
+                </button>
+              )}
+              {state.phase === "ACT_2_DOSSIER" && (
+                <>
                   <button
-                    key={tid}
                     type="button"
                     onClick={() => {
-                      setActiveTray(tid);
-                      setHintTier(0);
+                      const next = !guidedMode;
+                      setGuidedMode(next);
+                      try { localStorage.setItem("bethlehem_guided", String(next)); } catch { /* Current session only. */ }
                     }}
-                    className={`border-x border-t py-1.5 text-center text-xs transition ${
-                      activeTray === tid
-                        ? "-mb-px border-[#D89B2B] border-b-[#070E1A] bg-[#0B1628] font-bold text-[#F3E8CE]"
-                        : "border-transparent bg-[#060C16] text-[#DFCFAF]/75 hover:text-[#F3E8CE]"
-                    }`}
+                    title={guidedMode ? "Cross-table prompts visible" : "Minimal guidance"}
                   >
-                    <div className="flex items-center justify-center gap-1">
-                      <TrayEmblemIcon tray={tid} className="h-4 w-4 shrink-0" />
-                      <span className="font-mono font-bold">{tid}</span>
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-center gap-0.5 font-mono text-[9px] text-[#D89B2B]">
-                      {holderIcon && <UiActionIcon name={holderIcon} className="h-2.5 w-2.5 shrink-0" />}
-                      <span className="truncate">{holderLabel}</span>
-                    </div>
+                    <UiActionIcon name={guidedMode ? "guided" : "expert"} className="h-5 w-5" />
+                    {guidedMode ? "Guided" : "Expert"}
                   </button>
-                );
-              })}
-            </div>
-
-            {pinnedList.length > 0 && (
-              <div className="mt-1.5 flex items-center gap-2 overflow-x-auto pb-0.5 font-mono text-[10px]">
-                <span className="shrink-0 uppercase tracking-wider text-[#DFCFAF]/65">Logged:</span>
-                {pinnedList.map((tid) => (
-                  <span
-                    key={tid}
-                    className="shrink-0 whitespace-nowrap border-l-2 border-[#A62127] bg-[#0B1628] px-1.5 py-0.5 font-bold text-[#D89B2B]"
+                  <button
+                    type="button"
+                    aria-expanded={showHints}
+                    onClick={() => {
+                      if (!showHints) send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: 1 });
+                      setShowHints(!showHints);
+                      setHintTier(1);
+                    }}
                   >
-                    {tid} · {state.pinnedFindings[tid]!.code}
+                    <UiActionIcon name="hints" className="h-5 w-5" />
+                    Hint
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <span className="shrink-0 font-serif text-lg italic text-[#E3D3B1]">
+              {arrival ? "First light" : activeSlide ? "From the archive" : state.phase === "ACT_1_ONBOARDING" ? "The dispatches"
+                : state.phase === "DEBRIEF_HISTORICITY" ? "Story & history" : "The Bethlehem Dossier"}
+            </span>
+          )}
+        </div>
+        {state.phase === "ACT_2_DOSSIER" && !activeSlide && (
+          <div className="ledger-index grid grid-cols-4">
+            {TRAYS.map(id => {
+              const finding = state.pinnedFindings[id];
+              const holder = state.trayOwners[id];
+              const status = finding ? "Logged" : holder === playerId ? "Yours"
+                : holder ? state.players[holder]?.name || "Held" : "Open";
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={activeTray === id}
+                  aria-label={`${id} ${status}`}
+                  onClick={() => {
+                    setActiveTray(id);
+                    setHintTier(0);
+                    setShowHints(false);
+                    window.scrollTo({ top: 0, behavior: "instant" });
+                  }}
+                >
+                  <span className="flex items-center justify-center gap-1.5 text-base font-bold leading-tight">
+                    <TrayEmblemIcon tray={id} className="h-4 w-4" />{id}
                   </span>
-                ))}
-              </div>
-            )}
-          </>
+                  <span className="block truncate text-[13px] leading-tight">
+                    {finding ? `✓ ${finding.code}` : status}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 
       {/* Main Mobile Workspace */}
       {paused && <p role="status" className="p-4 text-center text-[#D89B2B]">The TV host has paused the watch.</p>}
-      <div className="p-4" inert={paused}>
-        {activeSlide ? (
-          <div className="desk-plate reg-corners space-y-4 p-5 text-center">
+      <div className="mx-auto max-w-lg px-3 py-4 min-[380px]:px-4" inert={paused}>
+        {arrival ? (
+          <SealedLetter crossing={crossing} state={state} seat={seat} name={displayName} open={openLetter} />
+        ) : activeSlide ? (
+          <div className="space-y-3 text-center">
             <div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
-              Watch the Shared Board · Briefing Plate
+              Shared briefing
             </div>
             <SlidePreview
               key={activeSlide.image}
@@ -341,214 +304,161 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
               alt={activeSlide.title}
               onZoom={() => setZoomedSlide(activeSlide.image)}
             />
-            <h2 className="font-display text-lg font-bold uppercase tracking-[0.06em] text-[#F3E8CE]">
+            <h2 className="font-serif text-2xl font-bold text-[#F3E8CE]">
               {activeSlide.title}
             </h2>
             <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">
               {activeSlide.location}
             </p>
-            <p className="font-serif text-sm leading-relaxed text-[#DFCFAF]">{activeSlide.caption}</p>
+            <p className="font-serif text-lg leading-snug text-[#DFCFAF]">{activeSlide.caption}</p>
             <p className="font-serif text-xs italic text-[#DFCFAF]/65">
-              Host turns plates from the shared board.
+              The host turns the page.
             </p>
           </div>
-        ) : (
-          <>
+        ) : null}
+        <div hidden={!!activeSlide}>
             {state.phase === "LOBBY" && (
-              <div className="desk-plate reg-corners p-6 text-center">
+              <div className="pt-3 text-center">
                 <DeskStandbySvg className="mx-auto mb-3 h-auto w-full max-w-[260px]" />
-                <p className="font-display text-base font-bold uppercase tracking-[0.08em] text-[#D89B2B]">
+                <p className="font-serif text-3xl font-semibold text-[#F7E8CC]">
                   Seated at the Desk
                 </p>
-                <p className="mt-2 font-serif text-sm italic text-[#DFCFAF]">
-                  Watch the shared screen. Once the table gathers, the host will open the dossier.
+                <p role="status" className="mt-1 flex items-center justify-center gap-2 font-serif text-lg italic text-[#F1C77B]">
+                  <WatchMark edition={book.edition} className="size-8 shrink-0" />
+                  Watch {book.numeral} · {book.title}
+                </p>
+                <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
+                  <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
+                    {slip === "gate" ? "The Gate clerks" : "The Wax clerks"}
+                  </h2>
+                  <p className="mt-3 text-lg leading-snug">
+                    {slip === "gate"
+                      ? "Read out the gate, hour and weight on your slip. Ask the Wax clerks what was pressed into the seal."
+                      : "Look at the impression in the wax. The Gate clerks can tell you where and when the packet arrived."}
+                  </p>
+                  <p className="mt-3 text-lg font-semibold italic text-[#632F1C] [overflow-wrap:anywhere]" aria-live="polite">
+                    {Object.values(state.players).filter(p => assignedSlip(state, p) === slip).map(p => p.name).join(" · ")}
+                  </p>
+                </article>
+                <p className="mx-auto mt-6 max-w-xs font-serif text-lg italic text-[#DFCFAF]">
+                  The host will open the dossier on the TV.
                 </p>
               </div>
             )}
 
             {state.phase === "ACT_1_ONBOARDING" && (
-              <div className="space-y-4">
-                <div className="desk-plate flex items-center justify-between px-3 py-2 text-[11px]">
-                  <span className="font-serif text-xs italic text-[#D89B2B]">
-                    {playerCount >= 2 && !soloShowAllCards
-                      ? "Your shift sheet — another clerk holds the second slip."
-                      : "Full view — both guard slips shown."}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSoloShowAllCards((v) => !v)}
-                    className="border border-[#EFE3C8]/25 px-2 py-0.5 font-mono text-[10px] uppercase text-[#F3E8CE]"
-                  >
-                    {soloShowAllCards ? "Split" : "Both"}
-                  </button>
-                </div>
-
-                {showCard1 && (
-                  <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
-                    <h3 className="border-b border-[#0B1628]/20 pb-1.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-                      Card 1 · Gate Watch Shift Ledger
-                    </h3>
-                    <ul className="mt-2 list-disc space-y-1 pl-4 font-serif text-sm">
-                      <li>Eastern envoys enter strictly via the <strong>Fish Gate</strong> after dusk.</li>
-                      <li>Sentry logged arrival at <strong>Hora III (Night)</strong>.</li>
-                      <li>Double-folded Eastern linen weighs <strong>12 drachmae</strong>.</li>
-                    </ul>
-                    <Act1ShiftVisual card={1} />
-                  </div>
-                )}
-
-                {showCard2 && (
-                  <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
-                    <h3 className="border-b border-[#0B1628]/20 pb-1.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-                      Card 2 · Chancery Wax Standard
-                    </h3>
-                    <ul className="mt-2 list-disc space-y-1 pl-4 font-serif text-sm">
-                      <li>Foreign diplomatic packets carry <strong>Crimson wax</strong>.</li>
-                      <li>Authentic Eastern envelopes bear an <strong>8-pointed star (Star-8)</strong>.</li>
-                    </ul>
-                    <Act1ShiftVisual card={2} />
-                  </div>
-                )}
-
-                <div className="desk-plate p-3.5">
-                  <p id="act1-dispatch-label" className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-                    Log Genuine Dispatch (Match Envelopes on Board)
-                  </p>
-                  <div role="group" aria-labelledby="act1-dispatch-label" className="mt-2.5 grid grid-cols-5 gap-1.5">
-                    {ACT1_DISPATCHES.map((d) => {
-                      const selected = act1Pick === d.id;
-                      return (
-                        <button
-                          key={d.id}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => {
-                            sfx.play("click");
-                            setAct1Pick(selected ? "" : d.id);
-                          }}
-                          className={`flex min-w-0 flex-col items-center gap-1 border px-0.5 py-1.5 transition ${
-                            selected
-                              ? "border-[#D89B2B] bg-[#060C16] ring-1 ring-[#A62127]"
-                              : "border-[#EFE3C8]/20 bg-[#0A1322] hover:border-[#D89B2B]/60"
-                          }`}
-                        >
-                          <DispatchEnvelopeIcon selected={selected} className="h-6 w-9" />
-                          <span
-                            className={`font-mono text-[9px] font-bold tracking-tight tabular-nums ${
-                              selected ? "text-[#F2C35F]" : "text-[#DFCFAF]"
-                            }`}
-                          >
-                            {d.id}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!act1Pick}
-                    onClick={() => send({ type: "SUBMIT_ACT1", dispatchId: act1Pick })}
-                    className="wax-btn mt-3 flex w-full items-center justify-center gap-1.5 px-4 py-2.5 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-                  >
-                    <UiActionIcon name="pinTack" className="h-4 w-4 shrink-0" />
-                    {act1Pick ? `Log Dispatch · ${act1Pick}` : "Log Selected Dispatch"}
-                  </button>
-                </div>
-              </div>
+              <DispatchReport state={state} playerId={playerId} send={send} />
             )}
 
             {state.phase === "ACT_2_DOSSIER" && (
               <div className="space-y-3">
+                {seat >= 4 && !isOwner && archiveCount < 2 && (
+                  <button type="button" onClick={() => setArchiveOpen(true)} className="desk-plate block w-full border-l-2 border-[#D89B2B] p-3 text-left font-serif text-base leading-snug text-[#F3E8CE]">
+                    <span className="block font-serif text-lg font-bold text-[#F2C35F]">A note for the archivist →</span>
+                    {state.archive?.shelter || (seat === 5 && !state.archive?.cache)
+                      ? "Divide the relief cache between three stores while the table works the ledgers."
+                      : "Find the keeper of the safe house key while the table works the ledgers."}
+                  </button>
+                )}
                 {/* Ledger Desk Control Bar */}
-                <div className="desk-plate flex items-center justify-between px-3 py-2 text-xs">
+                <div className="flex min-h-11 items-center justify-between gap-1 text-sm">
                   <span className="flex min-w-0 items-center gap-2">
-                    <TrayEmblemIcon tray={activeTray} className="h-5 w-5 shrink-0" />
-                    <span className="truncate font-serif text-sm">
-                      <strong className="font-mono text-xs uppercase text-[#D89B2B]">Ledger {activeTray}</strong> ·{" "}
+                    <span className="truncate font-serif text-base">
+                      <strong className="text-[#EFBE74]">Ledger {activeTray}</strong> ·{" "}
                       {isOwner ? "On your desk" : isOpen ? "Open on table" : `With ${ownerName} (reading)`}
                     </span>
                     {!isOwner && !isOpen && <UiActionIcon name="peekEye" className="h-3.5 w-3.5 shrink-0 text-[#DFCFAF]" />}
                   </span>
-                  {isOwner ? (
+                  {state.pinnedFindings[activeTray] ? (
+                    <span className="ink-stamp">Logged</span>
+                  ) : isOwner ? (
                     <button
                       type="button"
                       onClick={() => send({ type: "RELEASE_TRAY", tray: activeTray })}
-                      className="shrink-0 border border-[#EFE3C8]/30 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-[#DFCFAF]"
+                      className="desk-key shrink-0 px-3"
                     >
-                      Set Down
+                      Set down
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => send({ type: "CLAIM_TRAY", tray: activeTray })}
-                      className="brass-btn inline-flex shrink-0 items-center gap-1 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider"
+                      className="brass-btn inline-flex shrink-0 items-center gap-1 px-3"
                     >
-                      <UiActionIcon name="claimHand" className="h-3.5 w-3.5 shrink-0" />
-                      {isOpen ? "Take Desk" : "Take Over"}
+                      {isOpen ? "Take desk" : "Take over"}
                     </button>
                   )}
                 </div>
 
-                {activeTray === "A" && (
+                <div hidden={activeTray !== "A"}>
                   <TrayA
-                    readOnly={readOnly}
+                    book={book}
+                    finding={state.pinnedFindings.A}
+                    readOnly={readOnly || activeTray !== "A"}
                     solved={Boolean(state.pinnedFindings.A)}
                     guidedMode={guidedMode}
-                    onPin={(code) => send({ type: "PIN_FINDING", tray: "A", code })}
+                    onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "A", code, evidence })}
                   />
-                )}
-                {activeTray === "B" && (
+                </div>
+                <div hidden={activeTray !== "B"}>
                   <TrayB
-                    readOnly={readOnly}
+                    finding={state.pinnedFindings.B}
+                    readOnly={readOnly || activeTray !== "B"}
                     solved={Boolean(state.pinnedFindings.B)}
                     guidedMode={guidedMode}
                     rotation={state.astrolabeRotationDeg}
+                    onStepAstrolabe={step => send({ type: "STEP_ASTROLABE", step })}
                     onRotateAstrolabe={(rotationDeg) =>
                       send({ type: "SET_ASTROLABE_ROTATION", rotationDeg })
                     }
-                    onPin={(code) => send({ type: "PIN_FINDING", tray: "B", code })}
+                    onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "B", code, evidence })}
                     onProjectBearing={(bearingDeg) =>
                       send({ type: "PROJECT_BEARING", bearingDeg })
                     }
                   />
-                )}
-                {activeTray === "C" && (
+                </div>
+                <div hidden={activeTray !== "C"}>
                   <TrayC
-                    readOnly={readOnly}
+                    book={book}
+                    finding={state.pinnedFindings.C}
+                    readOnly={readOnly || activeTray !== "C"}
                     solved={Boolean(state.pinnedFindings.C)}
                     guidedMode={guidedMode}
-                    onPin={(code) => send({ type: "PIN_FINDING", tray: "C", code })}
+                    onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "C", code, evidence })}
                   />
-                )}
-                {activeTray === "D" && (
+                </div>
+                <div hidden={activeTray !== "D"}>
                   <TrayD
-                    readOnly={readOnly}
+                    book={book}
+                    finding={state.pinnedFindings.D}
+                    readOnly={readOnly || activeTray !== "D"}
                     solved={Boolean(state.pinnedFindings.D)}
                     guidedMode={guidedMode}
-                    onPin={(code) => send({ type: "PIN_FINDING", tray: "D", code })}
+                    onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "D", code, evidence })}
                   />
-                )}
+                </div>
               </div>
             )}
 
             {state.phase === "TWIST_CIPHER" && (
               <TwistCipher
                 state={state}
-                onChangeDials={(dials) => send({ type: "SET_CIPHER_DIALS", dials })}
+                onTurn={(ring, step) => send({ type: "TURN_RING", ring, step })}
                 onSubmit={(phrase) => send({ type: "SUBMIT_TWIST", phrase })}
               />
             )}
 
             {state.phase === "ACT_3_ESCAPE_MAP" && (
               <Act3Mobile
+                seat={seat}
                 state={state}
                 onOpenLocker={() => setLockerOpen(true)}
                 onPreviewPath={(pathNodes) =>
                   send({ type: "PREVIEW_ESCAPE_PATH", pathNodes })
                 }
                 onSubmitMagi={(road, signal) => send({ type: "SUBMIT_MAGI", road, signal })}
-                onSubmitPath={(pathNodes) =>
-                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes })
+                onSubmitPath={(pathNodes, escort) =>
+                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes, ...(escort && { escort }) })
                 }
                 onSubmitGiftSeal={(gold, frankincense, myrrh) =>
                   send({ type: "SUBMIT_GIFT_SEAL", gold, frankincense, myrrh })
@@ -557,49 +467,42 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             )}
 
             {state.phase === "DEBRIEF_HISTORICITY" && (
-              <div className="space-y-3">
-                <h2 className="font-display text-lg font-bold uppercase tracking-[0.08em] text-[#D89B2B]">
-                  Case Closed · Historical Notes
-                </h2>
-                {HISTORICITY_CARDS.map((c, idx) => {
-                  const isCurrent = idx === state.debriefCardIdx;
-                  return (
-                    <div
-                      key={c.title}
-                      className={`folio-sheet p-3.5 text-xs transition ${
-                        isCurrent ? "ring-2 ring-[#D89B2B]" : "opacity-85"
-                      }`}
-                    >
-                      <div className="flex gap-3">
-                        <HistoricityMedallion index={idx} className="h-12 w-12 shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2 font-display text-xs font-bold uppercase tracking-[0.04em] text-[#A62127]">
-                            <span>{c.title}</span>
-                            {isCurrent && (
-                              <span className="ink-stamp shrink-0 text-[9px]">On Screen</span>
-                            )}
-                          </div>
-                          <p className="mt-1.5 font-serif text-sm leading-relaxed text-[#121B2B]">{c.history}</p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="space-y-4">
+                <article key={note.title} className="folio-sheet panel-reveal p-4" aria-live="polite">
+                  <div className="flex items-center gap-3 border-b border-[#613D2D]/25 pb-2">
+                    <HistoricityMedallion index={state.debriefCardIdx} className="h-12 w-12 shrink-0" />
+                    <h2 className="font-serif text-2xl font-semibold leading-tight text-[#852719]">{note.title}</h2>
+                  </div>
+                  <p className="mt-3 font-serif text-lg leading-snug">{note.history}</p>
+                  <p className="mt-3 border-l-2 border-[#8A2C23] pl-3 font-serif text-lg italic leading-snug">{note.meaning}</p>
+                </article>
+                {crossing && (
+                  <button type="button" onClick={openLetter} className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-[#F4C067]/30 py-2 text-lg text-[#F1C77B]">
+                    <span className="text-left italic">{crossing.title}</span>
+                    <span className="shrink-0 font-semibold">Your letter →</span>
+                  </button>
+                )}
+                <ArchiveOutcome state={state} />
               </div>
             )}
-          </>
-        )}
+        </div>
       </div>
 
-      <DossierLocker state={state} open={lockerOpen} onClose={() => setLockerOpen(false)} />
+      {canReadArchive && (
+        <ArchiveDesk preferCache={seat === 5} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
+      )}
+      <DossierLocker state={state} open={lockerOpen && showLockerButton && !paused && !activeSlide} onClose={() => setLockerOpen(false)} />
+
+      {/* A reader can finish while the TV turns to the discussion. */}
+      {reading && crossing && (
+        <OpenLetter crossing={crossing} state={state} name={displayName} seat={seat} close={() => setReading(false)} />
+      )}
 
       {/* Tap-to-Zoom Comic Plate Lightbox */}
       {activeSlide && zoomedSlide === activeSlide.image && (
-        <div
-          onClick={() => setZoomedSlide(null)}
-          className="fixed inset-0 z-50 flex flex-col justify-center bg-[#060C16]/96 p-4 backdrop-blur-sm"
-        >
-          <div onClick={(e) => e.stopPropagation()} className="mx-auto w-full max-w-2xl space-y-3">
+        <DeskDialog label={activeSlide.title} onClose={() => setZoomedSlide(null)}
+          className="fixed inset-0 m-auto max-h-[95dvh] w-full max-w-2xl bg-transparent p-3 text-[#F3E8CE] backdrop:bg-[#060C16]/95">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="border border-[#D89B2B]/60 bg-[#0A1322] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
                 {activeSlide.location}
@@ -607,9 +510,9 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
               <button
                 type="button"
                 onClick={() => setZoomedSlide(null)}
-                className="border border-[#EFE3C8]/30 bg-[#0A1322] px-3 py-1 font-mono text-xs uppercase text-[#F3E8CE]"
+                className="desk-key px-4"
               >
-                Close ×
+                Close
               </button>
             </div>
             <img
@@ -624,22 +527,19 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
               <p className="mt-1 font-serif text-sm text-[#F3E8CE]">{activeSlide.caption}</p>
             </div>
           </div>
-        </div>
+        </DeskDialog>
       )}
 
       {/* Private 3-Tier Hints Drawer */}
       {showHints && !paused && !activeSlide && state.phase === "ACT_2_DOSSIER" && (
-        <div className="desk-plate reg-corners fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#D89B2B] p-4 shadow-2xl">
+        <DeskDialog label={`Hint for ledger ${activeTray}`} onClose={() => setShowHints(false)}
+          className="desk-plate fixed inset-x-0 bottom-0 top-auto mx-auto mb-3 max-h-[92dvh] w-[calc(100%-1rem)] max-w-md p-4 shadow-2xl backdrop:bg-[#030811]/70">
           <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-1.5">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-              Private Cue · Ledger {activeTray}
-            </span>
-            <button type="button" onClick={() => setShowHints(false)} className="font-mono text-[10px] uppercase text-[#DFCFAF]">
-              Close
-            </button>
+            <h2 className="font-serif text-xl font-semibold text-[#EEC183]">Ledger {activeTray} · Hint {hintTier} of 3</h2>
+            <button type="button" onClick={() => setShowHints(false)} className="desk-key px-4">Close</button>
           </div>
-          <p className="mt-2 font-serif text-sm leading-relaxed text-[#F3E8CE]">
-            {TRAY_META[activeTray].hints[Math.max(0, hintTier - 1)]}
+          <p className="mt-3 font-serif text-lg leading-snug text-[#F3E8CE]" aria-live="polite">
+            {ledgerHint(activeTray, Math.max(0, hintTier - 1), book)}
           </p>
           <div className="mt-3 flex gap-2">
             {([1, 2, 3] as const).map((t) => (
@@ -650,15 +550,14 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   setHintTier(t);
                   send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: t });
                 }}
-                className={`flex-1 py-1.5 font-mono text-xs font-bold uppercase ${
-                  hintTier === t ? "brass-btn" : "border border-[#D89B2B]/30 bg-[#060C16] text-[#F3E8CE]"
-                }`}
+                aria-pressed={hintTier === t}
+                className={`flex-1 ${hintTier === t ? "brass-btn" : "desk-key"}`}
               >
                 Step {t}
               </button>
             ))}
           </div>
-        </div>
+        </DeskDialog>
       )}
     </div>
   );

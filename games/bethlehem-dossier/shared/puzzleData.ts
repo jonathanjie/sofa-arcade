@@ -1,8 +1,8 @@
-import type { StoryDeckId, TrayId } from "./types";
+import type { PlayerInfo, RoomState, Slip, StoryDeckId } from "./types";
 
 export const SCRIPTS = {
   act1Opening:
-    "Bar the chamber doors. Parthian riders entered Jerusalem before dawn asking for a newborn 'King of the Jews.' Verify the gate dispatch, locate the village, and identify the household before midnight so the Crown can greet him properly.",
+    "Bar the chamber doors. Parthian riders entered Jerusalem this evening asking for a newborn 'King of the Jews.' Verify the gate dispatch, locate the village, and identify the household before the morning watch so the Crown can greet him properly.",
   twistDecree:
     "Confirmation logged. Cancel the royal escort. Seal the south gate of Bethlehem before daybreak and hold the Hebron and Jericho roads. Under Crown Security Order Nine, every male child in the district two years and under is to be destroyed.",
   act3Briefing:
@@ -22,17 +22,17 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
   INTRO: [
     {
       title: "The Eastern Riders",
-      location: "JERUSALEM, FISH GATE · BEFORE DAWN",
+      location: "JERUSALEM · AFTER SUNSET",
       image: "/assets/bethlehem-dossier/comic-01-eastern-riders.webp",
       caption:
-        "Parthian astronomers pass through the Fish Gate under a bright pre-dawn star, asking the watch where to find the newborn King of the Jews."
+        "Parthian astronomers reach Jerusalem under a bright evening star, asking the watch where to find the newborn King of the Jews."
     },
     {
       title: "The Chancery Desk",
       location: "HEROD'S PALACE, JERUSALEM · 4 BC",
       image: "/assets/bethlehem-dossier/comic-02-herods-desk.webp",
       caption:
-        "Herod summons four junior clerks to verify the border dispatch, trace the census roll, and bring back the child's name before midnight."
+        "Herod summons his junior clerks to verify the border dispatch, trace the census roll, and identify the child’s household before the morning watch."
     }
   ],
   ACT2_DISCOVERY: [
@@ -54,7 +54,7 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
     },
     {
       title: "Defection Before Sunrise",
-      location: "PALACE ARCHIVE · MIDNIGHT",
+      location: "PALACE ARCHIVE · BY LAMPLIGHT",
       image: "/assets/bethlehem-dossier/comic-05-defection.webp",
       caption:
         "You pack the ledgers and unhood a signal lamp. Before watchmen lock the gates, turn the Eastern scholars away from Jerusalem and guide the family south."
@@ -71,11 +71,11 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
   ],
   ESCAPE_VICTORY: [
     {
-      title: "Through Wadi Besor",
+      title: "The Last Crossing",
       location: "SOUTHERN CANYON · HORA XI",
       image: "/assets/bethlehem-dossier/comic-07-flight-to-egypt.webp",
       caption:
-        "Joseph leads the donkey along the shadowed creek bed while sentry torches sweep the limestone bluff overhead."
+        "Joseph leads the donkey along a moonlit track while sentry torches sweep the limestone bluff overhead."
     },
     {
       title: "Crossing into Egypt",
@@ -87,69 +87,23 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
   ]
 };
 
+// A departure can renumber the seats. Keep the filed report's signer
+// on their own slip while the opposite half of the table finishes.
+export function assignedSlip({ players, reports }: RoomState, player: PlayerInfo): Slip {
+  const signer = reports?.gate ?? reports?.wax;
+  const gateParity = signer && players[signer]
+    ? (players[signer].seatIndex + (reports?.wax ? 1 : 0)) % 2
+    : 0;
+  return player.seatIndex % 2 === gateParity ? "gate" : "wax";
+}
+
 export const ACT1_DISPATCHES = [
   { id: "DISP-14", gate: "Ephraim Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Crescent" },
   { id: "DISP-29", gate: "Fish Gate", wax: "Ochre", hour: "Hora II (Night)", weight: 9, glyph: "Star-6" },
   { id: "DISP-41", gate: "Dung Gate", wax: "Crimson", hour: "Hora IV (Night)", weight: 12, glyph: "Star-8" },
   { id: "DISP-53", gate: "Fish Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" },
-  { id: "DISP-68", gate: "Fish Gate", wax: "Cobalt", hour: "Hora III (Night)", weight: 15, glyph: "Star-8" }
+  { id: "DISP-68", gate: "Fish Gate", wax: "Cobalt", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" }
 ];
-
-export const TRAY_META: Record<
-  TrayId,
-  {
-    name: string;
-    shortName: string;
-    shape: string;
-    guidedBadge: string;
-    hints: [string, string, string];
-  }
-> = {
-  A: {
-    name: "Census & Lineage Roll",
-    shortName: "Census",
-    shape: "●",
-    guidedBadge: "Cross-check Ledger D (Exchange Rate) & Ledger C (Billet Rule)",
-    hints: [
-      "Compare this warrant against Ledger D's moneychanger rate and Ledger C's inn overflow rule.",
-      "Convert 24 Roman Denarii ÷ 4 into Tyrian Shekels, then check which quarter post-sunset Galilean arrivals used.",
-      "24 ÷ 4 = 6 Tyrian Shekels rules out F-58 and F-63. Post-sunset arrivals took Zone S, ruling out F-12. Log F-47."
-    ]
-  },
-  B: {
-    name: "Star-Chart & Ephemeris",
-    shortName: "Astrolabe",
-    shape: "★",
-    guidedBadge: "Cross-check Ledger A (Bethlehem Ridge Bearing)",
-    hints: [
-      "Check the margin sketch on Ledger A for the surveyed azimuth from Jerusalem to Bethlehem Ridge.",
-      "Turn the zodiac ring until LE-5 (Lion) meets 195°, then sight 90° counter-clockwise at TA-2 (Bull).",
-      "195° − 90° = 105°, placing TA-2 beneath outer Ridge Beacon B-31. Log B-31."
-    ]
-  },
-  C: {
-    name: "Night Watch & Gate Log",
-    shortName: "Watch Log",
-    shape: "▲",
-    guidedBadge: "Cross-check Ledger B (Astrolabe Backplate Hours)",
-    hints: [
-      "Turn Ledger B's astrolabe over to read how Hebrew Watch 2 maps onto Roman night hours.",
-      "Watch 2 begins at Hora V. Add 2 hours for the sighting and 1 hour for the walk to the South Gate, then filter lamp, straw, and beast.",
-      "Hora V + 2 + 1 = Hora VIII. Only CAVE-06 lists Olive-Oil Lantern, Barley Straw, and Unbranded Grey Donkey. Log CAVE-06."
-    ]
-  },
-  D: {
-    name: "Caravan Manifest & Memo",
-    shortName: "Manifest",
-    shape: "◆",
-    guidedBadge: "Cross-check Ledger C (Customs Empty Weights)",
-    hints: [
-      "Check the faint margin note in Ledger C for the standard empty weights of cedar and gold-banded chests.",
-      "Weigh every chest to find Gross − Net. Standard Gold chests weigh 6m empty; non-Gold cedar chests weigh 4m empty.",
-      "CHEST-1 and CHEST-4 are Gold (6m tare is expected). CHEST-5 carries Frankincense at 19 − 13 = 6m (+2m hidden weight). Log F-13."
-    ]
-  }
-};
 
 export const CENSUS_ROWS = [
   { folio: "F-12", head: "Joseph bar-Mathias", origin: "Nazareth", trade: "Carpenter", arrears: "6 Tyrian Shekels", zone: "Zone N (Upper Inn)" },
@@ -224,16 +178,12 @@ export function decodeWithDials(ciphertext: string, dials: [number, number, numb
     .join("");
 }
 
-export const TWIST_CIPHER = {
-  ciphertext: "ZFOCL DNLSE GW KBCQ"
-};
-
 export const MAGI_ROADS = [
-  { code: "RD-1", name: "Jerusalem King's Highway", bearing: "015°", status: "Blocked (North of 90°)", beacon: "B-19" },
-  { code: "RD-2", name: "Jericho Jordan Ford", bearing: "075°", status: "Blocked (North of 90°)", beacon: "B-24" },
+  { code: "RD-1", name: "Jerusalem King's Highway", bearing: "015°", status: "Blocked (North of 90°)", beacon: "B-07" },
+  { code: "RD-2", name: "Jericho Jordan Ford", bearing: "075°", status: "Blocked (North of 90°)", beacon: "B-19" },
   { code: "RD-3", name: "Tekoa–En-Gedi Ridge Track", bearing: "105°", status: "Clear", beacon: "B-31" },
   { code: "RD-4", name: "Wilderness of Ziph Trail", bearing: "120°", status: "Clear", beacon: "B-38" },
-  { code: "RD-5", name: "Masada Salt-Flat Road", bearing: "150°", status: "Blocked (South of 135°)", beacon: "B-42" }
+  { code: "RD-5", name: "Masada Salt-Flat Road", bearing: "150°", status: "Blocked (South of 135°)", beacon: "B-49" }
 ];
 
 export interface EscapeNode {
@@ -253,7 +203,7 @@ export const ESCAPE_NODES: EscapeNode[] = [
   { id: "N0", name: "Bethlehem (Zone S)", layer: 0, hora: "Hora VIII", x: 90, y: 180, next: ["N1", "N2", "N3"], patrolledHoras: [], patrolNote: "Departure point" },
   { id: "N1", name: "Hebron High Road", layer: 1, hora: "Hora IX", x: 255, y: 72, next: ["N4", "N6"], band: "F-01–F-25", patrolledHoras: ["Hora IX"], patrolNote: "Folio Band F-01–F-25" },
   { id: "N2", name: "Halhul Ridge", layer: 1, hora: "Hora IX", x: 255, y: 180, next: ["N4", "N5"], band: "F-26–F-40", patrolledHoras: ["Hora IX"], patrolNote: "Folio Band F-26–F-40" },
-  { id: "N3", name: "Adullam Valley", layer: 1, hora: "Hora IX", x: 255, y: 288, next: ["N5", "N6"], band: "F-41–F-60", patrolledHoras: ["Hora X"], patrolNote: "Folio Band F-41–F-60" },
+  { id: "N3", name: "Adullam Valley", layer: 1, hora: "Hora IX", x: 255, y: 288, next: ["N5", "N6"], band: "F-41–F-65", patrolledHoras: ["Hora X"], patrolNote: "Folio Band F-41–F-65" },
   { id: "N4", name: "Lachish Cistern", layer: 2, hora: "Hora X", x: 435, y: 72, next: ["N7", "N8"], patrolledHoras: ["Hora X"], patrolNote: "Cistern Garrison" },
   { id: "N5", name: "Marisa Caves", layer: 2, hora: "Hora X", x: 435, y: 180, next: ["N7", "N8"], patrolledHoras: ["Hora XI"], patrolNote: "Limestone Caves" },
   { id: "N6", name: "Beersheba Well", layer: 2, hora: "Hora X", x: 435, y: 288, next: ["N8"], patrolledHoras: ["Hora X"], patrolNote: "Well Checkpoint" },
@@ -262,65 +212,41 @@ export const ESCAPE_NODES: EscapeNode[] = [
   { id: "N9", name: "Brook of Egypt", layer: 4, hora: "Hora XII", x: 775, y: 180, next: [], patrolledHoras: [], patrolNote: "Border Gate (Open till Dawn)" }
 ];
 
-export const PATROL_SCHEDULE = [
-  { nodeId: "N1", location: "Hebron High Road", patrolHours: "Hora IX", note: "Requires Folio F-01–F-25" },
-  { nodeId: "N2", location: "Halhul Ridge", patrolHours: "Hora IX", note: "Requires Folio F-26–F-40" },
-  { nodeId: "N3", location: "Adullam Valley", patrolHours: "Hora X", note: "Requires Folio F-41–F-60" },
-  { nodeId: "N4", location: "Lachish Cistern", patrolHours: "Hora X", note: "Heavy Garrison" },
-  { nodeId: "N5", location: "Marisa Caves", patrolHours: "Hora XI", note: "Sweep starts late" },
-  { nodeId: "N6", location: "Beersheba Well", patrolHours: "Hora X", note: "Caravan sentry" },
-  { nodeId: "N7", location: "Gaza Coastal Road", patrolHours: "Hora XI", note: "Mounted watch" },
-  { nodeId: "N8", location: "Wadi Besor Track", patrolHours: "Hora X", note: "Swept early, abandoned at XI" },
-  { nodeId: "N9", location: "Brook of Egypt", patrolHours: "None before Dawn", note: "Safe crossing at Hora XII" }
-];
-
 export const HISTORICITY_CARDS = [
   {
-    title: "I. Herod the Great & the 4 BC Date",
-    myth: "A stock tyrant throws a fit in a storybook castle during Year 0.",
-    history:
-      "Josephus and Roman court annals record Herod as both an architectural prodigy and an aging client king terrified of dynastic plots; he executed his wife Mariamne and three of his own sons. Because his reign ended in 4 BC, historians place Jesus's birth around 6–4 BC.",
-    meaning:
-      "The Nativity opens inside real 1st-century client-state politics: a Roman-backed throne guarding its succession against a peasant child."
+    title: "I. A king’s request",
+    scene: "A welcoming escort turns into a hunt when the red seal breaks.",
+    history: "Matthew 2:1–8 places the visit during Herod’s reign. He privately asks the visitors to report back so he too can pay homage. The year on our file is an estimate.",
+    meaning: "Which detail first made your table doubt the king’s instructions?"
   },
   {
-    title: "II. The Family Kataluma (Not an Inn)",
-    myth: "A cold innkeeper turns a couple away into a solitary wooden stable in the snow.",
-    history:
-      "Luke's term 'kataluma' refers to the upper guest chamber of a relative's house, not a roadside tavern. When relatives crowded that room for the census, a Judean family moved down to the ground floor where livestock sheltered at night and limestone troughs doubled as cribs.",
-    meaning:
-      "There was no rejection at a hotel counter, only an overcrowded kin house making room beside its animals."
+    title: "II. Room for a family",
+    scene: "The census ledger leads to a crowded house with a manger on its lower level.",
+    history: "Luke 2:7 says there was no room in the kataluma. Luke also uses this Greek word for a guest room in 22:11. The layout of the house is one possible reconstruction.",
+    meaning: "What did you picture when you heard the word “manger”? Did the house change that picture?"
   },
   {
-    title: "III. Shepherds on the Night Watch",
-    myth: "Porcelain figures lined up on a quiet hill under floodlights.",
-    history:
-      "First-century Judean shepherds worked outdoors away from town courts and temple ritual baths; rabbinic tradition often barred them from giving sworn testimony.",
-    meaning:
-      "Public proclamations of royal heirs went first to priests and magistrates. Luke puts the first announcement in the ears of night labourers whose word would not hold in court."
+    title: "III. The night watch",
+    scene: "A shepherd’s report gives the clerks a time to check against the gate log.",
+    history: "In Luke 2:8–20, shepherds keeping watch hear the news, find the child and tell others. The numbered watches and the gate entry are clues invented for the game.",
+    meaning: "Whose evidence did you trust first, and what did someone else at the table notice?"
   },
   {
-    title: "IV. The Parthian Magoi",
-    myth: "Three crowned monarchs arriving at the manger beside the shepherds.",
-    history:
-      "Matthew never numbers them at three and never calls them kings. 'Magoi' were Persian-Babylonian scholar-diplomats from Parthia, Rome's eastern imperial rival, who arrived later at a house to see a young child—accounting for Herod's two-year age cutoff.",
-    meaning:
-      "Official envoys from an adversarial empire recognize a sovereign where Jerusalem's own rulers see only a threat."
+    title: "IV. The visitors from the east",
+    scene: "A beacon sends the eastern scholars home by another road.",
+    history: "Matthew 2:1–12 calls the visitors magi from the east. It leaves their number and homeland open. A warning in a dream prompts their change of route.",
+    meaning: "How would the story unfold if the visitors went straight back to Herod?"
   },
   {
-    title: "V. Gold, Frankincense & Myrrh",
-    myth: "Three decorative gifts wrapped up solely as royal tribute.",
-    history:
-      "Without letters of credit across Roman borders, compact high-value bullion and resins financed Joseph and Mary's sudden flight into Egypt. Readers also recognized their traditional senses: gold for kingship, incense for priesthood, and bitter myrrh for preparing a burial body.",
-    meaning:
-      "Practical travel silver sits alongside an early emblem of what that rule would cost."
+    title: "V. Gold, frankincense & myrrh",
+    scene: "The caravan manifest becomes a means of getting a family across the border.",
+    history: "Matthew 2:11–15 names the gifts, then recounts the flight into Egypt. It leaves the use of those gifts unexplained. The provision seal imagines one possibility.",
+    meaning: "Which item in your file took on a different meaning after the order was opened?"
   },
   {
-    title: "VI. Over the Table",
-    myth: "Once the dossier closes, the story rests quietly inside brass frames.",
-    history:
-      "Every surviving record in tonight's file leans toward the margins: a taxed carpenter from Nazareth, shift workers on a rocky pasture, foreign astronomers, and a night flight over the desert wadi.",
-    meaning:
-      "Which ledger detail changed your picture of that night in Bethlehem most, and what stays with you past this table?"
+    title: "VI. Who kept the record?",
+    scene: "The clerks turn the king’s own records against his order.",
+    history: "Luke 2 tells of the shepherds. Matthew 2 tells of the magi and the flight. Our fictional clerks bring these accounts together over a single night.",
+    meaning: "If you could save just one page from the dossier for the next watch, which would you choose and why?"
   }
 ];

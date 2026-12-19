@@ -1,13 +1,17 @@
-import React, { useState } from "react";
-import { CARAVAN_CHESTS } from "../../../shared/puzzleData";
+import React, { useRef, useState } from "react";
+import type { Casebook } from "../../../shared/casebook";
+import type { PinnedFinding } from "../../../shared/types";
+import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { GiftChestIcon } from "../art/PhoneAssets";
 
 interface Props {
+  book: Casebook;
   readOnly: boolean;
   solved: boolean;
+  finding?: PinnedFinding;
   guidedMode: boolean;
-  onPin: (code: string) => void;
+  onPin: (code: string, evidence: number) => void;
 }
 
 /* ── 3-tap fracturing wax seal ───────────────────────────────────────────
@@ -72,7 +76,7 @@ const SPRING_EASE = "cubic-bezier(0.34, 1.56, 0.64, 1)";
 const SCALE_MOTION = `transform 420ms ${SPRING_EASE}`;
 
 /** Counterweight steps in minas. Players add and remove weights until the beam levels. */
-const COUNTERWEIGHT_STEPS = [-5, -1, 1, 2, 5, 10];
+const COUNTERWEIGHT_STEPS = [1, 2, 5, 10, -1, -2, -5, -10];
 
 const INDEX_TICKS = [-30, -20, -10, 0, 10, 20, 30].map((deg) => {
   const rad = ((deg - 90) * Math.PI) / 180;
@@ -201,30 +205,44 @@ const BalanceScale: React.FC<{
   );
 };
 
-export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) => {
+export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
-  const [counterWeight, setCounterWeight] = useState(0);
+  const [weights, setCounterWeight] = useState(0);
   const [measuredGross, setMeasuredGross] = useState<Record<string, number>>({});
   const [selectedSeal, setSelectedSeal] = useState("");
 
-  const activeChest = CARAVAN_CHESTS.find((c) => c.id === weighedId) ?? null;
+  const pans = useRef<HTMLDivElement>(null);
+  const chestButton = useRef<HTMLButtonElement>(null);
+  const editable = !readOnly && !solved;
+  const recordedChest = book.chests.find(c => c.seal === finding?.code);
+  const recordedGross = finding?.evidence ?? recordedChest?.gross;
+  const activeChest = editable ? book.chests.find(c => c.id === weighedId) : recordedChest;
+  const counterWeight = recordedGross ?? weights;
+
+  const selectedChest = book.chests.find(c => c.seal === selectedSeal);
+  const selectedGross = selectedChest ? measuredGross[selectedChest.id] ?? null : null;
 
   const selectChest = (id: string) => {
-    sfx.play("click");
+    sfx.play("chest");
     setWeighedId(id);
     setCounterWeight(measuredGross[id] ?? 0);
+    // The six-row manifest can fill the screen. Bring the pans into reach
+    // once React has mounted them, without scrolling a second time on a tap.
+    requestAnimationFrame(() => {
+      pans.current?.focus({ preventScroll: true });
+      pans.current?.scrollIntoView({ block: "nearest" });
+    });
   };
 
   const applyCounter = (nextWeight: number) => {
     if (!activeChest) return;
-    const clamped = Math.max(0, Math.min(40, nextWeight));
-    setCounterWeight(clamped);
-    if (clamped === activeChest.gross) {
-      sfx.play("pin");
-      setMeasuredGross((prev) => ({ ...prev, [activeChest.id]: activeChest.gross }));
+    setCounterWeight(nextWeight);
+    if (nextWeight === activeChest.gross) {
+      sfx.play("balance");
+      setMeasuredGross((prev) => ({ ...prev, [activeChest.id]: nextWeight }));
     } else {
-      sfx.play("click");
+      sfx.play("weight");
     }
   };
 
@@ -236,83 +254,77 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
   return (
     <div className="space-y-4">
       {/* 3-Tap Crimson Wax Seal */}
-      <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
-        <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
-          <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Intercepted Palace Memo
-          </h3>
-          {guidedMode && (
-            <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
-              Check Ledger C (Tare Rule)
-            </span>
-          )}
-        </div>
-        {peelStage < 3 ? (
-          <div className="mt-2 flex flex-col items-center border border-dashed border-[#A62127]/50 bg-[#E3D1AB]/70 p-3 text-center">
-            <WaxSeal stage={peelStage} />
-            <p className="mt-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#7E191E] tabular-nums">
-              Quartermaster Wax · {peelStage}/3 Fractures
-            </p>
+      <div className="folio-sheet p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight text-[#812d25]">Intercepted palace memo</h3>
+        {peelStage < 3 && !solved ? (
+          <div className="mt-3 text-center">
             <button
               type="button"
+              aria-label="Crack Wax Seal"
               disabled={readOnly}
               onClick={() => {
-                sfx.play("wax");
+                sfx.play("crack");
                 setPeelStage((s) => Math.min(3, s + 1));
               }}
-              className="wax-btn mt-2 px-4 py-1.5 font-display text-xs font-bold uppercase tracking-wider"
+              className="flex w-full touch-manipulation items-center justify-center gap-3 text-left text-[#812d25] transition-transform enabled:active:scale-95"
             >
-              Crack Wax Seal
+              <WaxSeal stage={peelStage} />
+              <span>
+                <span className="block text-lg font-bold leading-tight">Crack wax seal</span>
+                <span className="block text-[15px] italic tabular-nums">{peelStage} of 3 fractures</span>
+              </span>
             </button>
+            {guidedMode && <p className="mt-2 text-[15px] italic text-[#693929]">Ledger C holds the customs tare rule.</p>}
           </div>
         ) : (
-          <p className="mt-2 font-serif text-sm italic leading-relaxed">
-            &quot;Agent&apos;s Note: Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
-            <strong>one non-Gold chest</strong>. Weigh chests on the balance scale against Gate Customs empty chest weights{" "}
-            {guidedMode ? "(check Ledger C)" : ""} and log its <strong>Escort Seal</strong>.&quot;
+          <p className="mt-2 text-base italic leading-snug">
+            &quot;Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
+            <strong>one non-Gold chest</strong>. Subtract the listed net weight from the gross. Compare that difference with the
+            customs tare{guidedMode && " in Ledger C"} and log the suspect chest’s <strong>escort seal</strong>.&quot;
           </p>
         )}
       </div>
 
       {/* Caravan Chests + Brass Balance Scale */}
-      <div className="desk-plate p-3.5">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-          Quartermaster&apos;s Balance · Tap Chest to Weigh
+      <div className="desk-plate p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight">Quartermaster’s balance</h3>
+        <p className="mt-2 text-base leading-snug text-[#EFE3C8]">
+          {solved ? finding?.label : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
         </p>
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          {CARAVAN_CHESTS.map((c) => {
-            const knownGross = measuredGross[c.id];
+        <div className="mt-3 divide-y divide-[#d5b068]/25">
+          {book.chests.map((c) => {
+            const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly ? undefined : measuredGross[c.id];
             const tare = knownGross !== undefined ? knownGross - c.net : null;
             return (
               <button
                 key={c.id}
+                ref={activeChest?.id === c.id ? chestButton : null}
                 type="button"
+                aria-label={`Weigh ${c.id}`}
+                aria-pressed={activeChest?.id === c.id}
+                aria-describedby={`manifest-${c.id}`}
+                disabled={!editable}
                 onClick={() => selectChest(c.id)}
-                className={`border p-2 text-left text-xs transition ${
-                  weighedId === c.id
-                    ? "border-[#D89B2B] bg-[#060C16] text-[#F3E8CE]"
-                    : "border-[#EFE3C8]/20 bg-[#0B1628] text-[#DFCFAF]"
+                className={`block w-full touch-manipulation py-3 text-left transition ${
+                  activeChest?.id === c.id
+                    ? "bg-[#d5b068]/10 shadow-[inset_3px_0_#dfb471]"
+                    : "hover:bg-[#d5b068]/5"
                 }`}
               >
-                <div className="flex items-center gap-1.5">
-                  <GiftChestIcon category={c.category} className="h-8 w-8 shrink-0" />
+                <div id={`manifest-${c.id}`} className="flex items-center gap-2.5 px-2">
+                  <GiftChestIcon category={c.category} className="size-9 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex justify-between font-mono font-bold">
+                    <div className="flex justify-between text-[15px] leading-snug text-[#e5bf7c] tabular-nums">
                       <span>{c.id}</span>
-                      <span className="text-[#D89B2B]">{c.seal}</span>
+                      <span>{c.seal}</span>
                     </div>
-                    <div className="truncate font-serif text-xs text-[#F3E8CE]">{c.gift}</div>
+                    <p className="text-base font-bold leading-tight text-[#F3E8CE]">{c.gift}</p>
+                    <dl className="mt-1 flex flex-wrap justify-between gap-x-2 text-sm leading-tight text-[#dfcfb2] tabular-nums">
+                      <div className="flex gap-1"><dt>Net</dt><dd>{c.net}m</dd></div>
+                      <div className="flex gap-1"><dt>Gross</dt><dd>{knownGross !== undefined ? `${knownGross}m` : "—"}</dd></div>
+                      <div className="flex gap-1"><dt>Tare</dt><dd>{tare !== null ? `${tare}m` : "—"}</dd></div>
+                    </dl>
                   </div>
-                </div>
-                <div className="mt-1.5 space-y-0.5 font-mono text-[10px] tabular-nums">
-                  <div>Net: {c.net}m</div>
-                  {knownGross !== undefined ? (
-                    <div className="font-bold text-[#D89B2B]">
-                      Gross: {knownGross}m · Tare {tare}m
-                    </div>
-                  ) : (
-                    <div className="text-[#F87171]">Gross: Unweighed</div>
-                  )}
                 </div>
               </button>
             );
@@ -321,22 +333,20 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
 
         {/* Two-Pan Brass Balance Scale */}
         {activeChest && (
-          <div className="mt-3 border border-[#D89B2B]/40 bg-[#060C16] p-3">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-mono font-bold text-[#D89B2B]">
+          <div ref={pans} role="group" aria-label={`Balance for ${activeChest.id}`} tabIndex={-1}
+            className="scroll-mt-28 scroll-mb-4 border-t border-[#d5b068]/35 pt-4">
+            <div className="space-y-1 text-center leading-snug">
+              <p className="text-lg font-bold text-[#f2e0be]">
                 {activeChest.id} · {activeChest.gift}
-              </span>
-              <span
-                className={`px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                  isBalanced ? "bg-[#D89B2B] text-[#070E1A]" : "border border-[#D89B2B]/30 bg-[#0A1322] text-[#F3E8CE]"
-                }`}
+              </p>
+              <p
+                role="status"
+                className={`text-base tabular-nums ${isBalanced ? "font-bold text-[#edca88]" : "italic text-[#dfcfb2]"}`}
               >
                 {isBalanced
-                  ? `BALANCED · Gross ${activeChest.gross}m (Tare ${activeChest.gross - activeChest.net}m)`
-                  : diff > 0
-                  ? `Left Heavy (Add weights)`
-                  : `Right Heavy (Too much counterweight)`}
-              </span>
+                  ? `Balanced · Gross ${counterWeight}m · Tare ${counterWeight - activeChest.net}m`
+                  : `${counterWeight}m · ${diff > 0 ? "Add weight" : "Remove weight"}`}
+              </p>
             </div>
 
             <BalanceScale
@@ -347,29 +357,33 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
               isBalanced={isBalanced}
             />
 
-            {!readOnly && (
-              <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+            {editable && (
+              <div className="mt-2 grid grid-cols-4 gap-2">
                 {COUNTERWEIGHT_STEPS.map((w) => (
                   <button
                     key={w}
                     type="button"
-                    disabled={w < 0 && counterWeight === 0}
+                    disabled={counterWeight + w < 0 || counterWeight + w > 40}
                     onClick={() => applyCounter(counterWeight + w)}
-                    className={`border px-2.5 py-1 font-mono text-xs font-bold hover:border-[#D89B2B] disabled:opacity-40 ${
-                      w < 0
-                        ? "border-[#A62127]/70 bg-[#0B1628] text-[#DFCFAF]"
-                        : "border-[#D89B2B]/45 bg-[#12213A] text-[#F3E8CE]"
-                    }`}
+                    className={w < 0 ? "desk-key tabular-nums" : "brass-btn tabular-nums"}
                   >
                     {w < 0 ? `−${Math.abs(w)}m` : `+${w}m`}
                   </button>
                 ))}
                 <button
                   type="button"
+                  disabled={counterWeight === 0}
                   onClick={() => applyCounter(0)}
-                  className="border border-[#EFE3C8]/25 bg-[#0B1628] px-2.5 py-1 font-mono text-xs text-[#DFCFAF]"
+                  className="col-span-2 min-h-11 text-base italic text-[#edca88] underline decoration-[#edca88]/50 underline-offset-4 disabled:opacity-50"
                 >
-                  Clear
+                  Reset weights
+                </button>
+                <button type="button" className="col-span-2 min-h-11 text-base font-semibold text-[#edca88]"
+                  onClick={() => {
+                    chestButton.current?.focus({ preventScroll: true });
+                    chestButton.current?.scrollIntoView({ block: "center" });
+                  }}>
+                  Chests ↑
                 </button>
               </div>
             )}
@@ -378,43 +392,31 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
       </div>
 
       {/* Tyrian Silver Coin Tariff Stamp */}
-      <div className="desk-plate p-3.5 text-[#EFE3C8]">
-        <div className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-          {guidedMode ? "Share with Ledger A (Census)" : "4 BC Exchange Tariff Stamp"}
-        </div>
-        <p className="mt-1 font-serif text-sm text-[#DFCFAF]">
-          <strong>4 BC Official Tariff:</strong> <strong className="text-[#F3E8CE]">1 Tyrian Shekel = 4 Roman Denarii</strong>.
+      <div className="desk-plate p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight">Official tariff <span className="text-base font-normal italic text-[#d6b474]"> · 4 BC</span></h3>
+        <p className="mt-2 text-base leading-snug text-[#f3e8ce]">
+          <strong>1 Tyrian shekel = {book.rate} Roman denarii.</strong>
         </p>
+        {guidedMode && <p className="mt-1 text-[15px] italic text-[#dec59c]">Pass the tariff to Ledger A.</p>}
       </div>
 
-      {!solved && !readOnly && (
-        <div className="desk-plate p-3.5">
-          <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-            Log Compromised Chest Escort Seal
-          </label>
-          <div className="mt-2 flex gap-2">
-            <select
-              value={selectedSeal}
-              onChange={(e) => setSelectedSeal(e.target.value)}
-              className="min-w-0 flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
-            >
-              <option value="">-- Select Escort Seal --</option>
-              {CARAVAN_CHESTS.map((c) => (
-                <option key={c.seal} value={c.seal}>
-                  {c.seal} — {c.id} ({c.gift})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!selectedSeal}
-              onClick={() => onPin(selectedSeal)}
-              className="wax-btn px-5 py-2 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-            >
-              Log
-            </button>
-          </div>
-        </div>
+      {editable && (
+        <LedgerEntry
+          label="Escort seal"
+          code={selectedSeal}
+          onSelect={setSelectedSeal}
+          evidence={selectedGross}
+          reading={selectedGross !== null ? `Recorded gross · ${selectedGross} minas`
+            : selectedChest ? `Balance ${selectedChest.id} to record its gross weight.`
+            : "Choose the seal of a chest you have balanced."}
+          onPin={onPin}
+        >
+          {book.chests.map((c) => (
+            <option key={c.seal} value={c.seal}>
+              {c.seal} — {c.id}
+            </option>
+          ))}
+        </LedgerEntry>
       )}
     </div>
   );

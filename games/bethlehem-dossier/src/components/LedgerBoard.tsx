@@ -1,0 +1,285 @@
+import type { RoomState, TrayId } from "../../shared/types";
+import { BrassAstrolabe, LedgerTool, RecordSeal } from "./art/LedgerTools";
+
+const entries = {
+  A: {
+    title: "Census roll",
+    cue: "Check the carpenter’s arrears on the abacus. Ask D for the tariff and C where late arrivals slept."
+  },
+  B: {
+    title: "Star chart",
+    cue: "Turn the Lion to the bearing on A’s survey. Read the Bull’s beacon. Flip the dial for C’s watch."
+  },
+  C: {
+    title: "Gate watch",
+    cue: "Mark the shepherds’ arrival using B’s watch. Light the lamp to find the rules for A and D."
+  },
+  D: {
+    title: "Caravan manifest",
+    cue: "Break the wax and weigh the chests. Ask C for the empty weights. Pass the tariff to A."
+  }
+};
+
+type Props = { state: RoomState; justPinned?: TrayId };
+
+function Entry({ tray, state, justPinned }: Props & { tray: TrayId }) {
+  const pin = state.pinnedFindings[tray];
+  const owner = state.trayOwners[tray];
+  const holder = owner && state.players[owner];
+  const rightHand = tray === "B" || tray === "D";
+  return (
+    <article className={`ledger-entry${rightHand ? " ledger-right" : ""}`}>
+      <div className="ledger-figure">
+        <LedgerTool tray={tray} />
+        {pin && <RecordSeal fresh={justPinned === tray} />}
+      </div>
+      <div className="ledger-copy">
+        <h3><span>{tray}</span>{entries[tray].title}</h3>
+        {pin ? (
+          <>
+            <p className="ledger-verified">{pin.code}</p>
+            <p>{pin.label.replace(/^[^·]+ · /, "")}</p>
+            <p className="ledger-hand">Entered by {pin.pinnedBy}</p>
+          </>
+        ) : (
+          <>
+            <p className="ledger-hand">{holder ? `With ${holder.name}` : "Open"}</p>
+            <p>{entries[tray].cue}</p>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function LedgerBoard({ state, justPinned }: Props) {
+  const { shelter, cache } = state.archive ?? {};
+  const records = [shelter && `Shelter by ${shelter}`, cache && `Cache by ${cache}`].filter(Boolean);
+  const sealed = Object.keys(state.pinnedFindings).length;
+  const sighting = state.projectedBearingDeg;
+  return (
+    <section className="chancery-ledger">
+      <style>{styles}</style>
+      <div className="ledger-heading">
+        <div>
+          <h2>The four ledgers</h2>
+          <p>{sealed
+            ? `${sealed} of 4 sealed. Read your clues aloud before you change desks.`
+            : "Take a desk on your phone. Read your clues aloud."}</p>
+        </div>
+        <div className="ledger-archive" aria-live="polite">
+          <strong>Archive · {records.length}/2</strong>
+          <p>{records.length ? records.join(" · ") : "Optional records on any phone"}</p>
+        </div>
+      </div>
+      <div className="ledger-binding">
+        <div className="folio-sheet ledger-pages">
+          <Entry tray="A" state={state} justPinned={justPinned} />
+          <div className="ledger-hinge">
+            <BrassAstrolabe offset={state.astrolabeRotationDeg} sighting={sighting} />
+            <div className="ledger-engraving">
+              <p>Astrolabe Offset</p>
+              <strong>{state.astrolabeRotationDeg}°</strong>
+              {sighting !== null && <p className="ledger-sighting">Sighting: {sighting}°</p>}
+            </div>
+          </div>
+          <Entry tray="B" state={state} justPinned={justPinned} />
+          <Entry tray="C" state={state} justPinned={justPinned} />
+          <Entry tray="D" state={state} justPinned={justPinned} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const styles = `
+.chancery-ledger {
+  container-type: inline-size;
+  min-width: 0;
+  font-family: var(--font-serif);
+  --mahogany: #842b21;
+  --gilt: #efc47a;
+}
+.ledger-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2em;
+  padding: 0 1.2cqw 1.5cqw;
+  line-height: 1.2;
+  text-shadow: 0 2px 5px #101b2b;
+}
+.ledger-heading h2 {
+  font-size: clamp(32px, 3.25cqw, 48px);
+  font-weight: 600;
+  color: #ffefd2;
+}
+.ledger-heading p {
+  font-size: clamp(17px, 1.75cqw, 25px);
+  color: #ecd8b7;
+  font-style: italic;
+}
+.ledger-archive { text-align: right; max-width: 43%; min-width: 0; }
+.ledger-archive strong { color: var(--gilt); font-size: clamp(21px, 2cqw, 29px); }
+.ledger-archive p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-binding {
+  margin: 0 0 12px;
+  padding: .7cqw .9cqw 1.1cqw;
+  border-radius: 10px;
+  background: linear-gradient(to right, #704029, #392014 4%, #733d1d 42%, #201312 50%, #733d1d 58%, #48271a 94%, #703e24);
+  box-shadow: inset 0 2px 2px #c78e55, inset 0 -4px 2px #3c201a, 0 3px #170e0c, 0 15px 20px #01071596;
+}
+.ledger-pages {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 18% minmax(0,1fr);
+  grid-template-rows: repeat(2, minmax(0,1fr));
+  min-height: min(34cqw, 49vh);
+  align-items: stretch;
+  border-radius: 4% 4% 1% 1% / 7px 7px 2px 3px;
+  box-shadow: 0 2px #9c7343, 0 4px #e4c98e, 0 5px #73512e, 0 7px #be8d53;
+}
+.ledger-pages::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(to right, #79492433, transparent 6%, transparent 38%, #7f4b2324 43%, #6641206e 49%, #57351f 50%, #eacf90 51%, transparent 63%, transparent 94%, #8753292e),
+    linear-gradient(#ad792715, transparent 5%, transparent 85%, #b1762440);
+}
+.ledger-entry {
+  margin: 0 1.3cqw;
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  padding: 1.15cqw 0;
+  position: relative;
+}
+.ledger-entry.ledger-right { flex-direction: row-reverse; }
+.ledger-entry:nth-last-child(-n+2) { border-top: 1px solid #99633482; }
+.ledger-figure { position: relative; flex: 0 0 28%; }
+.ledger-figure > svg:first-child { width: 100%; overflow: visible; }
+.ledger-copy { min-width: 0; flex: 1; }
+.ledger-copy h3 {
+  display: flex;
+  align-items: baseline;
+  gap: .7cqw;
+  font-size: clamp(21px, 2.25cqw, 34px);
+  line-height: 1.04;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: #162438;
+}
+.ledger-copy h3 span {
+  font-family: var(--font-display);
+  font-size: 1.24em;
+  color: var(--mahogany);
+}
+.ledger-copy p {
+  font-size: clamp(16px, 1.63cqw, 24px);
+  line-height: 1.16;
+  text-wrap: pretty;
+}
+.ledger-copy .ledger-hand {
+  font-size: clamp(18px, 1.77cqw, 26px);
+  font-weight: 600;
+  font-style: italic;
+  color: var(--mahogany);
+  margin: .35cqw 0 .52cqw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ledger-copy .ledger-verified {
+  color: var(--mahogany);
+  font-size: clamp(23px, 2.2cqw, 32px);
+  font-weight: 700;
+  margin: .45cqw 0 .25cqw;
+  letter-spacing: .035em;
+}
+.ledger-seal {
+  position: absolute;
+  width: 54%;
+  bottom: -10%;
+  right: -3%;
+  filter: drop-shadow(1px 3px 1px #3c211684);
+}
+.ledger-hinge {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+.ledger-hinge::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -1.1cqw;
+  bottom: -2.2cqw;
+  width: 26%;
+  background: linear-gradient(to right, #531e1a, #8b2820 6%, #d28545 8%, #923326 10%, #601d1c 52%, #782620 89%, #d28545 90%, #8b2820 92%, #421416);
+  clip-path: polygon(0 0, 100% 0,100% 100%,50% 96%,0 100%);
+}
+.ledger-dial {
+  width: 114%;
+  max-width: none;
+  filter: drop-shadow(0 .36cqw .28cqw #3b1c15a3);
+}
+.ledger-engraving {
+  margin-top: .5cqw;
+  background: linear-gradient(155deg, #294057, #0d1e2d 75%);
+  color: var(--gilt);
+  padding: .5cqw .3cqw;
+  text-align: center;
+  width: 93%;
+  border: 2px solid #c38f47;
+  box-shadow: 0 3px 0 #754823, 0 5px 6px #33180660;
+  font-size: clamp(16px, 1.6cqw, 24px);
+  font-weight: 600;
+  line-height: 1.1;
+  border-radius: 4px;
+}
+.ledger-engraving strong { font-size: 1.55em; color: #ffedce; font-variant-numeric: tabular-nums; }
+.ledger-sighting { color: #ffdc8b; font-style: italic; }
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-seal.fresh { animation: ledger-press .45s cubic-bezier(.28,.85,.24,1.19) both; }
+  .ledger-rete { transition: transform .28s ease-out; transform-origin: 0 0; }
+  .ledger-flame { animation: ledger-flicker 2.6s ease-in-out infinite alternate; transform-origin: 0 0; }
+  .ledger-flash { animation: ledger-pulse 1.4s ease-in-out infinite alternate; }
+}
+@keyframes ledger-press {
+  from { transform: scale(1.75) rotate(-14deg); opacity: 0 }
+  68% { transform: scale(.9) rotate(5deg); opacity: 1 }
+  to { transform: scale(1); opacity: 1 }
+}
+@keyframes ledger-flicker {
+  0%, 55% { transform: rotate(5deg) scaleY(.93) }
+  40%, 100% { transform: rotate(-7deg) scaleY(1.06) }
+}
+@keyframes ledger-pulse { to { opacity: .3; } }
+@container (max-width: 880px) {
+  .ledger-pages { grid-template-columns: minmax(0,1fr) 20% minmax(0,1fr); }
+  .ledger-entry { display: block; padding: 1em .4em; }
+  .ledger-figure { width: 22%; float: right; margin: 0 0 6px 5px; }
+  .ledger-copy h3 { font-size: 21px; }
+  .ledger-heading { gap: 1em; padding: 0 0 1em; }
+  .ledger-engraving { width: 100%; }
+}
+@container (max-width: 640px) {
+  .ledger-heading { display: block; }
+  .ledger-archive { text-align: left; margin-top: .6em; max-width: none; }
+  .ledger-pages { display: flex; flex-direction: column; background-color: #f4e6c9; }
+  .ledger-pages::before { background: none; }
+  .ledger-hinge { order: -1; flex-direction: row; justify-content: center; gap: 12px; padding: 10px; }
+  .ledger-hinge::before { display: none; }
+  .ledger-dial { width: 33%; max-width: 155px; }
+  .ledger-engraving { max-width: 170px; padding: 8px; }
+  .ledger-entry { margin: 0 8px; border-top: 1px solid #99633482; }
+}
+`;

@@ -539,7 +539,7 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
       // Lost responses, including the match-winning response, acknowledge current
       // projected authority without reapplying or requiring the old phase to exist.
       const receipt = alreadyApplied(room, actor, body, actionKey);
-      if (receipt) return json({ ...envelope(room, auth), ...(receipt.feedback && { feedback: receipt.feedback }) });
+      if (receipt) return json({ ...envelope(room, auth), ...(!receipt.previousMatch && receipt.feedback && { feedback: receipt.feedback }) });
       if (attempt === MAX_ACTION_ATTEMPTS) throw staleRevision();
       if ((!group && room.data.phase !== 'playing') || !room.data.state) {
         throw new ApiError(409, 'Wait for the TV host to start the game.', 'game_not_playing');
@@ -583,7 +583,14 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
             actions = actions.filter(item => item.playerId !== id);
           }
         }
-        if (reset) actions = actions.map(item => ({ ...item, previousMatch: true }));
+        // Keep retry identities across phases. Only feedback from the current
+        // phase belongs on the phone, including the action that opened it.
+        if (reset || nextState.phaseId !== room.data.state.phaseId) {
+          for (const item of actions) {
+            delete item.feedback;
+            if (reset) item.previousMatch = true;
+          }
+        }
       }
       actions.push({ playerId: actor, actionId: body.actionId, revision: body.revision, actionKey, ...(feedback && { feedback }) });
       nextData.recentActions = retainRecentActions(actions, group ? ['host', ...engine.playerIds] : PLAYER_IDS);

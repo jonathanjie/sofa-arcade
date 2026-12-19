@@ -1,12 +1,16 @@
 import React, { useState } from "react";
-import { CENSUS_ROWS } from "../../../shared/puzzleData";
+import type { Casebook } from "../../../shared/casebook";
+import type { PinnedFinding } from "../../../shared/types";
+import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 
 interface Props {
+  book: Casebook;
   readOnly: boolean;
   solved: boolean;
+  finding?: PinnedFinding;
   guidedMode: boolean;
-  onPin: (code: string) => void;
+  onPin: (code: string, evidence: number) => void;
 }
 
 /* ── Roman coin currency abacus ─────────────────────────────────────────
@@ -17,9 +21,9 @@ interface Props {
 const DENARII_TOTAL = 24;
 const ABACUS_WIDTH = 280;
 const ABACUS_MARGIN = 12;
-const COIN_RADIUS = 3.6;
+const COIN_RADIUS = 4;
 const GROUP_GAP = 4;
-const ROD_Y = 22;
+const ROD_Y = 20;
 
 function coinLayout(exchangeRate: number) {
   const groupCount = Math.ceil(DENARII_TOTAL / exchangeRate);
@@ -31,7 +35,7 @@ function coinLayout(exchangeRate: number) {
   });
   const groups = Array.from({ length: groupCount }, (_, g) => {
     const members = coins.filter((c) => c.groupIdx === g);
-    return { from: members[0].x, to: members[members.length - 1].x };
+    return { from: members[0].x, to: members[members.length - 1].x, full: members.length === exchangeRate };
   });
   return { coins, groups };
 }
@@ -39,26 +43,35 @@ function coinLayout(exchangeRate: number) {
 const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
   const { coins, groups } = coinLayout(exchangeRate);
   return (
-    <svg viewBox={`0 0 ${ABACUS_WIDTH} 46`} className="my-2 h-12 w-full rounded bg-[#0B1628]" aria-hidden="true">
-      {/* Brass frame rails and the coin rod */}
-      <rect x="2" y="3" width={ABACUS_WIDTH - 4} height="2.5" fill="#E5A024" opacity="0.55" />
-      <rect x="2" y="40.5" width={ABACUS_WIDTH - 4} height="2.5" fill="#E5A024" opacity="0.55" />
-      <line x1="4" y1={ROD_Y} x2={ABACUS_WIDTH - 4} y2={ROD_Y} stroke="#DFCFAF" strokeOpacity="0.35" strokeWidth="1.2" />
-
+    <svg viewBox={`0 0 ${ABACUS_WIDTH} 42`} className="block w-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="abacus-brass" x2="0.25" y2="1">
+          <stop stopColor="#fff3b3" />
+          <stop offset=".48" stopColor="#dea84a" />
+          <stop offset="1" stopColor="#90521b" />
+        </linearGradient>
+        <linearGradient id="abacus-ivory" x2="0.25" y2="1">
+          <stop stopColor="#fffceb" />
+          <stop offset=".5" stopColor="#f6e6bc" />
+          <stop offset="1" stopColor="#ad855a" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width={ABACUS_WIDTH - 4} height="38" rx="3" fill="#201711" stroke="#946133" strokeWidth="1.5" />
+      <path d={`M4 ${ROD_Y} H${ABACUS_WIDTH - 4}`} stroke="#c4a06a" strokeWidth="1.3" />
       {/* Crimson tally bracket under each shekel group */}
-      {groups.map((g, i) => (
+      {groups.map((g, i) => g.full && (
         <path
           key={`${exchangeRate}-${i}`}
           d={`M ${g.from - 2} 31 L ${g.from - 2} 34 L ${g.to + 2} 34 L ${g.to + 2} 31`}
           fill="none"
-          stroke="#B8282E"
+          stroke="#d47a55"
           strokeWidth="1.4"
           className="panel-reveal"
         />
       ))}
 
       {coins.map((coin, i) => {
-        const isEvenGroup = coin.groupIdx % 2 === 0;
+        const metal = coin.groupIdx % 2 === 0 ? "url(#abacus-brass)" : "url(#abacus-ivory)";
         return (
           <g
             key={i}
@@ -67,7 +80,7 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
               transition: "transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1)"
             }}
           >
-            <circle r={COIN_RADIUS} fill={isEvenGroup ? "#E5A024" : "#F4E7CE"} stroke="#060D18" strokeWidth="0.8" />
+            <circle r={COIN_RADIUS} fill={groups[coin.groupIdx].full ? metal : "#E28462"} stroke="#301807" strokeWidth="0.8" />
             <circle r={COIN_RADIUS - 1.4} fill="none" stroke="#060D18" strokeOpacity="0.45" strokeWidth="0.5" />
             <rect x="-0.6" y="-1.2" width="1.2" height="2.4" fill="#060D18" opacity="0.55" />
           </g>
@@ -78,7 +91,6 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
 };
 
 /* ── Judean road survey: bearing from the Temple Mount meridian ──────── */
-const SURVEY_AZIMUTH_DEG = 195;
 const SURVEY_CENTER = 36;
 
 function surveyPoint(radius: number, deg: number) {
@@ -86,17 +98,17 @@ function surveyPoint(radius: number, deg: number) {
   return { x: SURVEY_CENTER + radius * Math.sin(rad), y: SURVEY_CENTER - radius * Math.cos(rad) };
 }
 
-const RoadSurveyDiagram: React.FC = () => {
-  const cairn = surveyPoint(26, SURVEY_AZIMUTH_DEG);
+const RoadSurveyDiagram: React.FC<{ bearing: number }> = ({ bearing }) => {
+  const cairn = surveyPoint(26, bearing);
   const arcStart = surveyPoint(13, 0);
-  const arcEnd = surveyPoint(13, SURVEY_AZIMUTH_DEG);
+  const arcEnd = surveyPoint(13, bearing);
   const ticks = Array.from({ length: 24 }, (_, i) => {
     const deg = i * 15;
     const isCardinal = deg % 90 === 0;
     return { outer: surveyPoint(30, deg), inner: surveyPoint(isCardinal ? 25 : 27.5, deg), isCardinal };
   });
   return (
-    <svg viewBox="0 0 72 72" className="h-16 w-16 shrink-0 rounded border-2 border-[#E5A024]/60 bg-[#060D18]" aria-hidden="true">
+    <svg viewBox="0 0 72 72" className="h-20 w-20 shrink-0" aria-hidden="true">
       <circle cx={SURVEY_CENTER} cy={SURVEY_CENTER} r="30" fill="#0B1628" stroke="#E5A024" strokeOpacity="0.6" strokeWidth="1" />
       {ticks.map((t, i) => (
         <line
@@ -114,9 +126,9 @@ const RoadSurveyDiagram: React.FC = () => {
         N
       </text>
 
-      {/* Swept angle from north, clockwise to the bearing (large arc: 195° > 180°) */}
+      {/* Sweep clockwise from north. */}
       <path
-        d={`M ${arcStart.x} ${arcStart.y} A 13 13 0 1 1 ${arcEnd.x} ${arcEnd.y}`}
+        d={`M ${arcStart.x} ${arcStart.y} A 13 13 0 ${bearing > 180 ? 1 : 0} 1 ${arcEnd.x} ${arcEnd.y}`}
         fill="none"
         stroke="#E5A024"
         strokeWidth="1.2"
@@ -137,113 +149,119 @@ const RoadSurveyDiagram: React.FC = () => {
   );
 };
 
-export const TrayA: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) => {
+export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState("");
-  const [exchangeRate, setExchangeRate] = useState<number>(2);
+  const [rate, setRate] = useState<number | null>(null);
+  const editable = !readOnly && !solved;
+  const exchangeRate = finding?.evidence ?? (editable ? rate : null) ?? 2;
 
   const toggleCross = (folio: string) => {
-    if (readOnly) return;
+    if (!editable) return;
     sfx.play("click");
     setCrossed((prev) => ({ ...prev, [folio]: !prev[folio] }));
   };
 
-  const convertedShekels = (24 / exchangeRate).toFixed(24 % exchangeRate === 0 ? 0 : 1);
+  const shekels = Math.floor(DENARII_TOTAL / exchangeRate);
+  const remainder = DENARII_TOTAL % exchangeRate;
 
   return (
     <div className="space-y-4">
-      <div className="folio-sheet p-3.5 text-[#121B2B]">
-        <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
-          <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Procurator&apos;s Audit Slip
-          </h3>
-          {guidedMode && (
-            <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
-              Check Ledgers C &amp; D
-            </span>
+      <div className="folio-sheet p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight text-[#812d25]">Procurator’s audit slip</h3>
+        <p className="mt-2 text-base leading-snug">
+          Find the <strong>carpenter</strong> from <strong>Nazareth</strong> in Galilee.
+          His warrant lists <strong>24 Roman denarii</strong> in arrears. He reached Bethlehem <strong>after sunset</strong>.
+        </p>
+        {guidedMode && (
+          <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
+            Ask Ledger D for the tariff and Ledger C where late arrivals slept.
+          </p>
+        )}
+        <div className="mt-4 border-t border-[#795631]/35 pt-3">
+          <h4 className="text-lg font-bold">Moneychanger’s abacus</h4>
+          {solved ? (
+            <p className="text-[15px] italic leading-snug">{finding?.label}</p>
+          ) : (
+            <p className="text-[15px] leading-snug">
+              Set the rate in denarii per shekel. Each bracket counts one shekel. Log the rate with the matching folio.
+            </p>
           )}
-        </div>
-        <ul className="mt-2 list-disc space-y-1 pl-4 font-serif text-sm">
-          <li><strong>Origin Circuit:</strong> Subject traveled south from <strong>Nazareth</strong>.</li>
-          <li><strong>Trade Guild:</strong> Registered <strong>Carpenter</strong> (Plumb-Square mark).</li>
-          <li>
-            <strong>Tax Arrears Warrant:</strong> Exactly <strong>24 Roman Denarii</strong>
-            {guidedMode && <em> (check Ledger D for exchange rate)</em>}.
-          </li>
-          <li>
-            <strong>Arrival Note:</strong> Reached Bethlehem gate <strong>after sunset</strong>
-            {guidedMode && <em> (check Ledger C for billet zone)</em>}.
-          </li>
-        </ul>
-
-        {/* Roman Coin Currency Abacus */}
-        <div className="mt-3 border border-[#0B1628]/35 bg-[#E3D1AB] p-2.5">
-          <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#121B2B]">
-            <span>Roman Coin Currency Abacus</span>
-            <span className="whitespace-nowrap text-[#A62127] tabular-nums">24 Denarii ÷ {exchangeRate}</span>
-          </div>
-
-          <CoinAbacus exchangeRate={exchangeRate} />
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={readOnly || exchangeRate <= 1}
-                onClick={() => {
-                  sfx.play("click");
-                  setExchangeRate((r) => Math.max(1, r - 1));
-                }}
-                className="border border-[#0B1628] bg-[#F3E8CE] px-2.5 py-1 font-mono text-xs font-bold text-[#121B2B] disabled:opacity-40"
-              >
-                −
-              </button>
-              <span className="border border-[#0B1628] bg-[#0B1628] px-2.5 py-1 font-mono text-xs font-bold text-[#D89B2B] tabular-nums">
-                1 Shekel = {exchangeRate} Denarii
-              </span>
-              <button
-                type="button"
-                disabled={readOnly || exchangeRate >= 12}
-                onClick={() => {
-                  sfx.play("click");
-                  setExchangeRate((r) => Math.min(12, r + 1));
-                }}
-                className="border border-[#0B1628] bg-[#F3E8CE] px-2.5 py-1 font-mono text-xs font-bold text-[#121B2B] disabled:opacity-40"
-              >
-                +
-              </button>
-            </div>
-            <div className="border-2 border-[#A62127] bg-[#0B1628] px-2.5 py-1 font-mono text-xs font-bold text-[#F3E8CE] tabular-nums">
-              = {convertedShekels} Shekels
-            </div>
-          </div>
+          {(!solved || finding?.evidence !== undefined) && (
+            <>
+              <div className="mt-2 rounded-md bg-linear-to-b from-[#805330] via-[#57321e] to-[#432316] p-2 shadow-[inset_0_1px_1px_#c29160,0_3px_0_#2c160c,0_5px_8px_#4c291e38]">
+                <CoinAbacus exchangeRate={exchangeRate} />
+                <div className="mt-2 grid grid-cols-[2.875rem_1fr_2.875rem] items-stretch gap-1.5 font-bold">
+                  <button
+                    type="button"
+                    aria-label="Decrease exchange rate"
+                    disabled={!editable || exchangeRate <= 1}
+                    onClick={() => {
+                      sfx.play("bead");
+                      setRate(exchangeRate - 1);
+                    }}
+                    className="brass-btn text-2xl!"
+                  >
+                    −
+                  </button>
+                  <span className="flex flex-col justify-center text-center text-base leading-tight text-[#fff1cf] tabular-nums">
+                    {editable || solved ? (
+                      <>
+                        <span>1 shekel</span>
+                        <span>= {exchangeRate} {exchangeRate === 1 ? "denarius" : "denarii"}</span>
+                      </>
+                    ) : "Preview"}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase exchange rate"
+                    disabled={!editable || exchangeRate >= 12}
+                    onClick={() => {
+                      sfx.play("bead");
+                      setRate(exchangeRate + 1);
+                    }}
+                    className="brass-btn text-2xl!"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              {(editable || solved) && (
+                <p role="status" className="mt-3 text-center text-lg font-bold text-[#812d25] tabular-nums">
+                  {DENARII_TOTAL} denarii = {shekels} shekels
+                  {remainder > 0 && ` + ${remainder} ${remainder === 1 ? "denarius" : "denarii"}`}
+                </p>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      <div className="folio-sheet p-3.5 text-[#121B2B]">
-        <p className="mb-2 border-b border-[#0B1628]/20 pb-1.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-          Bethlehem Davidic Census Roll (tap a line to strike out)
-        </p>
-        <div className="divide-y divide-[#0B1628]/15 border border-[#0B1628]/25 bg-[#F8F0DC]/60">
-          {CENSUS_ROWS.map((row) => {
-            const isOut = Boolean(crossed[row.folio]);
+      <div className="folio-sheet p-4 font-serif">
+        <h3 className="text-xl font-bold leading-tight text-[#812d25]">Bethlehem census roll</h3>
+        {editable && <p className="mt-1 text-[15px] italic">Tap a household to strike it out. Tap again to restore it.</p>}
+        <div className="mt-2 divide-y divide-[#795631]/30">
+          {book.census.map((row) => {
+            const isOut = editable && Boolean(crossed[row.folio]);
             return (
               <button
                 key={row.folio}
                 type="button"
+                disabled={!editable}
+                aria-pressed={isOut}
                 onClick={() => toggleCross(row.folio)}
-                className={`w-full px-3 py-2 text-left text-xs transition ${
+                className={`w-full touch-manipulation py-3 text-left text-base leading-snug transition ${
                   isOut
-                    ? "bg-[#DFCFAF]/70 text-[#121B2B]/40 line-through"
+                    ? "opacity-55 line-through decoration-[#812d25]"
                     : "hover:bg-[#E7D8B6]"
                 }`}
               >
-                <div className="flex justify-between font-bold">
-                  <span className="font-mono text-[#A62127] tabular-nums">{row.folio}</span>
-                  <span className="font-serif text-sm">{row.head}</span>
+                <div className="flex flex-wrap justify-between gap-x-2 font-bold">
+                  <span className="text-[#812d25] tabular-nums">{row.folio}</span>
+                  <span className="font-serif">{row.head}</span>
                 </div>
-                <div className="mt-0.5 flex flex-wrap gap-x-2 font-serif text-xs text-[#121B2B]/80">
-                  <span>{row.origin}</span>·<span>{row.trade}</span>·<span>{row.arrears}</span>·<span>{row.zone}</span>
+                <div className="mt-1 grid grid-cols-2 gap-x-2 font-serif text-[15px] text-[#493829]">
+                  <span>{row.origin}</span><span>{row.trade}</span><span>{row.arrears}</span><span>{row.zone}</span>
                 </div>
               </button>
             );
@@ -253,50 +271,32 @@ export const TrayA: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
 
       {/* Surveyor's Margin Sketch */}
       <div className="desk-plate p-3.5 text-[#EFE3C8]">
-        <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#D89B2B]">
-          <span>
-            {guidedMode ? "Share with Ledger B (Astrolabe)" : "Road Survey Margin Sketch"}
-          </span>
-          <span className="shrink-0 whitespace-nowrap font-mono text-[10px]">14 BC</span>
-        </div>
+        <h3 className="text-xl font-bold leading-tight">Judean road survey <span className="text-base font-normal italic text-[#d6b474]"> · 14 BC</span></h3>
         <div className="mt-2 flex items-center gap-3">
-          <RoadSurveyDiagram />
-          <p className="font-serif text-sm leading-relaxed text-[#EFE3C8]/90">
-            <strong>Judean Road Survey:</strong> Measured from the Jerusalem Temple Mount Meridian (0° North), the{" "}
-            <strong className="text-[#D89B2B]">Bethlehem Ridge Cairn</strong> lies at{" "}
-            <strong className="text-[#D89B2B]">Azimuth 195°</strong> (15° West of Due South).
+          <RoadSurveyDiagram bearing={book.survey} />
+          <p className="text-base leading-snug">
+            From Jerusalem’s Temple Mount, the Bethlehem Ridge cairn lies at <strong className="text-[#f3cb86]">{book.survey}°</strong>,{" "}
+            {book.survey === 180 ? "due south" : `${book.survey - 180}° west of due south`}.
           </p>
         </div>
+        {guidedMode && <p className="mt-2 text-[15px] italic text-[#dec59c]">Pass the bearing to Ledger B.</p>}
       </div>
 
-      {!solved && !readOnly && (
-        <div className="desk-plate p-3.5">
-          <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-            Log Verified Census Folio
-          </label>
-          <div className="mt-2 flex gap-2">
-            <select
-              value={selected}
-              onChange={(e) => setSelected(e.target.value)}
-              className="min-w-0 flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
-            >
-              <option value="">-- Select Folio --</option>
-              {CENSUS_ROWS.map((r) => (
-                <option key={r.folio} value={r.folio}>
-                  {r.folio} — {r.head}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!selected}
-              onClick={() => onPin(selected)}
-              className="wax-btn px-5 py-2 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-            >
-              Log
-            </button>
-          </div>
-        </div>
+      {editable && (
+        <LedgerEntry
+          label="Census folio"
+          code={selected}
+          onSelect={setSelected}
+          evidence={rate}
+          reading={rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`}
+          onPin={onPin}
+        >
+          {book.census.map((r) => (
+            <option key={r.folio} value={r.folio}>
+              {r.folio} — {r.head}
+            </option>
+          ))}
+        </LedgerEntry>
       )}
     </div>
   );

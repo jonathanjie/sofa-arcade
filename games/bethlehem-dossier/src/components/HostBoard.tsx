@@ -1,23 +1,24 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HostAction, RoomState, TrayId } from "../../shared/types";
-import {
-  ACT1_DISPATCHES,
-  decodeWithDials,
-  ESCAPE_NODES,
-  HISTORICITY_CARDS,
-  MAGI_ROADS,
-  PATROL_SCHEDULE,
-  TRAY_META,
-  TWIST_CIPHER
-} from "../../shared/puzzleData";
+import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
+import { dispatchesFor, evidenceFor } from "../../shared/casebook";
+import { patrolNodes, patrolSchedule } from "../../shared/patrols";
+import { CipherPress } from "./TwistCipher";
+import { LedgerBoard } from "./LedgerBoard";
+import { WatchMark } from "./art/WatchMark";
+import { passes } from "../lib/roads";
+import { Arrival, crossingFor, isArrival, RoadNotes } from "./Crossing";
+import { ArchiveOutcome } from "./ArchiveOutcome";
 import type { Send } from "../lib/roomClient";
 import { ComicSlideshow } from "./ComicSlideshow";
 import { WarRoomBackdrop } from "./art/WarRoomBackdrop";
 import { JudeaEscapeMapSvg } from "./art/JudeaEscapeMapSvg";
-import { DispatchGlyphIcon } from "./art/RisoIcons";
-import { HistoricityMedallion, TrayEmblemIcon, UiActionIcon } from "./art/PhoneAssets";
+import { WaxSeal } from "./art/Packet";
+import { ArchiveCrestSvg, HistoricityMedallion, UiActionIcon } from "./art/PhoneAssets";
+import { useWatch } from "../lib/useWatch";
 import { sfx } from "../lib/sfx";
-import { getAudio, setCue, type MusicCue } from "../lib/soundtrack";
+import { SoundFolio } from "./SoundFolio";
+import { getAudio, previewMovement, setCue, type Movement, type MusicCue } from "../lib/soundtrack";
 
 interface Props {
   state: RoomState;
@@ -37,17 +38,11 @@ function PhoneLink({ url }: { url: string }) {
     return qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true });
   }, [url]);
   return (
-    <a aria-label="Open phone link" href={url} target="_blank" rel="noopener" className="my-5 block max-w-full border border-[#0B1628]/25 bg-white p-1">
+    <a aria-label="Open phone link" href={url} target="_blank" rel="noopener" className="my-3 block max-w-full border border-[#0B1628]/25 bg-white p-1">
       {svg ? <div className="w-[208px] max-w-full" dangerouslySetInnerHTML={{__html: svg}} /> : "Open phone link"}
     </a>
   );
 }
-
-const WAX_BAND: Record<string, string> = {
-  Crimson: "border-t-4 border-[#A62127]",
-  Ochre: "border-t-4 border-[#D89B2B]",
-  Cobalt: "border-t-4 border-[#274676]"
-};
 
 const WAX_TEXT: Record<string, string> = {
   Crimson: "text-[#A62127]",
@@ -55,11 +50,11 @@ const WAX_TEXT: Record<string, string> = {
   Cobalt: "text-[#1E3B68]"
 };
 
-const ENVELOPE_TILTS = ["-0.65deg", "0.45deg", "0deg", "-0.45deg", "0.55deg"];
-const TRAY_TILTS = ["-0.45deg", "0.4deg", "0.35deg", "-0.4deg"];
+const ENVELOPE_TILTS = ["-2deg", "1.3deg", "-0.7deg", "1.8deg", "-1.2deg"];
 
 function cueForPhase(phase: RoomState["phase"]): MusicCue {
   if (phase === "LOBBY") return "silent";
+  if (phase === "ACT_2_DOSSIER") return "ledgers";
   if (phase === "TWIST_CIPHER") return "twist";
   if (phase === "ACT_3_ESCAPE_MAP") return "escape";
   if (phase === "DEBRIEF_HISTORICITY") return "dawn";
@@ -83,8 +78,18 @@ export interface PinToast {
 // Compute announcements only on a new host snapshot. Reopening a saved case
 // should not replay every historical stamp and sound at once.
 export function hostUpdate(previous: RoomState, next: RoomState): PinToast | undefined {
-  if (previous.phase !== next.phase) {
-    sfx.play(next.phase === "DEBRIEF_HISTORICITY" ? "victory" : "twist");
+  if (next.storySlide?.deckId === "MAGI_SAVED" && !previous.escapeState.magiRerouted) {
+    sfx.play("beacon");
+  }
+  if (next.storySlide) return;
+  // Give the table one audible click per change to a shared instrument.
+  // Local abacus and balance adjustments stay on the individual phone.
+  if (next.phase === previous.phase && !next.paused) {
+    if (next.phase === "TWIST_CIPHER" && next.cipherDials.some((dial, i) => dial !== previous.cipherDials[i])) {
+      sfx.play("detent");
+    }
+    if (next.astrolabeRotationDeg !== previous.astrolabeRotationDeg) sfx.play("brass");
+    if (next.projectedBearingDeg !== previous.projectedBearingDeg) sfx.play("beacon");
   }
   if (!previous.act1Solved && next.act1Solved) {
     return { title: "DISPATCH LOGGED", subtitle: `Verified by ${next.act1PinnedBy ?? "Clerk"}` };
@@ -93,60 +98,106 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
     const pin = next.pinnedFindings[tray];
     if (pin && !previous.pinnedFindings[tray]) {
       sfx.play("stamp");
-      return { title: `LEDGER ${tray} LOGGED · ${pin.code}`, subtitle: `${pin.label} · ${pin.pinnedBy}`, tray };
+      return { title: `Ledger ${tray} · ${pin.code}`, subtitle: `Logged by ${pin.pinnedBy}`, tray };
+    }
+  }
+  for (const record of ["shelter", "cache"] as const) {
+    const author = next.archive?.[record];
+    if (author && !previous.archive?.[record]) {
+      sfx.play("stamp");
+      return { title: record === "shelter" ? "SAFE HOUSE FOUND" : "RELIEF CACHE RESTORED", subtitle: `Archive entry by ${author}` };
     }
   }
   const before = previous.escapeState;
   const after = next.escapeState;
-  if (after.magiRerouted && !before.magiRerouted) {
-    sfx.play("beacon");
-    return { title: "BEACON LIT · CARAVAN DIVERTED", subtitle: after.magiCode ?? "Verified" };
-  }
   if (after.pathLocked && !before.pathLocked) {
     sfx.play("stamp");
-    return { title: "ESCAPE CORRIDOR LOCKED", subtitle: "Bethlehem → Brook of Egypt" };
+    return { title: "Route locked", subtitle: after.escort ? passes[after.escort].credit + "." : "Bethlehem → Brook of Egypt" };
   }
   if (after.giftSealLocked && !before.giftSealLocked) {
     sfx.play("stamp");
-    return { title: "PROVISION SEAL CLEARED", subtitle: after.giftSealCode ?? "Verified" };
+    return { title: "Provisions cleared", subtitle: after.giftSealCode ?? "Verified" };
   }
 }
 
 export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }) => {
   const audio = getAudio();
-  const [showHostDrawer, setShowHostDrawer] = useState(false);
-  const [showAudioPopover, setShowAudioPopover] = useState(false);
+  // A preview belongs to the open lobby folio. Dismissing it or switching
+  // directly to Host controls drops the selection along with the dialog.
+  const [drawer, setDrawer] = useState<"host" | { preview: Movement | null } | null>(null);
+  const panel = drawer && (drawer === "host" ? "host" : "audio");
+  const lobby = state.phase === "LOBBY";
+  const preview = lobby && drawer && drawer !== "host" ? drawer.preview : null;
+  const unlocked = useSyncExternalStore(audio.subscribe, () => audio.getSettings().unlocked);
+  const controls = useRef<HTMLDialogElement>(null);
   const [sfxMuted, setSfxMuted] = useState(() => sfx.muted);
   const [musicMuted, setMusicMuted] = useState(() => !audio.getSettings().music);
   const [musicVolume, setMusicVolume] = useState(() => audio.getSettings().volume);
-  const [now, setNow] = useState(Date.now);
-  const cue = cueForPhase(state.phase);
+  const { clock, inGraceTime } = useWatch(state);
+  const ending = state.phase === "DEBRIEF_HISTORICITY" ? crossingFor(state) : null;
+  const crossing = isArrival(state) ? ending : null;
+  const cue: MusicCue = state.phase === "DEBRIEF_HISTORICITY" && state.storySlide ? "crossing"
+    : state.paused && state.phase !== "DEBRIEF_HISTORICITY" ? "silent" : cueForPhase(state.phase);
+  const findings = Object.keys(state.pinnedFindings).length;
+  const lastPhase = useRef(state.phase);
   useEffect(() => {
-    setCue(cue);
-    return () => setCue("silent");
-  }, [cue]);
-
+    if (preview) previewMovement(preview);
+    else setCue(cue, findings, ending?.road);
+  }, [preview, cue, findings, ending?.road]);
+  useEffect(() => () => setCue("silent"), []);
+  // Play the punctuation once, without replaying it on a saved-game reload.
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
+    if (lastPhase.current === state.phase) return;
+    lastPhase.current = state.phase;
+    if (cue === "silent") return;
+    switch (state.phase) {
+      case "DEBRIEF_HISTORICITY": sfx.play("victory"); break;
+      case "ACT_1_ONBOARDING": sfx.play("slide"); break;
+      case "ACT_2_DOSSIER": sfx.play("stamp"); break;
+      case "ACT_3_ESCAPE_MAP": case "TWIST_CIPHER": sfx.play("twist"); break;
+    }
+  }, [state.phase, cue]);
 
+  useLayoutEffect(() => {
+    const dialog = controls.current;
+    if (!dialog) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [panel]);
+
+  // One listener routes keys to the visible layer. Escape cancels a native
+  // dialog without also dismissing the story underneath it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "h") setShowHostDrawer((v) => !v);
-      if (e.key === "Escape") {
-        setShowAudioPopover(false);
-        setShowHostDrawer(false);
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key.toLowerCase() === "h") {
+        if (!e.repeat) setDrawer(current => current === "host" ? null : "host");
+        return;
       }
-      if (e.code === "Space" && state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY"
-          && !state.storySlide && !(e.target instanceof HTMLElement && e.target.closest("button,input,a"))) {
-        e.preventDefault();
-        send({ type: "HOST_COMMAND", action: "TOGGLE_PAUSE" });
+      if (panel || !(e.target instanceof HTMLElement) || e.target.closest("input,select,textarea,[contenteditable]")) return;
+      const interactive = e.target.closest("button,a,[role=button]");
+      let action: HostAction;
+      if (state.storySlide) {
+        if (e.key === "ArrowRight" || (e.key === "Enter" && !interactive)) action = "STORY_NEXT";
+        else if (e.key === "ArrowLeft") action = "STORY_PREV";
+        else if (e.key === "Escape") action = "STORY_DISMISS";
+        else return;
+      } else if (e.code === "Space" && !interactive && state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY") {
+        action = "TOGGLE_PAUSE";
+      } else return;
+      e.preventDefault();
+      if (!e.repeat) {
+        void audio.unlock();
+        send({ type: "HOST_COMMAND", action });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, state.storySlide, send]);
+  }, [panel, state.phase, state.storySlide, audio, send]);
 
   const sendHost = (action: HostAction) => {
     void audio.unlock();
@@ -158,6 +209,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   };
 
   const toggleMusicMute = () => {
+    if (preview) setDrawer({ preview: null });
     const next = !musicMuted;
     setMusicMuted(next);
     audio.setMusic(!next);
@@ -170,16 +222,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
     sfx.setMuted(next);
   };
 
-  const remainingMs = state.paused
-    ? state.remainingMsWhenPaused
-    : state.timerEndsAt
-    ? Math.max(0, state.timerEndsAt - now)
-    : 55 * 60 * 1000;
-  const mins = Math.floor(remainingMs / 60000);
-  const secs = Math.floor((remainingMs % 60000) / 1000);
-  const inGraceTime =
-    state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY" && !state.paused && remainingMs === 0;
-  const bothMuted = musicMuted && sfxMuted;
+
+  const bothMuted = (musicMuted && sfxMuted) || !musicVolume;
+  const needsGesture = !unlocked && !lobby && !bothMuted;
 
   const isMidnight = state.phase === "ACT_3_ESCAPE_MAP" || state.phase === "DEBRIEF_HISTORICITY";
   const timerActive = state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY";
@@ -187,157 +232,107 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   const joinUrl = new URL(`/?dossier=join&code=${state.roomCode}`, joinOrigin).href;
   const playerList = Object.values(state.players);
 
+  const watch = state.escapeState.watch ?? 0;
+  const book = evidenceFor(state);
+  const nodes = useMemo(() => patrolNodes(watch, book.arrival), [watch, book.arrival]);
   const activePath = state.escapeState.pathLocked
     ? state.escapeState.pathNodes
     : state.escapeState.previewPathNodes ?? ["N0"];
-  const lastPreviewNode = ESCAPE_NODES.find((n) => n.id === activePath[activePath.length - 1]) ?? ESCAPE_NODES[0];
+  const lastPreviewNode = nodes.find((n) => n.id === activePath[activePath.length - 1]) ?? nodes[0];
   const currentHora = lastPreviewNode.hora;
-  const decodedTwist = decodeWithDials(TWIST_CIPHER.ciphertext, state.cipherDials ?? [0, 0, 0, 0]);
   const cardIdx = state.debriefCardIdx ?? 0;
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-[#070E1A] text-[#EFE3C8]">
-      <WarRoomBackdrop isTwist={isTwist} />
+    <div className="tv-desk relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-[#070E1A] text-[#EFE3C8]">
+      {crossing ? <div aria-hidden="true" className="arrival-sky pointer-events-none fixed inset-0" />
+        : state.phase === "LOBBY" || state.phase === "ACT_1_ONBOARDING" ? (
+        <div aria-hidden="true" className="tv-sky pointer-events-none fixed inset-0" />
+      ) : <WarRoomBackdrop isTwist={isTwist} />}
       <div className="riso-grain pointer-events-none fixed inset-0" />
 
-      {/* Archival dispatch slip toast — anchored cleanly above footer */}
-      {pinToast && (
-        <div
-          key={pinToast.title}
-          className="anim-toast-in pointer-events-none fixed bottom-16 left-1/2 z-50 max-w-md border border-[#D89B2B]/70 border-l-4 border-l-[#A62127] bg-[#060C16]/96 px-5 py-2.5 text-center shadow-[0_12px_32px_rgba(4,9,18,0.85)]"
-        >
-          <div className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
-            {pinToast.title}
-          </div>
-          <div className="mt-0.5 font-serif text-sm italic text-[#F3E8CE]">{pinToast.subtitle}</div>
-        </div>
-      )}
-
       {/* Minimal Folio Header */}
-      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 border-b border-[#D89B2B]/25 px-6 py-3">
-        <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.26em] text-[#D89B2B]">
-            {isMidnight ? "Southern Judean Watch · 4 BC" : "Jerusalem Chancery · Winter, 4 BC"}
-          </p>
-          <h1 className="font-display text-2xl font-bold uppercase tracking-[0.07em] text-[#F3E8CE]">
-            The Bethlehem Dossier
-          </h1>
+      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-6 py-2">
+        <div className="flex items-center gap-3">
+          <ArchiveCrestSvg className="h-14 w-14" />
+          <div>
+            <h1 className="font-display text-xl font-bold tracking-wide text-[#F5E5C5]">
+              The Bethlehem Dossier
+            </h1>
+            <p className="font-serif text-base italic text-[#E7C897]">
+              {isMidnight ? "Southern Judea, 4 BC" : "Jerusalem, winter of 4 BC"}
+            </p>
+          </div>
         </div>
 
         <div className="relative flex flex-wrap items-center gap-3">
           <div className="text-right">
-            <div className="font-mono text-[9px] uppercase tracking-[0.24em] text-[#DFCFAF]/75">Case</div>
-            <div className="font-mono text-xl font-bold tracking-[0.2em] text-[#F3E8CE] tabular-nums">
+            <div className="font-serif text-sm italic text-[#E3C99B]">Case</div>
+            <div className="font-mono text-xl font-bold tracking-[0.12em] text-[#F3E8CE] tabular-nums">
               {state.roomCode}
             </div>
           </div>
 
           {state.phase !== "LOBBY" && (
             <div className="border-l border-[#D89B2B]/25 pl-5 text-right">
-              <div className="font-mono text-[9px] uppercase tracking-[0.24em] text-[#DFCFAF]/75">
+              <div className="font-serif text-sm italic text-[#E3C99B]">
                 {state.paused ? "Status" : "Night Watch"}
               </div>
               <div
-                className={`font-mono text-2xl font-bold tabular-nums md:text-3xl ${
+                className={`font-mono text-xl font-bold tabular-nums md:text-2xl ${
                   inGraceTime ? "animate-pulse text-[#F87171]" : "text-[#D89B2B]"
                 }`}
               >
-                {state.paused
-                  ? "PAUSED"
-                  : inGraceTime
-                  ? "00:00 GRACE"
-                  : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`}
+                {inGraceTime ? "00:00 GRACE" : clock}
               </div>
             </div>
           )}
 
-          <div className="flex items-center gap-2 border-l border-[#D89B2B]/25 pl-4">
-            <a href="/#party" className="py-2 font-mono text-[11px] text-[#D89B2B]">Back to Sofa Arcade</a>
+          <div className="tv-tools flex items-center gap-3 border-l border-[#D89B2B]/25 pl-4">
+            <a href="/#party" aria-label="Back to Sofa Arcade" className="py-2 pr-1 font-serif text-base italic text-[#E6C594]">← Arcade</a>
             <button
               type="button"
               onClick={() => {
                 void audio.unlock();
-                setShowAudioPopover((v) => !v);
+                setDrawer({ preview: null });
               }}
-              className="inline-flex items-center gap-1.5 border border-[#EFE3C8]/25 bg-[#0A1322]/90 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[#EFE3C8] hover:border-[#D89B2B]"
+              className="inline-flex items-center gap-1.5" aria-expanded={panel === "audio"} aria-haspopup="dialog"
               title="Soundtrack & Sound Effects"
             >
               <UiActionIcon name={bothMuted ? "audioOff" : "audioOn"} className="h-3.5 w-3.5 shrink-0" />
-              {bothMuted ? "Muted" : "Audio"}
+              <span>{bothMuted ? "Muted" : needsGesture ? "Enable audio" : "Audio"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setShowHostDrawer((v) => !v)}
-              className="border border-[#EFE3C8]/25 bg-[#0A1322]/90 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[#EFE3C8] hover:border-[#D89B2B]"
+              onClick={() => setDrawer("host")}
+              aria-haspopup="dialog"
+              aria-expanded={panel === "host"}
             >
-              Host (H)
+              Host <kbd>H</kbd>
             </button>
           </div>
 
-          {showAudioPopover && (
-            <div className="desk-plate reg-corners absolute right-0 top-12 z-50 w-64 space-y-3 p-4 text-xs">
-              <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-2">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-                  Chamber Acoustics
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAudioPopover(false)}
-                  className="font-mono text-[10px] uppercase text-[#DFCFAF] hover:text-[#F3E8CE]"
-                >
-                  Close
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-serif text-sm text-[#F3E8CE]">Music Score</span>
-                  <button
-                    type="button"
-                    onClick={toggleMusicMute}
-                    className={`border px-2 py-0.5 font-mono text-[10px] font-bold ${
-                      musicMuted
-                        ? "border-[#EFE3C8]/25 bg-[#060C16] text-[#DFCFAF]"
-                        : "border-[#D89B2B] bg-[#D89B2B] text-[#070E1A]"
-                    }`}
-                  >
-                    {musicMuted ? "MUTED" : "ON"}
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-serif text-sm text-[#F3E8CE]">Desk Effects</span>
-                  <button
-                    type="button"
-                    onClick={toggleSfxMute}
-                    className={`border px-2 py-0.5 font-mono text-[10px] font-bold ${
-                      sfxMuted
-                        ? "border-[#EFE3C8]/25 bg-[#060C16] text-[#DFCFAF]"
-                        : "border-[#D89B2B] bg-[#D89B2B] text-[#070E1A]"
-                    }`}
-                  >
-                    {sfxMuted ? "MUTED" : "ON"}
-                  </button>
-                </div>
-              </div>
-              <label className="block font-serif text-sm text-[#F3E8CE]">
-                Volume
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(musicVolume * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setMusicVolume(v);
-                    audio.setVolume(v);
-                    void audio.unlock();
-                  }}
-                  aria-label="Audio volume"
-                  className="w-full accent-[#D89B2B]"
-                />
-              </label>
-            </div>
+          {panel === "audio" && (
+            <SoundFolio
+              controls={controls}
+              close={() => setDrawer(null)}
+              cue={cue}
+              preview={preview}
+              select={lobby ? next => {
+                void audio.unlock();
+                setDrawer({ preview: next });
+              } : undefined}
+              musicMuted={musicMuted}
+              toggleMusicMute={toggleMusicMute}
+              sfxMuted={sfxMuted}
+              toggleSfxMute={toggleSfxMute}
+              volume={musicVolume}
+              setVolume={value => {
+                if (preview && !value) setDrawer({ preview: null });
+                setMusicVolume(value);
+                audio.setVolume(value);
+                void audio.unlock();
+              }}
+            />
           )}
         </div>
       </header>
@@ -364,10 +359,13 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
       )}
 
       {/* Main Projector Stage */}
-      <main className="relative z-10 mx-auto w-full max-w-[1440px] flex-1 px-6 py-4">
-        {state.storySlide ? (
+      <main className="relative z-10 mx-auto grid w-full max-w-[1440px] flex-1 items-center px-7 py-3">
+        {crossing ? (
+          <Arrival state={state} crossing={crossing} previous={() => sendHost("STORY_PREV")} next={() => sendHost("STORY_NEXT")} />
+        ) : state.storySlide ? (
           <ComicSlideshow
             slideState={state.storySlide}
+            book={book}
             onPrev={() => sendHost("STORY_PREV")}
             onNext={() => sendHost("STORY_NEXT")}
             onDismiss={() => sendHost("STORY_DISMISS")}
@@ -375,281 +373,126 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         ) : (
           <>
             {state.phase === "LOBBY" && (
-              <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 pt-2 md:grid-cols-12">
-                {/* Physical Parchment Summons */}
-                <div className="folio-sheet md:col-span-6 flex flex-col items-center justify-between p-7 text-center">
-                  <div className="w-full border-b border-[#0B1628]/20 pb-2 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#7E191E]">
-                    Join on the same Wi-Fi as the TV
+              <div className="summons mx-auto w-full max-w-[60rem]">
+                <div className="folio-sheet grid grid-cols-1 md:grid-cols-2">
+                  <div className="flex flex-col items-center justify-between px-7 py-5 text-center">
+                    <h2 className="font-serif text-[26px] font-semibold text-[#73271B]">Join the night watch</h2>
+                    <div className="text-lg italic leading-tight">Scan on the same Wi-Fi as the TV.</div>
+                    <PhoneLink url={joinUrl} />
+                    <div>
+                      <p className="text-lg italic">Or enter this code in <strong>Join a party</strong></p>
+                      <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] tabular-nums">{state.roomCode}</div>
+                      <div className="mt-3 break-all font-mono text-xs text-[#594532]">{joinUrl}</div>
+                    </div>
                   </div>
 
-                  <PhoneLink url={joinUrl} />
-
-                  <div>
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-[#121B2B]/70">
-                      Scan on Phone or Enter Case Code
+                  <section className="register relative flex flex-col justify-between px-8 py-5">
+                    <div className="mb-2 flex items-baseline justify-between border-b-2 border-[#923521]/70 pb-2">
+                      <h2 className="font-serif text-3xl font-semibold text-[#73271B]">Seated clerks</h2>
+                      <span className="text-lg italic tabular-nums text-[#704726]">{playerList.length} of 6</span>
                     </div>
-                    <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] text-[#121B2B] tabular-nums">
-                      {state.roomCode}
-                    </div>
-                    <div className="mt-2 break-all font-mono text-xs text-[#121B2B]/75">{joinUrl}</div>
-                  </div>
-
-                </div>
-
-                {/* Seated Clerks Ledger */}
-                <div className="desk-plate reg-corners md:col-span-6 flex flex-col justify-between p-7">
-                  <div>
-                    <div className="flex items-baseline justify-between border-b border-[#D89B2B]/25 pb-3">
-                      <h2 className="font-display text-xl font-bold uppercase tracking-[0.08em] text-[#F3E8CE]">
-                        Seated Clerks
-                      </h2>
-                      <span className="font-mono text-xs text-[#D89B2B] tabular-nums">
-                        {playerList.length} / 6 at Table
-                      </span>
-                    </div>
-
-                    <div className="mt-4">
-                      {playerList.length === 0 ? (
-                        <p className="py-8 font-serif text-base italic text-[#DFCFAF]/75">
-                          Waiting for 2–6 clerks to scan the summons sheet on their phones...
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-[#D89B2B]/15">
-                          {playerList.map((p, idx) => (
-                            <div key={p.id} className="flex items-center justify-between py-2.5">
-                              <div className="flex items-center gap-3">
-                                <span className="font-mono text-xs text-[#D89B2B]/70 tabular-nums">
-                                  {String(idx + 1).padStart(2, "0")}
+                    <ol aria-live="polite" className="flex-1">
+                      {Array.from({ length: 6 }, (_, idx) => {
+                        const player = playerList[idx];
+                        return (
+                          <li key={idx} className="flex min-h-11 items-center gap-3 border-b border-[#6D482B]/25">
+                            <span className="w-5 shrink-0 font-mono text-sm tabular-nums text-[#835C36]">{String(idx + 1).padStart(2, "0")}</span>
+                            {player ? (
+                              <>
+                                <bdi className="min-w-0 flex-1 truncate text-xl font-semibold">{player.name}</bdi>
+                                <span className="shrink-0 text-base italic text-[#78402F]">
+                                  {player.connected ? (assignedSlip(state, player) === "gate" ? "Gate" : "Wax") : "Rejoining…"}
                                 </span>
-                                <span
-                                  className={`h-2 w-2 rounded-full ${
-                                    p.connected ? "bg-[#D89B2B]" : "bg-[#A62127]"
-                                  }`}
-                                  title={p.connected ? "Connected" : "Reconnecting"}
-                                />
-                                <span className="font-serif text-lg font-medium text-[#F3E8CE]">{p.name}</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => kickPlayer(p.id)}
-                                title={`Remove ${p.name}`}
-                                aria-label={`Remove ${p.name}`}
-                                className="border border-[#EFE3C8]/20 px-2 py-0.5 font-mono text-xs text-[#DFCFAF] hover:border-[#A62127] hover:bg-[#A62127] hover:text-[#F3E8CE]"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
+                                <button type="button" onClick={() => kickPlayer(player.id)} title={'Remove ' + player.name}
+                                  aria-label={'Remove ' + player.name}
+                                  className="min-h-11 w-9 shrink-0 text-xl text-[#695132] hover:text-[#A62127]">×</button>
+                              </>
+                            ) : (
+                              <span className="italic text-[#816848]">{idx < 2 ? "Awaiting a clerk" : ""}</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <div className="mt-2 flex flex-wrap items-center justify-between border-b border-[#6D482B]/25 pb-1">
+                      <div className="flex items-center gap-2" role="status">
+                        <WatchMark edition={book.edition} className="size-12 text-[#74281F]" />
+                        <div className="leading-tight">
+                          <p className="text-base italic text-[#794632]">Watch {book.numeral}</p>
+                          <h3 className="text-xl font-bold text-[#4F2517]">{book.title}</h3>
                         </div>
-                      )}
+                      </div>
+                      <button type="button" aria-label="Next watch" title="Choose a different set of clues"
+                        className="min-h-11 px-1 text-lg font-semibold text-[#842A20] underline underline-offset-4"
+                        onClick={() => { sendHost("NEXT_WATCH"); sfx.play("slide"); }}>Next watch →</button>
                     </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={playerList.length < 2}
-                    onClick={() => sendHost("START_GAME")}
-                    className="wax-btn disabled:opacity-40 mt-8 w-full py-3.5 font-display text-base font-bold uppercase tracking-[0.18em]"
-                  >
-                    Open the Dossier (Act I)
-                  </button>
+                    <button type="button" disabled={playerList.length < 2} onClick={() => sendHost("START_GAME")}
+                      className="group mt-1 flex min-h-[72px] items-center justify-end gap-3 px-2 font-serif text-2xl font-semibold italic text-[#862719] disabled:text-[#736049]">
+                      <span className="group-hover:underline">Open the dossier</span>
+                      <WaxSeal wax="Crimson" glyph="Gate"
+                        className="h-[72px] w-[72px] -rotate-6 transition-transform group-hover:rotate-6 group-active:scale-90 group-disabled:opacity-60 group-disabled:grayscale" />
+                    </button>
+                  </section>
                 </div>
               </div>
             )}
 
             {state.phase === "ACT_1_ONBOARDING" && (
-              <div className="space-y-5 pt-1">
-                <div className="flex items-baseline justify-between border-b border-[#D89B2B]/20 pb-2.5">
-                  <div>
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-[0.06em] text-[#D89B2B]">
-                      I · Five Intercepted Envoy Packets
-                    </h2>
-                    <p className="font-serif text-sm italic text-[#DFCFAF]">
-                      Compare Card 1 and Card 2 across the table, then log the genuine envelope on any phone.
-                    </p>
-                  </div>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#DFCFAF]/75">
-                    Fish Gate Archive
-                  </span>
+              <div className="space-y-6">
+                <div className="text-center">
+                  <h2 className="font-serif text-4xl font-semibold tracking-tight text-[#FFF1CF] md:text-[clamp(36px,3.4vw,50px)]">
+                    The intercepted dispatches
+                  </h2>
+                  <p className="mt-1 font-serif text-xl italic text-[#EFD6A7]">
+                    Each slip matches two envelopes. File both reports to find the one they share.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-5">
-                  {ACT1_DISPATCHES.map((d, idx) => (
-                    <div
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+                  {dispatchesFor(state).map((d, idx) => (
+                    <article
                       key={d.id}
-                      style={{ transform: `rotate(${ENVELOPE_TILTS[idx] ?? "0deg"})` }}
-                      className={`folio-sheet flex flex-col justify-between p-4 ${WAX_BAND[d.wax] ?? ""}`}
+                      style={{ transform: `rotate(${ENVELOPE_TILTS[idx]})` }}
+                      className="folio-sheet packet flex flex-col justify-between px-4 py-4 text-center"
                     >
-                      <div>
-                        <div className="flex items-baseline justify-between border-b border-[#0B1628]/20 pb-2">
-                          <span className="font-mono text-lg font-bold text-[#121B2B] tabular-nums">{d.id}</span>
-                          <span className={`font-mono text-[10px] font-bold uppercase tracking-[0.14em] ${WAX_TEXT[d.wax] ?? ""}`}>
-                            {d.wax} Wax
-                          </span>
-                        </div>
-                        <div className="my-4 flex flex-col items-center justify-center border-y border-[#0B1628]/15 py-3.5">
-                          <DispatchGlyphIcon glyph={d.glyph} className="h-11 w-11" />
-                          <span className="mt-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#121B2B]">
-                            {d.glyph}
-                          </span>
-                        </div>
+                      <header className="flex items-baseline justify-between">
+                        <span className="font-mono text-xl font-bold tracking-tight">{d.id}</span>
+                        <span className={`font-serif text-base font-semibold italic ${WAX_TEXT[d.wax]}`}>
+                          {d.wax} wax
+                        </span>
+                      </header>
+                      <div className="packet-fold relative my-1">
+                        <WaxSeal glyph={d.glyph} wax={d.wax} className="relative z-10 mx-auto w-[clamp(80px,13dvh,122px)]" />
                       </div>
-                      <dl className="divide-y divide-[#0B1628]/12 font-serif text-xs">
-                        <div className="flex justify-between py-1">
-                          <dt className="text-[#121B2B]/70">Gate</dt>
-                          <dd className="font-semibold text-[#121B2B]">{d.gate}</dd>
-                        </div>
-                        <div className="flex justify-between py-1">
-                          <dt className="text-[#121B2B]/70">Watch</dt>
-                          <dd className="font-semibold text-[#121B2B]">{d.hour}</dd>
-                        </div>
-                        <div className="flex justify-between py-1">
-                          <dt className="text-[#121B2B]/70">Weight</dt>
-                          <dd className="font-semibold text-[#121B2B] tabular-nums">{d.weight} drachmae</dd>
-                        </div>
+                      <span className="mb-2 font-serif text-lg italic leading-tight">
+                        {d.glyph === "Crescent" ? "Crescent" : d.glyph === "Star-8" ? "Eight-pointed star" : "Six-pointed star"}
+                      </span>
+                      <dl className="divide-y divide-[#5E381F]/20 border-t border-[#5E381F]/40 font-serif text-[clamp(16px,1.42vw,22px)]">
+                        <div><dt>Gate</dt><dd>{d.gate}</dd></div>
+                        <div><dt>Watch</dt><dd>{d.hour.replace(" (Night)", "")}</dd></div>
+                        <div><dt>Weight</dt><dd>{d.weight} drachmae</dd></div>
                       </dl>
-                    </div>
+                    </article>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {state.phase === "ACT_2_DOSSIER" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4 border-b border-[#D89B2B]/20 pb-2.5">
-                  <div>
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-[0.06em] text-[#D89B2B]">
-                      II · The Four Ledgers
-                    </h2>
-                    <p className="font-serif text-sm italic text-[#DFCFAF]">
-                      Trade notes across the table — every ledger hides a figure another clerk needs.
-                    </p>
-                  </div>
-
-                  {/* Brass Astrolabe Projection Dial */}
-                  <div className="desk-plate flex items-center gap-3 px-4 py-2">
-                    <svg viewBox="0 0 80 80" className="h-12 w-12 shrink-0">
-                      <circle cx="40" cy="40" r="35" fill="#060D18" stroke="#D89B2B" strokeWidth="1.5" />
-                      <text x="40" y="13" textAnchor="middle" fill="#DFCFAF" fontSize="7" fontWeight="bold">0°</text>
-                      <text x="68" y="42" textAnchor="middle" fill="#DFCFAF" fontSize="7">90°</text>
-                      <text x="40" y="72" textAnchor="middle" fill="#DFCFAF" fontSize="7">180°</text>
-                      <text x="12" y="42" textAnchor="middle" fill="#DFCFAF" fontSize="7">270°</text>
-                      <g
-                        transform={`rotate(${state.astrolabeRotationDeg} 40 40)`}
-                        style={{ transition: "transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)" }}
-                      >
-                        <polygon points="40,14 44,40 40,66 36,40" fill="#D89B2B" />
-                        <polygon points="40,14 44,40 36,40" fill="#A62127" />
-                        <circle cx="40" cy="40" r="3.5" fill="#F3E8CE" />
-                      </g>
-                    </svg>
-                    <div className="font-mono text-xs tabular-nums">
-                      <div className="text-[9px] uppercase tracking-[0.18em] text-[#D89B2B]">Astrolabe Offset</div>
-                      <div className="text-sm font-bold text-[#F3E8CE]">{state.astrolabeRotationDeg}°</div>
-                      {state.projectedBearingDeg !== null && (
-                        <div className="text-[11px] text-[#D89B2B]">Sighting: {state.projectedBearingDeg}°</div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Case-Board 2x2 Grid with Crimson Silk Threads */}
-                <div className="relative grid grid-cols-1 gap-6 pt-1 md:grid-cols-2">
-                  <svg
-                    viewBox="0 0 1000 420"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-0 hidden h-full w-full md:block"
-                  >
-                    {[
-                      { a: "A" as TrayId, b: "B" as TrayId, d: "M 260 110 L 740 110" },
-                      { a: "A" as TrayId, b: "C" as TrayId, d: "M 260 110 L 260 310" },
-                      { a: "A" as TrayId, b: "D" as TrayId, d: "M 260 110 L 740 310" },
-                      { a: "B" as TrayId, b: "C" as TrayId, d: "M 740 110 L 260 310" },
-                      { a: "C" as TrayId, b: "D" as TrayId, d: "M 260 310 L 740 310" }
-                    ].map((link) => {
-                      const active = Boolean(state.pinnedFindings[link.a] && state.pinnedFindings[link.b]);
-                      const partial = Boolean(state.pinnedFindings[link.a] || state.pinnedFindings[link.b]);
-                      return (
-                        <path
-                          key={`${link.a}-${link.b}`}
-                          d={link.d}
-                          fill="none"
-                          stroke={active ? "#A62127" : "#D89B2B"}
-                          strokeOpacity={active ? 0.92 : partial ? 0.42 : 0.16}
-                          strokeWidth={active ? 4 : 2}
-                          strokeDasharray={active ? "10 6" : "6 8"}
-                          className={active ? "anim-dash" : ""}
-                        />
-                      );
-                    })}
-                    <circle
-                      cx="500"
-                      cy="210"
-                      r="8"
-                      fill={(["A", "B", "C", "D"] as TrayId[]).some((t) => Boolean(state.pinnedFindings[t])) ? "#A62127" : "#0B1628"}
-                      stroke="#D89B2B"
-                      strokeWidth="2"
-                    />
-                  </svg>
-
-                  {(["A", "B", "C", "D"] as TrayId[]).map((tid, idx) => {
-                    const meta = TRAY_META[tid];
-                    const pin = state.pinnedFindings[tid];
-                    const ownerId = state.trayOwners[tid];
-                    const ownerName = ownerId ? state.players[ownerId]?.name : null;
-                    const justPinned = pinToast?.tray === tid;
+                <div className="mx-auto grid max-w-4xl grid-cols-2 gap-5" aria-live="polite">
+                  {(["gate", "wax"] as const).map((report, i) => {
+                    const signer = state.reports?.[report];
+                    const assigned = playerList.filter(p => assignedSlip(state, p) === report || playerList.length === 1);
+                    const label = report === "gate" ? "Gate" : "Wax";
                     return (
-                      <div
-                        key={tid}
-                        style={{ transform: `rotate(${TRAY_TILTS[idx] ?? "0deg"})` }}
-                        className={`relative z-10 flex min-h-[188px] flex-col justify-between p-6 transition ${
-                          pin ? "folio-sheet" : "desk-plate"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="flex items-center gap-3">
-                            <TrayEmblemIcon tray={tid} className="h-8 w-8 shrink-0" />
-                            <span>
-                              <span
-                                className={`block font-mono text-[10px] uppercase tracking-[0.2em] ${
-                                  pin ? "text-[#7E191E]" : "text-[#D89B2B]"
-                                }`}
-                              >
-                                Ledger {tid}
-                              </span>
-                              <span className="font-display text-lg font-bold tracking-[0.04em]">
-                                {meta.name}
-                              </span>
-                            </span>
-                          </span>
-
-                          {pin ? (
-                            <span className={`ink-stamp shrink-0 ${justPinned ? "anim-stamp-slam" : ""}`}>
-                              Logged
-                            </span>
-                          ) : (
-                            <span className="shrink-0 border border-[#D89B2B]/35 bg-[#060C16] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#D89B2B]">
-                              {ownerName ? `With ${ownerName}` : "On Desk"}
-                            </span>
-                          )}
-                        </div>
-
-                        {pin ? (
-                          <div className="mt-4 border-t border-[#0B1628]/20 pt-3">
-                            <div className="font-mono text-3xl font-bold tracking-[0.08em] text-[#A62127] tabular-nums">
-                              {pin.code}
-                            </div>
-                            <div className="mt-1 font-serif text-base font-semibold text-[#121B2B]">{pin.label}</div>
-                            <div className="mt-0.5 font-serif text-xs italic text-[#121B2B]/70">
-                              Entered by {pin.pinnedBy}
-                            </div>
+                      <div key={report} className="flex min-w-0 items-center justify-center gap-4">
+                        <span className="font-display text-3xl font-bold text-[#D89B2B]">
+                          {signer ? <UiActionIcon name="verifiedStamp" className="anim-stamp-slam h-10 w-10" /> : `0${i + 1}`}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-serif text-xl font-semibold text-[#F3C87A]">
+                            {label} report {signer ? "filed" : "· awaiting seal"}
                           </div>
-                        ) : (
-                          <p className="mt-4 border-t border-[#D89B2B]/15 pt-3 font-serif text-sm italic text-[#DFCFAF]/80">
-                            Take Ledger {tid} on a phone to examine documents and trade cross-references across the table.
+                          <p className="truncate font-serif text-lg text-[#F3E8CE]">
+                            {signer ? state.players[signer]?.name : assigned.map(p => p.name).join(" · ")}
                           </p>
-                        )}
+                        </div>
                       </div>
                     );
                   })}
@@ -657,74 +500,48 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
               </div>
             )}
 
-            {state.phase === "TWIST_CIPHER" && (
-              <div className="desk-plate reg-corners mx-auto max-w-4xl space-y-6 border-[#A62127]/70 p-8 text-center">
-                <div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.28em] text-[#F87171]">
-                    Intercepted Red-Wax Annex · Order #9
-                  </p>
-                  <h2 className="mt-1 font-display text-3xl font-bold uppercase tracking-[0.08em] text-[#F3E8CE]">
-                    Brass Four-Ring Cipher Box
-                  </h2>
-                </div>
+            {state.phase === "ACT_2_DOSSIER" && <LedgerBoard state={state} justPinned={pinToast?.tray} />}
 
-                <div className="mx-auto grid max-w-2xl grid-cols-4 gap-4">
-                  {(["A", "B", "C", "D"] as TrayId[]).map((t, idx) => (
-                    <div key={t} className="border border-[#D89B2B]/60 bg-[#060C16] p-3">
-                      <div className="whitespace-nowrap font-mono text-xs text-[#D89B2B]">
-                        Ring {t} · {state.pinnedFindings[t]?.code ?? "—"}
-                      </div>
-                      <div className="mt-1 font-mono text-4xl font-bold text-[#F3E8CE] tabular-nums">
-                        {state.cipherDials?.[idx] ?? 0}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="border-y border-[#D89B2B]/35 bg-[#060C16]/85 px-6 py-5">
-                  <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.24em] text-[#DFCFAF]/80">
-                    Ciphertext: {TWIST_CIPHER.ciphertext}
-                  </div>
-                  <div className="font-mono text-4xl font-bold tracking-[0.24em] text-[#D89B2B]">
-                    {decodedTwist}
-                  </div>
-                </div>
-
-                <p className="font-serif text-base italic text-[#DFCFAF]">
-                  Engraved Rule: Dial the final digit of Ledgers A, B, C, and D in sequence on any phone to turn the brass rings.
-                </p>
-              </div>
-            )}
+            {state.phase === "TWIST_CIPHER" && <CipherPress state={state} />}
 
             {state.phase === "ACT_3_ESCAPE_MAP" && (
               <div className="grid grid-cols-12 gap-5">
                 {/* Full-bleed Recessed Map Plate */}
-                <div className="desk-plate reg-corners col-span-8 flex flex-col justify-between p-4">
+                <div className="col-span-8 flex flex-col justify-center gap-4">
                   <div className="mb-2 flex items-center justify-between">
-                    <h2 className="font-display text-lg font-bold uppercase tracking-[0.06em] text-[#D89B2B] md:text-xl">
-                      Escape Map of Judea · Active Watch: {currentHora}
+                    <h2 className="font-serif text-3xl font-semibold text-[#F5E4C8]">
+                      The road to Egypt <span className="ml-3 text-lg italic text-[#E2BE85]">Watch {watch + 1}</span>
                     </h2>
                     {state.escapeState.fogActive && (
                       <span className="border border-[#EFE3C8]/35 bg-[#060C16] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#F3E8CE]">
-                        Southern Mist Active
+                        Mist · One crossing
                       </span>
                     )}
                   </div>
                   <JudeaEscapeMapSvg
+                    nodes={nodes}
                     activePath={activePath}
                     pathLocked={state.escapeState.pathLocked}
                     currentHora={currentHora}
                     fogActive={state.escapeState.fogActive}
                   />
+                  <div className="flex items-center justify-between gap-4 border-t border-[#F2C980]/30 pt-3 text-lg">
+                    <span className="font-semibold text-[#F1C77B]">{currentHora} · {lastPreviewNode.name}</span>
+                    <span className="font-serif italic text-[#F0E2C4]">
+                      {state.escapeState.pathLocked ? "Safe passage secured" : activePath.length === 1
+                        ? "One road per hour. Compare the patrol hours before setting out."
+                        : activePath.join(" → ")}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Unified Tactical Dispatch Folio */}
-                <div className="desk-plate col-span-4 flex flex-col justify-between divide-y divide-[#D89B2B]/20 p-4 text-xs">
+                <div className="desk-plate col-span-4 flex flex-col justify-between divide-y divide-[#D89B2B]/20 p-4">
                   <div className="pb-2.5">
-                    <h3 className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#D89B2B]">
-                      Escape Objectives
+                    <h3 className="font-serif text-lg font-semibold leading-tight text-[#EFC585]">
+                      Escape objectives
                     </h3>
-                    <ul className="mt-1.5 space-y-1 font-serif text-sm">
+                    <ul className="mt-1.5 space-y-1 font-serif text-base leading-tight">
                       <li className={state.escapeState.magiRerouted ? "font-semibold text-[#D89B2B]" : "text-[#DFCFAF]"}>
                         {state.escapeState.magiRerouted ? "✓" : "○"} I. Reroute Scholars ({state.escapeState.magiCode ?? "Pending"})
                       </li>
@@ -738,11 +555,11 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                   </div>
 
                   <div className="py-2.5">
-                    <h3 className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#D89B2B]">
-                      Garrison Patrol Hours
+                    <h3 className="font-serif text-lg font-semibold leading-tight text-[#EFC585]">
+                      Garrison patrol hours
                     </h3>
-                    <div className="mt-1.5 space-y-0.5">
-                      {PATROL_SCHEDULE.map((p) => (
+                    <div className="mt-1.5 text-[13px] leading-4">
+                      {patrolSchedule(watch, book.arrival).map((p) => (
                         <div key={p.nodeId} className="flex justify-between gap-2 border-b border-[#060C16]/80 py-0.5">
                           <span className="font-mono text-[#EFE3C8]">{p.nodeId} · {p.location}</span>
                           <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-red-300 tabular-nums">
@@ -754,11 +571,11 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                   </div>
 
                   <div className="pt-2.5">
-                    <h3 className="font-display text-xs font-bold uppercase tracking-[0.16em] text-[#D89B2B]">
-                      Eastern Return Roads
+                    <h3 className="font-serif text-lg font-semibold leading-tight text-[#EFC585]">
+                      Eastern return roads
                     </h3>
-                    <div className="mt-1.5 space-y-0.5">
-                      {MAGI_ROADS.map((r) => (
+                    <div className="mt-1.5 text-[13px] leading-4">
+                      {book.roads.map((r) => (
                         <div key={r.code} className="flex justify-between gap-2 border-b border-[#060C16]/80 py-0.5">
                           <span className="font-mono font-semibold text-[#EFE3C8]">
                             {r.code} ({r.bearing} / {r.beacon})
@@ -775,37 +592,31 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
             )}
 
             {state.phase === "DEBRIEF_HISTORICITY" && (
-              <div className="mx-auto max-w-4xl space-y-4">
-                <div className="desk-plate grid grid-cols-1 gap-4 px-5 py-3 text-xs md:grid-cols-3">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">Time Elapsed</div>
-                    <div className="mt-0.5 font-mono text-xl font-bold text-[#F3E8CE] tabular-nums">
-                      {formatElapsed(state.completedElapsedMs)}
+              <div className="mx-auto max-w-5xl space-y-3">
+                <div className={Object.keys(state.archive ?? {}).length ? "grid gap-3 md:grid-cols-[2fr_3fr]" : ""}>
+                  <div className="desk-plate grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 px-4 py-2 text-xs">
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">Time elapsed</div>
+                      <div className="font-mono text-xl font-bold tabular-nums">{formatElapsed(state.completedElapsedMs)}</div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">Ledger hints</div>
+                      <div className="font-mono text-xl font-bold tabular-nums">{state.hintsUsedCount}</div>
+                    </div>
+                    <div className="col-span-2 truncate font-serif text-base">
+                      {playerList.map(p => p.name).join(" · ") || "Host"}
                     </div>
                   </div>
-                  <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">Hints Used</div>
-                    <div className="mt-0.5 font-mono text-xl font-bold text-[#F3E8CE] tabular-nums">
-                      {state.hintsUsedCount}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">
-                      Seated Clerks ({playerList.length})
-                    </div>
-                    <div className="mt-0.5 truncate font-serif text-base font-medium text-[#F3E8CE]">
-                      {playerList.length > 0 ? playerList.map((p) => p.name).join(" · ") : "Host Solo Table"}
-                    </div>
-                  </div>
+                  <ArchiveOutcome state={state} />
                 </div>
-
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display text-2xl font-bold uppercase tracking-[0.06em] text-[#D89B2B]">
-                    Historicity Debrief
+                  <h2 className="font-serif text-4xl font-semibold text-[#F5E4C8]">
+                    Story &amp; History
                   </h2>
                   <div className="flex gap-2">
                     <button
                       type="button"
+                      disabled={cardIdx === 0}
                       onClick={() => sendHost("DEBRIEF_PREV")}
                       className="border border-[#D89B2B]/50 px-4 py-1.5 font-mono text-xs uppercase tracking-[0.14em] text-[#F3E8CE] hover:border-[#D89B2B]"
                     >
@@ -813,31 +624,32 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     </button>
                     <button
                       type="button"
+                      disabled={cardIdx === HISTORICITY_CARDS.length - 1}
                       onClick={() => sendHost("DEBRIEF_NEXT")}
-                      className="brass-btn px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.14em] tabular-nums"
+                      className="brass-btn px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.14em] tabular-nums disabled:opacity-55"
                     >
                       Next ({cardIdx + 1}/{HISTORICITY_CARDS.length}) →
                     </button>
                   </div>
                 </div>
 
-                <div className="folio-sheet p-7 text-[#121B2B]">
-                  <div className="flex items-center gap-5 border-b border-[#0B1628]/20 pb-4">
-                    <HistoricityMedallion index={cardIdx} className="h-16 w-16 shrink-0" />
+                <div className="folio-sheet p-5 text-[#121B2B]">
+                  <div className="flex items-center gap-4 border-b border-[#0B1628]/20 pb-2">
+                    <HistoricityMedallion index={cardIdx} className="h-14 w-14 shrink-0" />
                     <h3 className="font-display text-xl font-bold tracking-[0.04em] text-[#A62127] md:text-2xl">
                       {HISTORICITY_CARDS[cardIdx].title}
                     </h3>
                   </div>
-                  <div className="mt-4 space-y-4 font-serif text-base leading-relaxed md:text-lg">
+                  <div className="mt-3 space-y-3 font-serif text-base leading-snug md:text-lg">
                     <p>
                       <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#121B2B]/70">
-                        The Common Image ·{" "}
+                        In the dossier ·{" "}
                       </span>
-                      {HISTORICITY_CARDS[cardIdx].myth}
+                      {HISTORICITY_CARDS[cardIdx].scene}
                     </p>
                     <p>
                       <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#7E191E]">
-                        1st-Century Record ·{" "}
+                        In the text ·{" "}
                       </span>
                       {HISTORICITY_CARDS[cardIdx].history}
                     </p>
@@ -855,51 +667,61 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         )}
       </main>
 
-      {/* Recessed Lower-Third Chronicle Strip */}
-      <footer className="relative z-10 border-t border-[#D89B2B]/25 bg-[#060C16]/90 px-6 py-2.5">
-        <p className="mx-auto max-w-[1440px] font-serif text-base italic text-[#EFE3C8] md:text-lg">
-          {state.lastCaption}
-        </p>
-      </footer>
+      {!state.storySlide && (
+        <footer className="relative z-10 bg-[#060C16]/85 px-7 py-2 text-center">
+          {pinToast ? (
+            <p role="status" className="text-lg">
+              <strong className="text-[#F6C573]">{pinToast.title}</strong> · {pinToast.subtitle}
+            </p>
+          ) : state.phase === "ACT_3_ESCAPE_MAP" ? <RoadNotes state={state} /> : (
+            <p className="mx-auto max-w-[1440px] font-serif text-base italic text-[#EFE3C8] md:text-lg">
+              {state.phase === "LOBBY" ? (playerList.length < 2
+                ? "Gather two to six players. Each clerk needs a phone. Allow about an hour."
+                : "Read your notes aloud. The Gate and Wax clerks each hold half the story.") : state.lastCaption}
+            </p>
+          )}
+        </footer>
+      )}
 
       {/* Discreet Host Control Drawer */}
-      {showHostDrawer && (
-        <div className="desk-plate reg-corners [&_button:disabled]:opacity-40 fixed right-6 top-16 z-50 max-h-[82vh] w-72 space-y-2 overflow-y-auto p-4 text-xs">
+      {panel === "host" && (
+        <dialog ref={controls} aria-label="Host Controls" onCancel={() => setDrawer(null)}
+          className="desk-plate [&_button:disabled]:opacity-40 fixed right-6 top-16 bottom-auto left-auto m-0 max-h-[82vh] w-72 space-y-2 overflow-y-auto p-4 text-xs">
           <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-2">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-              Host Controls
+            <span className="text-xl font-semibold text-[#EAB971]">
+              Host controls
             </span>
-            <button type="button" onClick={() => setShowHostDrawer(false)} className="font-mono text-[10px] uppercase text-[#DFCFAF]">
+            <button type="button" onClick={() => setDrawer(null)} className="min-h-11 px-2 font-serif text-base text-[#DFCFAF]">
               Close
             </button>
           </div>
-          <button type="button" disabled={!timerActive} onClick={() => sendHost("TOGGLE_PAUSE")} className="w-full border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] uppercase tracking-wider text-[#F3E8CE] hover:border-[#D89B2B]">
-            Pause / Resume Watch
+          <button type="button" disabled={!timerActive} onClick={() => sendHost("TOGGLE_PAUSE")} className="desk-key w-full px-2">
+            {state.paused && timerActive ? "Resume watch" : "Pause watch"}
           </button>
           <div className="flex gap-2">
-            <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_MINUS5")} className="flex-1 border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] text-[#F3E8CE] hover:border-[#D89B2B]">
+            <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_MINUS5")} className="desk-key flex-1">
               −5 Min
             </button>
-            <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_PLUS5")} className="flex-1 border border-[#D89B2B]/30 bg-[#0B1628] py-2 font-mono text-[11px] text-[#F3E8CE] hover:border-[#D89B2B]">
+            <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_PLUS5")} className="desk-key flex-1">
               +5 Min
             </button>
           </div>
-          <button type="button" disabled={state.phase === "LOBBY" || !!state.storySlide} onClick={() => sendHost("REPLAY_STORY")} className="w-full border border-[#D89B2B]/40 bg-[#060C16] py-2 font-mono text-[11px] uppercase tracking-wider text-[#D89B2B]">
-            Replay Story Plates
+          <button type="button" disabled={state.phase === "LOBBY" || !!state.storySlide} onClick={() => sendHost("REPLAY_STORY")} className="desk-key w-full px-2">
+            Replay story
           </button>
-          <button type="button" disabled={state.phase !== "ACT_2_DOSSIER"} onClick={() => sendHost("COURIER_BURST_IN")} className="brass-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
-            Courier Seizure (Skip Act II)
+          <button type="button" disabled={state.phase !== "ACT_2_DOSSIER"} onClick={() => sendHost("COURIER_BURST_IN")} className="desk-key w-full py-2">
+            Skip the ledgers
           </button>
-          <button type="button" disabled={state.phase !== "ACT_3_ESCAPE_MAP"} onClick={() => sendHost("TOGGLE_FOG")} className="w-full border border-[#EFE3C8]/25 bg-[#0B1628] py-2 font-mono text-[11px] uppercase tracking-wider text-[#F3E8CE]">
-            Toggle Southern Mist (Act III)
+          <button type="button" disabled={state.phase !== "ACT_3_ESCAPE_MAP"} onClick={() => sendHost("TOGGLE_FOG")} className="desk-key w-full px-2">
+            {state.escapeState.fogActive ? "Lift the mist" : "Call up the mist"}
           </button>
-          <button type="button" disabled={state.phase === "LOBBY" || state.phase === "DEBRIEF_HISTORICITY"} onClick={() => sendHost("ADVANCE_PHASE")} className="w-full border border-[#EFE3C8]/20 bg-[#060C16] py-2 font-mono text-[11px] uppercase tracking-wider text-[#DFCFAF]">
-            Force Next Chapter →
+          <button type="button" disabled={state.phase === "LOBBY" || state.phase === "DEBRIEF_HISTORICITY"} onClick={() => sendHost("ADVANCE_PHASE")} className="desk-key w-full px-2">
+            Skip this chapter →
           </button>
           {playerList.length > 0 && (
             <div className="space-y-1 border-t border-[#D89B2B]/25 pt-2">
               <div className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-                Seated Clerks ({playerList.length})
+                Seated clerks ({playerList.length})
               </div>
               {playerList.map((p) => (
                 <div key={p.id} className="flex items-center justify-between border border-[#D89B2B]/15 bg-[#060C16] px-2.5 py-1">
@@ -907,6 +729,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                   <button
                     type="button"
                     onClick={() => kickPlayer(p.id)}
+                    aria-label={`Remove ${p.name}`}
                     className="ml-2 shrink-0 border border-[#A62127]/70 px-2 py-0.5 font-mono text-[10px] font-bold text-[#F87171] hover:bg-[#A62127] hover:text-[#F3E8CE]"
                   >
                     Remove
@@ -915,10 +738,14 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
               ))}
             </div>
           )}
-          <button type="button" onClick={() => { sendHost("RESET_ROOM"); setShowHostDrawer(false); }} className="wax-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
-            Reset Table
+          <button type="button" onClick={() => {
+            if (!window.confirm("Clear all case progress and change the watch? Everyone will keep their seat.")) return;
+            sendHost("RESET_ROOM");
+            setDrawer(null);
+          }} className="wax-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
+            Reset table
           </button>
-        </div>
+        </dialog>
       )}
     </div>
   );
