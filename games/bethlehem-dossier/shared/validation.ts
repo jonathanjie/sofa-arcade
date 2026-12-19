@@ -1,4 +1,4 @@
-import { dispatchesFor, evidenceFor, type Casebook } from "./casebook";
+import { chestAllowance, dispatchesFor, evidenceFor, type Casebook } from "./casebook";
 import { ASTROLABE_BEACONS } from "./puzzleData";
 import { hora } from "./patrols";
 import type { RecordId, RoomState, Slip, TrayId } from "./types";
@@ -6,7 +6,7 @@ import type { RecordId, RoomState, Slip, TrayId } from "./types";
 // Only the server grades an instrument. Host assistance must supply the
 // same findings the current clues would yield to a player.
 function suspect(book: Casebook) {
-  return book.chests.find(c => c.category !== "Gold" && c.gross - c.net === 6)!;
+  return book.chests.find(c => c.gross - c.net > chestAllowance(c.category))!;
 }
 
 export function findingsFor(book: Casebook) {

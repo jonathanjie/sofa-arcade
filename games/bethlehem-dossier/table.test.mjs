@@ -15,10 +15,11 @@ function send(state, actor, body, options = {}) {
 function host(state, action, options) {
   return send(state, 'host', { type: 'HOST_COMMAND', action }, options);
 }
-function open(act = 2) {
+function open(act = 2, watch = 0) {
   let s = engine.create({ matchId: 'first', roomCode: 'ABCD23' });
   for (const id of phones) s = engine.join(s, id, 'Clerk ' + id, now);
   s = host(s, 'TOGGLE_TABLE');
+  for (let i = 0; i < watch; i++) s = host(s, 'NEXT_WATCH');
   s = host(host(s, 'START_GAME'), 'STORY_DISMISS');
   if (act === 2) s = host(host(s, 'ADVANCE_PHASE'), 'STORY_DISMISS');
   return s;
@@ -34,6 +35,12 @@ const take = (s, actor, id, swap) => send(s, actor, {
 const ask = (s, actor, id) => send(s, actor, { type: 'TABLE_ASK', ...request(s, actor, id) });
 const offer = (s, to, id) => ({ type: 'TABLE_OFFER', ...request(s, to, id), to });
 const phone = (s, playerId) => engine.project(s, { role: 'player', playerId }).game;
+const tv = s => engine.project(s, { role: 'host' }).game;
+const illuminate = (s, mark) => ({ type: 'TABLE_LIGHT', mark, hands: [ref(s, 'log'), ref(s, 'lamp')] });
+const passage = (s, note) => ({ type: 'TABLE_NOTE', note, hands: [ref(s, 'log')] });
+const weigh = (s, chest, weight) => ({ type: 'TABLE_WEIGH', chest, weight, hands: [ref(s, 'manifest'), ref(s, 'scales')] });
+const share = (s, chest) => ({ type: 'TABLE_SHARE_WEIGHT', chest, hands: [ref(s, 'manifest')] });
+const appeal = (release, detain) => ({ type: 'TABLE_APPEAL', release, detain });
 
 function request(s, to, id) {
   const slot = ['gate', 'wax', 'census', 'chart', 'log', 'manifest', 'hours', 'survey', 'tariff', 'witness'].includes(id) ? 'clue' : 'tool';
@@ -179,7 +186,7 @@ test('A two-way handoff invalidates a delayed offer and lease even when both ori
 
 test('A grant protects returns, host recalls, lease expiry and queued work across a round trip', () => {
   let s = take(take(open(), 'p1', 'log'), 'p1', 'lamp');
-  const light = { type: 'TABLE_LIGHT', hands: [ref(s, 'log'), ref(s, 'lamp')] };
+  const light = illuminate(s, 'lodging');
   const recall = { type: 'HOST_RECALL', ref: ref(s, 'lamp') };
   const release = giveBack(s, 'lamp');
   const due = engine.leases(s).grants;
@@ -195,16 +202,64 @@ test('A grant protects returns, host recalls, lease expiry and queued work acros
   s = take(s, 'p1', 'lamp');
   for (const body of [light, release]) assert.throws(() => send(s, 'p1', body), invalid);
   assert.throws(() => send(s, 'host', recall), invalid);
-  assert.equal(phone(s, 'p1').tableWork.lit, true);
-  assert.equal(phone(s, 'p2').tableWork.lit, undefined);
+  const marks = phone(s, 'p1').tableWork.marks;
+  assert.deepEqual(Object.keys(marks), ['lodging']);
+  assert.equal(phone(s, 'p2').tableWork.marks, undefined);
   s = ask(s, 'p2', 'log');
   s = engine.expireLeases(s, [...due, { ...ref(s, 'lamp'), playerId: 'p2' }], now);
   assert.equal(s.game.table.items.lamp.owner, 'p1');
   assert.equal(s.game.table.items.log.owner, null);
   assert.deepEqual(s.game.table.transfers, []);
-  assert.equal(phone(s, 'p1').tableWork.lit, undefined);
+  assert.equal(phone(s, 'p1').tableWork.marks, undefined);
   s = take(s, 'p2', 'log');
-  assert.equal(phone(s, 'p2').tableWork.lit, true);
+  assert.deepEqual(phone(s, 'p2').tableWork.marks, marks);
+});
+
+test('Only the discovered fold follows the log, even when the original reader keeps the lamp', () => {
+  let s = take(take(open(), 'p1', 'log'), 'p1', 'lamp');
+  const light = illuminate(s, 'customs');
+  const pending = illuminate(s, 'lodging');
+  const pin = passage(s, 'customs');
+  s = send(s, 'p1', light);
+  const { marks } = phone(s, 'p1').tableWork;
+  assert.match(marks.customs, /gold/i);
+  assert.equal(marks.lodging, undefined);
+  assert.deepEqual(send(s, 'p1', light), s, 'A second gesture does not advance the page twice');
+  s = send(s, 'p1', offer(s, 'p2', 'log'));
+  assert.equal(phone(s, 'p2').tableWork.marks, undefined);
+  s = send(s, 'p2', accept(s.game.table.transfers[0].id));
+  for (const view of [tv(s), phone(s, 'p1'), phone(s, 'p3')]) {
+    assert.equal(view.tableWork.marks, undefined);
+    assert.equal(JSON.stringify(view).includes(marks.customs), false);
+  }
+  assert.deepEqual(phone(s, 'p2').tableWork.marks, marks);
+  for (const old of [pin, pending]) {
+    assert.equal(engine.canRebaseAction(s, 'p1', command(s, old)), false);
+    assert.throws(() => send(s, 'p1', old), invalid);
+  }
+  assert.throws(() => send(s, 'p2', illuminate(s, 'lodging')), invalid);
+  assert.throws(() => send(s, 'p2', passage(s, 'lodging')), invalid);
+  s = send(s, 'p2', passage(s, 'customs'));
+  assert.deepEqual(tv(s).tableWork.notes.customs, { text: marks.customs, by: 'Clerk p2' });
+  assert.throws(() => send(s, 'p2', passage(s, 'customs')), invalid);
+  s = ask(s, 'p2', 'lamp');
+  s = send(s, 'p1', accept(s.game.table.transfers[0].id));
+  s = send(s, 'p2', illuminate(s, 'lodging'));
+  assert.deepEqual(Object.keys(phone(s, 'p2').tableWork.marks).sort(), ['customs', 'lodging']);
+  assert.equal(tv(s).tableWork.notes.lodging, undefined);
+});
+
+test('A pre-appeal save with a lit lamp restores both private passages without relighting them', () => {
+  let s = take(open(), 'p1', 'log');
+  s.game.tableWork = { lit: true, measured: {}, notes: {} };
+  assert.equal(tv(s).tableWork.marks, undefined);
+  assert.equal(phone(s, 'p2').tableWork.marks, undefined);
+  const { marks } = phone(s, 'p1').tableWork;
+  for (const note of ['lodging', 'customs']) {
+    assert.ok(marks[note]);
+    s = send(s, 'p1', passage(s, note));
+    assert.equal(phone(s, 'p2').tableWork.notes[note].text, marks[note]);
+  }
 });
 
 test('A kick clears both grants and pending requests without giving a replacement old permissions', () => {
@@ -283,6 +338,22 @@ test('Normalization rejects forged authority, malformed grants and illegal swaps
   assert.equal(engine.actionKey(command(s, raw)), engine.actionKey(command(s, reordered)));
 });
 
+test('A phone names the mark, chest or pair only, never the text, weight or author', () => {
+  const s = open();
+  const correct = appeal('CHEST-1', 'CHEST-5');
+  for (const body of [
+    { type: 'TABLE_LIGHT' }, illuminate(s, 'both'), illuminate(s, '__proto__'),
+    { ...illuminate(s, 'customs'), text: 'Forged' },
+    share(s, 'CHEST-7'), { ...share(s, 'CHEST-1'), gross: 22 },
+    { ...correct, by: 'Forger' }, { ...correct, hands: [ref(s, 'log')] },
+    appeal('CHEST-1', ' chest-1 '), appeal('CHEST-1', null), appeal(['CHEST-1'], 'CHEST-5')
+  ]) assert.throws(() => command(s, body), invalid);
+  const key = body => engine.actionKey(command(s, body));
+  assert.equal(key(correct), key({ detain: 'chest-5', type: 'TABLE_APPEAL', release: ' CHEST-1' }));
+  assert.notEqual(key(correct), key(appeal('CHEST-5', 'CHEST-1')));
+  assert.notEqual(key(illuminate(s, 'customs')), key(illuminate(s, 'lodging')));
+});
+
 test('Packet faces are public, but only the current holder can read inside a shared slip', () => {
   const s = take(take(open(1), 'p1', 'gate'), 'p2', 'wax');
   const a = phone(s, 'p1').material;
@@ -327,6 +398,94 @@ test('Handing off a ledger moves private readings, preserves public pins and rej
   s = send(s, 'p2', { type: 'PIN_FINDING', tray: 'D', code: 'F-13', evidence: 19,
     hands: [ref(s, 'manifest'), ref(s, 'scales')] });
   assert.equal(phone(s, 'p3').pinnedFindings.D.evidence, 19);
+});
+
+test('The new manifest holder can sign a verified reading without the scales but cannot sign an unweighed chest', () => {
+  let s = take(take(open(), 'p1', 'manifest'), 'p1', 'scales');
+  const delayed = share(s, 'CHEST-1');
+  assert.throws(() => send(s, 'p1', delayed), invalid);
+  s = send(s, 'p1', weigh(s, 'CHEST-1', 24));
+  s = send(s, 'p1', weigh(s, 'CHEST-5', 19));
+  s = ask(s, 'p2', 'manifest');
+  s = send(s, 'p1', accept(s.game.table.transfers[0].id));
+  assert.equal(engine.canRebaseAction(s, 'p1', command(s, delayed)), false);
+  assert.throws(() => send(s, 'p1', delayed), invalid);
+  assert.throws(() => send(s, 'p2', delayed), invalid);
+  assert.throws(() => send(s, 'p2', share(s, 'CHEST-2')), invalid);
+  assert.equal(tv(s).tableWork.weighings?.['CHEST-1'], undefined);
+  s = send(s, 'p2', share(s, 'CHEST-1'));
+  assert.throws(() => send(s, 'p2', share(s, 'CHEST-1')), invalid);
+  s = send(s, 'p2', giveBack(s, 'manifest'));
+  for (const view of [tv(s), ...phones.map(id => phone(s, id))]) {
+    assert.deepEqual(view.tableWork.measured, {});
+    assert.deepEqual(view.tableWork.weighings, {
+      'CHEST-1': { id: 'CHEST-1', seal: 'G-18', category: 'Gold', net: 18, gross: 24, by: 'Clerk p2' }
+    });
+    assert.equal(JSON.stringify(view).includes('F-13'), false);
+  }
+});
+
+test('An appeal needs both signed weights and a published rule, and remains optional through phase changes', () => {
+  let s = take(take(open(), 'p1', 'manifest'), 'p1', 'scales');
+  s = take(take(s, 'p2', 'log'), 'p2', 'lamp');
+  s = send(s, 'p2', illuminate(s, 'customs'));
+  s = send(s, 'p1', weigh(s, 'CHEST-1', 24));
+  s = send(s, 'p1', weigh(s, 'CHEST-5', 19));
+  const verdict = command(s, appeal('CHEST-1', 'CHEST-5'));
+  const published = send(s, 'p2', passage(s, 'customs'));
+  for (const only of ['CHEST-1', 'CHEST-5']) {
+    const partial = send(published, 'p1', share(published, only));
+    assert.throws(() => send(partial, 'p3', verdict), invalid);
+    s = send(s, 'p1', share(s, only));
+  }
+  assert.throws(() => send(s, 'p3', verdict), invalid);
+  s = send(s, 'p2', passage(s, 'customs'));
+  assert.throws(() => send(s, 'host', verdict), invalid);
+  const cipher = host(host(s, 'ADVANCE_PHASE'), 'STORY_DISMISS');
+  assert.throws(() => send(cipher, 'p3', verdict), { code: 'stale_phase' });
+  assert.throws(() => send(cipher, 'p3', appeal('CHEST-1', 'CHEST-5')), invalid);
+  const won = send(s, 'p3', verdict);
+  assert.equal(engine.canRebaseAction(won, 'p1', verdict), false);
+  assert.throws(() => send(won, 'p1', verdict), invalid);
+  const fresh = host(won, 'RESET_ROOM', { matchId: 'next' });
+  assert.deepEqual(fresh.game.tableWork, { measured: {}, notes: {} });
+  assert.throws(() => send(fresh, 'p3', verdict), { code: 'stale_match' });
+});
+
+test('Both gold porters have a defense in each watch, with no penalty or leaked feedback for other pairings', () => {
+  for (const [watch, suspect] of ['CHEST-5', 'CHEST-6', 'CHEST-2'].entries()) {
+    let s = take(take(open(2, watch), 'p1', 'manifest'), 'p1', 'scales');
+    s = take(take(s, 'p2', 'log'), 'p2', 'lamp');
+    s = send(s, 'p2', illuminate(s, 'customs'));
+    s = send(s, 'p2', passage(s, 'customs'));
+    const { chests, edition } = phone(s, 'p1').material.book;
+    assert.equal(edition, watch);
+    assert.equal(chests.length, 6);
+    for (const { id, gross } of chests) {
+      s = send(s, 'p1', weigh(s, id, gross));
+      s = send(s, 'p1', share(s, id));
+    }
+    const before = structuredClone(s);
+    // Try all 15 pairs in both directions from the same point, without holding any items.
+    for (const { id: release } of chests) {
+      for (const { id: detain } of chests) {
+        if (release === detain) continue;
+        const action = command(s, appeal(release, detain));
+        const { state, feedback } = engine.apply(s, 'p3', action, { now });
+        if (detain === suspect && ['CHEST-1', 'CHEST-4'].includes(release)) {
+          const expected = { release, detain, by: 'Clerk p3' };
+          assert.deepEqual(tv(state).tableWork.appeal, expected);
+          assert.deepEqual(phone(state, 'p1').tableWork.appeal, expected);
+          assert.deepEqual(state.game.pinnedFindings, before.game.pinnedFindings);
+        } else {
+          assert.equal(feedback.playerId, 'p3');
+          assert.equal(feedback.ok, false);
+          assert.deepEqual(state, before);
+        }
+      }
+    }
+    assert.deepEqual(s, before);
+  }
 });
 
 test('Loose references can be read independently of four occupied desks and are private until pinned', () => {

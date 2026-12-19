@@ -1,10 +1,12 @@
-import { evidenceFor } from "./casebook";
+import { chestAllowance, evidenceFor } from "./casebook";
+import type { ReduceResult } from "./gameEngine";
 import type { ClientMessage, RoomState } from "./types";
 import { hintSources, requiredItems, type WorkAction, type NoteId, type TableWork } from "./tableWork";
 import type { Grant } from "./tableTypes";
 
 export function isWork(action: { type: string }): action is WorkAction {
-  return ["TABLE_NOTE", "TABLE_RATE", "TABLE_LIGHT", "TABLE_HOUR", "TABLE_WEIGH"].includes(action.type);
+  return ["TABLE_NOTE", "TABLE_RATE", "TABLE_LIGHT", "TABLE_HOUR", "TABLE_WEIGH",
+    "TABLE_SHARE_WEIGHT", "TABLE_APPEAL"].includes(action.type);
 }
 
 type Intent = Parameters<typeof requiredItems>[0] & { hands?: Grant[] };
@@ -43,18 +45,29 @@ function invalid(): never {
   throw Object.assign(new Error("invalid_action"), { code: "invalid_action" });
 }
 
-export function recordWork(game: RoomState, actor: string, action: WorkAction): RoomState {
+// Interpret an old save's fully illuminated page without modifying it on read.
+function marksFor(game: RoomState) {
+  const work = game.tableWork!;
+  return work.lit ? { customs: excerpt(game, "customs"), lodging: excerpt(game, "lodging") } : work.marks;
+}
+
+export function recordWork(game: RoomState, actor: string, action: WorkAction): ReduceResult {
   if (!game.table || !game.tableWork || game.phase !== "ACT_2_DOSSIER") invalid();
   const work = { ...game.tableWork };
-  const table = { ...game.table, items: { ...game.table.items } };
+  const by = game.players[actor].name;
   switch (action.type) {
     case "TABLE_NOTE": {
       const { note } = action;
-      if (work.notes[note] || ((note === "customs" || note === "lodging") && !work.lit)) invalid();
-      work.notes = { ...work.notes, [note]: { text: excerpt(game, note), by: game.players[actor].name } };
-      return { ...game, tableWork: work };
+      if (work.notes[note] || ((note === "customs" || note === "lodging") && !marksFor(game)?.[note])) invalid();
+      work.notes = { ...work.notes, [note]: { text: excerpt(game, note), by } };
+      return { state: { ...game, tableWork: work } };
     }
-    case "TABLE_LIGHT": work.lit = true; break;
+    case "TABLE_LIGHT": {
+      const { mark } = action;
+      if (marksFor(game)?.[mark]) return { state: game };
+      work.marks = { ...work.marks, [mark]: excerpt(game, mark) };
+      break;
+    }
     case "TABLE_RATE": work.rate = action.rate; break;
     case "TABLE_HOUR": work.hour = action.hour; break;
     case "TABLE_WEIGH": {
@@ -63,11 +76,34 @@ export function recordWork(game: RoomState, actor: string, action: WorkAction): 
       work.measured = { ...work.measured, [chest.id]: chest.gross };
       break;
     }
+    case "TABLE_SHARE_WEIGHT": {
+      const chest = evidenceFor(game).chests.find(c => c.id === action.chest);
+      if (!chest || work.measured[chest.id] !== chest.gross || work.weighings?.[chest.id]) invalid();
+      const { id, seal, category, net, gross } = chest;
+      work.weighings = { ...work.weighings, [id]: { id, seal, category, net, gross, by } };
+      return { state: { ...game, tableWork: work } };
+    }
+    case "TABLE_APPEAL": {
+      // Only assess public evidence. An answer must never probe an unshared weight.
+      const { release, detain } = action;
+      const a = work.weighings?.[release], b = work.weighings?.[detain];
+      if (work.appeal || !work.notes.customs || !a || !b || release === detain) invalid();
+      const tare = a.gross - a.net;
+      if (tare !== b.gross - b.net || tare > chestAllowance(a.category) || tare <= chestAllowance(b.category)) {
+        return { state: game, feedback: {
+          playerId: actor, ok: false,
+          message: "Subtract the cargo from each weighing. The empty weights must match, and only one may exceed its allowance."
+        } };
+      }
+      work.appeal = { release, detain, by };
+      return { state: { ...game, tableWork: work } };
+    }
   }
+  const table = { ...game.table, items: { ...game.table.items } };
   const source = requiredItems(action)[0];
   const item = table.items[source];
   table.items[source] = { ...item, workRev: item.workRev + 1 };
-  return { ...game, table, tableWork: work };
+  return { state: { ...game, table, tableWork: work } };
 }
 
 // The common finding validator still grades the answer. A fabricated reading
@@ -88,8 +124,10 @@ export function projectWork(game: RoomState, viewerId?: string): TableWork {
   const work = game.tableWork!;
   return {
     notes: work.notes,
+    ...(work.weighings && { weighings: work.weighings }),
+    ...(work.appeal && { appeal: work.appeal }),
     measured: items.manifest.owner === viewerId ? work.measured : {},
-    ...(items.log.owner === viewerId && { lit: work.lit, hour: work.hour }),
+    ...(items.log.owner === viewerId && { marks: marksFor(game), hour: work.hour }),
     ...(items.census.owner === viewerId && { rate: work.rate })
   };
 }

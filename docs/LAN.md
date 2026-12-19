@@ -53,6 +53,8 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Leave the TV in c
 
 **Shared table.** Take one clue and one tool on each phone. Each object has one holder. Tap **Table** to swap a held item for a free one or **Return** to set it down. Ask a holder for an occupied item, or offer yours to a player with a free hand. The other person has 20 seconds to accept. Read and pin the loose references so the group can use them. All six letters can be opened on any phone at dawn.
 
+In **The Porter’s Appeal**, pass the gate log after lighting just one mark. Only the current reader sees the revealed passage until they pin it. Balance a chest and tap **Pin weighing** to share a signed slip. Any clerk can compare the evidence and sign the appeal before the fourth finding. The group can skip it without affecting the escape.
+
 A phone that stops checking in returns its items automatically after 30 seconds during active play. Pauses and story panels give everyone time to read. The TV host can recall an item from **Host** without removing the player. Shared readings and pinned notes survive a return. During the escape, pick up the route pencil, signal lamp or provision scales to work on the corresponding objective.
 
 **Classic mode.** The opening needs a Gate report and a Wax report. Each group picks two envelopes from the TV. At the ledgers, use **Take desk** to work an instrument. You can read any other ledger without claiming it. The fifth and sixth phones suggest two different Archive puzzles, which anyone can try until the escape ends. At the cipher, swipe a drum up or down or tap its arrows. The TV shows who last moved each ring. You can tackle the beacon, route and provisions in any order.

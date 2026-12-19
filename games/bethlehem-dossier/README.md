@@ -27,6 +27,18 @@ Each phone has room for one clue and one tool. Pick up a free object, tap **Tabl
 3. **Decode and leave.** Pick up a cipher ring, set it, and pass it on or swap to the next. The settings stay put. The route pencil, signal lamp and provision scales each control a different part of the escape.
 4. **Read the letters.** All six letters are available to every phone. Read marks are local to that phone and clear on reload.
 
+### The Porter’s Appeal
+
+A guard has stopped two porters at the south gate. Anyone can open the petition at the top of the table, even with empty hands. It closes when the group logs its fourth finding.
+
+- Take the gate log and oil lamp. Slide the lamp toward a mark or tap the mark to read one passage. Pass the log and keep the lamp. The next reader can pin the revealed passage without lighting it again.
+- Take the caravan manifest and scales. Balance a chest and choose **Pin weighing** to sign a slip for the table. If you return the scales, you can still pin saved readings from the manifest.
+- Open **The Porter’s Appeal**. Compare signed weighings with the pinned customs rule, choose whom to release and which chest to inspect, then sign. You can try again without a strike. A successful appeal leaves a note with the letters at dawn.
+
+The appeal is optional. You can finish the whole case solo and skip it on any watch.
+
+### Rejoining the table
+
 Sleeping phones give up their items after 30 seconds without a check-in during active play. **Host → Recall → Return to table** frees one immediately. Reloading restores the current hand. A reset keeps the mode, clears the notes and moves to the next watch. In larger groups, rotate readers during the two-slip opening and the four-ring cipher. The 16-seat limit is a technical capacity. First-time pacing on physical phones still needs playtesting.
 
 ## Classic mode
@@ -58,6 +70,6 @@ node --test tests/browser/bethlehem-dossier.browser.test.mjs
 SOFA_DOSSIER_FULL_TABLE=1 node --test tests/browser/bethlehem-table.browser.test.mjs
 ```
 
-The browser tests use Playwright Chromium for classic journeys and shared sessions on one, two, eight and optionally sixteen phones. See the [release guide](../../docs/LOCAL_RELEASE.md) for generating the served copies and portable archive.
+The browser tests use Playwright Chromium for classic journeys and shared sessions on one, two and eight phones. The full table flag adds four, twelve and sixteen phones. See the [release guide](../../docs/LOCAL_RELEASE.md) for generating the served copies and portable archive.
 
 [Original puzzle design notes](docs/CRITIQUE_AND_MECHANICS.md) contain spoilers.

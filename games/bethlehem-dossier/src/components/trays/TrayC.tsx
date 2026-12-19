@@ -3,6 +3,7 @@ import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
+import { LampFold } from "./LampFold";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
 
@@ -99,8 +100,7 @@ export function WitnessAccount({ book, desk }: Pick<Props, "book" | "desk">) {
 }
 
 export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
-  const [lampOpen, setLampPinned] = useState(false);
-  const lampPinned = desk ? !!desk.work?.lit : lampOpen;
+  const [lampPinned, setLampPinned] = useState(false);
   const [lampPos, setLampPos] = useState<{ x: number; y: number } | null>(null);
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
   const [markedHora, setMarkedHora] = useState<number | null>(desk?.work?.hour ?? null);
@@ -123,6 +123,7 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
 
   return (
     <div className="space-y-4">
+      {desk && <LampFold desk={desk} guidedMode={guidedMode} />}
       <div className="folio-sheet p-4 font-serif">
         {desk ? (
           <>
@@ -230,28 +231,27 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
         <PinNote desk={desk} note="tallow" />
       </div>
 
-      {/* Oil-Lamp Marginalia */}
-      {(!desk || desk.paired || lampPinned) && (
+      {/* Classic desks can inspect either margin freely. */}
+      {!desk && (
       <div className="desk-plate p-3.5 text-[#EFE3C8]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-xl font-bold leading-tight">
             <AnimatedFlameBadge />
             Faded ink
           </h3>
-          {(!desk || !lampPinned) && <button
+          <button
             type="button"
             onClick={() => {
               sfx.play("click");
               setLampPos(null);
-              if (desk) desk.send({ type: "TABLE_LIGHT" });
-              else setLampPinned((v) => !v);
+              setLampPinned((v) => !v);
             }}
             aria-pressed={lampPinned}
             aria-label={lampPinned ? "Dim Lamp" : "Pin Lamp Open"}
             className="brass-btn min-h-11 px-2.5 py-1"
           >
             {lampPinned ? "Dim lamp" : "Pin lamp open"}
-          </button>}
+          </button>
         </div>
 
         <div
@@ -262,9 +262,9 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
             if (event.pointerType === "mouse") setLampPos(null);
           }}
           onPointerCancel={() => setLampPos(null)}
-          className={`relative mt-2 touch-pan-y overflow-hidden py-2 select-none ${desk && !lampPinned ? "min-h-44" : ""}`}
+          className="relative mt-2 touch-pan-y overflow-hidden py-2 select-none"
         >
-          {(!desk || lampPinned || lampPos) && <div
+          <div
             className="space-y-3 font-serif text-base leading-snug text-[#F3E8CE] transition-opacity duration-150"
             style={
               lampPinned
@@ -286,7 +286,7 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               <strong>4 minas</strong>, except <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
               If gross minus net exceeds the standard tare, the chest has a false bottom.
             </p>
-          </div>}
+          </div>
 
           {!lampPinned && lampPos && (
             <div
@@ -325,10 +325,6 @@ export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
             </div>
           )}
         </div>
-        {desk && lampPinned && <div className="flex flex-wrap justify-between gap-x-3">
-          <PinNote desk={desk} note="lodging" />
-          <PinNote desk={desk} note="customs" />
-        </div>}
       </div>
       )}
 

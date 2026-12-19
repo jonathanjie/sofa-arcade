@@ -652,7 +652,7 @@ test('Shared table lets a single phone investigate all three watches, read the a
     take('log', 'clue');
     assert.throws(() => note('customs', 'log'));
     take('lamp', 'tool');
-    actWith({ type: 'TABLE_LIGHT' }, 'log', 'lamp');
+    for (const mark of ['customs', 'lodging']) actWith({ type: 'TABLE_LIGHT', mark }, 'log', 'lamp');
     for (const name of ['customs','lodging','tallow']) note(name, 'log');
     actWith({ type: 'TABLE_HOUR', hour: expected.ledgers.C[1] }, 'log', 'lamp');
     assert.equal(actWith(pin('C', ...expected.ledgers.C), 'log', 'lamp').ok, true);
@@ -665,6 +665,14 @@ test('Shared table lets a single phone investigate all three watches, read the a
     assert.deepEqual(t.state.attempts, {});
     actWith({ type: 'TABLE_WEIGH', chest, weight: expected.ledgers.D[1] }, 'manifest', 'scales');
     assert.equal(actWith(pin('D', ...expected.ledgers.D), 'manifest', 'scales').ok, true);
+    // On the first watch take up the appeal after filing D. The next two
+    // watches skip it entirely and must still reach the same ending.
+    if (watch === 0) {
+      actWith({ type: 'TABLE_SHARE_WEIGHT', chest }, 'manifest');
+      actWith({ type: 'TABLE_WEIGH', chest: 'CHEST-1', weight: 24 }, 'manifest', 'scales');
+      actWith({ type: 'TABLE_SHARE_WEIGHT', chest: 'CHEST-1' }, 'manifest');
+      t.send('p1', { type: 'TABLE_APPEAL', release: 'CHEST-1', detain: chest });
+    }
     take('census', 'clue');
     take('abacus', 'tool');
     actWith({ type: 'TABLE_RATE', rate: expected.ledgers.A[1] }, 'census', 'abacus');
@@ -689,6 +697,8 @@ test('Shared table lets a single phone investigate all three watches, read the a
     take('provisions', 'tool');
     assert.equal(actWith(expected.seal, 'provisions').ok, true);
     assert.equal(t.state.game.phase, 'DEBRIEF_HISTORICITY');
+    const dawn = engine.project(t.state, { role: 'player', playerId: 'p1' }).game;
+    assert.equal(dawn.tableWork.appeal?.by, watch === 0 ? 'Clerk p1' : undefined);
     t.host('RESET_ROOM', { matchId: 'solo-' + watch });
     assert.equal(t.state.game.table.rulesVersion, 'table-1');
     assert.equal(t.state.game.escapeState.watch, (watch + 1) % 3);

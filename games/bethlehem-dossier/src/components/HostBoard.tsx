@@ -17,6 +17,7 @@ import { JudeaEscapeMapSvg } from "./art/JudeaEscapeMapSvg";
 import { WaxSeal } from "./art/Packet";
 import { ArchiveCrestSvg, HistoricityMedallion, UiActionIcon } from "./art/PhoneAssets";
 import { useWatch } from "../lib/useWatch";
+import { porterFor } from "../lib/porters";
 import { sfx } from "../lib/sfx";
 import { SoundFolio } from "./SoundFolio";
 import { getAudio, previewMovement, setCue, type Movement, type MusicCue } from "../lib/soundtrack";
@@ -74,6 +75,7 @@ export interface PinToast {
   title: string;
   subtitle: string;
   tray?: TrayId;
+  appeal?: boolean;
 }
 
 // Compute announcements only on a new host snapshot. Reopening a saved case
@@ -94,6 +96,15 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
   }
   if (!previous.act1Solved && next.act1Solved) {
     return { title: "DISPATCH LOGGED", subtitle: `Verified by ${next.act1PinnedBy ?? "Clerk"}` };
+  }
+  const appeal = next.tableWork?.appeal;
+  if (next.phase === "ACT_2_DOSSIER" && appeal && !previous.tableWork?.appeal) {
+    sfx.play("stamp");
+    return {
+      title: `${porterFor(appeal.release)} at the south gate`,
+      subtitle: "“Do you smell that? The first loaves are out.”",
+      appeal: true
+    };
   }
   for (const tray of ["A", "B", "C", "D"] as const) {
     const pin = next.pinnedFindings[tray];
@@ -140,11 +151,12 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   const cue: MusicCue = state.phase === "DEBRIEF_HISTORICITY" && state.storySlide ? "crossing"
     : state.paused && state.phase !== "DEBRIEF_HISTORICITY" ? "silent" : cueForPhase(state.phase);
   const findings = Object.keys(state.pinnedFindings).length;
+  const released = state.table ? Boolean(state.tableWork?.appeal) : undefined;
   const lastPhase = useRef(state.phase);
   useEffect(() => {
     if (preview) previewMovement(preview);
-    else setCue(cue, findings, ending?.road);
-  }, [preview, cue, findings, ending?.road]);
+    else setCue(cue, findings, ending?.road, released);
+  }, [preview, cue, findings, ending?.road, released]);
   useEffect(() => () => setCue("silent"), []);
   // Play the punctuation once, without replaying it on a saved-game reload.
   useEffect(() => {
@@ -180,7 +192,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         return;
       }
       if (panel || !(e.target instanceof HTMLElement) || e.target.closest("input,select,textarea,[contenteditable]")) return;
-      const interactive = e.target.closest("button,a,[role=button]");
+      const interactive = e.target.closest("button,a,summary,[role=button]");
       let action: HostAction;
       if (state.storySlide) {
         if (e.key === "ArrowRight" || (e.key === "Enter" && !interactive)) action = "STORY_NEXT";
@@ -524,7 +536,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
               </div>
             )}
 
-            {state.phase === "ACT_2_DOSSIER" && <LedgerBoard state={state} justPinned={pinToast?.tray} />}
+            {state.phase === "ACT_2_DOSSIER" && <LedgerBoard state={state} justPinned={pinToast?.tray} justCleared={pinToast?.appeal} />}
 
             {state.phase === "TWIST_CIPHER" && <CipherPress state={state} />}
 
@@ -692,7 +704,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
       </main>
 
       {!state.storySlide && (
-        <footer className="relative z-10 bg-[#060C16]/85 px-7 py-2 text-center">
+        <footer className={`relative z-10 bg-[#060C16]/85 px-7 py-2 text-center ${
+          shared && state.phase === "ACT_2_DOSSIER" ? "grid min-h-[69px] items-center" : ""
+        }`}>
           {pinToast ? (
             <p role="status" className="text-lg">
               <strong className="text-[#F6C573]">{pinToast.title}</strong> · {pinToast.subtitle}

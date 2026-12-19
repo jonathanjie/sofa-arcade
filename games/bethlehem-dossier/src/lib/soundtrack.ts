@@ -267,12 +267,12 @@ const lantern: Measure[] = [
   ["dm", [D4, 0, 2.4]]
 ];
 
-type LedgerNote = Note & { after: number };
+type LedgerNote = Note & { after: number | "appeal" };
 function ledgerPhrase(phrase: Measure[], voice: "lute" | "flute" | "low", level = 1) {
   return phrase.map(([chord, ...line], i) => {
     const [root, low, high, top] = harmony[chord];
     const notes: LedgerNote[] = [];
-    const write = (after: number, instrument: Instrument, pitch: number, beat: number, duration: number, gain: number) =>
+    const write = (after: LedgerNote["after"], instrument: Instrument, pitch: number, beat: number, duration: number, gain: number) =>
       notes.push({ after, instrument, pitch, beat, duration, level: gain * level });
     const wind = voice === "flute";
     const rest = i % 4 === 3;
@@ -299,6 +299,11 @@ function ledgerPhrase(phrase: Measure[], voice: "lute" | "flute" | "low", level 
     write(3, "frame", D2, 0, .58, .112);
     if (i % 2 === 0) write(3, "frame", A2, 1.51, .35, .069);
     else if (!rest) write(3, "frame", A2, 2.51, .34, .053);
+    // The porter answers the opening leap. Lift two lute strings an octave
+    // and let a small bell settle on the current chord's inner voice.
+    write("appeal", "lute", low + 12, 0, 1.33, .059);
+    write("appeal", "lute", top + 12, .51, 1.53, .046);
+    write("appeal", "bell", high + 12, 1.5, 1.42, .029);
     return notes.sort((a, b) => a.beat - b.beat);
   });
 }
@@ -316,9 +321,15 @@ const ledgerPages = [
 // Keep one score identity as the table files evidence. The shared clock
 // reads the new parts when it schedules its next bar, without a restart.
 let findings = 0;
+let appealOpen = false;
+let answerPending = false;
 const ledgers = {
   ...scoreFor("Ink by Lamplight", ledgerPages),
-  eventsForBar: (index: number) => ledgerPages[index].filter(note => note.after <= findings)
+  eventsForBar(index: number) {
+    const answer = answerPending;
+    answerPending = false;
+    return ledgerPages[index].filter(note => note.after === "appeal" ? answer : note.after <= findings);
+  }
 };
 
 // Each road leaves a different sound at the crossing. Keep the second
@@ -467,6 +478,11 @@ export const movements = (Object.keys(scenes) as Movement[]).map(cue => ({
 let audio: ArcadeAudio;
 export const getAudio = () => audio;
 
+function musicAudible() {
+  const { music, unlocked, volume } = audio.getSettings();
+  return music && unlocked && volume > 0 && !document.hidden;
+}
+
 export function bindAudio(arcade: ArcadeAudio, mode: "host" | "join") {
   audio = arcade;
   audio.setContext({ role: mode === "host" ? "host" : "player", view: "waiting" });
@@ -475,17 +491,31 @@ export function bindAudio(arcade: ArcadeAudio, mode: "host" | "join") {
   const unlock = () => {
     if (mode === "host" || audio.getSettings().effects) void audio.unlock();
   };
+  // A mute or background tab can stop the clock before the next downbeat.
+  const dropSilentAnswer = () => {
+    if (answerPending && !musicAudible()) answerPending = false;
+  };
+  const unsubscribe = audio.subscribe(dropSilentAnswer);
+  document.addEventListener("visibilitychange", dropSilentAnswer);
   window.addEventListener("pointerdown", unlock, { once: true });
   window.addEventListener("keydown", unlock, { once: true });
   return () => {
+    unsubscribe();
+    document.removeEventListener("visibilitychange", dropSilentAnswer);
+    appealOpen = answerPending = false;
     window.removeEventListener("pointerdown", unlock);
     window.removeEventListener("keydown", unlock);
     audio.setContext({ view: "waiting" });
   };
 }
 
-export function setCue(cue: MusicCue, pins = 0, road?: Road) {
+export function setCue(cue: MusicCue, pins = 0, road?: Road, released?: boolean) {
   findings = pins;
+  // Only a live change from an open appeal deserves a reply. A saved verdict,
+  // a resumed game and subsequent findings must never replay the phrase.
+  if (cue !== "ledgers" || !released) answerPending = false;
+  else if (appealOpen) answerPending = musicAudible();
+  appealOpen = cue === "ledgers" && released === false;
   if (cue !== "silent") audio.setScore("bethlehem-dossier", cue === "crossing" && road ? crossings[road] : scores[cue]);
   audio.setContext({ view: cue === "silent" ? "waiting" : "game" });
 }
@@ -494,6 +524,7 @@ export function setCue(cue: MusicCue, pins = 0, road?: Road) {
 // Starting a case after auditioning the opening should start at bar one.
 export function previewMovement(cue: Movement) {
   findings = 2;
+  appealOpen = answerPending = false;
   const score = scores[cue];
   audio.setScore("bethlehem-dossier", { ...score, SCORE: { ...score.SCORE } });
   audio.setContext({ view: "game" });

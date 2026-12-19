@@ -6,19 +6,27 @@ export const NOTE_LABELS = {
   witness: "Amos’s account", customs: "Customs rule", lodging: "Lodging rule", tallow: "Baker’s hour"
 } as const;
 export type NoteId = keyof typeof NOTE_LABELS;
+export type LampMark = "customs" | "lodging";
+export type Weighing = { id: string; seal: string; category: string; net: number; gross: number; by: string };
 export interface TableWork {
+  /** Older saved games lit both margins at once. */
   lit?: boolean;
+  marks?: Partial<Record<LampMark, string>>;
   rate?: number;
   hour?: number;
   measured: Record<string, number>;
   notes: Partial<Record<NoteId, { by: string; text: string }>>;
+  weighings?: Record<string, Weighing>;
+  appeal?: { release: string; detain: string; by: string };
 }
 
 export type WorkAction =
-  | { type: "TABLE_LIGHT" }
+  | { type: "TABLE_LIGHT"; mark: LampMark }
   | { type: "TABLE_RATE"; rate: number }
   | { type: "TABLE_HOUR"; hour: number }
   | { type: "TABLE_WEIGH"; chest: string; weight: number }
+  | { type: "TABLE_SHARE_WEIGHT"; chest: string }
+  | { type: "TABLE_APPEAL"; release: string; detain: string }
   | { type: "TABLE_NOTE"; note: NoteId };
 
 export const PAIRS: Record<TrayId, [ItemId, ItemId]> = {
@@ -42,6 +50,7 @@ export function requiredItems(command: Interaction): ItemId[] {
     case "PROJECT_BEARING": case "STEP_ASTROLABE": case "SET_ASTROLABE_ROTATION": return PAIRS.B;
     case "TABLE_HOUR": case "TABLE_LIGHT": return PAIRS.C;
     case "TABLE_WEIGH": return PAIRS.D;
+    case "TABLE_SHARE_WEIGHT": return ["manifest"];
     case "TURN_RING": return [("ring" + command.ring) as ItemId];
     case "PREVIEW_ESCAPE_PATH": case "SUBMIT_ESCAPE_PATH": return ["pencil"];
     case "SUBMIT_MAGI": return ["signal"];

@@ -94,6 +94,8 @@ function requiredItems(command) {
       return PAIRS.C;
     case "TABLE_WEIGH":
       return PAIRS.D;
+    case "TABLE_SHARE_WEIGHT":
+      return ["manifest"];
     case "TURN_RING":
       return ["ring" + command.ring];
     case "PREVIEW_ESCAPE_PATH":
@@ -307,10 +309,13 @@ var HISTORICITY_CARDS = [
 ];
 
 // games/bethlehem-dossier/shared/casebook.ts
+function chestAllowance(category) {
+  return category === "Gold" ? 6 : 4;
+}
 function manifest(weights, falseBottom) {
   return CARAVAN_CHESTS.map((chest, i) => {
     const net = weights[i];
-    const tare = chest.category === "Gold" ? 6 : 4;
+    const tare = chestAllowance(chest.category);
     return { ...chest, net, gross: net + tare + (i + 1 === falseBottom ? 2 : 0), seal: chest.category[0] + "-" + net };
   });
 }
@@ -567,7 +572,7 @@ function materialFor(game, viewer) {
 
 // games/bethlehem-dossier/shared/validation.ts
 function suspect(book) {
-  return book.chests.find((c) => c.category !== "Gold" && c.gross - c.net === 6);
+  return book.chests.find((c) => c.gross - c.net > chestAllowance(c.category));
 }
 function findingsFor(book) {
   const family = book.census.find((row) => row.trade === "Carpenter" && row.origin === "Nazareth" && row.zone.startsWith("Zone S") && row.arrears === 24 / book.rate + " Tyrian Shekels");
@@ -1472,7 +1477,15 @@ function applyTableAction(game, actor, action, now) {
 
 // games/bethlehem-dossier/shared/tableEvidence.ts
 function isWork(action) {
-  return ["TABLE_NOTE", "TABLE_RATE", "TABLE_LIGHT", "TABLE_HOUR", "TABLE_WEIGH"].includes(action.type);
+  return [
+    "TABLE_NOTE",
+    "TABLE_RATE",
+    "TABLE_LIGHT",
+    "TABLE_HOUR",
+    "TABLE_WEIGH",
+    "TABLE_SHARE_WEIGHT",
+    "TABLE_APPEAL"
+  ].includes(action.type);
 }
 function hasHands(game, actor, action) {
   const table = game.table;
@@ -1509,20 +1522,27 @@ function excerpt(game, note) {
 function invalid() {
   throw Object.assign(new Error("invalid_action"), { code: "invalid_action" });
 }
+function marksFor(game) {
+  const work = game.tableWork;
+  return work.lit ? { customs: excerpt(game, "customs"), lodging: excerpt(game, "lodging") } : work.marks;
+}
 function recordWork(game, actor, action) {
   if (!game.table || !game.tableWork || game.phase !== "ACT_2_DOSSIER") invalid();
   const work = { ...game.tableWork };
-  const table = { ...game.table, items: { ...game.table.items } };
+  const by = game.players[actor].name;
   switch (action.type) {
     case "TABLE_NOTE": {
       const { note } = action;
-      if (work.notes[note] || (note === "customs" || note === "lodging") && !work.lit) invalid();
-      work.notes = { ...work.notes, [note]: { text: excerpt(game, note), by: game.players[actor].name } };
-      return { ...game, tableWork: work };
+      if (work.notes[note] || (note === "customs" || note === "lodging") && !marksFor(game)?.[note]) invalid();
+      work.notes = { ...work.notes, [note]: { text: excerpt(game, note), by } };
+      return { state: { ...game, tableWork: work } };
     }
-    case "TABLE_LIGHT":
-      work.lit = true;
+    case "TABLE_LIGHT": {
+      const { mark } = action;
+      if (marksFor(game)?.[mark]) return { state: game };
+      work.marks = { ...work.marks, [mark]: excerpt(game, mark) };
       break;
+    }
     case "TABLE_RATE":
       work.rate = action.rate;
       break;
@@ -1535,11 +1555,34 @@ function recordWork(game, actor, action) {
       work.measured = { ...work.measured, [chest.id]: chest.gross };
       break;
     }
+    case "TABLE_SHARE_WEIGHT": {
+      const chest = evidenceFor(game).chests.find((c) => c.id === action.chest);
+      if (!chest || work.measured[chest.id] !== chest.gross || work.weighings?.[chest.id]) invalid();
+      const { id, seal, category, net, gross } = chest;
+      work.weighings = { ...work.weighings, [id]: { id, seal, category, net, gross, by } };
+      return { state: { ...game, tableWork: work } };
+    }
+    case "TABLE_APPEAL": {
+      const { release, detain } = action;
+      const a = work.weighings?.[release], b = work.weighings?.[detain];
+      if (work.appeal || !work.notes.customs || !a || !b || release === detain) invalid();
+      const tare = a.gross - a.net;
+      if (tare !== b.gross - b.net || tare > chestAllowance(a.category) || tare <= chestAllowance(b.category)) {
+        return { state: game, feedback: {
+          playerId: actor,
+          ok: false,
+          message: "Subtract the cargo from each weighing. The empty weights must match, and only one may exceed its allowance."
+        } };
+      }
+      work.appeal = { release, detain, by };
+      return { state: { ...game, tableWork: work } };
+    }
   }
+  const table = { ...game.table, items: { ...game.table.items } };
   const source = requiredItems(action)[0];
   const item = table.items[source];
   table.items[source] = { ...item, workRev: item.workRev + 1 };
-  return { ...game, table, tableWork: work };
+  return { state: { ...game, table, tableWork: work } };
 }
 function recordedReading(game, action) {
   const work = game.tableWork;
@@ -1559,8 +1602,10 @@ function projectWork(game, viewerId) {
   const work = game.tableWork;
   return {
     notes: work.notes,
+    ...work.weighings && { weighings: work.weighings },
+    ...work.appeal && { appeal: work.appeal },
     measured: items.manifest.owner === viewerId ? work.measured : {},
-    ...items.log.owner === viewerId && { lit: work.lit, hour: work.hour },
+    ...items.log.owner === viewerId && { marks: marksFor(game), hour: work.hour },
     ...items.census.owner === viewerId && { rate: work.rate }
   };
 }
@@ -1588,6 +1633,11 @@ function text(value, max) {
 function tray(value) {
   check2(value === "A" || value === "B" || value === "C" || value === "D");
   return value;
+}
+function chestId(value) {
+  const id = text(value, 12);
+  check2(CARAVAN_CHESTS.some((chest) => chest.id === id));
+  return id;
 }
 var hostActions = [
   "TOGGLE_TABLE",
@@ -1634,13 +1684,21 @@ function normalizeAction(raw) {
       check2(typeof raw.note === "string" && Object.hasOwn(NOTE_LABELS, raw.note));
       return finish({ type, note: raw.note });
     case "TABLE_LIGHT":
-      return finish({ type });
+      check2(raw.mark === "customs" || raw.mark === "lodging");
+      return finish({ type, mark: raw.mark });
     case "TABLE_RATE":
       return finish({ type, rate: integer(raw.rate, 1, 12) });
     case "TABLE_HOUR":
       return finish({ type, hour: integer(raw.hour, 1, 12) });
     case "TABLE_WEIGH":
-      return finish({ type, chest: text(raw.chest, 12), weight: integer(raw.weight, 1, 100) });
+      return finish({ type, chest: chestId(raw.chest), weight: integer(raw.weight, 1, 100) });
+    case "TABLE_SHARE_WEIGHT":
+      return finish({ type, chest: chestId(raw.chest) });
+    case "TABLE_APPEAL": {
+      const release = chestId(raw.release), detain = chestId(raw.detain);
+      check2(release !== detain);
+      return finish({ type, release, detain });
+    }
     case "HOST_COMMAND":
       check2(hostActions.includes(raw.action));
       return finish({ type, action: raw.action });
@@ -1881,6 +1939,7 @@ function canRebaseAction(state, actor, action) {
       }
     }
     if (!hasHands(state.game, actor, action)) return false;
+    if (action.type === "TABLE_APPEAL") return !state.game.tableWork?.appeal;
     if (isWork(action) || action.type === "PREVIEW_ESCAPE_PATH") return true;
   }
   if (action.type === "CLAIM_TRAY") return state.game.trayOwners[action.tray] === null;
@@ -1936,7 +1995,8 @@ function apply(state, actor, action, { now, matchId }) {
     return { state: { ...state, game: { ...state.game, table } } };
   }
   if (isWork(message)) {
-    return { state: { ...state, game: recordWork(state.game, actor, message) } };
+    const { state: game2, feedback: feedback2 } = recordWork(state.game, actor, message);
+    return { state: game2 === state.game ? state : { ...state, game: game2 }, feedback: feedback2 };
   }
   const key = message.type === "SUBMIT_ACT1" ? message.slip : message.type === "PIN_FINDING" ? message.tray : message.type === "RESTORE_RECORD" ? message.record : message.type === "SUBMIT_TWIST" ? "cipher" : message.type === "SUBMIT_MAGI" ? "magi" : message.type === "SUBMIT_GIFT_SEAL" ? "seal" : message.type === "SUBMIT_ESCAPE_PATH" ? "route" : null;
   const attempts = { ...state.attempts };

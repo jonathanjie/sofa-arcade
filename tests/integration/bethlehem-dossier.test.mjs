@@ -195,6 +195,80 @@ test('Dossier shared table keeps seat 16 through renewal, pause and restart, the
   assert.equal((await read(restarted)).state.game.table.items.gate.owner, null);
 });
 
+test('Dossier preserves a half-read log and only one concurrent appeal across a LAN restart', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sofa-appeal-'));
+  const databasePath = join(dir, 'rooms.sqlite');
+  const { host, route, live, seat, act, watch, close, initial } = await openDesk(t, databasePath);
+  let resumed;
+  t.after(async () => {
+    await resumed?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await act('host', initial, hostCommand('TOGGLE_TABLE'));
+  await seat('Ada');
+  await seat('Grace');
+  let room = await seat('Noor');
+  for (const action of ['START_GAME', 'STORY_DISMISS', 'ADVANCE_PHASE', 'STORY_DISMISS']) {
+    room = await act('host', room, hostCommand(action));
+  }
+  const tv = watch('host'), observer = watch('p3');
+  const ref = id => ({ id, gen: room.state.game.table.items[id].gen });
+  for (const [actor, id, slot] of [
+    ['p1', 'log', 'clue'], ['p1', 'lamp', 'tool'], ['p2', 'manifest', 'clue'], ['p2', 'scales', 'tool']
+  ]) {
+    room = await act(actor, room, {
+      type: 'TABLE_TAKE', ref: ref(id), destSlotRev: room.state.game.table.slots[actor][slot]
+    });
+  }
+  room = await act('p1', room, { type: 'TABLE_LIGHT', mark: 'customs', hands: [ref('log'), ref('lamp')] });
+  const { marks } = room.state.game.tableWork;
+  assert.deepEqual(Object.keys(marks), ['customs']);
+  for (const [chest, weight] of [['CHEST-1', 24], ['CHEST-5', 19]]) {
+    room = await act('p2', room, { type: 'TABLE_WEIGH', chest, weight, hands: [ref('manifest'), ref('scales')] });
+  }
+  for (const read of [tv, observer]) {
+    const { tableWork } = await read(room.revision);
+    assert.equal(tableWork.marks, undefined);
+    assert.deepEqual(tableWork.measured, {});
+    assert.equal(tableWork.weighings, undefined);
+  }
+  room = await act('p1', room, { type: 'TABLE_NOTE', note: 'customs', hands: [ref('log')] });
+  for (const chest of ['CHEST-1', 'CHEST-5']) {
+    room = await act('p2', room, { type: 'TABLE_SHARE_WEIGHT', chest, hands: [ref('manifest')] });
+  }
+  const verdict = { type: 'TABLE_APPEAL', release: 'CHEST-1', detain: 'CHEST-5' };
+  room = await act('p3', room, { type: verdict.type, release: verdict.detain, detain: verdict.release });
+  assert.equal(room.feedback.ok, false);
+  assert.equal(room.feedback.playerId, 'p3');
+  const actors = ['p2', 'p3'];
+  const orders = actors.map(() => packet(room, verdict));
+  const race = await Promise.all(orders.map((order, i) => submit(host, live, actors[i], order)));
+  assert.deepEqual(race.map(r => r.status).sort(), [200, 409]);
+  const i = race.findIndex(r => r.status === 200);
+  assert.equal(race[1 - i].value.code, 'stale_revision');
+  const won = race[i].value;
+  assert.equal(won.revision, room.revision + 1);
+  const expected = { release: verdict.release, detain: verdict.detain, by: room.state.game.players[actors[i]].name };
+  for (const read of [tv, observer]) {
+    const { tableWork } = await read(won.revision);
+    assert.equal(tableWork.notes.customs.text, marks.customs);
+    assert.deepEqual(tableWork.weighings, room.state.game.tableWork.weighings);
+    assert.deepEqual(tableWork.appeal, expected);
+  }
+
+  await close();
+  resumed = await startFixtureServer({ databasePath });
+  const log = await request(resumed, route, { token: live.tokens.p1 });
+  assert.deepEqual(log.value.state.game.tableWork.marks, marks);
+  const retry = await submit(resumed, live, actors[i], orders[i]);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.value.revision, won.revision);
+  assert.equal(retry.value.state.game.tableWork.marks, undefined);
+  assert.deepEqual(retry.value.state.game.tableWork.appeal, expected);
+  const changed = { ...orders[i], action: { ...orders[i].action, release: 'CHEST-4' } };
+  assert.equal((await submit(resumed, live, actors[i], changed)).value.code, 'action_id_reused');
+});
+
 test('Dossier pushes shared progress and keeps retry feedback private across a restart and reset', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'sofa-dossier-'));
   const databasePath = join(dir, 'rooms.sqlite');

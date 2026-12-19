@@ -5,6 +5,7 @@ import { STORY_DECKS } from "../../shared/puzzleData";
 import { escortRoad } from "../../shared/patrols";
 import { DeskDialog } from "./DeskDialog";
 import { DawnCrossing } from "./art/DawnCrossing";
+import { porterFor } from "../lib/porters";
 import { WaxSeal } from "./art/Packet";
 import { passes, roadStory } from "../lib/roads";
 import { sfx } from "../lib/sfx";
@@ -150,6 +151,14 @@ export function LetterPacket({ crossing, state, name }: Omit<LetterProps, "seat"
           })}
         </ul>
       </div>
+      {state.tableWork?.appeal && (
+        <aside data-porter-letter className="folio-sheet mx-2 mt-5 rotate-[-1deg] px-5 py-4">
+          <h3 className="border-b border-[#77482b]/40 pb-1 text-lg font-bold text-[#84281a]">Tucked into the binding</h3>
+          <p className="mt-2 text-lg italic leading-snug">I heard the bolt slide back just as the bread came out of the oven.
+            I bought two loaves. The second one is yours, under the cloth by the well.</p>
+          <p className="mt-2 text-right text-base">— {porterFor(state.tableWork.appeal.release)}, at the south gate</p>
+        </aside>
+      )}
       {current && <LetterPage crossing={crossing} name={name} {...current} close={() => setReading(null)} />}
     </section>
   );

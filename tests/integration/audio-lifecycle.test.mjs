@@ -238,6 +238,52 @@ test('the six Dossier cues share a pulse, play complete loops and keep music off
       assert.ok(note.level > 0 && note.level < .3 && note.pitch > 0 && note.pitch < 128);
     }
   }
+
+  // A live appeal gets one musical reply in the next scheduled measure.
+  // Rejoining with a verdict, muting, pausing or leaving cancels any reply.
+  const shared = (released, count = 3) => setCue('ledgers', count, undefined, released);
+  const ordinary = index => ledger.eventsForBar(index).length;
+  shared(true);
+  context.currentTime += duration;
+  tick();
+  assert.deepEqual(played.at(-1), ['Ink by Lamplight', 4, ordinary(4)], 'no reload fanfare');
+  const before = context.oscillators.length;
+  const expected = ordinary(5);
+  shared(false, 2);
+  shared(true, 2);
+  shared(true, 3);
+  assert.equal(context.oscillators.length, before, 'no mid-bar notes');
+  assert.deepEqual([...env.intervals], [tick], 'the appeal uses the existing clock');
+  context.currentTime += duration;
+  tick();
+  assert.deepEqual(played.at(-1), ['Ink by Lamplight', 5, expected + 3]);
+  shared(true);
+  context.currentTime += duration;
+  tick();
+  assert.deepEqual(played.at(-1), ['Ink by Lamplight', 6, ordinary(6)], 'only once');
+  for (const interrupt of ['pause', 'mute', 'volume', 'switch', 'hidden']) {
+    const event = played.length;
+    shared(false);
+    shared(true);
+    if (interrupt === 'pause') setCue('silent');
+    if (interrupt === 'switch') setCue('twist');
+    if (interrupt === 'mute') audio.setMusic(false);
+    if (interrupt === 'volume') audio.setVolume(0);
+    if (interrupt === 'hidden') {
+      env.document.hidden = true;
+      env.document.dispatchEvent(new Event('visibilitychange'));
+      env.document.hidden = false;
+      env.document.dispatchEvent(new Event('visibilitychange'));
+    }
+    await Promise.resolve();
+    shared(true);
+    audio.setMusic(true);
+    audio.setVolume(.45);
+    context.currentTime += duration;
+    for (const next of env.intervals) next();
+    assert.ok(played.length > event);
+    for (const [, index, count] of played.slice(event)) assert.equal(count, ordinary(index), interrupt);
+  }
   const variants = new Set();
   for (const road of ['wadi', 'coast', 'well']) {
     setCue('crossing', 4, road);

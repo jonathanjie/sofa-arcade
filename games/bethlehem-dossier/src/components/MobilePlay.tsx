@@ -34,6 +34,7 @@ interface Props {
   state: RoomState;
   playerId: string;
   send: Send;
+  error?: string;
 }
 
 const TRAYS: TrayId[] = ["A", "B", "C", "D"];
@@ -61,7 +62,7 @@ const SlidePreview: React.FC<{ src: string; alt: string; onZoom?: () => void }> 
   );
 };
 
-export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
+export const MobilePlay: React.FC<Props> = ({ state, playerId, send, error }) => {
   const book = evidenceFor(state);
   const displayName = state.players[playerId]?.name ?? "Clerk";
   const seat = state.players[playerId]?.seatIndex ?? 0;
@@ -379,7 +380,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             )}
 
             {state.phase === "ACT_2_DOSSIER" && state.table && (
-              <SharedTable state={state} playerId={playerId} send={send} guidedMode={guidedMode} />
+              <SharedTable error={error} state={state} playerId={playerId} send={send} guidedMode={guidedMode} />
             )}
 
             {state.phase === "ACT_2_DOSSIER" && !state.table && (

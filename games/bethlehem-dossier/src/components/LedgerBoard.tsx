@@ -1,6 +1,7 @@
 import type { RoomState, TrayId } from "../../shared/types";
 import { TABLE_ITEMS } from "../../shared/tableTypes";
-import { PAIRS } from "../../shared/tableWork";
+import { PAIRS, type TableWork, type Weighing } from "../../shared/tableWork";
+import { porterFor } from "../lib/porters";
 import { BrassAstrolabe, LedgerTool, RecordSeal } from "./art/LedgerTools";
 import { holderName } from "./TableBoard";
 
@@ -23,7 +24,7 @@ const entries = {
   }
 };
 
-type Props = { state: RoomState; justPinned?: TrayId };
+type Props = { state: RoomState; justPinned?: TrayId; justCleared?: boolean };
 
 const questions = {
   A: "Which household?",
@@ -79,6 +80,55 @@ function TableLeaf({ state, justPinned, tools }: Props & { tools?: boolean }) {
   );
 }
 
+function Receipt({ slip }: { slip?: Weighing }) {
+  if (!slip) return <p className="ledger-blank">Awaiting a weighing</p>;
+  return (
+    <article className="folio-sheet ledger-receipt" data-tv-weighing={slip.id}>
+      <h4>{porterFor(slip.id)} · {slip.seal}</h4>
+      <p>{slip.gross} gross · {slip.net} net</p>
+      <div>{slip.category} · <bdi title={slip.by}>{slip.by}</bdi></div>
+    </article>
+  );
+}
+
+function AppealMargin({ work, justCleared }: { work: TableWork; justCleared?: boolean }) {
+  const { notes, appeal, weighings = {} } = work;
+  const rule = notes.customs;
+  // Show the two most recent public slips in posting order, never a hint
+  // about a matching pair. Freeze the evidence cited in the accepted appeal.
+  const pair = appeal ? [weighings[appeal.release], weighings[appeal.detain]]
+    : Object.values(weighings).slice(-2);
+  return (
+    <section className="ledger-appeal" aria-label="The Porter’s Appeal" aria-live="polite">
+      {appeal ? (
+        <div className="ledger-verdict" data-appeal-verdict>
+          <RecordSeal fresh={!!justCleared} />
+          <div className="min-w-0">
+            <h3>{porterFor(appeal.release)} walks free</h3>
+            <p>Inspect {porterFor(appeal.detain)}’s chest</p>
+            <bdi title={appeal.by}>Appeal by {appeal.by}</bdi>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <h3>The Porter’s Appeal <em>Optional</em></h3>
+          <p>“Our empty chests weighed the same. Can you clear one of us?”</p>
+        </div>
+      )}
+      {rule ? (
+        <div className="ledger-rule" data-tv-customs>
+          <h4>Customs rule <bdi title={rule.by}>{rule.by}</bdi></h4>
+          <p>{rule.text}</p>
+        </div>
+      ) : <p className="ledger-blank">Pin the customs passage from the gate log.</p>}
+      {pair.length ? <>
+        <Receipt slip={pair[0]} />
+        <Receipt slip={pair[1]} />
+      </> : <p className="ledger-blank ledger-await">Share two weighings from the manifest.<br />Anyone can make the case on a phone.</p>}
+    </section>
+  );
+}
+
 function Entry({ tray, state, justPinned }: Props & { tray: TrayId }) {
   const pin = state.pinnedFindings[tray];
   const owner = state.trayOwners[tray];
@@ -109,18 +159,18 @@ function Entry({ tray, state, justPinned }: Props & { tray: TrayId }) {
   );
 }
 
-export function LedgerBoard({ state, justPinned }: Props) {
+export function LedgerBoard({ state, justPinned, justCleared }: Props) {
   const { shelter, cache } = state.archive ?? {};
   const records = [shelter && `Shelter by ${shelter}`, cache && `Cache by ${cache}`].filter(Boolean);
   const sealed = Object.keys(state.pinnedFindings).length;
   const sighting = state.projectedBearingDeg;
   return (
-    <section className={state.table ? "chancery-ledger mx-auto w-full max-w-[170dvh]" : "chancery-ledger"}>
+    <section className={state.table ? "chancery-ledger shared-ledger mx-auto w-full max-w-[170dvh]" : "chancery-ledger"}>
       <style>{styles}</style>
       <div className="ledger-heading">
         <div>
           <h2>The four ledgers</h2>
-          <p>{state.table ? `${sealed} of 4 sealed. Share a slip or try a ledger with its tool.` : sealed
+          <p>{state.table ? `${sealed} of 4 sealed. Pair a ledger with its tool.` : sealed
             ? `${sealed} of 4 sealed. Read your clues aloud before you change desks.`
             : "Take a desk on your phone. Read your clues aloud."}</p>
         </div>
@@ -149,6 +199,7 @@ export function LedgerBoard({ state, justPinned }: Props) {
           </>}
         </div>
       </div>
+      {state.table && state.tableWork && <AppealMargin work={state.tableWork} justCleared={justCleared} />}
     </section>
   );
 }
@@ -372,6 +423,70 @@ const styles = `
   font-weight: 600;
   color: var(--mahogany);
 }
+.ledger-appeal {
+  display: grid;
+  grid-template-columns: 28fr 36fr 17fr 17fr;
+  align-items: center;
+  gap: 1.4cqw;
+  margin: 0 1.2cqw;
+  font-size: clamp(16px, 1.52cqw, 22px);
+  line-height: 1.13;
+  color: #ffefd2;
+}
+.ledger-appeal > * { min-width: 0; }
+.ledger-appeal h3 {
+  font-weight: 700;
+  font-size: 1.26em;
+  color: var(--gilt);
+  margin-bottom: .15em;
+}
+.ledger-appeal em { font-size: .74em; font-weight: 400; margin-left: .25em; }
+.ledger-appeal bdi {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: italic;
+  font-weight: 400;
+}
+.ledger-blank, .ledger-rule {
+  border-left: 1px solid #edc07966;
+  padding-left: 1.5cqw;
+}
+.ledger-blank { font-style: italic; color: #ebd6b2; }
+.ledger-await { grid-column: span 2; }
+.ledger-rule h4 { display: flex; gap: .65em; white-space: nowrap; font-weight: 700; color: var(--gilt); }
+.ledger-rule bdi { color: #ebd6b2; }
+.ledger-receipt {
+  padding: .35em .8em .2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transform: rotate(-1deg);
+  box-shadow: 0 2px #af8855, 0 4px 8px #01071585;
+}
+.ledger-receipt + .ledger-receipt { transform: rotate(1deg); }
+.ledger-receipt h4 { font-size: 1.08em; font-weight: 700; color: var(--mahogany); }
+.ledger-receipt div {
+  display: flex;
+  justify-content: center;
+  gap: .25em;
+  white-space: nowrap;
+  border-top: 1px dotted #925f33;
+  color: #653c25;
+}
+.ledger-verdict { display: flex; align-items: center; gap: 1cqw; }
+.ledger-verdict .ledger-seal { position: static; flex: none; width: 5cqw; }
+.ledger-verdict bdi { color: #ebd6b2; }
+@container (min-width: 820px) {
+  .shared-ledger .ledger-heading { padding-bottom: .9cqw; }
+  .shared-ledger .ledger-heading > div:first-child { display: flex; align-items: baseline; gap: 1.3cqw; }
+  .shared-ledger .ledger-heading h2 { font-size: max(24px, 2.96cqw); }
+  .shared-ledger .ledger-heading p { font-size: max(16px, 1.63cqw); }
+  .shared-ledger .ledger-references { margin-bottom: .75cqw; }
+  .shared-ledger .ledger-pages { min-height: min(31cqw, 43vh); }
+  .shared-ledger .ledger-line .ledger-figure { flex-basis: 15%; }
+  .shared-ledger .ledger-dial { width: 98%; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .ledger-seal.fresh { animation: ledger-press .45s cubic-bezier(.28,.85,.24,1.19) both; }
   .ledger-rete { transition: transform .28s ease-out; transform-origin: 0 0; }
@@ -388,6 +503,9 @@ const styles = `
   40%, 100% { transform: rotate(-7deg) scaleY(1.06) }
 }
 @keyframes ledger-pulse { to { opacity: .3; } }
+@container (max-width: 819px) {
+  .ledger-appeal { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 1em; }
+}
 @container (max-width: 880px) {
   .ledger-references { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .6em; }
   .ledger-references h3 { grid-column: 1 / -1; }
@@ -402,6 +520,9 @@ const styles = `
   .ledger-engraving { width: 100%; }
 }
 @container (max-width: 640px) {
+  .ledger-appeal { grid-template-columns: minmax(0,1fr); }
+  .ledger-await { grid-column: auto; }
+  .ledger-verdict .ledger-seal { width: 15cqw; }
   .ledger-references { grid-template-columns: minmax(0, 1fr); padding: 1em 0; }
   .ledger-leaf { margin-inline: 1em; }
   .ledger-heading { display: block; }

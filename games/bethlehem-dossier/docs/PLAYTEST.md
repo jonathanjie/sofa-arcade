@@ -4,7 +4,7 @@ This pass uses the local Sofa Arcade server and separate Chromium sessions for t
 
 ## Shared table beta
 
-Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` for the 16-seat case. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
+Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` to include 4, 12 and 16 seats. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
 
 | Simulated phones | Scenarios exercised |
 | --- | --- |
@@ -18,6 +18,14 @@ Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.t
 Video review covered the TV alongside a solo run and a two-phone handoff. Check the phone’s first visible choice after signing at the bottom of a page. Keep the current notes in view when the board is at 1280 × 720, including during overtime. Compare the cipher positions on both screens after each turn. Use actual device timings to judge latency.
 
 A cold burst of phone joins exposed missing modules and opening art. The QR link now loads only the phone interface and its shared services. The LAN server staggers batches of join pages and reclaims completed HTTP asset connections at capacity. Test another simultaneous QR scan on actual Wi-Fi. Watch for downtime during Gate and Wax, confusion over who needs to accept a handoff, and any reader waiting through all four cipher rings.
+
+### The Porter’s Appeal
+
+The four-phone rehearsal puts a lamp and gate log in one pair of hands. Slide toward a mark, pass the log alone and reload the recipient’s phone. The other fold should remain unread. Pin the customs rule without the lamp. While the first two clerks trade the log, a third signs weighings. The fourth opens the petition without holding an object.
+
+Keep the petition open while slips arrive. Compare loaded and declared weights. Try an incorrect pairing, then sign a correct one. Only the submitting phone should receive the correction. The TV credits the successful appeal. Listen for a brief answer in the next bar of *Ink by Lamplight*. Reopening the case must not repeat it. The six letters at dawn should still be intact, with a separate note from the porter.
+
+The [table tests](../table.test.mjs) check both verdict directions for all 15 chest pairs on each watch. The [LAN tests](../../../tests/integration/bethlehem-dossier.test.mjs) cover simultaneous signatures, retry receipts and a saved appeal after restarting the host. On the next live playtest, note whether an empty-handed player can explain the decision and whether the appeal reveals the answer to Ledger D too soon.
 
 ## Classic mode
 
@@ -50,8 +58,9 @@ From the repository root, install the locked dependencies and Playwright Chromiu
 
 ```sh
 npm run build:dossier
-node --test games/bethlehem-dossier/engine.test.mjs tests/integration/bethlehem-dossier.test.mjs
+node --test games/bethlehem-dossier/*.test.mjs tests/integration/bethlehem-dossier.test.mjs tests/integration/audio-lifecycle.test.mjs
 node --test tests/browser/bethlehem-dossier.browser.test.mjs
+SOFA_DOSSIER_FULL_TABLE=1 node --test tests/browser/bethlehem-table.browser.test.mjs
 ```
 
 The browser suite plays The Star Reader with two and six seats, plus The Linen Thread and The Clay Sparrow with two seats each. The TVs are 1440 × 900 and 1280 × 720. Phone viewports range from 320 to 412 pixels wide in that suite. The separate recorded run includes a 430-pixel phone. The engine suite covers three watches. For each watch the ten possible routes yield one clear path. Without a guide, mist permits three, two and two paths respectively. Both archive passes together make all three roads available on every watch. The opening reports, evidence at all four desks and both archive answers vary by watch. The story follows the same family, with details specific to each watch.

@@ -103,6 +103,155 @@ async function log(phone, code, ledger) {
   if (ledger !== 'D') await phone.locator(`[data-logged="${ledger}"]`).first().waitFor();
 }
 
+async function pass(from, to, id) {
+  await item(to, 'ask', id).tap();
+  await item(from, 'accept', id).tap();
+  await item(to, 'return', id).waitFor();
+  await item(from, 'return', id).waitFor({ state: 'detached' });
+}
+
+async function putDown(phone, id) {
+  const control = item(phone, 'return', id);
+  await control.tap();
+  await control.waitFor({ state: 'detached' });
+}
+
+// Drive the touch stack as well as the alternative tap and keyboard paths.
+async function sweepLamp(phone) {
+  const lamp = phone.locator('[data-lamp]');
+  await lamp.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const { x, y, width, height } = await lamp.boundingBox();
+  const cdp = await phone.context().newCDPSession(phone);
+  try {
+    // Model a 450 ms sweep and a 150 ms hold at the knot. Dispatching
+    // these at CPU speed triggers Chromium's post-fling tap suppression.
+    const end = Date.now() / 1000;
+    for (const dx of [0, .25, .5, .75, 1]) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: dx === 0 ? 'touchStart' : 'touchMove', timestamp: end - .6 + dx * .45,
+        touchPoints: [{ x: x + width * (.5 + dx), y: y + height / 2 }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: end, touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
+}
+
+// Pass the partly read page, leaving the lamp behind. The recipient must
+// be able to publish the first passage but not to read the other fold.
+async function readCustoms(tv, gate, reader, sweep = false) {
+  const customs = phone => phone.locator('button[data-note="customs"]');
+  if (sweep) await sweepLamp(gate);
+  else await gate.locator('[data-mark="customs"]').tap();
+  await customs(gate).waitFor();
+  if (gate === reader) {
+    await putDown(gate, 'lamp');
+  } else {
+    assert.equal(await reader.getByText(/Empty cedar chests/).count(), 0);
+    await pass(gate, reader, 'log');
+    assert.equal(await gate.getByText(/Empty cedar chests/).count(), 0);
+    assert.equal(await customs(gate).count(), 0);
+  }
+  await reader.reload();
+  await item(reader, 'return', 'log').waitFor();
+  await customs(reader).waitFor();
+  assert.equal(await item(reader, 'return', 'lamp').count(), 0);
+  assert.equal(await reader.locator('button[data-note="lodging"]').count(), 0);
+  assert.equal(await reader.getByText(/The upper inn filled at sunset/).count(), 0);
+  assert.equal(await tv.locator('[data-tv-customs]').count(), 0);
+  assert.equal(await tv.getByText(/Empty cedar chests/).count(), 0);
+  await customs(reader).tap();
+  await tv.locator('[data-tv-customs]').waitFor();
+  if (gate === reader) await take(gate, 'lamp');
+  else await pass(reader, gate, 'log');
+  await gate.locator('button[data-note="customs"]:disabled').waitFor();
+  await gate.locator('[data-mark="lodging"]').press('Enter');
+  await gate.locator('button[data-note="lodging"]').waitFor();
+}
+
+async function signWeighings(tv, manifest, all = false) {
+  for (let i = 0; i < 3; i++) await button(manifest, /crack wax seal/i).tap();
+  // Both have six minas left after subtracting cargo. Only the first
+  // chest carries gold. A private balance must not appear on the TV.
+  const weights = {
+    'CHEST-1': ['+2m', '+2m'], 'CHEST-5': ['−1m'],
+    ...all && {
+      'CHEST-2': ['−2m'], 'CHEST-3': ['−5m'],
+      'CHEST-4': ['+2m'], 'CHEST-6': ['−1m'],
+    },
+  };
+  for (const [id, last] of Object.entries(weights)) {
+    await button(manifest, 'Weigh ' + id).tap();
+    for (const mass of ['+10m', '+10m', ...last]) await button(manifest, mass).tap();
+    const share = `button[data-share-weight="${id}"]`;
+    const slip = tv.locator(`[data-tv-weighing="${id}"]`);
+    await manifest.locator(share + ':enabled').waitFor();
+    assert.equal(await slip.count(), 0);
+    if (all && id === 'CHEST-3') {
+      // A new balance experiment cannot change a previously recorded reading.
+      await button(manifest, '+2m').tap();
+      assert.match(await manifest.locator(share).innerText(), /15m/);
+    }
+    await manifest.locator(share).tap();
+    await manifest.locator(share + ':disabled').waitFor();
+    await slip.waitFor();
+    if (all && id === 'CHEST-5') {
+      // Filing D early must leave the balance available for the other slips.
+      await log(manifest, 'F-13', 'D');
+      await manifest.locator('[data-logged="D"]').first().waitFor();
+    }
+  }
+}
+
+// Playwright counts off-screen dialog contents as visible. Check both
+// viewport and paper boundaries before an interaction can auto-scroll.
+async function inView(control) {
+  await control.waitFor();
+  assert.ok(await control.evaluate(el => {
+    const outer = el.closest('dialog').getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return box.top >= Math.max(outer.top, 0) && box.bottom <= Math.min(outer.bottom, innerHeight);
+  }), 'feedback is clipped by the dialog');
+}
+
+async function appeal({ tv, phones }, advocate) {
+  // No exclusive object is required to make the deduction, even solo.
+  assert.equal(await advocate.locator('button[data-action="return"]').count(), 0);
+  await advocate.locator('[data-open-appeal]').tap();
+  const dialog = advocate.getByRole('dialog');
+  const release = dialog.locator('select[data-appeal-release]');
+  const detain = dialog.locator('select[data-appeal-detain]');
+  const sign = dialog.locator('[data-submit-appeal]');
+  if (phones.length === 4) {
+    await dialog.locator('tbody tr').nth(5).waitFor();
+    assert.ok(await dialog.evaluate(el => el.scrollHeight > el.clientHeight), 'exercise a long petition');
+    await release.selectOption('CHEST-5');
+    await detain.selectOption('CHEST-5');
+    assert.ok(await sign.isDisabled());
+    await detain.selectOption('CHEST-1');
+    await sign.tap();
+    await inView(dialog.locator('.appeal-error'));
+    assert.equal(await tv.locator('[data-appeal-verdict]').count(), 0);
+    assert.equal(await phones[0].getByText(await dialog.locator('.appeal-error').innerText()).count(), 0);
+  }
+  await release.selectOption('CHEST-1');
+  await detain.selectOption('CHEST-5');
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'appeal overflows its paper');
+  await sign.tap();
+  const decision = dialog.locator('[data-appeal-verdict]');
+  await inView(decision);
+  assert.ok(await decision.evaluate(el => el === document.activeElement), 'verdict should take focus');
+  assert.match(await decision.innerText(), /Neri/);
+  const verdict = tv.locator('[data-appeal-verdict]');
+  await verdict.waitFor();
+  assert.match(await verdict.innerText(), /Neri/);
+  assert.match(await verdict.innerText(), /Levi/);
+  await checkLayout(tv, phones);
+  await advocate.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+}
+
 test('one shared phone can complete both reports, all four instruments, drums, crossing and letters', { timeout: 100_000 }, async t => {
   const table = await openTable(t, 1);
   const { phones: [phone] } = table;
@@ -125,7 +274,8 @@ test('one shared phone can complete both reports, all four instruments, drums, c
 // The same actions must work end to end with a single reader and a
 // full register. On a full table four readers already hold the ledgers
 // and must get the tools from four other phones with their consent.
-async function finishCase({ tv, phones }) {
+async function finishCase(table) {
+  const { tv, phones } = table;
   const solo = phones.length === 1;
   const at = index => phones[solo ? 0 : index];
   async function pair(reader, page, tool, owner) {
@@ -133,9 +283,7 @@ async function finishCase({ tv, phones }) {
       await take(reader, page);
       await take(reader, tool);
     } else {
-      await item(reader, 'ask', tool).tap();
-      await item(owner, 'accept', tool).tap();
-      await item(reader, 'return', tool).waitFor();
+      await pass(owner, reader, tool);
     }
   }
   const [census, chart, gate, manifest] = [at(0), at(1), phones.at(-1), at(2)];
@@ -152,13 +300,17 @@ async function finishCase({ tv, phones }) {
   }
   await log(chart, 'B-31', 'B');
   await pair(gate, 'log', 'lamp', at(6));
-  await button(gate, /pin lamp open/i).tap();
+  await readCustoms(tv, gate, at(6));
   await button(gate, 'Mark Hora VIII').tap();
   await log(gate, 'CAVE-06', 'C');
   await pair(manifest, 'manifest', 'scales', at(5));
-  for (let i = 0; i < 3; i++) await button(manifest, /crack wax seal/i).tap();
-  await button(manifest, 'Weigh CHEST-5').tap();
-  for (const mass of ['+10m', '+10m', '−1m']) await button(manifest, mass).tap();
+  await signWeighings(tv, manifest);
+  if (solo) {
+    await putDown(manifest, 'manifest');
+    await putDown(manifest, 'scales');
+  }
+  await appeal(table, at(5));
+  if (solo) await pair(manifest, 'manifest', 'scales');
   await log(manifest, 'F-13', 'D');
   await skip(tv);
 
@@ -202,6 +354,7 @@ async function finishCase({ tv, phones }) {
     const packet = button(participant, /^Open letter from/);
     await packet.first().waitFor();
     assert.equal(await packet.count(), 6);
+    await participant.locator('[data-porter-letter]').getByText(/Neri/).waitFor();
   }
   const letters = button(reader, /^Open letter from/);
   for (const letter of await letters.all()) {
@@ -238,10 +391,15 @@ test('a request needs consent and handing back the lamp keeps the work', { timeo
   await item(eli, 'offer', 'lamp').tap();
   await button(eli, 'Offer to Mira').tap();
   await item(mira, 'accept', 'lamp').tap();
-  await button(mira, /pin lamp open/i).tap();
-  await mira.locator('button[data-note="customs"]').tap();
-  await eli.getByText(/Empty cedar chests/).waitFor();
-  await tv.getByText(/Customs rule/).first().waitFor();
+  await readCustoms(tv, mira, eli);
+  await eli.getByText('Shared notes · 2').tap();
+  await eli.getByText(/Empty cedar chests/).first().waitFor();
+  await take(eli, 'manifest');
+  await take(eli, 'scales');
+  await signWeighings(tv, eli);
+  await putDown(eli, 'manifest');
+  await putDown(eli, 'scales');
+  await appeal(table, eli);
   await button(mira, 'Mark Hora VIII').tap();
   await item(eli, 'ask', 'lamp').tap();
   await item(mira, 'accept', 'lamp').tap();
@@ -316,11 +474,34 @@ async function checkLargeTable(t, size) {
       phone.locator(`button[data-note="${slips[i]}"]`).tap()));
     await holders[0].getByText('Shared notes · 4').waitFor();
     await finishCase(table);
+  } else {
+    await Promise.all([pass(holders[6], holders[7], 'lamp'), pass(holders[5], holders[2], 'scales')]);
+    await Promise.all([readCustoms(tv, holders[7], holders[6]), signWeighings(tv, holders[2])]);
+    await appeal(table, holders[5]);
   }
 }
 
+test('four phones can investigate in parallel and clear a porter from the shared evidence', {
+  timeout: 80_000, skip: process.env.SOFA_DOSSIER_FULL_TABLE !== '1',
+}, async t => {
+  const table = await openTable(t, 4);
+  await openLedgers(table);
+  const { tv, phones: [gate, reader, manifest, advocate] } = table;
+  await Promise.all([take(gate, 'log'), take(manifest, 'manifest')]);
+  await Promise.all([take(gate, 'lamp'), take(manifest, 'scales')]);
+  await advocate.setViewportSize({ width: 320, height: 568 });
+  await Promise.all([readCustoms(tv, gate, reader, true), signWeighings(tv, manifest, true)]);
+  await appeal(table, advocate);
+});
+
 test('eight phones can divide the ledgers and tools after a seventh-seat reload', { timeout: 90_000 }, async t => {
   await checkLargeTable(t, 8);
+});
+
+test('twelve phones can fill every ledger, tool and loose slip and then hear the appeal', {
+  timeout: 120_000, skip: process.env.SOFA_DOSSIER_FULL_TABLE !== '1',
+}, async t => {
+  await checkLargeTable(t, 12);
 });
 
 test('sixteen phones can split evidence, pass every instrument, and finish the case after reloading', {

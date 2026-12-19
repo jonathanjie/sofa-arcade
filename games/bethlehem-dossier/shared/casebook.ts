@@ -1,12 +1,16 @@
 import { ACT1_DISPATCHES, CARAVAN_CHESTS, CENSUS_ROWS, GATE_LOG_ROWS, MAGI_ROADS } from "./puzzleData";
 import type { RoomState, TrayId, Watch } from "./types";
 
+export function chestAllowance(category: string) {
+  return category === "Gold" ? 6 : 4;
+}
+
 // The same manifest supplies the balance, the relief sacks and the border
 // papers. A seal identifies its cargo by initial and declared net weight.
 function manifest(weights: [number, number, number, number, number, number], falseBottom: number) {
   return CARAVAN_CHESTS.map((chest, i) => {
     const net = weights[i];
-    const tare = chest.category === "Gold" ? 6 : 4;
+    const tare = chestAllowance(chest.category);
     return { ...chest, net, gross: net + tare + (i + 1 === falseBottom ? 2 : 0), seal: chest.category[0] + "-" + net };
   });
 }

@@ -4,7 +4,8 @@ import type { PinnedFinding } from "../../../shared/types";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
-import { GiftChestIcon } from "../art/PhoneAssets";
+import { porterFor } from "../../lib/porters";
+import { UiActionIcon, GiftChestIcon } from "../art/PhoneAssets";
 
 interface Props {
   desk?: LedgerDesk;
@@ -220,6 +221,21 @@ export function SilverTariff({ book, guidedMode, desk }: Pick<Props, "book" | "g
   );
 }
 
+function ShareWeight({ desk, chest }: { desk: LedgerDesk; chest: Casebook["chests"][number] }) {
+  const recorded = desk.work?.measured[chest.id];
+  if (recorded === undefined) return null;
+  const saved = desk.work?.weighings?.[chest.id];
+  return (
+    <button type="button" className="table-pin pb-1 text-[#edca88]"
+      data-share-weight={chest.id} disabled={!!saved}
+      onClick={() => desk.send({ type: "TABLE_SHARE_WEIGHT", chest: chest.id })}>
+      <UiActionIcon name={saved ? "verifiedStamp" : "pinTack"} className="size-5 shrink-0" />
+      <span>{saved ? <>{chest.seal} · {recorded}m pinned by <bdi>{saved.by}</bdi></>
+        : <>Pin weighing · {chest.seal} · {recorded}m</>}</span>
+    </button>
+  );
+}
+
 export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
@@ -233,10 +249,13 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
   const pans = useRef<HTMLDivElement>(null);
   const chestButton = useRef<HTMLButtonElement>(null);
   const editable = !readOnly && !solved;
+  // Filing D settles the escort seal. A clerk may still gather evidence
+  // for the separate appeal while the other ledgers are open.
+  const canWeigh = editable || !!desk?.paired;
   const recordedChest = book.chests.find(c => c.seal === finding?.code);
   const recordedGross = finding?.evidence ?? recordedChest?.gross;
-  const activeChest = editable ? book.chests.find(c => c.id === weighedId) : recordedChest;
-  const counterWeight = recordedGross ?? weights;
+  const activeChest = canWeigh ? book.chests.find(c => c.id === weighedId) : recordedChest;
+  const counterWeight = canWeigh ? weights : recordedGross ?? weights;
 
   const selectedChest = book.chests.find(c => c.seal === selectedSeal);
   const selectedGross = selectedChest ? measuredGross[selectedChest.id] ?? null : null;
@@ -310,44 +329,51 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
       <div className="desk-plate p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight">{desk && !desk.paired ? "Caravan chests" : "Quartermaster’s balance"}</h3>
         <p className="mt-2 text-base leading-snug text-[#EFE3C8]">
-          {solved ? finding?.label : desk && !desk.paired ? "The manifest lists declared net weights. Take the scales to weigh each chest." : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
+          {solved && !desk ? finding?.label : desk && !desk.paired ? "The manifest lists declared net weights. Take the scales to weigh each chest." : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
         </p>
+        {desk && !desk.work?.appeal && <p className="mt-2 text-base italic leading-snug text-[#edca88]">
+          Pin two weighings for the porter before the fourth finding.
+        </p>}
         <div className="mt-3 divide-y divide-[#d5b068]/25">
           {book.chests.map((c) => {
             const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly && !desk ? undefined : measuredGross[c.id];
             const tare = knownGross !== undefined ? knownGross - c.net : null;
             return (
-              <button
-                key={c.id}
-                ref={activeChest?.id === c.id ? chestButton : null}
-                type="button"
-                aria-label={`Weigh ${c.id}`}
-                aria-pressed={activeChest?.id === c.id}
-                aria-describedby={`manifest-${c.id}`}
-                disabled={!editable}
-                onClick={() => selectChest(c.id)}
-                className={`block w-full touch-manipulation py-3 text-left transition ${
-                  activeChest?.id === c.id
-                    ? "bg-[#d5b068]/10 shadow-[inset_3px_0_#dfb471]"
-                    : "hover:bg-[#d5b068]/5"
-                }`}
-              >
-                <div id={`manifest-${c.id}`} className="flex items-center gap-2.5 px-2">
-                  <GiftChestIcon category={c.category} className="size-9 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between text-[15px] leading-snug text-[#e5bf7c] tabular-nums">
-                      <span>{c.id}</span>
-                      <span>{c.seal}</span>
+              <div key={c.id}>
+                <button
+                  ref={activeChest?.id === c.id ? chestButton : null}
+                  type="button"
+                  aria-label={`Weigh ${c.id}`}
+                  aria-pressed={activeChest?.id === c.id}
+                  aria-describedby={`manifest-${c.id}`}
+                  disabled={!canWeigh}
+                  onClick={() => selectChest(c.id)}
+                  className={`block w-full touch-manipulation py-3 text-left transition ${
+                    activeChest?.id === c.id
+                      ? "bg-[#d5b068]/10 shadow-[inset_3px_0_#dfb471]"
+                      : "hover:bg-[#d5b068]/5"
+                  }`}
+                >
+                  <div id={`manifest-${c.id}`} className="flex items-center gap-2.5 px-2">
+                    <GiftChestIcon category={c.category} className="size-9 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex justify-between text-[15px] leading-snug text-[#e5bf7c] tabular-nums">
+                        <span>{c.id}{desk && " · " + porterFor(c.id)}</span>
+                        <span>{c.seal}</span>
+                      </div>
+                      <p className="text-base font-bold leading-tight text-[#F3E8CE]">{c.gift}</p>
+                      <dl className="mt-1 flex flex-wrap justify-between gap-x-2 text-sm leading-tight text-[#dfcfb2] tabular-nums">
+                        <div className="flex gap-1"><dt>Net</dt><dd>{c.net}m</dd></div>
+                        <div className="flex gap-1"><dt>Gross</dt><dd>{knownGross !== undefined ? `${knownGross}m` : "—"}</dd></div>
+                        <div className="flex gap-1"><dt>Tare</dt><dd>{tare !== null ? `${tare}m` : "—"}</dd></div>
+                      </dl>
                     </div>
-                    <p className="text-base font-bold leading-tight text-[#F3E8CE]">{c.gift}</p>
-                    <dl className="mt-1 flex flex-wrap justify-between gap-x-2 text-sm leading-tight text-[#dfcfb2] tabular-nums">
-                      <div className="flex gap-1"><dt>Net</dt><dd>{c.net}m</dd></div>
-                      <div className="flex gap-1"><dt>Gross</dt><dd>{knownGross !== undefined ? `${knownGross}m` : "—"}</dd></div>
-                      <div className="flex gap-1"><dt>Tare</dt><dd>{tare !== null ? `${tare}m` : "—"}</dd></div>
-                    </dl>
                   </div>
-                </div>
-              </button>
+                </button>
+                {desk && (!desk.paired || c.id !== activeChest?.id) && (
+                  <ShareWeight desk={desk} chest={c} />
+                )}
+              </div>
             );
           })}
         </div>
@@ -378,7 +404,7 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
               isBalanced={isBalanced}
             />
 
-            {editable && (
+            {canWeigh && (
               <div className="mt-2 grid grid-cols-4 gap-2">
                 {COUNTERWEIGHT_STEPS.map((w) => (
                   <button
@@ -406,6 +432,11 @@ export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
                   }}>
                   Chests ↑
                 </button>
+              </div>
+            )}
+            {desk && (
+              <div className="min-h-12">
+                <ShareWeight desk={desk} chest={activeChest} />
               </div>
             )}
           </div>

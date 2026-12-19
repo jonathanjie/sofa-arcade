@@ -1,6 +1,6 @@
 import { materialFor } from "./projection";
 import { createInitialState, reduceRoomMessage } from "./gameEngine";
-import { ACT1_DISPATCHES, assignedSlip, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
+import { ACT1_DISPATCHES, assignedSlip, CARAVAN_CHESTS, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
 import { cipherFor, nextWatch } from "./casebook";
 import type { ClientMessage, HostAction, RoomState, TrayId, Slip, RecordId } from "./types";
 
@@ -55,6 +55,12 @@ function tray(value: unknown) {
   return value;
 }
 
+function chestId(value: unknown) {
+  const id = text(value, 12);
+  check(CARAVAN_CHESTS.some(chest => chest.id === id));
+  return id;
+}
+
 const hostActions: readonly HostAction[] = [
   "TOGGLE_TABLE", "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
   "COURIER_BURST_IN", "TOGGLE_FOG", "ADVANCE_PHASE", "RESET_ROOM", "STORY_NEXT",
@@ -88,10 +94,18 @@ function normalizeAction(raw: Record<string, unknown>): Action {
     case "TABLE_NOTE":
       check(typeof raw.note === "string" && Object.hasOwn(NOTE_LABELS, raw.note));
       return finish({ type, note: raw.note as NoteId });
-    case "TABLE_LIGHT": return finish({ type });
+    case "TABLE_LIGHT":
+      check(raw.mark === "customs" || raw.mark === "lodging");
+      return finish({ type, mark: raw.mark });
     case "TABLE_RATE": return finish({ type, rate: integer(raw.rate, 1, 12) });
     case "TABLE_HOUR": return finish({ type, hour: integer(raw.hour, 1, 12) });
-    case "TABLE_WEIGH": return finish({ type, chest: text(raw.chest, 12), weight: integer(raw.weight, 1, 100) });
+    case "TABLE_WEIGH": return finish({ type, chest: chestId(raw.chest), weight: integer(raw.weight, 1, 100) });
+    case "TABLE_SHARE_WEIGHT": return finish({ type, chest: chestId(raw.chest) });
+    case "TABLE_APPEAL": {
+      const release = chestId(raw.release), detain = chestId(raw.detain);
+      check(release !== detain);
+      return finish({ type, release, detain });
+    }
     case "HOST_COMMAND":
       check(hostActions.includes(raw.action as HostAction));
       return finish({ type, action: raw.action as HostAction });
@@ -332,6 +346,7 @@ function canRebaseAction(state: State, actor: string, action: Action) {
       catch { return false; }
     }
     if (!hasHands(state.game, actor, action)) return false;
+    if (action.type === "TABLE_APPEAL") return !state.game.tableWork?.appeal;
     if (isWork(action) || action.type === "PREVIEW_ESCAPE_PATH") return true;
   }
   // Independent desk submissions can race. Never overwrite a new owner, a
@@ -384,7 +399,8 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     return { state: { ...state, game: { ...state.game, table } } };
   }
   if (isWork(message)) {
-    return { state: { ...state, game: recordWork(state.game, actor, message) } };
+    const { state: game, feedback } = recordWork(state.game, actor, message);
+    return { state: game === state.game ? state : { ...state, game }, feedback };
   }
   // Preserve the desk's three-strike cooldown with the match, including on
   // host restart. The room service deduplicates retries before this transition.

@@ -9,6 +9,7 @@ import type { RoomState, TrayId } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
 import { DeskDialog } from "./DeskDialog";
 import { TrayEmblemIcon, UiActionIcon } from "./art/PhoneAssets";
+import { PortersAppeal } from "./PortersAppeal";
 import { SharedNotes } from "./SharedTableNotes";
 import { RidgeSurvey, TrayA } from "./trays/TrayA";
 import { NightWatches, TrayB } from "./trays/TrayB";
@@ -255,19 +256,20 @@ function Catalogue({ state, table, playerId, send, held, guidedMode = true }: Ha
   );
 }
 
-export function ItemTable({ state, playerId, send, children, guidedMode }: Props & { children?: ReactNode }) {
+export function ItemTable({ state, playerId, send, children, guidedMode, petition }: Props & { children?: ReactNode; petition?: ReactNode }) {
   const { table } = state;
   if (!table) return null;
   const held = grantsFor(table, playerId);
   return (
     <div className={children ? "shared-table" : "shared-table table-index"}>
+      {petition}
       <Catalogue key={held.map(g => g.id + g.gen).join("/")} state={state} table={table} playerId={playerId} send={send} held={held} guidedMode={guidedMode} />
       {children}
     </div>
   );
 }
 
-export function SharedTable({ state, playerId, send, guidedMode = true }: Props) {
+export function SharedTable({ state, playerId, send, guidedMode = true, error }: Props & { error?: string }) {
   const { table, pinnedFindings } = state;
   if (!table) return null;
   const tray = heldTray(state, playerId);
@@ -284,7 +286,8 @@ export function SharedTable({ state, playerId, send, guidedMode = true }: Props)
     }
   };
   return (
-    <ItemTable state={state} playerId={playerId} send={send} guidedMode={guidedMode}>
+    <ItemTable state={state} playerId={playerId} send={send} guidedMode={guidedMode}
+      petition={<PortersAppeal state={state} send={send} error={error} guidedMode={guidedMode} />}>
       <SharedNotes state={state} />
       {/* Keep marks in the margins and a cracked wax seal while this clerk
           holds the page, even if someone briefly borrows the instrument. */}
