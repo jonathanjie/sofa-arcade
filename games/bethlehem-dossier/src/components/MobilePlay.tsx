@@ -1,15 +1,9 @@
-import { Inquiries, InquiryIndex } from "./Inquiries";
-import { StarDesk } from "./StarDesk";
-import { WitnessDesk } from "./WitnessDesk";
-import React, { useEffect, useState } from "react";
+import React, { Activity, useEffect, useState } from "react";
 import type { RoomState, RecordId, TrayId } from "../../shared/types";
-import { WatchMark } from "./art/WatchMark";
+import { ClerkLobby } from "./ClerkLobby";
 import { evidenceFor } from "../lib/evidence";
 import { watchPlate } from "../lib/watchNotes";
-import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
-import { RoadDesk } from "./RoadDesk";
-import { PortersAppeal } from "./PortersAppeal";
-import { DispatchDesk } from "./DispatchDesk";
+import { HISTORICITY_CARDS } from "../../shared/puzzleData";
 import type { Feedback, Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
 import { TrayB } from "./trays/TrayB";
@@ -18,8 +12,9 @@ import { TrayD } from "./trays/TrayD";
 import { DispatchReport } from "./DispatchReport";
 import { ArchiveDesk } from "./ArchiveDesk";
 import { crossingFor, isArrival, LetterPacket, OpenLetter, SealedLetter } from "./Crossing";
-import { heldTray, ItemTable, SharedTable } from "./SharedTable";
-import { SharedNotes } from "./SharedTableNotes";
+import { trayFor, SharedTable } from "./SharedTable";
+import { useTableView } from "./useTableView";
+import { Folio, Leaf } from "./Folio";
 import { ArchiveOutcome } from "./ArchiveOutcome";
 import { Act3Mobile } from "./Act3Mobile";
 import { TwistCipher } from "./TwistCipher";
@@ -30,7 +25,6 @@ import { sfx } from "../lib/sfx";
 import { getAudio } from "../lib/soundtrack";
 import {
   ArchiveCrestSvg,
-  DeskStandbySvg,
   HistoricityMedallion,
   TrayEmblemIcon,
   UiActionIcon
@@ -73,13 +67,14 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
   const displayName = state.players[playerId]?.name ?? "Clerk";
   const seat = state.players[playerId]?.seatIndex ?? 0;
   const [selectedTray, setActiveTray] = useState<TrayId | null>(null);
-  const inHand = state.table && heldTray(state, playerId);
+  const view = useTableView(state, playerId);
+  const inHand = trayFor(view.active);
   const slots = state.table?.slots[playerId];
   // Classic desks suggest work by seat. Shared hints follow the object,
   // and are dismissed when its holder changes, even after a fast hand-back.
   const activeTray = state.table ? inHand ?? "A"
     : selectedTray ?? TRAYS.find(id => state.trayOwners[id] === playerId) ?? TRAYS[seat] ?? "A";
-  const hintKey = slots ? `${activeTray}/${slots.clue}/${slots.tool}` : activeTray;
+  const hintKey = slots ? `${activeTray}/${view.signature}` : activeTray;
   const [guidedMode, setGuidedMode] = useState(() => {
     try { return localStorage.getItem("bethlehem_guided") !== "false"; } catch { return true; }
   });
@@ -109,12 +104,12 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
   const isOwner = currentOwnerId === playerId;
   const isOpen = currentOwnerId === null;
   const ownerName = currentOwnerId ? state.players[currentOwnerId]?.name ?? "Clerk" : null;
-  const readOnly = !isOwner;
 
   const canReadArchive = ["ACT_2_DOSSIER", "TWIST_CIPHER", "ACT_3_ESCAPE_MAP"].includes(state.phase);
+  const workspace = React.useRef<HTMLDivElement>(null);
   const archiveCount = Object.keys(state.archive ?? {}).length;
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
+    workspace.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [activeTray, slots?.clue, slots?.tool, state.phase, state.storySlide?.deckId, state.storySlide?.index, state.debriefCardIdx]);
 
   const activeSlide = state.storySlide
@@ -122,15 +117,60 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
     : null;
 
   const note = HISTORICITY_CARDS[state.debriefCardIdx];
-  const slip = !state.table && assignedSlip(state, state.players[playerId]);
-  const showItems = state.table && ["ACT_1_ONBOARDING", "TWIST_CIPHER", "ACT_3_ESCAPE_MAP"].includes(state.phase);
+  const playing = canReadArchive || state.phase === "ACT_1_ONBOARDING";
   const showLockerButton = state.phase === "ACT_3_ESCAPE_MAP";
 
+  const history = state.phase === "DEBRIEF_HISTORICITY" && !activeSlide ? (
+    <article key={note.title} className="folio-sheet panel-reveal p-4" aria-live="polite">
+      <div className="flex items-center gap-3 border-b border-[#613D2D]/25 pb-2">
+        <HistoricityMedallion index={state.debriefCardIdx} className="h-12 w-12 shrink-0" />
+        <h2 className="font-serif text-2xl font-semibold leading-tight text-[#852719]">{note.title}</h2>
+      </div>
+      <p className="mt-3 font-serif text-lg leading-snug">{note.history}</p>
+      <p className="mt-3 border-l-2 border-[#8A2C23] pl-3 font-serif text-lg italic leading-snug">{note.meaning}</p>
+    </article>
+  ) : null;
+
+  const task = (
+    <>
+      {state.phase === "ACT_1_ONBOARDING" && (
+        <DispatchReport packets={view.screen === "packets"} state={state} playerId={playerId} send={send} />
+      )}
+
+      {state.phase === "TWIST_CIPHER" && (
+        <TwistCipher
+          state={state}
+          playerId={playerId}
+          onTurn={(ring, step) => send({ type: "TURN_RING", ring, step })}
+          onSubmit={(phrase) => send({ type: "SUBMIT_TWIST", phrase })}
+        />
+      )}
+
+      {state.phase === "ACT_3_ESCAPE_MAP" && (
+        <Act3Mobile
+          key={slots?.tool}
+          playerId={playerId}
+          seat={seat}
+          state={state}
+          onPreviewPath={(pathNodes) =>
+            send({ type: "PREVIEW_ESCAPE_PATH", pathNodes })
+          }
+          onSubmitMagi={(road, signal) => send({ type: "SUBMIT_MAGI", road, signal })}
+          onSubmitPath={(pathNodes, escort, letter) =>
+            send({ type: "SUBMIT_ESCAPE_PATH", pathNodes, ...(escort && { escort }), ...(letter && { letter }) })
+          }
+          onSubmitGiftSeal={(gold, frankincense, myrrh) =>
+            send({ type: "SUBMIT_GIFT_SEAL", gold, frankincense, myrrh })
+          }
+        />
+      )}
+    </>
+  );
   return (
-    <div className="clerk-desk min-h-screen pb-24 text-[#EFE3C8]">
+    <div className="clerk-desk text-[#EFE3C8]" data-playing={state.phase === "LOBBY" || (playing && !activeSlide) || !!history || (state.table && !!arrival) || undefined}>
       {/* Sticky Minimal Chancery Header */}
       <div className="clerk-bar sticky top-0 z-20">
-        <div className="flex min-h-14 items-center justify-between gap-2 px-3">
+        <div className="clerk-controls flex min-h-14 items-center justify-between gap-2 px-3">
           <div className="relative min-w-0">
             <button
               type="button"
@@ -144,6 +184,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
             >
               <span className="flex max-w-full items-center gap-1 font-serif text-base font-semibold leading-tight">
                 <span className="truncate">{displayName}</span>
+                {state.table && <small className="shrink-0 font-mono text-xs text-[#dfd6c5]">#{seat + 1}</small>}
                 <span className="text-xs text-[#E6B566]" aria-hidden="true">▾</span>
               </span>
               <span className={`font-mono text-sm font-medium leading-tight tabular-nums ${inGraceTime ? "text-red-300" : "text-[#F1BD6D]"}`}>
@@ -152,12 +193,13 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
             </button>
 
             {profileOpen && (
-              <div className="desk-plate absolute left-0 top-full z-40 max-h-[calc(100dvh-4rem)] w-64 space-y-2.5 overflow-y-auto p-3.5 text-xs shadow-2xl">
+              <DeskDialog label="Clerk settings" onClose={() => setProfileOpen(false)}
+                className="desk-plate clerk-settings m-auto max-h-[90dvh] w-[min(90vw,22rem)] space-y-3 overflow-y-auto p-4 font-serif backdrop:bg-[#030915]/75">
                 <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-1.5">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
+                  <span className="text-lg font-semibold text-[#F1BD6D]">
                     Clerk Seat · {state.roomCode}
                   </span>
-                  <button type="button" onClick={() => setProfileOpen(false)} className="font-mono text-[10px] uppercase text-[#DFCFAF]">
+                  <button type="button" onClick={() => setProfileOpen(false)} className="min-h-11 px-1 italic text-[#DFCFAF]">
                     Close
                   </button>
                 </div>
@@ -173,10 +215,12 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                   <input
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
+                    aria-label="Your name"
+                    maxLength={24}
                     placeholder="Your name"
-                    className="min-w-0 flex-1 border border-[#D89B2B]/40 bg-[#060C16] px-2 py-1 font-serif text-xs text-[#F3E8CE]"
+                    className="min-h-11 min-w-0 flex-1 border border-[#D89B2B]/40 bg-[#060C16] px-2 py-1 font-serif text-base text-[#F3E8CE]"
                   />
-                  <button type="submit" className="brass-btn px-2.5 py-1 font-mono text-[10px] font-bold uppercase">
+                  <button type="submit" className="brass-btn min-h-11 px-3 py-1 text-base font-bold">
                     Save
                   </button>
                 </form>
@@ -216,9 +260,9 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                       disabled={!volume} onClick={() => sfx.play("stamp")}>Test sound</button>
                   </div>
                 )}
-                <a href="/?dossier=join" className="block py-2 font-serif text-sm text-[#F3E8CE]">Change case</a>
-                <a href="/#party" className="block py-2 font-serif text-sm text-[#D89B2B]">Back to Sofa Arcade</a>
-              </div>
+                <a href="/?dossier=join" className="block min-h-11 border-t border-[#D89B2B]/25 pt-3 text-[#F3E8CE]">Change case</a>
+                <a href="/#party" className="block min-h-11 py-2 text-[#F1BD6D]">Back to Sofa Arcade</a>
+              </DeskDialog>
             )}
           </div>
 
@@ -270,7 +314,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
               )}
             </div>
           ) : (
-            <span className="shrink-0 font-serif text-lg italic text-[#E3D3B1]">
+            <span className="clerk-act font-serif text-lg italic text-[#E3D3B1]">
               {arrival ? "First light" : activeSlide ? "From the archive" : state.phase === "ACT_1_ONBOARDING" ? "The dispatches"
                 : state.phase === "DEBRIEF_HISTORICITY" ? "Story & history" : "The Bethlehem Dossier"}
             </span>
@@ -293,7 +337,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                     setActiveTray(id);
                     setHintTier(0);
                     setOpenHint(null);
-                    window.scrollTo({ top: 0, behavior: "instant" });
+                    workspace.current?.scrollTo({ top: 0, behavior: "instant" });
                   }}
                 >
                   <span className="flex items-center justify-center gap-1.5 text-base font-bold leading-tight">
@@ -310,12 +354,12 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
       </div>
 
       {/* Main Mobile Workspace */}
-      {paused && <p role="status" className="p-4 text-center text-[#D89B2B]">The TV host has paused the watch.</p>}
-      <div className="mx-auto max-w-lg px-3 py-4 min-[380px]:px-4" inert={paused}>
+      {paused && <p role="status" className="clerk-pause">The TV host has paused the watch.</p>}
+      <div ref={workspace} className="clerk-space" inert={paused}>
         {arrival ? (
           !state.table && <SealedLetter crossing={crossing} state={state} seat={seat} name={displayName} open={openLetter} />
         ) : activeSlide ? (
-          <div className="space-y-3 text-center">
+          <div className="clerk-briefing space-y-3 text-center">
             <div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
               Shared briefing
             </div>
@@ -337,94 +381,21 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
             </p>
           </div>
         ) : null}
-        <div hidden={!!activeSlide}>
-            {state.phase === "LOBBY" && (
-              <div className="pt-3 text-center">
-                <DeskStandbySvg className="mx-auto mb-3 h-auto w-full max-w-[260px]" />
-                <p className="font-serif text-3xl font-semibold text-[#F7E8CC]">
-                  Seated at the Desk
-                </p>
-                <p role="status" className="mt-1 flex items-center justify-center gap-2 font-serif text-lg italic text-[#F1C77B]">
-                  <WatchMark edition={book.edition} className="size-8 shrink-0" />
-                  Watch {book.numeral} · {book.title}
-                </p>
-                {state.table ? (
-                  <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
-                    <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
-                      Two slips, one dispatch
-                    </h2>
-                    <p className="mt-3 text-lg leading-snug">Take the gate watch or the wax standard. Find the two packets that fit your slip.</p>
-                    <p className="mt-3 text-lg leading-snug">{Object.keys(state.players).length === 1
-                      ? "File your report, then take the other slip. Only one packet fits both."
-                      : Object.keys(state.players).length === 2
-                        ? "Take one slip each. File both reports, then see which packet fits both."
-                        : "Restore damaged packets or investigate the copied seal while two clerks compare the slips."}</p>
-                  </article>
-                ) : (
-                  <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
-                    <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
-                      {slip === "gate" ? "The Gate clerks" : "The Wax clerks"}
-                    </h2>
-                    <p className="mt-3 text-lg leading-snug">
-                      {slip === "gate"
-                        ? "Read out the gate, hour and weight on your slip. Ask the Wax clerks what was pressed into the seal."
-                        : "Look at the impression in the wax. The Gate clerks can tell you where and when the packet arrived."}
-                    </p>
-                    <p className="mt-3 text-lg font-semibold italic text-[#632F1C] [overflow-wrap:anywhere]" aria-live="polite">
-                      {Object.values(state.players).filter(p => assignedSlip(state, p) === slip).map(p => p.name).join(" · ")}
-                    </p>
-                  </article>
-                )}
-                <p className="mx-auto mt-6 max-w-xs font-serif text-lg italic text-[#DFCFAF]">
-                  The host will open the dossier on the TV.
-                </p>
-              </div>
-            )}
-
-            <Inquiries>
-              {state.phase === "ACT_2_DOSSIER" && state.table && (
-                <SharedTable openArchive={cache => {
+        {state.phase === "LOBBY" && <ClerkLobby state={state} playerId={playerId} />}
+        <Activity mode={paused || activeSlide ? "hidden" : "visible"}>
+          <div className={playing ? state.table ? "clerk-game" : "clerk-classic" : undefined}>
+            {playing && (state.table ? (
+              <SharedTable view={view} failure={failure} state={state} playerId={playerId} send={send} guidedMode={guidedMode}
+                openArchive={cache => {
                   setRecord(cache ? "cache" : "shelter");
                   setArchiveOpen(true);
-                }} state={state} playerId={playerId} send={send} guidedMode={guidedMode} />
-              )}
-              {state.table && state.phase === "ACT_2_DOSSIER" && (
-                <InquiryIndex>
-                  <StarDesk state={state} playerId={playerId} send={send} feedback={failure?.message} feedbackType={failure?.source} />
-                  <WitnessDesk state={state} send={send} error={failure?.source === "TABLE_FLASH" ? failure.message : undefined} />
-                </InquiryIndex>
-              )}
-              {state.table && (state.phase === "ACT_1_ONBOARDING" || state.phase === "ACT_2_DOSSIER") && (
-                <div className="shared-table mb-3">
-                  <DispatchDesk state={state} send={send} playerId={playerId}
-                    feedback={failure?.source?.startsWith("DISPATCH_") ? failure.message : undefined} />
-                </div>
-              )}
-              {state.table && (state.phase === "TWIST_CIPHER" || state.phase === "ACT_3_ESCAPE_MAP") && (
-                <div className="shared-table mb-3">
-                  <RoadDesk state={state} send={send} playerId={playerId}
-                    feedback={failure?.source === "ROAD_PIN" ? failure.message : undefined} />
-                </div>
-              )}
-              {state.table && (state.phase === "ACT_2_DOSSIER" || (state.phase === "TWIST_CIPHER"
-                && state.tableWork?.notes.customs && Object.keys(state.tableWork.weighings ?? {}).length >= 2)) && (
-                <div className="shared-table mb-3">
-                  <PortersAppeal state={state} send={send} guidedMode={guidedMode}
-                    error={failure?.source === "TABLE_APPEAL" ? failure.message : undefined} />
-                </div>
-              )}
-            </Inquiries>
-
-            {showItems && (
-              <ItemTable key={state.phase} state={state} playerId={playerId} send={send} />
-            )}
-
-            {state.phase === "ACT_1_ONBOARDING" && (
-              <DispatchReport state={state} playerId={playerId} send={send} />
-            )}
+                }}>
+                {task}
+              </SharedTable>
+            ) : task)}
 
             {state.phase === "ACT_2_DOSSIER" && !state.table && (
-              <div className="space-y-3">
+              <div className="classic-ledger">
                 {seat >= 4 && !isOwner && archiveCount < 2 && (
                   <button type="button" onClick={() => setArchiveOpen(true)} className="desk-plate block w-full border-l-2 border-[#D89B2B] p-3 text-left font-serif text-base leading-snug text-[#F3E8CE]">
                     <span className="block font-serif text-lg font-bold text-[#F2C35F]">A note for the archivist →</span>
@@ -463,20 +434,20 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                   )}
                 </div>
 
-                <div hidden={activeTray !== "A"}>
+                <div className="classic-work" hidden={activeTray !== "A"}>
                   <TrayA
                     book={book}
                     finding={state.pinnedFindings.A}
-                    readOnly={readOnly || activeTray !== "A"}
+                    readOnly={state.trayOwners.A !== playerId}
                     solved={Boolean(state.pinnedFindings.A)}
                     guidedMode={guidedMode}
                     onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "A", code, evidence })}
                   />
                 </div>
-                <div hidden={activeTray !== "B"}>
+                <div className="classic-work" hidden={activeTray !== "B"}>
                   <TrayB
                     finding={state.pinnedFindings.B}
-                    readOnly={readOnly || activeTray !== "B"}
+                    readOnly={state.trayOwners.B !== playerId}
                     solved={Boolean(state.pinnedFindings.B)}
                     guidedMode={guidedMode}
                     rotation={state.astrolabeRotationDeg}
@@ -490,21 +461,21 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                     }
                   />
                 </div>
-                <div hidden={activeTray !== "C"}>
+                <div className="classic-work" hidden={activeTray !== "C"}>
                   <TrayC
                     book={book}
                     finding={state.pinnedFindings.C}
-                    readOnly={readOnly || activeTray !== "C"}
+                    readOnly={state.trayOwners.C !== playerId}
                     solved={Boolean(state.pinnedFindings.C)}
                     guidedMode={guidedMode}
                     onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "C", code, evidence })}
                   />
                 </div>
-                <div hidden={activeTray !== "D"}>
+                <div className="classic-work" hidden={activeTray !== "D"}>
                   <TrayD
                     book={book}
                     finding={state.pinnedFindings.D}
-                    readOnly={readOnly || activeTray !== "D"}
+                    readOnly={state.trayOwners.D !== playerId}
                     solved={Boolean(state.pinnedFindings.D)}
                     guidedMode={guidedMode}
                     onPin={(code, evidence) => send({ type: "PIN_FINDING", tray: "D", code, evidence })}
@@ -512,71 +483,34 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                 </div>
               </div>
             )}
-
-            {state.phase === "TWIST_CIPHER" && (
-              <TwistCipher
-                state={state}
-                playerId={playerId}
-                onTurn={(ring, step) => send({ type: "TURN_RING", ring, step })}
-                onSubmit={(phrase) => send({ type: "SUBMIT_TWIST", phrase })}
-              />
-            )}
-
-            {state.phase === "ACT_3_ESCAPE_MAP" && (
-              <Act3Mobile
-                key={slots?.tool}
-                playerId={playerId}
-                seat={seat}
-                state={state}
-                onOpenLocker={() => setLockerOpen(true)}
-                onPreviewPath={(pathNodes) =>
-                  send({ type: "PREVIEW_ESCAPE_PATH", pathNodes })
-                }
-                onSubmitMagi={(road, signal) => send({ type: "SUBMIT_MAGI", road, signal })}
-                onSubmitPath={(pathNodes, escort, letter) =>
-                  send({ type: "SUBMIT_ESCAPE_PATH", pathNodes, ...(escort && { escort }), ...(letter && { letter }) })
-                }
-                onSubmitGiftSeal={(gold, frankincense, myrrh) =>
-                  send({ type: "SUBMIT_GIFT_SEAL", gold, frankincense, myrrh })
-                }
-              />
-            )}
-
-            {state.table && (state.phase === "TWIST_CIPHER" || state.phase === "ACT_3_ESCAPE_MAP") && (
-              <div className="shared-table mt-5">
-                <SharedNotes state={state} />
-              </div>
-            )}
-
-            {state.phase === "DEBRIEF_HISTORICITY" && (
-              <div className="space-y-4">
-                <article key={note.title} className="folio-sheet panel-reveal p-4" aria-live="polite">
-                  <div className="flex items-center gap-3 border-b border-[#613D2D]/25 pb-2">
-                    <HistoricityMedallion index={state.debriefCardIdx} className="h-12 w-12 shrink-0" />
-                    <h2 className="font-serif text-2xl font-semibold leading-tight text-[#852719]">{note.title}</h2>
-                  </div>
-                  <p className="mt-3 font-serif text-lg leading-snug">{note.history}</p>
-                  <p className="mt-3 border-l-2 border-[#8A2C23] pl-3 font-serif text-lg italic leading-snug">{note.meaning}</p>
-                </article>
-                {crossing && !state.table && (
-                  <button type="button" onClick={openLetter} className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-[#F4C067]/30 py-2 text-lg text-[#F1C77B]">
-                    <span className="text-left italic">{crossing.title}</span>
-                    <span className="shrink-0 font-semibold">Your letter →</span>
-                  </button>
-                )}
-                <ArchiveOutcome state={state} />
-              </div>
-            )}
-        </div>
-        {state.table && crossing && (arrival || !activeSlide) && (
-          <div className={arrival ? "" : "mt-6"}>
-            <LetterPacket crossing={crossing} state={state} name={displayName} />
           </div>
+        </Activity>
+        {state.phase === "DEBRIEF_HISTORICITY" && (arrival || !activeSlide) && (
+          state.table && crossing ? (
+            <LetterPacket crossing={crossing} state={state} name={displayName} history={history} />
+          ) : !arrival && (
+            <section className="case-close">
+              <Folio name="Case notes">
+                <Leaf id="history" title="History">
+                  {history}
+                  {crossing && (
+                    <button type="button" onClick={openLetter} className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-[#F4C067]/30 py-2 text-lg text-[#F1C77B]">
+                      <span className="text-left italic">{crossing.title}</span>
+                      <span className="shrink-0 font-semibold">Your letter →</span>
+                    </button>
+                  )}
+                </Leaf>
+                {!!archiveCount && <Leaf id="aid" title="Archive"><ArchiveOutcome state={state} /></Leaf>}
+              </Folio>
+            </section>
+          )
         )}
       </div>
 
       {canReadArchive && (
-        <ArchiveDesk record={record} setRecord={setRecord} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
+        <ArchiveDesk record={record} setRecord={setRecord} open={archiveOpen && !paused && !activeSlide}
+          error={failure?.source === "RESTORE_RECORD" ? failure.message : undefined}
+          state={state} send={send} onClose={() => setArchiveOpen(false)} />
       )}
       <DossierLocker state={state} open={lockerOpen && showLockerButton && !paused && !activeSlide} onClose={() => setLockerOpen(false)} />
 

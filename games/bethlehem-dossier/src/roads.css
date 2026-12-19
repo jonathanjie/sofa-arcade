@@ -67,7 +67,6 @@
 .post-lines button { font-weight: 600; }
 .post-lines strong { color: #11504a; }
 .post-lines em { font-weight: 400; color: #783320; }
-.post-lines button[aria-expanded=true] { background: #6f4d2117; box-shadow: inset 3px 0 #873422; }
 .post-question, .post-signed { margin-top: .625rem; scroll-margin: 3.125rem 0 .5rem; }
 .post-question:focus, .post-signed:focus { outline: none; }
 .post-question h3 { font: 700 1.25rem/1.15 var(--font-serif); color: #822418; margin-bottom: .375rem; }
@@ -89,3 +88,11 @@
 .post-signed { border-left: 3px solid #175047; padding-left: .625rem; }
 .post-signed strong { color: #175047; display: block; font-size: 1.1875rem; }
 .post-intel { margin-top: .625rem; color: #77301d; }
+
+.post-back { font: 700 1.125rem/1.1 var(--font-serif); }
+.post-body .post-question { margin-top: 0; }
+@media (max-height: 650px) {
+  .post-book { font-size: 1rem; line-height: 1.15; max-height: 94dvh; }
+  .post-book .post-body { padding-block: .625rem; }
+  .post-index { margin-block: .5rem; }
+}

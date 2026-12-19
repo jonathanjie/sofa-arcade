@@ -53,16 +53,27 @@ async function openArchive(phone, prompt = false) {
 }
 
 async function restoreHouse(house, watch = firstWatch) {
+  await house.locator('[data-leaf=copies]:visible').tap();
+  await house.locator('[data-leaf=solve]:visible').tap();
   for (const symbol of watch.arrivals) await button(house, 'Add ' + symbol).tap();
   await button(house, 'Close archive').tap();
   await house.waitFor({ state: 'hidden' });
   await openArchive(house.page());
   assert.equal(await button(house, /remove .*arrival/i).count(), 4, 'The unfinished arrival order survives a round trip to a ledger');
+  // A correction must appear on the open paper above the desk.
+  if (watch === firstWatch) {
+    await button(house, 'Give key to Palm').tap();
+    await button(house, 'Restore safe house').tap();
+    await house.getByRole('alert').filter({ hasText: /Check the relay order/ }).waitFor();
+    assert.equal(await button(house, /remove .*arrival/i).count(), 4);
+  }
   await button(house, 'Give key to ' + watch.key).tap();
   await button(house, 'Restore safe house').tap();
 }
 
 async function packCache(cache, watch = firstWatch) {
+  await cache.locator('[data-leaf=copies]:visible').tap();
+  await cache.locator('[data-leaf=solve]:visible').tap();
   for (const [i, store] of ['Mill', 'Well', 'Oven'].entries()) {
     await button(cache, store).tap();
     for (const sack of watch.sacks.slice(i * 2, i * 2 + 2)) await button(cache, 'Sack ' + sack).tap();
@@ -75,17 +86,27 @@ async function claimLedger(phone, desk) {
   await button(phone, /set down/i).waitFor();
 }
 
+async function openPage(phone, page) {
+  await phone.locator(`[data-leaf="${page}"]:visible`).tap();
+  await phone.locator(`[data-page="${page}"]:visible`).waitFor();
+}
+
 async function prepareLedger(phone, desk, watch = firstWatch) {
   const answer = watch.ledgers[desk];
-  const choice = phone.getByRole('combobox');
+  const choice = phone.locator('[data-candidate]:visible');
   const log = button(phone, /^Log$/i);
   const reading = text => phone.getByRole('status').filter({ hasText: text });
-  await choice.selectOption(answer);
+  await openPage(phone, 'file');
+  await choice.tap();
+  const options = phone.getByRole('dialog');
+  assert.ok(await options.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth));
+  await phone.locator(`[data-option="${answer}"]`).tap();
   assert.equal(await log.isDisabled(), true, `Ledger ${desk} needs its instrument as well as the answer`);
+  await openPage(phone, { A: 'abacus', B: 'ring', C: 'hour', D: 'memo' }[desk]);
   if (desk === 'A') {
     for (let rate = 3; rate <= watch.rate; rate++) {
       await button(phone, /increase exchange rate/i).tap();
-      await reading(`${rate} denarii per shekel`).waitFor();
+      await phone.getByText('= ' + rate + ' denarii', { exact: true }).waitFor();
     }
   } else if (desk === 'B') {
     // Queue up to five turns, the room client's one active and four pending actions.
@@ -101,25 +122,31 @@ async function prepareLedger(phone, desk, watch = firstWatch) {
     }
   } else if (desk === 'C') {
     await phone.getByRole('button', { name: 'Mark Hora ' + watch.hour, exact: true }).tap();
+    await openPage(phone, 'file');
     await reading('Hora ' + watch.hour).waitFor();
   } else {
     const wax = button(phone, /crack wax seal/i);
     for (let fracture = 0; fracture < 3; fracture++) await wax.tap();
     await wax.waitFor({ state: 'hidden' });
+    await openPage(phone, 'chests');
     await button(phone, 'Weigh ' + watch.chest).tap();
     const weight = name => phone.getByRole('button', { name, exact: true }).tap();
     await weight('+10m');
     await weight('+10m');
     for (let mass = 20; mass > watch.gross; mass--) await weight('−1m');
+    await openPage(phone, 'file');
     const measurement = reading(watch.gross + ' minas');
     await measurement.waitFor();
     await button(phone, /^A (Logged|Ada)$/i).tap();
     await measurement.waitFor({ state: 'hidden' });
     await button(phone, /D Yours/i).tap();
     await measurement.waitFor();
-    assert.equal(await choice.inputValue(), answer, 'checking another ledger preserves the weighing notes');
+    assert.equal(await choice.getAttribute('data-candidate'), answer, 'checking another ledger preserves the weighing notes');
   }
-  // A long native select used to push the Log button off the narrowest phone.
+  await openPage(phone, 'file');
+  assert.equal(await choice.getAttribute('data-candidate'), answer, 'the draft survives an instrument check');
+  if (desk === 'A') await reading(watch.rate + ' denarii per shekel').waitFor();
+  // A long choice must leave space for the stamp on the narrowest phone.
   const bounds = await log.boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= phone.viewportSize().width, 'Log fits on the phone');
   return log;
@@ -423,9 +450,13 @@ async function finishCase({ tv, phones, leaveCase, watch }) {
   const destination = watch === secondWatch ? 'wadi' : phones.length === 6 ? 'coast' : 'well';
   await correctRoute(grace, ada, destination, watch);
   if (watch === secondWatch) await expectAudio(tv, { trackTitle: 'Beyond the Ridge', canPlayMusic: true });
-  await ada.getByRole('combobox').selectOption(watch.road);
+  await ada.locator('[data-choose-road]').tap();
+  await ada.locator(`[data-return-road="${watch.road}"]`).tap();
   await button(ada, watch.flame).tap();
-  await ada.getByPlaceholder('2 digits').fill(watch.ledgers.D.slice(-2));
+  // A keyboard can enter digits even when the phone has no visible keyboard.
+  await ada.locator('[data-stamp="signal"]').tap();
+  await ada.keyboard.type(watch.ledgers.D.slice(-2));
+  await ada.keyboard.press('Enter');
   await button(ada, /light ridge beacon/i).tap();
   if (watch === secondWatch) await tv.getByAltText('Fire Above Ziph').waitFor();
   if (watch === thirdWatch) await tv.getByAltText('Fire at the Salt Sea').waitFor();
@@ -437,7 +468,9 @@ async function finishCase({ tv, phones, leaveCase, watch }) {
   await button(file, /^Close$/i).tap();
   await file.waitFor({ state: 'hidden' });
   for (const [name, amount] of Object.entries(watch.provisions)) {
-    await grace.getByRole('spinbutton', { name, exact: true }).fill(amount);
+    await grace.locator(`[data-stamp="${name.split(' ')[0]}"]`).tap();
+    await grace.keyboard.type(amount);
+    await button(grace.getByRole('dialog'), /^Set$/).tap();
   }
   await button(grace, /open border crossing/i).tap();
   await button(tv, /Next Plate/i).click();
@@ -592,7 +625,9 @@ test('Six clerks hand off a desk, work four ledgers and restore both archives in
   await ada.getByText(/with Iris \(reading\)/i).waitFor();
   await button(ada, /take over/i).tap();
   await iris.getByText(/with Ada \(reading\)/i).waitFor();
+  await openPage(iris, 'abacus');
   assert.equal(await button(iris, /increase exchange rate/i).isDisabled(), true);
+  assert.equal(await iris.getByRole('slider', { name: 'Denarii per shekel' }).getAttribute('aria-disabled'), 'true');
   assert.equal(await button(iris, /^log$/i).count(), 0, 'The previous holder can only read the ledger');
 
   const [house, cache] = await Promise.all([

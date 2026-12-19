@@ -19,6 +19,14 @@ function Impression({ glyph }: { glyph: string }) {
       </>
     );
   }
+  if (glyph === "Quill") {
+    return (
+      <>
+        <path d="M-15 11Q-20-12 8-21L24-25 18-9 8-5 15-5Q7 13-11 14L-20 24-24 21Z" />
+        <path d="M-17 15Q3-6 15-17M-7 5l-1-9M-1-1l1-8M-8 6l8-1M-3 1l9-2" fill="none" stroke="#9B5822" strokeWidth="2.2" />
+      </>
+    );
+  }
   if (glyph === "Check") {
     return <path d="M-27 0 L-18 -9 -6 4 20 -23 28 -14 -6 23Z" />;
   }

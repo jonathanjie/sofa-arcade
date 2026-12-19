@@ -84,7 +84,8 @@
 .star-register dd { font-weight: 700; color: var(--stamp); }
 .signed-readings { min-width: 0; padding: .625rem 1rem; }
 .signed-readings legend { float: left; width: 100%; padding-bottom: .25rem; font-size: 1.1875rem; font-weight: 700; color: var(--stamp); }
-.signed-readings button {
+.signed-readings .register-pages { clear: both; margin: 0; }
+.signed-readings [data-saved-reading] {
   display: flex;
   width: 100%;
   min-height: 44px;
@@ -118,4 +119,12 @@
   .star-record:has(.star-register) .star-signed { margin-block: .375rem; padding-block: .25rem; }
   .star-register { margin-top: .25rem; line-height: 1; }
   .star-register div { padding-block: .07rem; }
+}
+
+@media (max-height: 680px) {
+  .star-record { max-height: 94dvh; font-size: 1rem; line-height: 1.18; }
+  .star-record h2 { font-size: 1.45rem; margin-top: .5rem; }
+  .star-record h3 { margin-top: .5rem; }
+  .star-record [aria-label="Hour of the flash"] { margin-block: .5rem; }
+  .star-record [aria-label="Hour of the flash"] button { min-height: 2.75rem; }
 }

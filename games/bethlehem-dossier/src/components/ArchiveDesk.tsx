@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Folio, Leaf, TurnTo } from "./Folio";
+import { Activity, useEffect, useRef, useState } from "react";
+import { DeskDialog } from "./DeskDialog";
 import { evidenceFor } from "../lib/evidence";
 import { HEBREW_WATCHES } from "../../shared/puzzleData";
 import type { RecordId, RoomState } from "../../shared/types";
@@ -15,6 +17,7 @@ interface Props {
   record: RecordId;
   setRecord: (id: RecordId) => void;
   onClose: () => void;
+  error?: string;
 }
 
 const rosters = [
@@ -86,7 +89,6 @@ const marks: Record<Courier, string> = {
 };
 const damaged = "inline-block h-2.5 w-12 -rotate-2 bg-[#121B2B] align-middle";
 const piece = "group relative min-h-11 font-serif text-base font-bold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 enabled:active:translate-y-0.5";
-const summary = "min-h-11 cursor-pointer py-2.5 font-serif text-base font-bold text-[#F7C65E] underline decoration-[#F7C65E]/40 underline-offset-4";
 
 function CourierSeal({ mark, position }: { mark: Courier; position: number }) {
   const stamped = position >= 0;
@@ -141,12 +143,12 @@ function ArchiveHints({ hints }: { hints: readonly string[] }) {
   const [count, setCount] = useState(0);
   return (
     <div>
-      <button type="button" className="flex min-h-11 w-full items-center justify-center gap-2 font-serif text-base font-bold text-[#F7C65E]"
+      <button type="button" className="flex min-h-11 w-full items-center gap-2 font-serif text-base font-bold text-[#852719]"
         onClick={() => setCount((count + 1) % (hints.length + 1))}>
         <UiActionIcon name="hints" />
         {count === hints.length ? "Put clues away" : `Read margin clue ${count + 1} of ${hints.length}`}
       </button>
-      <ol className="ml-5 list-decimal space-y-1 text-base leading-snug text-[#DFCFAF]" aria-live="polite">
+      <ol className="ml-5 list-decimal space-y-1 text-base leading-snug" aria-live="polite">
         {hints.slice(0, count).map(hint => <li key={hint}>{hint}</li>)}
       </ol>
     </div>
@@ -156,11 +158,7 @@ function ArchiveHints({ hints }: { hints: readonly string[] }) {
 function RestoreButton({ record, answer, send }: { record: RecordId; answer: string; send: Send }) {
   return (
     <button type="button" disabled={!answer} className="wax-btn min-h-12 w-full scroll-mb-28 font-serif text-lg font-bold"
-      onClick={event => {
-        // Keep the controls clear of the room's feedback strip on short phones.
-        event.currentTarget.scrollIntoView({ block: "nearest" });
-        send({ type: "RESTORE_RECORD", record, answer });
-      }}>
+      onClick={() => send({ type: "RESTORE_RECORD", record, answer })}>
       Restore {records[record].title.toLowerCase()}
     </button>
   );
@@ -186,66 +184,80 @@ function SafeHouse({ send, evidence }: PuzzleProps) {
   }
 
   return (
-    <>
-      <article className="folio-sheet p-3.5 text-base leading-snug">
-        <p className="text-sm font-bold text-[#91232B]">I · Torn courier roster</p>
-        <h3 className="text-xl font-bold">The baker’s spare key</h3>
-        <p className="mt-1">Four couriers signed in, one each hour of the Middle Watch. The baker will open the loft only for the key bearer.</p>
-        <ul className="my-2 list-disc border-y border-[#121B2B]/25 py-2 pl-5">
-          {roster.clues.map(clue => <li key={clue}>{clue}</li>)}
-        </ul>
-        <p>“I gave the key to <span className={damaged} aria-label="name struck out" /> {roster.keyTime} the gate clerk logged a tallow lamp.”</p>
-      </article>
-      <details>
-        <summary className={summary}>Read copies from ledgers B and C</summary>
-        <div className="space-y-1 pb-2 text-base">
-          <p>B · {watch?.label} runs from {watch?.horae}.</p>
-          <p>C · The gate clerk recorded a {lamp?.lamp.toLowerCase()} at {lamp?.hour}.</p>
-        </div>
-      </details>
-      <fieldset>
-        <legend className="text-lg font-bold">Rebuild the watch</legend>
-        <p className="mb-2 leading-snug text-[#DFCFAF]">Tap marks in arrival order. Tap again to lift a mark.</p>
-        <div className="grid grid-cols-4 gap-1">
-          {couriers.map(mark => {
-            const position = order.indexOf(mark);
-            return (
-              <button key={mark} type="button" onClick={() => toggle(mark)} aria-pressed={position >= 0}
-                aria-label={position >= 0 ? `Remove ${mark}, arrival ${position + 1}` : `Add ${mark}`}
-                className={piece}>
-                <CourierSeal mark={mark} position={position} />
-                {mark}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend className="mb-1.5 leading-snug">Who carried the key? Select their place in line.</legend>
-        <div className="grid grid-cols-4 divide-x divide-[#765234]/35 bg-[#EBD7AF] py-1 text-[#382519] shadow-md" aria-live="polite">
-          {couriers.map((_, i) => {
-            const mark = order[i];
-            return (
-              <button type="button" key={i} disabled={!full} aria-pressed={keyHolder === mark}
-                aria-label={mark ? `Give key to ${mark}` : `Arrival ${i + 1} empty`}
-                onClick={() => { setKeyHolder(mark); sfx.play("click"); }}
-                className={`${piece} ${keyHolder === mark ? "text-[#8D1F28]" : ""}`}>
-                <span className="block text-sm font-normal">{["1st", "2nd", "3rd", "4th"][i]}</span>
-                <span className="mx-2 block h-5 border-b border-[#735030]/50">{mark}</span>
-                {keyHolder === mark && (
-                  <svg aria-hidden="true" className="absolute inset-x-0 bottom-0 mx-auto h-7 w-full -rotate-3" viewBox="0 0 68 28">
-                    <path d="M52 4C30-1 1 5 3 16S67 30 65 14Q64 4 35 3" fill="none" stroke="currentColor" strokeWidth="2" />
-                  </svg>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-      <RestoreButton record="shelter" send={send}
-        answer={full && keyHolder ? [...order, keyHolder].map(mark => mark[0]).join("") : ""} />
-      <ArchiveHints hints={roster.hints} />
-    </>
+    <Folio name="Safe house">
+      <Leaf id="brief" title="Brief">
+        <article className="folio-sheet p-3.5 text-base leading-snug">
+          <p className="text-sm font-bold text-[#91232B]">I · Torn courier roster</p>
+          <h3 className="text-xl font-bold">The baker’s spare key</h3>
+          <p className="mt-1">Four couriers signed in, one each hour of the Middle Watch. The baker will open the loft only for the key bearer.</p>
+          <ul className="my-2 list-disc border-y border-[#121B2B]/25 py-2 pl-5">
+            {roster.clues.map(clue => <li key={clue}>{clue}</li>)}
+          </ul>
+          <p>“I gave the key to <span className={damaged} aria-label="name struck out" /> {roster.keyTime} the gate clerk logged a tallow lamp.”</p>
+          <TurnTo page="copies">Read the watch records</TurnTo>
+        </article>
+      </Leaf>
+      <Leaf id="copies" title="Records">
+        <article className="folio-sheet archive-excerpt">
+          <h3>Ledgers B and C</h3>
+          <div className="space-y-1 pb-2 text-base">
+            <p>B · {watch?.label} runs from {watch?.horae}.</p>
+            <p>C · The gate clerk recorded a {lamp?.lamp.toLowerCase()} at {lamp?.hour}.</p>
+          </div>
+          <TurnTo page="solve">Arrivals</TurnTo>
+        </article>
+      </Leaf>
+      <Leaf id="solve" title="Arrivals">
+        <fieldset>
+          <legend className="text-lg font-bold">Rebuild the watch</legend>
+          <p className="mb-2 leading-snug text-[#DFCFAF]">Tap marks in arrival order. Tap again to lift a mark.</p>
+          <div className="courier-marks grid grid-cols-4 gap-1">
+            {couriers.map(mark => {
+              const position = order.indexOf(mark);
+              return (
+                <button key={mark} type="button" onClick={() => toggle(mark)} aria-pressed={position >= 0}
+                  aria-label={position >= 0 ? `Remove ${mark}, arrival ${position + 1}` : `Add ${mark}`}
+                  className={piece}>
+                  <CourierSeal mark={mark} position={position} />
+                  {mark}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1.5 leading-snug">Who carried the key? Select their place in line.</legend>
+          <div className="grid grid-cols-4 divide-x divide-[#765234]/35 bg-[#EBD7AF] py-1 text-[#382519] shadow-md" aria-live="polite">
+            {couriers.map((_, i) => {
+              const mark = order[i];
+              return (
+                <button type="button" key={i} disabled={!full} aria-pressed={keyHolder === mark}
+                  aria-label={mark ? `Give key to ${mark}` : `Arrival ${i + 1} empty`}
+                  onClick={() => { setKeyHolder(mark); sfx.play("click"); }}
+                  className={`${piece} ${keyHolder === mark ? "text-[#8D1F28]" : ""}`}>
+                  <span className="block text-sm font-normal">{["1st", "2nd", "3rd", "4th"][i]}</span>
+                  <span className="mx-2 block h-5 border-b border-[#735030]/50">{mark}</span>
+                  {keyHolder === mark && (
+                    <svg aria-hidden="true" className="absolute inset-x-0 bottom-0 mx-auto h-7 w-full -rotate-3" viewBox="0 0 68 28">
+                      <path d="M52 4C30-1 1 5 3 16S67 30 65 14Q64 4 35 3" fill="none" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <RestoreButton record="shelter" send={send}
+          answer={full && keyHolder ? [...order, keyHolder].map(mark => mark[0]).join("") : ""} />
+      </Leaf>
+      <Leaf id="help" title="Hints">
+        <article className="folio-sheet archive-excerpt">
+          <h3>Notes in the margin</h3>
+          <ArchiveHints hints={roster.hints} />
+          <TurnTo page="solve">Back to the puzzle</TurnTo>
+        </article>
+      </Leaf>
+    </Folio>
   );
 }
 
@@ -267,164 +279,155 @@ function ReliefCache({ send, evidence }: PuzzleProps) {
     : full ? `${store} is full. Switch stores or lift a sack.`
     : `Tap a sack for the ${store}. Tap a placed sack to lift it.`;
   return (
-    <>
-      <article className="folio-sheet p-3.5 text-base leading-snug">
-        <p className="text-sm font-bold text-[#91232B]">II · Grain allotment</p>
-        <h3 className="text-xl font-bold">Three hungry crews</h3>
-        <p className="mt-1">The sacks of barley copy the chest numbers and net weights in Ledger D. Each store must receive two sacks and the same weight of grain.</p>
-        <ul className="my-2 list-disc border-t border-[#121B2B]/25 pt-2 pl-5">
-          <li>The Mill gets the sack marked for Myrrh Oil.</li>
-          <li>The Well accepts neither gold mark.</li>
-        </ul>
-        <p className="font-bold">Minas per store <span className={damaged} aria-label="weight struck out" /></p>
-      </article>
-      <details>
-        <summary className={summary}>Read the marks from Ledger D</summary>
-        <ul className="space-y-1 pb-2 text-base">
-          {evidence.chests.map(chest => (
-            <li key={chest.id} className="flex justify-between gap-1">
-              <span>{chest.id.slice(-1)} · {chest.gift}</span><span>{chest.net} minas</span>
-            </li>
-          ))}
-        </ul>
-      </details>
-      <fieldset>
-        <legend className="mb-1.5 text-lg font-bold">Choose a store</legend>
-        <div className="grid grid-cols-3 gap-2" aria-live="polite">
-          {loads.map(({ site, sacks, weight }) => (
-            <button type="button" key={site} onClick={() => { setStore(site); sfx.play("click"); }}
-              aria-label={site} aria-pressed={site === store} aria-describedby={`archive-${site}`}
-              className={`${site === store ? "brass-btn" : "desk-key"} py-1.5 font-serif leading-tight`}>
-              <span className="block font-bold">{site}</span>
-              <span className="flex items-center justify-center gap-1 text-sm tabular-nums">
-                <svg className="w-4" viewBox="0 0 18 8" aria-hidden="true">
-                  {[0, 1].map(i => (
-                    <circle key={i} cx={4 + i * 10} cy="4" r="3" stroke="currentColor" fill={sacks[i] ? "currentColor" : "none"} />
-                  ))}
-                </svg>
-                {weight} minas
-              </span>
-              <span className="sr-only" id={`archive-${site}`}>{sacks.length} of 2 sacks, {weight} minas</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend className="mb-2 leading-snug text-[#DFCFAF]">{instruction}</legend>
-        <div className="grid grid-cols-3 gap-x-1 gap-y-2">
-          {evidence.chests.map(({ id, net }) => {
-            const site = assigned[id];
-            return (
-              <button type="button" key={id} disabled={full && !site} aria-label={`Sack ${id.slice(-1)}`}
-                aria-pressed={Boolean(site)} aria-describedby={`archive-${id}`}
-                onClick={() => {
-                  setAssigned({ ...assigned, [id]: site ? undefined : store });
-                  sfx.play("click");
-                }}
-                className={`${piece} disabled:opacity-65`}>
-                <GrainSack number={id.slice(-1)} weight={net} site={site} />
-                <span className="sr-only" id={`archive-${id}`}>{net} minas, {site ?? "unassigned"}</span>
+    <Folio name="Relief cache">
+      <Leaf id="brief" title="Brief">
+        <article className="folio-sheet p-3.5 text-base leading-snug">
+          <p className="text-sm font-bold text-[#91232B]">II · Grain allotment</p>
+          <h3 className="text-xl font-bold">Three hungry crews</h3>
+          <p className="mt-1">The sacks of barley copy the chest numbers and net weights in Ledger D. Each store must receive two sacks and the same weight of grain.</p>
+          <ul className="my-2 list-disc border-t border-[#121B2B]/25 pt-2 pl-5">
+            <li>The Mill gets the sack marked for Myrrh Oil.</li>
+            <li>The Well accepts neither gold mark.</li>
+          </ul>
+          <p className="font-bold">Minas per store <span className={damaged} aria-label="weight struck out" /></p>
+          <TurnTo page="copies">Check the sack marks</TurnTo>
+        </article>
+      </Leaf>
+      <Leaf id="copies" title="Records">
+        <article className="folio-sheet archive-excerpt">
+          <h3>Ledger D · Sack marks</h3>
+          <ul className="space-y-1 pb-2 text-base">
+            {evidence.chests.map(chest => (
+              <li key={chest.id} className="flex justify-between gap-1">
+                <span>{chest.id.slice(-1)} · {chest.gift}</span><span>{chest.net} minas</span>
+              </li>
+            ))}
+          </ul>
+          <TurnTo page="solve">Stores</TurnTo>
+        </article>
+      </Leaf>
+      <Leaf id="solve" title="Stores">
+        <fieldset>
+          <legend className="mb-1.5 text-lg font-bold">Choose a store</legend>
+          <div className="grid grid-cols-3 gap-2" aria-live="polite">
+            {loads.map(({ site, sacks, weight }) => (
+              <button type="button" key={site} onClick={() => { setStore(site); sfx.play("click"); }}
+                aria-label={site} aria-pressed={site === store} aria-describedby={`archive-${site}`}
+                className={`${site === store ? "brass-btn" : "desk-key"} py-1.5 font-serif leading-tight`}>
+                <span className="block font-bold">{site}</span>
+                <span className="flex items-center justify-center gap-1 text-sm tabular-nums">
+                  <svg className="w-4" viewBox="0 0 18 8" aria-hidden="true">
+                    {[0, 1].map(i => (
+                      <circle key={i} cx={4 + i * 10} cy="4" r="3" stroke="currentColor" fill={sacks[i] ? "currentColor" : "none"} />
+                    ))}
+                  </svg>
+                  {weight} minas
+                </span>
+                <span className="sr-only" id={`archive-${site}`}>{sacks.length} of 2 sacks, {weight} minas</span>
               </button>
-            );
-          })}
-        </div>
-      </fieldset>
-      <RestoreButton record="cache" send={send}
-        answer={ready ? loads.flatMap(load => load.sacks.map(sack => sack.id.slice(-1))).join("") : ""} />
-      <ArchiveHints hints={records.cache.hints} />
-    </>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-2 leading-snug text-[#DFCFAF]">{instruction}</legend>
+          <div className="grain-sacks grid grid-cols-3 gap-x-1 gap-y-2">
+            {evidence.chests.map(({ id, net }) => {
+              const site = assigned[id];
+              return (
+                <button type="button" key={id} disabled={full && !site} aria-label={`Sack ${id.slice(-1)}`}
+                  aria-pressed={Boolean(site)} aria-describedby={`archive-${id}`}
+                  onClick={() => {
+                    setAssigned({ ...assigned, [id]: site ? undefined : store });
+                    sfx.play("click");
+                  }}
+                  className={`${piece} disabled:opacity-65`}>
+                  <GrainSack number={id.slice(-1)} weight={net} site={site} />
+                  <span className="sr-only" id={`archive-${id}`}>{net} minas, {site ?? "unassigned"}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <RestoreButton record="cache" send={send}
+          answer={ready ? loads.flatMap(load => load.sacks.map(sack => sack.id.slice(-1))).join("") : ""} />
+      </Leaf>
+      <Leaf id="help" title="Hints">
+        <article className="folio-sheet archive-excerpt">
+          <h3>Notes in the margin</h3>
+          <ArchiveHints hints={records.cache.hints} />
+          <TurnTo page="solve">Back to the puzzle</TurnTo>
+        </article>
+      </Leaf>
+    </Folio>
   );
 }
 
-export function ArchiveDesk({ record, setRecord, state, send, open, onClose }: Props) {
+export function ArchiveDesk({ record, setRecord, state, send, open, onClose, error }: Props) {
   const close = useRef<HTMLButtonElement>(null);
-  const pages = useRef<HTMLDivElement>(null);
   const restored = state.archive?.[record];
   const count = Object.keys(state.archive ?? {}).length;
   const evidence = evidenceFor(state);
-
-  // Keep both drafts mounted while checking a ledger or waiting on the TV.
-  // Only the visible drawer should own focus and the body scroll lock.
+  const [submitted, setSubmitted] = useState<RecordId | null>(null);
+  const submit: Send = action => {
+    setSubmitted(record);
+    send(action);
+  };
   useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    close.current?.focus({ preventScroll: true });
-    return () => {
-      document.body.style.overflow = overflow;
-      // A pause or story slide removes the original opener from the phone.
-      const opener = previous instanceof HTMLElement && previous.isConnected && previous !== document.body
-        ? previous
-        : document.querySelector<HTMLButtonElement>('button[aria-label="Archive"]');
-      opener?.focus({ preventScroll: true });
-    };
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    pages.current?.scrollTo(0, 0);
-    if (restored) close.current?.focus({ preventScroll: true });
+    if (open && restored) close.current?.focus({ preventScroll: true });
   }, [open, record, restored]);
 
-  function keys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") return onClose();
-    if (event.key !== "Tab") return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, summary")]
-      .filter(item => item.getClientRects().length);
-    const first = items[0], last = items.at(-1);
-    if (event.shiftKey && event.target === first || !event.shiftKey && event.target === last) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
-    }
-  }
-
+  // Keep both puzzles when the player steps away. Only an open book
+  // joins the browser's modal layer and takes keyboard focus.
   return (
-    <div hidden={!open} role="dialog" aria-modal="true" aria-label="Archive desk" onKeyDown={keys}
-      className="fixed inset-0 z-40 flex flex-col bg-[#070E1A] pt-[env(safe-area-inset-top)] font-serif text-base text-[#F3E8CE]">
-      <header className="mx-auto w-full max-w-md shrink-0 px-3">
-        <div className="flex items-center justify-between gap-2 py-1.5">
-          <div>
-            <h2 className="text-2xl font-bold leading-tight">Archive desk</h2>
-            <p className="text-sm text-[#E7C994]">Optional · {count} of 2 restored</p>
-          </div>
-          <button type="button" ref={close} aria-label="Close archive" onClick={onClose}
-            className="desk-key px-4">Close ×</button>
-        </div>
-        <div className="grid grid-cols-2 gap-1 border-b-[3px] border-[#EBD7AF]">
-          {(["shelter", "cache"] as const).map(id => (
-            <button type="button" key={id} aria-label={records[id].title} aria-pressed={record === id}
-              onClick={() => setRecord(id)}
-              className={`${piece} isolate pt-1 ${record === id ? "text-[#382519]" : "text-[#E8DCC3]"}`}>
-              <span aria-hidden="true" className={`absolute inset-0 -z-10 rounded-tl-md [clip-path:polygon(0_0,90%_0,100%_100%,0_100%)] ${record === id ? "bg-[#EBD7AF]" : "top-1 bg-[#253548]"}`} />
-              {state.archive?.[id] && "✓ "}{records[id].title}
-            </button>
-          ))}
-        </div>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" ref={pages}>
-        <div className="mx-auto max-w-md px-3 pt-3 pb-32">
-          {(["shelter", "cache"] as const).map(id => (
-            <div key={`${evidence.edition}-${id}`} hidden={id !== record} className="space-y-3">
-              {state.archive?.[id] ? (
-                <div role="status" className="folio-sheet panel-reveal p-5 text-center">
-                  <div className="ink-stamp anim-stamp-slam"><UiActionIcon name="verifiedStamp" /> Restored</div>
-                  <h3 className="mt-4 text-xl font-bold">{records[id].title}</h3>
-                  <p className="mt-2 text-lg leading-snug">{records[id].result}</p>
-                  {state.phase === "ACT_3_ESCAPE_MAP" && !state.escapeState.pathLocked && (
-                    <p className="mt-3 italic text-[#812A1E]">
-                      Plot {escortRoad(id, state.escapeState.watch).join(" → ")} after the first gate.
-                      At the border, choose “{passes[id].action}”.
-                    </p>
-                  )}
-                  <p className="mt-4 border-t border-[#121B2B]/25 pt-3 text-base font-bold [overflow-wrap:anywhere]">Restored by {state.archive[id]}</p>
-                </div>
-              ) : id === "shelter"
-                ? <SafeHouse send={send} evidence={evidence} />
-                : <ReliefCache send={send} evidence={evidence} />}
+    <Activity mode={open ? "visible" : "hidden"}>
+      <DeskDialog label="Archive desk" onClose={onClose}
+        className="archive-desk inset-0 flex flex-col bg-[#070E1A] pt-[env(safe-area-inset-top)] font-serif text-base text-[#F3E8CE]">
+        <header className="mx-auto w-full max-w-md shrink-0 px-3">
+          <div className="flex items-center justify-between gap-2 py-1.5">
+            <div>
+              <h2 className="text-2xl font-bold leading-tight">Archive desk</h2>
+              <p className="text-sm text-[#E7C994]">Optional · {count} of 2 restored</p>
             </div>
-          ))}
+            <button type="button" ref={close} aria-label="Close archive" onClick={onClose}
+              className="desk-key whitespace-nowrap px-4">Close <span aria-hidden="true">×</span></button>
+          </div>
+          <div className="grid grid-cols-2 gap-1 border-b-[3px] border-[#EBD7AF]">
+            {(["shelter", "cache"] as const).map(id => (
+              <button type="button" key={id} aria-label={records[id].title} aria-pressed={record === id}
+                onClick={() => setRecord(id)}
+                className={`${piece} isolate pt-1 ${record === id ? "text-[#382519]" : "text-[#E8DCC3]"}`}>
+                <span aria-hidden="true" className={`absolute inset-0 -z-10 rounded-tl-md [clip-path:polygon(0_0,90%_0,100%_100%,0_100%)] ${record === id ? "bg-[#EBD7AF]" : "top-1 bg-[#253548]"}`} />
+                {state.archive?.[id] && "✓ "}{records[id].title}
+              </button>
+            ))}
+          </div>
+        </header>
+        {error && submitted === record && !restored && <p role="alert" className="archive-error">{error}</p>}
+        <div className="archive-pages">
+          <div className="archive-page">
+            {(["shelter", "cache"] as const).map(id => (
+              <div key={`${evidence.edition}-${id}`} hidden={id !== record} className="archive-leaf">
+                {state.archive?.[id] ? (
+                  <div role="status" className="folio-sheet panel-reveal p-5 text-center">
+                    <div className="ink-stamp anim-stamp-slam"><UiActionIcon name="verifiedStamp" /> Restored</div>
+                    <h3 className="mt-4 text-xl font-bold">{records[id].title}</h3>
+                    <p className="mt-2 text-lg leading-snug">{records[id].result}</p>
+                    {state.phase === "ACT_3_ESCAPE_MAP" && !state.escapeState.pathLocked && (
+                      <p className="mt-3 italic text-[#812A1E]">
+                        Plot {escortRoad(id, state.escapeState.watch).join(" → ")} after the first gate.
+                        At the border, choose “{passes[id].action}”.
+                      </p>
+                    )}
+                    <p className="mt-4 border-t border-[#121B2B]/25 pt-3 text-base font-bold [overflow-wrap:anywhere]">Restored by {state.archive[id]}</p>
+                  </div>
+                ) : id === "shelter"
+                  ? <SafeHouse send={submit} evidence={evidence} />
+                  : <ReliefCache send={submit} evidence={evidence} />}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-    </div>
+      </DeskDialog>
+    </Activity>
   );
 }

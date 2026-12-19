@@ -5,6 +5,8 @@ import { STORY_DECKS } from "../../shared/puzzleData";
 import { POST, ROADS } from "../../shared/roadRoster";
 import { addressed } from "./RoadDesk";
 import { escortRoad } from "../../shared/patrols";
+import { ArchiveOutcome } from "./ArchiveOutcome";
+import { Folio, Leaf } from "./Folio";
 import { DeskDialog } from "./DeskDialog";
 import { DawnCrossing } from "./art/DawnCrossing";
 import { porterFor } from "../lib/porters";
@@ -164,51 +166,65 @@ function RoadReply({ state }: { state: RoomState }) {
 
 // A packet is a public record of this crossing. Keep the reader's position
 // on this phone, independent of how many seats are occupied.
-export function LetterPacket({ crossing, state, name }: Omit<LetterProps, "seat">) {
+export function LetterPacket({ crossing, state, name, history }: Omit<LetterProps, "seat"> & { history: React.ReactNode }) {
   const letters = witnesses(crossing, state);
   const [reading, setReading] = useState<string | null>(null);
   const [opened, setOpened] = useState<string[]>([]);
   const current = letters.find(letter => letter.witness === reading);
   return (
-    <section className="mx-auto max-w-sm font-serif" aria-labelledby="letter-packet">
-      <h2 id="letter-packet" className="mb-3 text-center text-2xl font-semibold">{crossing.title}</h2>
-      <RoadReply state={state} />
-      <div className="folio-sheet overflow-hidden">
-        <img className="aspect-[3.5] w-full object-cover" src="/assets/bethlehem-dossier/comic-08-dawn-egypt.webp" alt="Crossing into Egypt" />
-        <h3 className="mx-4 mt-4 flex items-baseline justify-between gap-2">
-          <span className="text-xl font-semibold text-[#84281A]">Letters at dawn</span>
-          <span className="italic" aria-live="polite">{opened.length} of {letters.length} read</span>
-        </h3>
-        <ul className="mx-4 mb-2 divide-y divide-[#754422]/25">
-          {letters.map(({ witness }, index) => {
-            const read = opened.includes(witness);
-            return (
-              <li key={witness}>
-                <button type="button" aria-label={"Open letter from " + witness} aria-haspopup="dialog"
-                  onClick={() => {
-                    sfx.play(read ? "click" : "wax");
-                    setReading(witness);
-                    if (!read) setOpened([...opened, witness]);
-                  }}
-                  className="flex min-h-14 w-full items-center gap-2 py-1 text-left">
-                  <WaxSeal wax={read ? "Forest" : index % 2 ? "Cobalt" : "Crimson"}
-                    glyph={read ? "Check" : index % 2 ? "Crescent" : "Star-8"} className="size-10 shrink-0" />
-                  <span className="flex-1 text-lg font-semibold leading-tight">{witness}</span>
-                  <span className="italic text-[#84281A]">{read ? "Reread" : "Open"}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      {state.tableWork?.appeal && (
-        <aside data-porter-letter className="folio-sheet mx-2 mt-5 rotate-[-1deg] px-5 py-4">
-          <h3 className="border-b border-[#77482b]/40 pb-1 text-lg font-bold text-[#84281a]">Tucked into the binding</h3>
-          <p className="mt-2 text-lg italic leading-snug">I heard the bolt slide back just as the bread came out of the oven.
-            I bought two loaves. The second one is yours, under the cloth by the well.</p>
-          <p className="mt-2 text-right text-base">— {porterFor(state.tableWork.appeal.release)}, at the south gate</p>
-        </aside>
-      )}
+    <section className="case-close" aria-labelledby="letter-packet">
+      <h2 id="letter-packet">{crossing.title}</h2>
+      <Folio name="Letters at dawn" hand={history ? "closed" : "dawn"} start={history ? "history" : "letters"}>
+        {history && <Leaf id="history" title="History">{history}</Leaf>}
+        <Leaf id="letters" title="Letters">
+          <div className="folio-sheet letter-list overflow-hidden">
+            <img className="aspect-[3.5] w-full object-cover" src="/assets/bethlehem-dossier/comic-08-dawn-egypt.webp" alt="Crossing into Egypt" />
+            <h3 className="mx-4 mt-4 flex items-baseline justify-between gap-2">
+              <span className="text-xl font-semibold text-[#84281A]">Letters at dawn</span>
+              <span className="italic" aria-live="polite">{opened.length} of {letters.length} read</span>
+            </h3>
+            <ul className="mx-4 mb-2 divide-y divide-[#754422]/25">
+              {letters.map(({ witness }, index) => {
+                const read = opened.includes(witness);
+                return (
+                  <li key={witness}>
+                    <button type="button" aria-label={"Open letter from " + witness} aria-haspopup="dialog"
+                      onClick={() => {
+                        sfx.play(read ? "click" : "wax");
+                        setReading(witness);
+                        if (!read) setOpened([...opened, witness]);
+                      }}
+                      className="flex min-h-14 w-full items-center gap-2 py-1 text-left">
+                      <WaxSeal wax={read ? "Forest" : index % 2 ? "Cobalt" : "Crimson"}
+                        glyph={read ? "Check" : index % 2 ? "Crescent" : "Star-8"} className="size-10 shrink-0" />
+                      <span className="flex-1 text-lg font-semibold leading-tight">{witness}</span>
+                      <span className="italic text-[#84281A]">{read ? "Reread" : "Open"}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </Leaf>
+        {state.roadWork?.letter && (
+          <Leaf id="road" title="Reply">
+            <RoadReply state={state} />
+          </Leaf>
+        )}
+        {state.tableWork?.appeal && (
+          <Leaf id="porter" title="Porter">
+            <aside data-porter-letter className="folio-sheet mx-2 mt-5 rotate-[-1deg] px-5 py-4">
+              <h3 className="border-b border-[#77482b]/40 pb-1 text-lg font-bold text-[#84281a]">Tucked into the binding</h3>
+              <p className="mt-2 text-lg italic leading-snug">I heard the bolt slide back just as the bread came out of the oven.
+                I bought two loaves. The second one is yours, under the cloth by the well.</p>
+              <p className="mt-2 text-right text-base">— {porterFor(state.tableWork.appeal.release)}, at the south gate</p>
+            </aside>
+          </Leaf>
+        )}
+        {history && !!Object.keys(state.archive ?? {}).length && (
+          <Leaf id="aid" title="Archive"><ArchiveOutcome state={state} /></Leaf>
+        )}
+      </Folio>
       {current && <LetterPage crossing={crossing} name={name} {...current} close={() => setReading(null)} />}
     </section>
   );

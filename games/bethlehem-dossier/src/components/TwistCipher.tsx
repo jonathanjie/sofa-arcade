@@ -85,7 +85,7 @@ export const TwistCipher: React.FC<Props> = ({ state, playerId, onTurn, onSubmit
   };
 
   return (
-    <section className="mx-auto max-w-[26rem] text-center font-serif text-[#f7ead0]">
+    <section className="cipher-console mx-auto max-w-[26rem] text-center font-serif text-[#f7ead0]">
       <h2 className="text-2xl font-bold leading-7">The Four-Ring Cipher</h2>
       <p className="mx-auto mt-1 max-w-[21rem] text-balance text-base leading-5 text-[#e3d1af]">
         {state.table
@@ -94,7 +94,7 @@ export const TwistCipher: React.FC<Props> = ({ state, playerId, onTurn, onSubmit
           : "Match the last digit above each ring. Swipe a drum or tap the arrows."}
       </p>
 
-      <div className="relative mt-3 rounded-2xl bg-[linear-gradient(110deg,#9a6226,#ebc886_21%,#b88443_52%,#ebc381_75%,#94602a)] px-3 pt-2.5 pb-3 text-[#2e1c0b] shadow-[inset_0_2px_1px_#fff0bd,inset_0_-3px_2px_#593010,0_4px_0_#382316,0_9px_16px_#0009]">
+      <div className="cipher-drums relative mt-3 rounded-2xl bg-[linear-gradient(110deg,#9a6226,#ebc886_21%,#b88443_52%,#ebc381_75%,#94602a)] px-3 pt-2.5 pb-3 text-[#2e1c0b] shadow-[inset_0_2px_1px_#fff0bd,inset_0_-3px_2px_#593010,0_4px_0_#382316,0_9px_16px_#0009]">
         {["left-2 top-2", "right-2 top-2", "bottom-2 left-2", "bottom-2 right-2"].map((corner) => (
           <svg key={corner} viewBox="0 0 12 12" aria-hidden="true" className={`absolute size-2.5 ${corner}`}>
             <circle cx="6" cy="6.5" r="5.3" fill="#ffdf94" />
@@ -136,8 +136,8 @@ export const TwistCipher: React.FC<Props> = ({ state, playerId, onTurn, onSubmit
         </div>
       </div>
 
-      <div className="relative mx-6 -mt-2 h-1.5 rounded-full bg-[#25160c] shadow-[0_1px_1px_#f9d78f,inset_0_2px_2px_#000]" />
-      <div className="relative mx-7 -mt-1 drop-shadow-[0_4px_3px_#0008]">
+      <div className="cipher-slot relative mx-6 -mt-2 h-1.5 rounded-full bg-[#25160c] shadow-[0_1px_1px_#f9d78f,inset_0_2px_2px_#000]" />
+      <div className="cipher-paper relative mx-7 -mt-1 drop-shadow-[0_4px_3px_#0008]">
         <div className="bg-[linear-gradient(#998368,#ede1c2_13%,#fff5d9_62%,#ebd9b5)] px-1 pt-3 pb-2.5 font-mono text-[clamp(15px,5vw,22px)] font-bold tracking-[0.055em] text-[#242332] [clip-path:polygon(0_0,100%_0,100%_94%,94%_98%,90%_94%,86%_100%,81%_96%,75%_99%,70%_94%,62%_98%,56%_92%,50%_99%,42%_95%,36%_98%,30%_93%,18%_99%,14%_95%,8%_98%,0_94%)]">
           <span className="sr-only">Decoded message </span>{decoded}
         </div>

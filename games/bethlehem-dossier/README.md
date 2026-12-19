@@ -12,6 +12,19 @@ The TV host can use **H** for controls and **Space** to pause during puzzles. Us
 
 See the [opening book](docs/story.jpg), then the first puzzle on the [TV](docs/tv.jpg) and [one phone](docs/phone.jpg). The [playtest notes](docs/PLAYTEST.md) cover the multiplayer checks and the remaining live-table questions.
 
+## Using the phone
+
+While the TV waits for everyone, open **Practice** and try the seals. Your choice stays on your phone. Tap your name to adjust sound or change your name.
+
+On the shared table, the controls along the bottom move to the side when you turn the phone sideways.
+
+- **Table** shows what’s free, who has each item and what’s in your hands. Take an object to start using it. Tap its title to return to the table.
+- **My desk** opens your work. Tap a page name or swipe across the paper. Slide the abacus coins, sweep the lamp or turn a dial. You can also use the instrument buttons. You can leave a page half finished to check a clue.
+- **Packets** lets you compare seals and mark a pair during the opening. **Leads** opens side investigations at the ledgers. During the cipher and crossing, **Roads** lets you research a route.
+- **Notes** collects pinned clues, signed readings, cargo weights and filed findings. Choose **File** on a ledger to review your answer, then press the wax seal marked **Log**.
+
+In classic mode, choose a ledger by its letter and tap **Take desk** to operate it. You can still consult the other ledgers. Both modes use the same instruments and page controls.
+
 ## Listen on the TV
 
 In the lobby, open **Audio** to [try the six movements](docs/music.jpg) of *Thread of Light*. Select a title to hear it, then try another while it plays. Close the panel to stop. During play the panel identifies the current piece and lets you adjust music, effects and volume. After a reload, choose **Enable audio** to let the browser play sound again.
@@ -23,9 +36,9 @@ The ledger music grows as the table files findings. At the crossing, listen for 
 Each phone has room for one clue and one tool. Pick up a free object, tap **Table** to swap it for another, or tap **Return**. Ask someone to pass an occupied object or offer your own. The receiving hand must be empty and the other person has 20 seconds to agree. The TV shows who holds what. The official case file, readings and pinned excerpts stay with the table.
 
 1. **Compare the dispatches.** The Gate and Wax readers each find two packets that fit their slip. One phone can file both reports in turn. Other readers can reconstruct up to ten damaged entries. **The copied seal** is a separate investigation. Compare four statements, rule out workshops and name the forger before the ledgers close.
-2. **Work the four ledgers.** An instrument holder can sign a reading. The page holder can use it to file a finding even if the instrument has changed hands. Keep both on one phone to do both jobs yourself. In guided mode, three or more phones get suggestions when their hands are free. Tap **Another lead** to browse or **More leads** to find work that requires no object.
+2. **Work the four ledgers.** An instrument holder can sign a reading. The page holder can use it to file a finding even if the instrument has changed hands. Keep both on one phone to do both jobs yourself. In guided mode, three or more phones get suggestions when their hands are free. Tap **Another lead** to browse or **Leads** to find work that requires no object.
 3. **Break the seal.** Up to four clerks can turn the cipher rings. Everyone else can start **The night post**. For each of three roads, identify the stops, check who will be there, compare patrol times and find out whether an escort travels that way.
-4. **Choose a road.** Compare **The Last Dispatches**. The route pencil holder can choose one letter with a verified recipient and stops that match the route, or travel empty-handed. A guide still requires an Archive pass. Other players can signal the travellers and weigh the provisions.
+4. **Choose a road.** Compare **The Last Dispatches**. The route pencil holder can choose one letter with a verified recipient and stops that match the route, or travel empty-handed. A guide still requires an Archive pass. Other players can signal the travellers and tally the provisions. Choose a return road and a lamp, then tap the seal digits. Tap each gift to set its tally. Nothing is sent until you light the beacon or open the crossing.
 5. **Read the replies.** At dawn, see who received the letter and whose research made that possible. The original six letters stay open to every phone. Their read marks clear on reload.
 
 ### How to divide the work
@@ -41,7 +54,7 @@ The opening damage is fixed when the host starts the case. Each phone after the 
 
 ### The Porter’s Appeal
 
-A guard has stopped two porters at the south gate. Anyone can open the petition under **More leads**, even with empty hands. Pin the customs passage and at least two useful weighings before the fourth finding. You can then finish a draft during the cipher, until the red seal breaks.
+A guard has stopped two porters at the south gate. Anyone can open the petition under **Leads**, even with empty hands. Pin the customs passage and at least two useful weighings before the fourth finding. You can then finish a draft during the cipher, until the red seal breaks.
 
 - Take the gate log and oil lamp. Slide the lamp toward a mark or tap the mark to read one passage. Pass the log and keep the lamp. The next reader can pin the revealed passage without lighting it again.
 - Take the caravan manifest and scales. Balance a chest and choose **Pin weighing** to sign a slip for the table. If you return the scales, you can still pin saved readings from the manifest.
@@ -82,6 +95,6 @@ node --test tests/browser/bethlehem-dossier.browser.test.mjs
 SOFA_DOSSIER_FULL_TABLE=1 node --test tests/browser/bethlehem-table.browser.test.mjs
 ```
 
-The browser tests use Playwright Chromium for classic journeys and shared sessions on one, two and eight phones. The full table flag adds four, twelve and sixteen phones. See the [release guide](../../docs/LOCAL_RELEASE.md) for generating the served copies and portable archive.
+The browser tests use Playwright Chromium for classic journeys and shared sessions on one, two, four and eight phones. The full table flag adds three, twelve and sixteen phones and a second four-phone journey through the porter’s appeal. See the [release guide](../../docs/LOCAL_RELEASE.md) for generating the served copies and portable archive.
 
 [Original puzzle design notes](docs/CRITIQUE_AND_MECHANICS.md) contain spoilers.

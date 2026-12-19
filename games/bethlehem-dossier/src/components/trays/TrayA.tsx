@@ -1,9 +1,11 @@
+import { Folio, Leaf, Register, TurnTo } from "../Folio";
+import { GateEtching } from "../art/Packet";
 import React, { useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
 import { OpenRoll } from "../StarDesk";
 import { PinNote, type LedgerDesk } from "../SharedTableNotes";
-import { LedgerEntry } from "./LedgerEntry";
+import { LedgerEntry, Receipt } from "./LedgerEntry";
 import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
 
@@ -27,7 +29,20 @@ const ABACUS_WIDTH = 280;
 const ABACUS_MARGIN = 12;
 const COIN_RADIUS = 4;
 const GROUP_GAP = 4;
-const ROD_Y = 20;
+const ROD_Y = 21;
+const MAX_RATE = 12;
+const RATE_STEP = (ABACUS_WIDTH - 2 * ABACUS_MARGIN) / (MAX_RATE - 1);
+
+function rateAt(event: React.PointerEvent<SVGSVGElement>) {
+  // The SVG can be letterboxed on short, landscape screens.
+  const svg = event.currentTarget;
+  const point = new DOMPoint(event.clientX, event.clientY);
+  const screen = svg.getScreenCTM();
+  if (!screen || !svg.getClientRects().length) return null;
+  const x = point.matrixTransform(screen.inverse()).x;
+  if (!Number.isFinite(x)) return null;
+  return Math.max(1, Math.min(MAX_RATE, 1 + Math.round((x - ABACUS_MARGIN) / RATE_STEP)));
+}
 
 function coinLayout(exchangeRate: number) {
   const groupCount = Math.ceil(DENARII_TOTAL / exchangeRate);
@@ -44,10 +59,46 @@ function coinLayout(exchangeRate: number) {
   return { coins, groups };
 }
 
-const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
+function CoinAbacus({ exchangeRate, editable, preview, commit }: {
+  exchangeRate: number;
+  editable: boolean;
+  preview: (rate: number | null) => void;
+  commit: (rate: number) => void;
+}) {
   const { coins, groups } = coinLayout(exchangeRate);
   return (
-    <svg viewBox={`0 0 ${ABACUS_WIDTH} 42`} className="block w-full" aria-hidden="true">
+    <svg viewBox={`0 0 ${ABACUS_WIDTH} 42`} className="coin-rod touch-none block w-full"
+      role="slider" tabIndex={editable ? 0 : -1} aria-disabled={!editable}
+      aria-label="Denarii per shekel" aria-valuemin={1} aria-valuemax={MAX_RATE} aria-valuenow={exchangeRate}
+      aria-valuetext={exchangeRate === 1 ? "1 denarius" : exchangeRate + " denarii"}
+      onKeyDown={event => {
+        if (!editable || event.altKey || event.ctrlKey || event.metaKey) return;
+        let next: number;
+        switch (event.key) {
+          case "Home": next = 1; break;
+          case "End": next = MAX_RATE; break;
+          case "ArrowUp": case "ArrowRight": next = Math.min(MAX_RATE, exchangeRate + 1); break;
+          case "ArrowDown": case "ArrowLeft": next = Math.max(1, exchangeRate - 1); break;
+          default: return;
+        }
+        event.preventDefault();
+        if (next !== exchangeRate) commit(next);
+      }}
+      onPointerDown={event => {
+        if (!editable || !event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        preview(rateAt(event));
+      }}
+      onPointerMove={event => {
+        if (editable && event.isPrimary && event.currentTarget.hasPointerCapture(event.pointerId)) preview(rateAt(event));
+      }}
+      onPointerUp={event => {
+        if (!editable || !event.isPrimary || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const rate = rateAt(event);
+        if (rate !== null) commit(rate);
+      }}
+      onPointerCancel={event => { if (event.isPrimary) preview(null); }}
+      onLostPointerCapture={event => { if (event.isPrimary) preview(null); }}>
       <defs>
         <linearGradient id="abacus-brass" x2="0.25" y2="1">
           <stop stopColor="#fff3b3" />
@@ -62,6 +113,12 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
       </defs>
       <rect x="2" y="2" width={ABACUS_WIDTH - 4} height="38" rx="3" fill="#201711" stroke="#946133" strokeWidth="1.5" />
       <path d={`M4 ${ROD_Y} H${ABACUS_WIDTH - 4}`} stroke="#c4a06a" strokeWidth="1.3" />
+      {editable && Array.from({ length: MAX_RATE }, (_, i) => {
+        const x = ABACUS_MARGIN + RATE_STEP * i;
+        return exchangeRate === i + 1
+          ? <path key={i} d={`M${x - 5} 5h10l-5 8Z`} fill="#ffcf6b" />
+          : <path key={i} d={`M${x} 6v4`} stroke="#b48b54" strokeWidth={1.5} />;
+      })}
       {/* Crimson tally bracket under each shekel group */}
       {groups.map((g, i) => g.full && (
         <path
@@ -80,8 +137,7 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
           <g
             key={i}
             style={{
-              transform: `translate(${coin.x}px, ${ROD_Y}px)`,
-              transition: "transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1)"
+              transform: `translate(${coin.x}px, ${ROD_Y}px)`
             }}
           >
             <circle r={COIN_RADIUS} fill={groups[coin.groupIdx].full ? metal : "#E28462"} stroke="#301807" strokeWidth="0.8" />
@@ -92,7 +148,66 @@ const CoinAbacus: React.FC<{ exchangeRate: number }> = ({ exchangeRate }) => {
       })}
     </svg>
   );
-};
+}
+
+function AbacusTool({ desk, editable, solved, initialRate, changeRate }: {
+  desk?: LedgerDesk;
+  editable: boolean;
+  solved: boolean;
+  initialRate: number;
+  changeRate: (rate: number) => void;
+}) {
+  // Only release sends a value to the ledger. A cancelled gesture leaves
+  // the previous rate and the clerk's choice of signed reading intact.
+  const [preview, setPreview] = useState<number | null>(null);
+  const moving = editable && preview !== null;
+  const exchangeRate = moving ? preview : initialRate;
+  const shekels = Math.floor(DENARII_TOTAL / exchangeRate);
+  const remainder = DENARII_TOTAL % exchangeRate;
+  return (
+    <>
+      <div className="mt-2 rounded-md bg-linear-to-b from-[#805330] via-[#57321e] to-[#432316] p-2 shadow-[inset_0_1px_1px_#c29160,0_3px_0_#2c160c,0_5px_8px_#4c291e38]">
+        <CoinAbacus exchangeRate={exchangeRate} editable={editable} preview={setPreview}
+          commit={next => { setPreview(null); changeRate(next); }} />
+        <div className="mt-2 grid grid-cols-[2.875rem_1fr_2.875rem] items-stretch gap-1.5 font-bold">
+          <button
+            type="button"
+            aria-label="Decrease exchange rate"
+            disabled={!editable || moving || exchangeRate <= 1}
+            onClick={() => changeRate(exchangeRate - 1)}
+            className="brass-btn text-2xl!"
+          >
+            −
+          </button>
+          <span className="flex flex-col justify-center text-center text-base leading-tight text-[#fff1cf] tabular-nums">
+            {editable || solved ? (
+              <>
+                <span>1 shekel</span>
+                <span>= {exchangeRate} {exchangeRate === 1 ? "denarius" : "denarii"}</span>
+              </>
+            ) : "Preview"}
+          </span>
+          <button
+            type="button"
+            aria-label="Increase exchange rate"
+            disabled={!editable || moving || exchangeRate >= MAX_RATE}
+            onClick={() => changeRate(exchangeRate + 1)}
+            className="brass-btn text-2xl!"
+          >
+            +
+          </button>
+        </div>
+      </div>
+      {(editable || solved) && (
+        <p role="status" aria-live={moving ? "off" : "polite"} className="mt-3 text-center text-lg font-bold text-[#812d25] tabular-nums">
+          {DENARII_TOTAL} denarii = {shekels} shekels
+          {remainder > 0 && ` + ${remainder} ${remainder === 1 ? "denarius" : "denarii"}`}
+        </p>
+      )}
+      {desk && !solved && <ShareReading desk={desk} tray="A" evidence={exchangeRate} disabled={moving} />}
+    </>
+  );
+}
 
 /* ── Judean road survey: bearing from the Temple Mount meridian ──────── */
 const SURVEY_CENTER = 36;
@@ -164,7 +279,7 @@ function SurveySector({ book, desk }: { book: Casebook; desk: LedgerDesk }) {
     return { bearing, mark };
   });
   return (
-    <section className="desk-plate p-3.5">
+    <section className="desk-plate ridge-survey p-3.5">
       <h3 className="text-xl font-bold leading-tight">Judean road survey</h3>
       <p className="mt-2 text-base leading-snug">
         “Face south from the Temple Mount. Our cairn is <strong>three stones</strong> high.
@@ -250,6 +365,7 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
   const [signed, setSigned] = useState<number | null>(null);
   const changeRate = (next: number) => {
     sfx.play("bead");
+    setSigned(null);
     setRate(next);
     if (desk?.paired) desk.send({ type: "TABLE_RATE", rate: next });
   };
@@ -259,11 +375,10 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
   const toggleCross = (folio: string) => {
     if (!editable) return;
     sfx.play("click");
+    if (folio === selected) setSelected("");
     setCrossed((prev) => ({ ...prev, [folio]: !prev[folio] }));
   };
 
-  const shekels = Math.floor(DENARII_TOTAL / exchangeRate);
-  const remainder = DENARII_TOTAL % exchangeRate;
   const evidence = signed ?? (hasTool && (!desk || desk.work?.rate === rate) ? rate : null);
   const change = signed ? DENARII_TOTAL % signed : 0;
   const reading = signed !== null ? `Signed rate · ${signed} per shekel · ${Math.floor(DENARII_TOTAL / signed)} shekels`
@@ -272,134 +387,108 @@ export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, 
     : rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`;
 
   return (
-    <div className="space-y-4">
-      <div className="folio-sheet p-4 font-serif">
-        {hasPage && <>
-        <h3 className="text-xl font-bold leading-tight text-[#812d25]">Procurator’s audit slip</h3>
-        <p className="mt-2 text-base leading-snug">
-          Find the <strong>carpenter</strong> from <strong>Nazareth</strong> in Galilee.
-          His warrant lists <strong>24 Roman denarii</strong> in arrears. He reached Bethlehem <strong>after sunset</strong>.
-        </p>
-        {guidedMode && (
-          <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
-            {desk ? "Check the silver tariff in Loose slips. Ask Ledger C where late arrivals slept."
-              : "Ask Ledger D for the tariff and Ledger C where late arrivals slept."}
-          </p>
-        )}
-        </>}
-        {hasTool && (
-        <div className={hasPage ? "mt-4 border-t border-[#795631]/35 pt-3" : ""}>
-          <h4 className="text-lg font-bold">Moneychanger’s abacus</h4>
-          {solved ? (
-            <p className="text-[15px] italic leading-snug">{finding?.label}</p>
-          ) : (
-            <p className="text-[15px] leading-snug">
-              Set the rate in denarii per shekel. Each bracket counts one shekel.{" "}
-              {hasPage ? "Log the rate with the matching folio." : "Ask for the silver tariff, then pin the rate for the census reader."}
+    <Folio name="Census" hand={desk?.active} start={desk?.active === "abacus" ? "abacus" : "clue"}>
+      {hasPage && (
+        <Leaf id="clue" title="Clue">
+          <article className="folio-sheet audit-order">
+            <GateEtching />
+            <h3 className="text-xl font-bold leading-tight text-[#812d25]">Procurator’s audit slip</h3>
+            <p className="mt-2 text-base leading-snug">
+              Find the <strong>carpenter</strong> from <strong>Nazareth</strong> in Galilee.
+              His warrant lists <strong>24 Roman denarii</strong> in arrears. He reached Bethlehem <strong>after sunset</strong>.
             </p>
-          )}
-          {(!solved || finding?.evidence !== undefined) && (
+            {guidedMode && (
+              <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
+                {desk ? "Check the silver tariff in Loose slips. Ask Ledger C where late arrivals slept."
+                  : "Ask Ledger D for the tariff and Ledger C where late arrivals slept."}
+              </p>
+            )}
+            <TurnTo page="roll">Examine the census</TurnTo>
+          </article>
+        </Leaf>
+      )}
+      {hasPage && (
+        <Leaf id="roll" title="Roll">
+          <div className="folio-sheet register-page">
+            <h3 className="text-xl font-bold leading-tight text-[#812d25]">Bethlehem census roll</h3>
+            {book.census.some(row => !row.trade) && <p className="mt-2 text-base">
+              Rain washed out four trades. Check the <OpenRoll sheet="census" />.
+            </p>}
+            {desk?.work?.census && <p className="mt-2 text-base">
+              Guild roll · <bdi className="wrap-anywhere">{desk.work.census.by}</bdi> identified the mason at {desk.work.census.folio}.
+            </p>}
+            {editable && <p className="mt-1 text-[15px] italic">Tap a household to strike it out. Tap again to restore it.</p>}
+            <Register size={2} label="households" className="households">
+              {book.census.map((row) => {
+                const isOut = editable && Boolean(crossed[row.folio]);
+                return (
+                  <button
+                    key={row.folio}
+                    type="button"
+                    disabled={!editable}
+                    aria-pressed={isOut}
+                    onClick={() => toggleCross(row.folio)}
+                    className={`w-full touch-manipulation py-3 text-left text-base leading-snug transition ${
+                      isOut
+                        ? "opacity-55 line-through decoration-[#812d25]"
+                        : "hover:bg-[#E7D8B6]"
+                    }`}
+                  >
+                    <div className="flex flex-wrap justify-between gap-x-2 font-bold">
+                      <span className="text-[#812d25] tabular-nums">{row.folio}</span>
+                      <span className="font-serif">{row.head}</span>
+                    </div>
+                    <div className="mt-1 grid grid-cols-2 gap-x-2 font-serif text-[15px] text-[#493829]">
+                      <span>{row.origin}</span><span>{row.trade || <em>Illegible</em>}</span><span>{row.arrears}</span><span>{row.zone}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </Register>
+          </div>
+        </Leaf>
+      )}
+      {hasTool && (
+        <Leaf id="abacus" title="Abacus">
+          <div className="folio-sheet abacus-sheet">
+            <h4 className="text-lg font-bold">Moneychanger’s abacus</h4>
+            {solved ? (
+              <p className="text-[15px] italic leading-snug">{finding?.label}</p>
+            ) : (
+              <p className="text-[15px] leading-snug">
+                {editable ? "Slide the coins or tap − and +." : "Check the exchange rate."} Each bracket is one shekel.{" "}
+                {hasPage ? "Log the rate with the matching folio." : "Use the silver tariff. Pin the rate for the reader."}
+              </p>
+            )}
+            {(!solved || finding?.evidence !== undefined) && (
+              <AbacusTool key={editable ? "operator" : "reader"} desk={desk} editable={editable} solved={solved}
+                initialRate={exchangeRate} changeRate={changeRate} />
+            )}
+          </div>
+        </Leaf>
+      )}
+      {!desk && <Leaf id="survey" title="Survey"><RidgeSurvey book={book} guidedMode={guidedMode} /></Leaf>}
+      {hasPage && (finding || !readOnly) && (
+        <Leaf id="file" title={finding ? "Filed" : "File"} alert={desk?.work?.readings?.some(r => r.tray === "A") && signed === null}>
+          {finding ? <Receipt finding={finding} /> : (
             <>
-              <div className="mt-2 rounded-md bg-linear-to-b from-[#805330] via-[#57321e] to-[#432316] p-2 shadow-[inset_0_1px_1px_#c29160,0_3px_0_#2c160c,0_5px_8px_#4c291e38]">
-                <CoinAbacus exchangeRate={exchangeRate} />
-                <div className="mt-2 grid grid-cols-[2.875rem_1fr_2.875rem] items-stretch gap-1.5 font-bold">
-                  <button
-                    type="button"
-                    aria-label="Decrease exchange rate"
-                    disabled={!editable || exchangeRate <= 1}
-                    onClick={() => changeRate(exchangeRate - 1)}
-                    className="brass-btn text-2xl!"
-                  >
-                    −
-                  </button>
-                  <span className="flex flex-col justify-center text-center text-base leading-tight text-[#fff1cf] tabular-nums">
-                    {editable || solved ? (
-                      <>
-                        <span>1 shekel</span>
-                        <span>= {exchangeRate} {exchangeRate === 1 ? "denarius" : "denarii"}</span>
-                      </>
-                    ) : "Preview"}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Increase exchange rate"
-                    disabled={!editable || exchangeRate >= 12}
-                    onClick={() => changeRate(exchangeRate + 1)}
-                    className="brass-btn text-2xl!"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-              {(editable || solved) && (
-                <p role="status" className="mt-3 text-center text-lg font-bold text-[#812d25] tabular-nums">
-                  {DENARII_TOTAL} denarii = {shekels} shekels
-                  {remainder > 0 && ` + ${remainder} ${remainder === 1 ? "denarius" : "denarii"}`}
-                </p>
-              )}
-              {desk && !solved && <ShareReading desk={desk} tray="A" evidence={exchangeRate} />}
+              {desk && <SignedReadings desk={desk} tray="A" choice={signed} onChoose={setSigned} />}
+              <LedgerEntry
+                label="Census folio"
+                code={selected}
+                onSelect={id => {
+                  setSelected(id);
+                  if (crossed[id]) setCrossed(rows => ({ ...rows, [id]: false }));
+                }}
+                evidence={evidence}
+                reading={reading}
+                candidates={book.census.map(r => ({ code: r.folio, detail: r.head, crossed: crossed[r.folio] }))}
+                onPin={onPin}
+              />
             </>
           )}
-        </div>
-        )}
-      </div>
-
-      {hasPage && <div className="folio-sheet p-4 font-serif">
-        <h3 className="text-xl font-bold leading-tight text-[#812d25]">Bethlehem census roll</h3>
-        {book.census.some(row => !row.trade) && <p className="mt-2 text-base">
-          Rain washed out four trades. Check the <OpenRoll sheet="census" />.
-        </p>}
-        {desk?.work?.census && <p className="mt-2 text-base">
-          Guild roll · <bdi className="wrap-anywhere">{desk.work.census.by}</bdi> identified the mason at {desk.work.census.folio}.
-        </p>}
-        {editable && <p className="mt-1 text-[15px] italic">Tap a household to strike it out. Tap again to restore it.</p>}
-        <div className="mt-2 divide-y divide-[#795631]/30">
-          {book.census.map((row) => {
-            const isOut = editable && Boolean(crossed[row.folio]);
-            return (
-              <button
-                key={row.folio}
-                type="button"
-                disabled={!editable}
-                aria-pressed={isOut}
-                onClick={() => toggleCross(row.folio)}
-                className={`w-full touch-manipulation py-3 text-left text-base leading-snug transition ${
-                  isOut
-                    ? "opacity-55 line-through decoration-[#812d25]"
-                    : "hover:bg-[#E7D8B6]"
-                }`}
-              >
-                <div className="flex flex-wrap justify-between gap-x-2 font-bold">
-                  <span className="text-[#812d25] tabular-nums">{row.folio}</span>
-                  <span className="font-serif">{row.head}</span>
-                </div>
-                <div className="mt-1 grid grid-cols-2 gap-x-2 font-serif text-[15px] text-[#493829]">
-                  <span>{row.origin}</span><span>{row.trade || <em>Illegible</em>}</span><span>{row.arrears}</span><span>{row.zone}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>}
-
-      {!desk && <RidgeSurvey book={book} guidedMode={guidedMode} />}
-      {hasPage && desk && !solved && <SignedReadings desk={desk} tray="A" choice={signed} onChoose={setSigned} />}
-      {hasPage && editable && (
-        <LedgerEntry
-          label="Census folio"
-          code={selected}
-          onSelect={setSelected}
-          evidence={evidence}
-          reading={reading}
-          onPin={onPin}
-        >
-          {book.census.map((r) => (
-            <option key={r.folio} value={r.folio}>
-              {r.folio} — {r.head}
-            </option>
-          ))}
-        </LedgerEntry>
+        </Leaf>
       )}
-    </div>
+    </Folio>
   );
 };

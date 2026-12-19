@@ -4,11 +4,11 @@ This pass uses the local Sofa Arcade server and separate Chromium sessions for t
 
 ## Shared table beta
 
-Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` to include 3, 4, 12 and 16 seats. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
+Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, four players reconstructing a dispatch and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` to add 3, 12 and 16 seats and a four-player appeal. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
 
 | Simulated phones | Scenarios exercised |
 | --- | --- |
-| 1 | All three watches, including all four paired instruments, the appeal, an empty satchel and the six letters. The narrowest phone was 320 × 568. |
+| 1 | All three watches, including all four paired instruments, the appeal, an empty satchel and the six letters. The first two reports and the table also fit in a 320 × 488 viewport with room left for browser controls. |
 | 2 | Pin Amos’s account, trade the oil lamp, preserve the hour, recall the lamp from a frozen phone and let an unattended hand expire. |
 | 3 | Freeze the observer, recall the astrolabe, reload the chart and file a saved observation with both names credited. |
 | 4 | Reconstruct a damaged dispatch, then divide the survey, chart, astrolabe and register. Sign a sighting, move the instrument and file the earlier result. Test a separate appeal at 320 × 568. |
@@ -18,9 +18,19 @@ Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.t
 
 Additional runs covered the gaps from 1 through 16 seats with opening repairs, suggested tasks and recovery after a lost instrument. Solo and 16-phone groups played all three watches through dawn. The other sizes exercised specific scenes. The additional sizes and watch variants used temporary scripts.
 
-Video review covered the TV alongside a solo run, a two-phone handoff and a four-phone star investigation. Check the phone’s first visible choice after signing at the bottom of a page. Keep the current notes in view when the board is at 1280 × 720, including during overtime. Compare the cipher positions on both screens after each turn. Use actual device timings to judge latency.
+Video review covered the TV alongside a solo run, a two-phone handoff and a four-phone star investigation. Check the phone’s first visible choice after signing or accepting a handoff. Keep the current notes in view when the board is at 1280 × 720, including during overtime. Compare the cipher positions on both screens after each turn. Use actual device timings to judge latency.
 
 A cold burst of phone joins exposed missing modules and opening art. The QR link now loads only the phone interface and its shared services. The LAN server staggers batches of join pages and reclaims completed HTTP asset connections at capacity. Test another simultaneous QR scan on actual Wi-Fi. Watch for downtime during Gate and Wax, confusion over who needs to accept a handoff, and any reader waiting through all four cipher rings.
+
+### Phone controls
+
+At 360 × 780, the old night watch occupied 2,198 CSS pixels from top to bottom. The clerk now opens a clue, lamp, dial, stall list or filing register in the same 780-pixel space. The opening, shared table, four ledgers, cipher, road, signal, provisions and letters all use the phone’s visible height. With enlarged text or long testimony, read inside the open page. The desk controls stay in place.
+
+1. Take a ledger. Turn its pages by tapping a tab or swiping the paper. Slide the abacus coins, drag the lamp, turn the ring and move the hour hand. Check that the page stays put. A cancelled abacus drag should leave the previous rate intact.
+2. Mark a household, start a filing and switch to **Notes**. Ask a partner to sign a reading. Return to **My desk** and check that the draft and crossed-out household survived.
+3. Open the register and have the host pause. Check that the register disappears, then returns when play resumes. Hand the ledger over and check that the next reader gets a clean draft.
+4. Turn a small phone sideways. Open **Archive** and check that the final action on both the safe house and relief cache is visible. Try the signal and provisions number stamps using **Erase**, **Set** and the keyboard.
+5. After the crossing, open a letter, return to the list and check the history. Repeat with larger system text and a browser toolbar visible. Verify on real phones as well as with emulation.
 
 ### The Porter’s Appeal
 

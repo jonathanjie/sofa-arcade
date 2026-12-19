@@ -1,0 +1,76 @@
+/* Browser controls can leave a small phone less than 500px of usable
+   height. Keep the touch targets, compress the frames around the paper. */
+@media (orientation: portrait) and (max-height: 605px) {
+  .clerk-desk .clerk-controls, .clerk-desk .clerk-controls button { min-height: 44px; }
+  .clerk-desk .clerk-tools button { gap: 1px; }
+  .desk-rail button { min-height: 44px; gap: .125rem; padding-block: .125rem; }
+  .desk-rail .desk-mark { height: 1.125rem; }
+  .desk-rail small { top: .125rem; }
+  .phone-console .desk-book .book-index { margin-top: 0; }
+  .phone-console :is(.book-page, .pick-screen, .packet-screen, .dispatch-report, .slip-in-hand) {
+    padding-block: .25rem;
+  }
+  .phone-console .pick-screen, .phone-console .pick-stack { gap: .3125rem; }
+  .phone-console .pick-pair .pick-object { padding-block: .125rem; }
+  .phone-console .pick-pair .object-art { max-width: 2.3rem; }
+  .phone-console .pick-pair .object-name { gap: 0; }
+  .phone-console .pick-pair .object-name strong { font-size: 1rem; }
+  .phone-console .table-lead { padding-block: 0; }
+  .phone-console .pick-screen:has(.ledger-stack,.slip-stack) > p:last-child { display: none; }
+  .phone-console .pick-object { min-height: 3rem; }
+  .phone-console .dispatch-report > article > svg:last-child { max-height: 2rem; }
+  .phone-console .cipher-console .cipher-drums svg[viewBox="0 0 100 128"] { max-height: 5.5rem; }
+  .phone-console .return-road { padding-block: .2rem; }
+  .road-register .return-road { padding-block: .35rem; min-height: 3.35rem; }
+  .road-register { padding: .25rem .625rem .5rem; }
+  .case-close .letter-list > img { display: none; }
+}
+
+@media (orientation: portrait) and (max-height: 535px) {
+  /* This link duplicates Table. Keep it whenever it offers an actual
+     pickup or a switch between two unrelated objects. */
+  .phone-console .work-title:not(:has(.desk-match)) { display: none; }
+  .phone-console .work-title + [data-desk] .desk-book .book-index { margin-top: .125rem; }
+  .phone-console .packet-tip { display: none; }
+  .phone-console .packet-faces .packet-face { padding-block: .2rem; min-height: 44px; }
+  .phone-console .pick-stack { grid-auto-rows: auto; }
+  .phone-console .ledger-stack .folio-letter { min-height: 2.125rem; }
+  .phone-console .pick-pair .pick-object { padding-block: .12rem; min-height: 44px; }
+  .phone-console .pick-pair .object-name { line-height: 1.06; }
+  .phone-console .pick-pair .object-name em { font-size: .94rem; }
+  .phone-console .watch-list, .phone-console .watch-list > div > div { padding-block: .25rem; }
+  .phone-console .watch-list > div { margin-top: .25rem; }
+  .phone-console .astrolabe-tool > div:first-child { margin-bottom: 0; }
+  .phone-console .book-page .star-chart > svg { height: 2.5rem; }
+  .phone-console .book-page .chest-grid { gap: .125rem; }
+  .phone-console .book-page .audit-order > svg { max-height: 2.625rem; }
+  .phone-console .book-page .turn-to { margin-top: .5rem; }
+  .phone-console .escape-desk .road-fork em { padding-top: .25rem; margin-top: .25rem; }
+}
+
+@media (orientation: portrait) and (max-height: 535px) {
+  .star-record [aria-label="Hour of the flash"] { grid-template-columns: repeat(6,1fr); }
+  .star-record blockquote { margin-block: .5rem; }
+  .star-record .star-oil { margin-bottom: .4rem; }
+  .star-register { columns: 3; column-gap: .5rem; }
+  .star-record article { padding-bottom: .5rem; }
+  .archive-desk .book-page { padding-block: .3rem; }
+  .archive-desk .book-page > .folio-sheet { padding: .5rem .675rem; }
+  .archive-desk .book-page > .folio-sheet h3 { font-size: 1.25rem; }
+  .archive-desk header > div:first-child { padding-block: .125rem; }
+  .archive-desk header h2 { font-size: 1.25rem; }
+  .archive-desk header p { display: none; }
+  .archive-desk [data-page=solve] > :nth-child(n) { margin-top: .25rem; }
+  .archive-desk [data-page=solve] legend, .archive-desk [data-page=solve] p { line-height: 1.1; margin-bottom: .25rem; }
+  .archive-desk .grain-sacks { row-gap: .25rem; }
+  .archive-desk .archive-leaf [data-page=solve] .grain-sacks svg { width: min(22vw, 4.625rem); }
+  .phone-console .astrolabe-tool > div:first-child { display: none; }
+  .phone-console .astrolabe-tool .table-pin { margin-top: 0; }
+  .phone-console .astrolabe-tool div[role=status] { margin-top: .125rem; }
+  .phone-console .book-page:has(.signed-readings) .ledger-entry { padding-block: .3rem; }
+  .phone-console .book-page:has(.signed-readings) .entry-choice { margin: 0; }
+}
+@media (orientation: portrait) and (max-height: 605px) {
+  [data-notice]:not([data-notice=host]) { padding-block: 0; top: env(safe-area-inset-top); min-height: 44px; }
+  [data-notice]:not([data-notice=host]) > span { line-height: 1.14; }
+}

@@ -1,9 +1,14 @@
 @import "tailwindcss" source(none);
 @import "./shared-table.css";
+@import "./crossing.css";
 @import "./appeal.css";
 @import "./dispatch.css";
 @import "./roads.css";
 @import "./star-desk.css";
+@import "./desk-landscape.css";
+@import "./lobby.css";
+@import "./night-watch.css";
+@import "./short-screen.css";
 @source "./**/*.tsx";
 
 @theme {
@@ -91,15 +96,35 @@ body {
   box-shadow: 0 2px 0 #dcb67763, 0 5px 12px #060d174a;
   padding-top: env(safe-area-inset-top);
 }
+.clerk-pause {
+  position: absolute;
+  inset-inline: 0;
+  top: 45%;
+  z-index: 30;
+  padding: 1.125rem;
+  background: #0a1523;
+  border-block: 1px solid #eec183;
+  box-shadow: 0 0 0 100vmax #03091599;
+  color: #f7d090;
+  text-align: center;
+  font-size: 1.25rem;
+}
+.clerk-controls { padding-inline: min(3.5vw, .75rem); gap: min(.5rem, 2vw); }
+.clerk-controls > div:first-child { flex: 1; }
+.clerk-controls > div:first-child button > span { font-size: min(1rem, 5.15vw); }
+.clerk-controls > div:first-child button > span + span { font-size: min(.875rem, 4.65vw); }
+.clerk-controls button .truncate { font-size: inherit; }
+.clerk-controls button .truncate ~ * { font-size: min(.75rem, 3.8vw); }
+.clerk-act { font-size: min(1.125rem, 5.5vw); }
 .clerk-tools button {
   display: flex;
-  min-width: 3.4rem;
-  min-height: 3rem;
+  min-width: min(3.4rem, 16.5vw);
+  min-height: 48px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding-inline: .45rem;
+  padding-inline: clamp(4px, 1.6vw, 9px);
   font: 500 14px/1.1 var(--font-serif);
 }
 .clerk-tools small { color: #fcc974; font: 500 11px var(--font-mono); }

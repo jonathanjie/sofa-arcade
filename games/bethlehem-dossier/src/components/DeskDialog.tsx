@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 interface Props {
@@ -29,15 +30,19 @@ export function DeskDialog({ label, className, onClose, children }: Props) {
     };
   }, []);
 
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       aria-label={label}
       className={className}
       onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const { top, right, bottom, left } = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
+      }}
     >
       {children}
-    </dialog>
+    </dialog>, document.body
   );
 }

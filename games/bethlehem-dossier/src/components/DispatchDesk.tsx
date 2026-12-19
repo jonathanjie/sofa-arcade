@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { DispatchWork, Repair, Trace } from "../../shared/dispatchWork";
 import type { RoomState } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
+import { Folio, Leaf } from "./Folio";
 import { DeskDialog } from "./DeskDialog";
 import { WaxSeal } from "./art/Packet";
 
@@ -50,15 +51,17 @@ function Evidence({ paper, submit, error }: { paper: Paper; submit: Send; error?
       ) : (
         <>
           <h3>{repair ? "Restore this section on the TV" : "Clear one workshop"}</h3>
-          {paper.choices.map((answer, index) => (
-            <button key={answer} type="button" className="ink-line" data-answer={answer}
-              onClick={() => submit(repair
-                ? { type: "DISPATCH_REPAIR", packet: paper.packet, slip: paper.slip, answer }
-                : { type: "DISPATCH_CHECK", source: paper.source, answer })}>
-              <strong>{answerLabel(paper, answer)}</strong>
-              {!repair && <em>{paper.entries[index]}</em>}
-            </button>
-          ))}
+          <div className="ink-answers">
+            {paper.choices.map((answer, index) => (
+              <button key={answer} type="button" className="ink-line" data-answer={answer}
+                onClick={() => submit(repair
+                  ? { type: "DISPATCH_REPAIR", packet: paper.packet, slip: paper.slip, answer }
+                  : { type: "DISPATCH_CHECK", source: paper.source, answer })}>
+                <strong>{answerLabel(paper, answer)}</strong>
+                {!repair && <em>{paper.entries[index]}</em>}
+              </button>
+            ))}
+          </div>
           {error && <p role="alert" ref={showResult}>{error}</p>}
         </>
       )}
@@ -110,7 +113,9 @@ export function DispatchDesk({ state, playerId, send, feedback }: Props) {
   const papers: Paper[] = [...repairs, ...work.traces];
   const first = Math.max(0, (state.players[playerId]?.seatIndex ?? 0) - 2) % papers.length;
   const lead = [...papers.slice(first), ...papers.slice(0, first)].find(p => !p.signed);
-  const traceFirst = first >= repairs.length;
+  const shelf = lead && "packet" in lead ? lead.slip : "seal";
+  const gate = repairs.filter(p => p.slip === "gate");
+  const wax = repairs.filter(p => p.slip === "wax");
   const selected = papers.find(p => keyFor(p) === page);
   const choose = (paper?: Paper) => { setSubmitted(false); select(paper ? keyFor(paper) : ""); };
   const close = () => { show(null); choose(); };
@@ -127,18 +132,19 @@ export function DispatchDesk({ state, playerId, send, feedback }: Props) {
       </button>
     );
   }
-  const forgery = (
-    <>
-      <h2>The copied seal</h2>
-      <p>Someone copied the guard’s seal onto a blank pass. Four records can clear four of the five workshops.</p>
-      <div className="ink-grid">{work.traces.map(entry)}</div>
-      <Forgery work={work} submit={submit} error={error} />
-    </>
+  const repairPage = (papers: Repair[], label: string) => papers.length > 0 && (
+    <Leaf id={papers[0].slip} title={label}>
+      <div>
+        <h2>Damaged dispatches</h2>
+        <p>{remaining ? "Restore each torn section for the " + label + " reader." : "Every mark is legible again."}</p>
+        <div className="ink-grid">{papers.map(entry)}</div>
+      </div>
+    </Leaf>
   );
   return (
     <>
       <button className="ink-ribbon" type="button" data-dispatch-open aria-haspopup="dialog"
-        onClick={() => show("dispatch")}>
+        onClick={() => { choose(opening ? lead : undefined); show("dispatch"); }}>
         <WaxSeal wax={work.forger && !remaining ? "Forest" : "Ochre"}
           glyph={work.forger && !remaining ? "Check" : "Crescent"} className="size-9 shrink-0" />
         <span>{lead && "packet" in lead ? "Repair the dispatches" : "The copied seal"}
@@ -150,28 +156,37 @@ export function DispatchDesk({ state, playerId, send, feedback }: Props) {
         </svg>
       </button>
       {open && !state.paused && !state.storySlide && (
-        <DeskDialog label="Dispatch desk" className="folio-sheet appeal-sheet ink-sheet" onClose={close}>
-          <article>
-            <header>
-              {selected ? <button type="button" onClick={() => choose()}>Back to desk</button> : <span>Chancery · {opening ? "I" : "II"}</span>}
-              <button type="button" onClick={close}>Close</button>
-            </header>
-            {selected ? (
+        <DeskDialog label="Dispatch desk" className="folio-sheet field-book ink-sheet" onClose={close}>
+          <header>
+            {selected ? <button type="button" onClick={() => choose()}>← Back to desk</button> : <span>Chancery · {opening ? "I" : "II"}</span>}
+            <button type="button" onClick={close}>Close</button>
+          </header>
+          {selected && (
+            <article className="ink-detail" data-review={keyFor(selected)}>
               <Evidence key={page} paper={selected} submit={submit} error={error} />
-            ) : (
-              <div ref={showPage} tabIndex={-1}>
-                {traceFirst && forgery}
-                {repairs.length > 0 && (
-                  <>
-                    <h2>Damaged dispatches</h2>
-                    <p>{remaining ? "Each mark restores a torn section for the Gate or Wax reader." : "Every mark is legible again."}</p>
-                    <div className="ink-grid">{repairs.map(entry)}</div>
-                  </>
-                )}
-                {!traceFirst && forgery}
-              </div>
-            )}
-          </article>
+              {selected.signed && (lead ? (
+                <button type="button" className="ink-next" onClick={() => choose(lead)}>
+                  Next · {titleFor(lead)} →
+                </button>
+              ) : (
+                <button type="button" className="ink-next" onClick={() => choose()}>Check the records →</button>
+              ))}
+            </article>
+          )}
+          <div hidden={!!selected} className="ink-index">
+            <Folio name="Dispatches" start={shelf}>
+              {repairPage(gate, "Gate")}
+              {repairPage(wax, "Wax")}
+              <Leaf id="seal" title="Copied seal">
+                <div>
+                  <h2>The copied seal</h2>
+                  <p>Someone copied the guard’s seal onto a blank pass. Four records can clear four of the five workshops.</p>
+                  <div className="ink-grid">{work.traces.map(entry)}</div>
+                  <Forgery work={work} submit={submit} error={error} />
+                </div>
+              </Leaf>
+            </Folio>
+          </div>
         </DeskDialog>
       )}
     </>

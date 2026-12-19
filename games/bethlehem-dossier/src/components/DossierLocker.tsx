@@ -1,6 +1,7 @@
-import React, { useRef } from "react";
+import React from "react";
 import { passes, roadStory } from "../lib/roads";
 import { DeskDialog } from "./DeskDialog";
+import { Folio, Leaf } from "./Folio";
 import { escortRoad } from "../../shared/patrols";
 import { evidenceFor } from "../lib/evidence";
 import { provisionNote } from "../lib/watchNotes";
@@ -77,7 +78,7 @@ export function EscortPass({ record, watch, onSubmit }: { record: RecordId; watc
   const action = passes[record].action;
   return (
     <button type="button" aria-label={action} aria-describedby="pass-promise" onClick={onSubmit}
-      className="folio-sheet flex w-full scroll-mb-24 items-center gap-3 px-3 py-2.5 text-left active:translate-y-0.5">
+      className="folio-sheet escort-pass flex w-full scroll-mb-24 items-center gap-3 px-3 py-2.5 text-left active:translate-y-0.5">
       <span className="w-16 shrink-0 text-center font-bold">
         <PassMark record={record} />
         <span className="block whitespace-nowrap">{escortRoad(record, watch).join(" → ")}</span>
@@ -94,42 +95,27 @@ export function EscortPass({ record, watch, onSubmit }: { record: RecordId; watc
 }
 
 export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
-  const pages = useRef<HTMLDivElement>(null);
-  const manifest = useRef<HTMLElement>(null);
-
   if (!open) return null;
   const seal = state.pinnedFindings.D?.code;
   const book = evidenceFor(state);
-
   return (
-    <DeskDialog label="Case file" onClose={onClose}
-      className="folio-sheet fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.25rem)] max-w-md overflow-hidden p-0 font-serif backdrop:bg-[#030811]/85"
-    >
-      <div className="flex max-h-[91dvh] flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-[#80262B] px-4 py-3">
-          <h2 className="text-[26px] leading-none font-bold text-[#80262B]">Case file</h2>
-          <button type="button" onClick={onClose} className="desk-key px-5">Close</button>
-        </header>
-
-        <div ref={pages} tabIndex={0} role="region" aria-label="Filed records"
-          className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-5 text-base leading-5">
-          <div className="flex items-center justify-between gap-2 pt-2">
-            <h3 className="text-xl font-bold">Findings</h3>
-            <button type="button" className="min-h-11 font-semibold text-[#80262B] underline underline-offset-4"
-              onClick={() => { manifest.current?.scrollIntoView({ block: "start" }); manifest.current?.focus({ preventScroll: true }); }}>
-              See gifts ↓
-            </button>
-          </div>
-          <dl className="divide-y divide-[#433220]/25">
+    <DeskDialog label="Case file" onClose={onClose} className="folio-sheet field-book">
+      <header>
+        <h2>Case file</h2>
+        <button type="button" onClick={onClose}>Close</button>
+      </header>
+      <Folio name="Filed records" start="record">
+        <Leaf id="record" title="Findings">
+          <dl className="filed-records">
             {ledgers.map(tray => {
               const pin = state.pinnedFindings[tray];
               return (
-                <div key={tray} className="py-2">
-                  <dt className="flex items-center gap-2 text-lg font-semibold text-[#80262B]">
-                    <TrayEmblemIcon tray={tray} className="h-6 w-6 shrink-0" />
+                <div key={tray}>
+                  <dt>
+                    <TrayEmblemIcon tray={tray} className="size-6 shrink-0" />
                     Ledger {tray}
                   </dt>
-                  <dd className="mt-1">
+                  <dd>
                     {pin?.label ?? "Not yet filed"}
                     {pin && tray === "A" && <p>Check the folio band at the first gate. The ridge lies at {book.survey}°.</p>}
                     {pin && tray === "C" && <p>The family leaves N0 at this hour.</p>}
@@ -138,44 +124,27 @@ export const DossierLocker: React.FC<Props> = ({ state, open, onClose }) => {
               );
             })}
           </dl>
-
-          {state.phase === "ACT_3_ESCAPE_MAP" && !state.escapeState.pathLocked && <RoadPasses state={state} />}
-
-          <section ref={manifest} tabIndex={-1} className="mt-3 border-t-2 border-[#80262B] pt-4">
-            <h3 className="text-2xl font-bold text-[#80262B]">Caravan manifest</h3>
-            <p className="mt-1">Ledger D records the weight of each gift in minas. Tare is the weight of its empty chest.</p>
-            <ol className="mt-2 divide-y divide-[#433220]/25 tabular-nums">
-              {book.chests.map(chest => {
-                const tampered = chest.seal === seal;
-                return (
-                  <li key={chest.id} className="py-3">
-                    <div className="flex items-center gap-2">
-                      <GiftChestIcon category={chest.category} className="h-10 w-10 shrink-0" />
-                      <div className="min-w-0">
-                        <h4 className="text-lg leading-5 font-bold">{chest.gift}</h4>
-                        <p className="text-[#533D2F]">{chest.id} · Seal {chest.seal}</p>
-                        {tampered && <p className="font-bold text-[#932328]">Tampered seal</p>}
-                      </div>
-                    </div>
-                    <p className="mt-1 flex flex-wrap justify-between gap-x-2">
-                      <strong>Net {chest.net}m</strong>
-                      <span>Gross {chest.gross}m</span>
-                      <span>Tare {chest.gross - chest.net}m</span>
-                    </p>
-                  </li>
-                );
-              })}
-            </ol>
-            <p className="border-t border-[#433220]/30 pt-3 italic">
-              {provisionNote(state)}
-            </p>
-            <button type="button" className="mt-2 min-h-11 font-semibold text-[#80262B] underline underline-offset-4"
-              onClick={() => { pages.current?.scrollTo(0, 0); pages.current?.focus({ preventScroll: true }); }}>
-              Back to findings ↑
-            </button>
-          </section>
-        </div>
-      </div>
+        </Leaf>
+        <Leaf id="gifts" title="See gifts">
+          <ol className="gift-manifest">
+            {book.chests.map(chest => (
+              <li key={chest.id} data-tampered={chest.seal === seal || undefined}>
+                <GiftChestIcon category={chest.category} className="size-9 shrink-0" />
+                <div>
+                  <h3>{chest.id.slice(-1)} · {chest.gift}
+                    <span>{chest.seal === seal && <span className="sr-only">Tampered seal </span>}{chest.seal}</span>
+                  </h3>
+                  <p><strong>Net {chest.net}m</strong> · Gross {chest.gross}m · Tare {chest.gross - chest.net}m</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="gift-note"><strong>{seal} · Tampered seal</strong> {provisionNote(state)}</p>
+        </Leaf>
+        {!state.escapeState.pathLocked && <Leaf id="passes" title="Passes">
+          <RoadPasses state={state} />
+        </Leaf>}
+      </Folio>
     </DeskDialog>
   );
 };

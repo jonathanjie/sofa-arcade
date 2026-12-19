@@ -14,8 +14,31 @@ async function checkLayout(tv, phones) {
       y: document.documentElement.scrollHeight - innerHeight,
     }));
     assert.ok(x <= 0, `${page.viewportSize().width}px screen overflows horizontally by ${x}px`);
-    if (page === tv) assert.ok(y <= 0, `TV runs ${y}px below the fold`);
+    assert.ok(y <= 0, `${page.viewportSize().width}px screen runs ${y}px below the fold`);
   }
+}
+
+// Playwright automatically scrolls to off-screen targets. Measure before the
+// tap, including the active paper and not just the fixed-height outer shell.
+async function fitsPhone(phone, scene) {
+  const cropped = await phone.evaluate(async () => {
+    await document.fonts.ready;
+    const selectors = [
+      '.clerk-desk', '.clerk-space', '.phone-console', '.tray-screen',
+      '.book-page', '.desk-rail', '.book-index', '.work-title', '.pick-object',
+      '.clerk-controls', '.clerk-lobby', '[data-notice]',
+    ];
+    return [...document.querySelectorAll(selectors.join(','))]
+      .filter(el => el.getClientRects().length)
+      .flatMap(el => {
+        const dx = el.scrollWidth - el.clientWidth;
+        const dy = el.scrollHeight - el.clientHeight;
+        const rect = el.getBoundingClientRect();
+        if (dx <= 2 && dy <= 2 && rect.top >= -1 && rect.bottom <= innerHeight + 1) return [];
+        return [{ surface: el.className, page: el.dataset.page, dx, dy, y: rect.top, end: rect.bottom }];
+      });
+  });
+  assert.deepEqual(cropped, [], `${scene} should fit a ${phone.viewportSize().width}px screen`);
 }
 
 async function openTable(t, count, leaseNow) {
@@ -60,6 +83,16 @@ async function openTable(t, count, leaseNow) {
     await tv.getByText(names[i], { exact: true }).first().waitFor();
   }
   await checkLayout(tv, phones);
+  if (count === 2) {
+    const clerk = phones[0];
+    await clerk.locator('[data-leaf=practice]').tap();
+    await button(clerk, 'Gold quill').tap();
+    await clerk.getByText(/Check the wax colour/).waitFor();
+    await button(clerk, 'Green quill').tap();
+    await clerk.getByText(/Both the colour and stamp match/).waitFor();
+    await fitsPhone(clerk, 'practice seals');
+    await clerk.locator('[data-leaf=brief]').tap();
+  }
   await button(tv, /open the dossier/i).click();
   for (const page of [tv, ...phones]) await page.getByAltText('The Eastern Riders').waitFor();
   await skip(tv);
@@ -68,15 +101,35 @@ async function openTable(t, count, leaseNow) {
   return { tv, phones };
 }
 
-// Use the public index when the phone is looking at a clue. Changing a
-// full hand must be an explicit swap, even for the solo clerk.
+async function visit(phone, screen) {
+  const tab = phone.locator(`[data-screen="${screen}"]`);
+  await tab.waitFor();
+  if (await tab.getAttribute('aria-pressed') !== 'true') await tab.tap();
+  await phone.locator(`[data-screen="${screen}"][aria-pressed="true"]`).waitFor();
+}
+
+async function turn(phone, leaf) {
+  await visit(phone, 'desk');
+  const page = phone.locator(`[data-page="${leaf}"]:visible`);
+  if (!await page.count()) await phone.locator(`[data-leaf="${leaf}"]:visible`).tap();
+  await page.waitFor();
+}
+
+// Seek an object on the correct shelf before trying to pick it up.
+// A swap still has to be explicit, including on a one-phone table.
+async function tableItem(phone, id) {
+  await visit(phone, 'table');
+  if (await phone.locator('[data-shelf=main]').isVisible()) {
+    const shelf = ['survey', 'hours', 'tariff', 'witness'].includes(id) ? 'slips' : 'main';
+    await phone.locator(`[data-shelf="${shelf}"]`).tap();
+  }
+}
+
 async function take(phone, id) {
-  const claim = item(phone, 'take', id).or(item(phone, 'swap', id));
-  const index = button(phone, 'Table');
-  await index.or(claim).first().waitFor();
-  if (!await claim.isVisible()) await index.tap();
-  await claim.tap();
-  await item(phone, 'return', id).waitFor();
+  await tableItem(phone, id);
+  await item(phone, 'take', id).or(item(phone, 'swap', id)).tap();
+  await item(phone, 'return', id).waitFor({ state: 'attached' });
+  await phone.locator('[data-screen=desk][aria-pressed=true]').waitFor();
 }
 
 async function closePaper(phone) {
@@ -84,6 +137,16 @@ async function closePaper(phone) {
   assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'the paper overflows its dialog');
   await phone.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
+}
+
+async function dispatchPage(phone, task, key) {
+  if (await phone.locator('[data-review]').isVisible()) await button(phone, /Back to desk/).tap();
+  const entry = phone.locator(`button[data-${task}="${key}"]`);
+  if (!await entry.isVisible()) {
+    const section = task === 'source' ? 'seal' : key.split('-').at(-1);
+    await phone.locator(`dialog [data-leaf="${section}"]`).tap();
+  }
+  await entry.waitFor();
 }
 
 async function repairDispatches({ tv, phones }) {
@@ -104,30 +167,62 @@ async function repairDispatches({ tv, phones }) {
   await Promise.all(jobs.map(async ([task, key, answer], i) => {
     const phone = phones[i + 2];
     await phone.locator('[data-dispatch-open]').tap();
-    await phone.locator(`button[data-${task}="${key}"]`).tap();
+    // The lead goes straight to the recommended section. A concurrent
+    // signature may change the suggestion between reading it and tapping.
+    await phone.locator('dialog').waitFor();
+    if (!await phone.locator(`[data-review="${key}"]`).isVisible()) {
+      await dispatchPage(phone, task, key);
+      await phone.locator(`button[data-${task}="${key}"]`).tap();
+    }
     await phone.locator(`button[data-answer="${answer}"]`).tap();
     await phone.locator('[data-dispatch-signed]').waitFor();
     await closePaper(phone);
   }));
   // A report holder should see every signature, even after a simultaneous burst.
   const clerk = phones[0];
+  await visit(clerk, 'table');
   await clerk.locator('[data-dispatch-open]').tap();
   for (const [task, key] of jobs) {
+    await dispatchPage(clerk, task, key);
     await clerk.locator(`[data-${task}="${key}"][data-signed="true"]`).waitFor();
   }
   await closePaper(clerk);
+  await visit(clerk, 'desk');
   await checkLayout(tv, phones);
 }
 
 async function openLedgers({ tv, phones }, restore = false) {
   const [gate, wax = gate] = phones;
+  if (phones.length === 1) await fitsPhone(gate, 'opening');
   await take(gate, 'gate');
+  if (phones.length === 1) {
+    await fitsPhone(gate, 'gate report');
+    await visit(gate, 'packets');
+    await fitsPhone(gate, 'packet faces');
+    await visit(gate, 'desk');
+  }
   if (wax !== gate) {
     await take(wax, 'wax');
     assert.equal(await wax.getByRole('heading', { name: 'Gate watch' }).count(), 0);
   }
   if (restore) await repairDispatches({ tv, phones });
-  for (const id of ['DISP-53', 'DISP-68']) await button(gate, id).tap();
+  const gateIds = ['DISP-53', 'DISP-68'];
+  if (phones.length === 1) {
+    const face = id => gate.locator(`[data-packet="${id}"]`);
+    await button(gate, gateIds[0]).tap();
+    await visit(gate, 'packets');
+    assert.equal(await face(gateIds[0]).getAttribute('aria-pressed'), 'true');
+    await face(gateIds[1]).tap();
+    await fitsPhone(gate, 'two marked packets');
+    await visit(gate, 'desk');
+    assert.equal(await button(gate, gateIds[1]).getAttribute('aria-pressed'), 'true');
+    await button(gate, gateIds[1]).tap();
+    await visit(gate, 'packets');
+    assert.equal(await face(gateIds[1]).getAttribute('aria-pressed'), 'false');
+    await face(gateIds[1]).tap();
+  } else {
+    for (const id of gateIds) await button(gate, id).tap();
+  }
   await button(gate, 'File Gate Report').tap();
   await gate.getByText(/Gate report filed/i).first().waitFor();
   if (wax === gate) await take(wax, 'wax');
@@ -141,6 +236,7 @@ async function openLedgers({ tv, phones }, restore = false) {
     // The opening reports should never cut off a half-finished inquiry.
     const investigator = phones.at(-1);
     await investigator.reload();
+    await visit(investigator, 'leads');
     await investigator.locator('[data-dispatch-open]').tap();
     await investigator.locator('[data-accuse="Uri"]').tap();
     await investigator.locator('[data-forger="Uri"]').waitFor();
@@ -150,12 +246,17 @@ async function openLedgers({ tv, phones }, restore = false) {
 }
 
 async function log(phone, code, ledger) {
-  await phone.getByRole('combobox').selectOption(code);
+  await turn(phone, 'file');
+  await phone.locator('[data-candidate]:visible').tap();
+  await inView(phone.locator('[data-option]').last());
+  await phone.locator(`[data-option="${code}"]`).tap();
+  await fitsPhone(phone, 'filing ' + ledger);
   await button(phone, 'Log').tap();
-  if (ledger !== 'D') await phone.locator(`[data-logged="${ledger}"]`).first().waitFor();
+  if (ledger !== 'D') await phone.locator(`[data-logged="${ledger}"]`).first().waitFor({ state: 'attached' });
 }
 
 async function verifyLead(phone, task, answer) {
+  await visit(phone, 'leads');
   await phone.locator(`[data-open-${task}]`).tap();
   await phone.locator(`[data-verify-${task}="${answer}"]`).tap();
   await phone.locator(`[data-verified-${task}]`).waitFor();
@@ -172,13 +273,14 @@ async function rotate(tv, operator) {
 async function sendSighting(tv, operator, chart) {
   await rotate(tv, operator);
   await operator.locator('[data-share-reading="B"]').filter({ hasText: '105°' }).tap();
+  await turn(chart, 'file');
   await chart.locator('[data-saved-reading="B"][data-evidence="105"]').waitFor();
 }
 
 async function surveyStars({ tv, phones }) {
   const [surveyor, chart, operator, keeper] = phones;
   await chart.locator('[data-follow="chart"]').tap();
-  await item(chart, 'return', 'chart').waitFor();
+  await item(chart, 'return', 'chart').waitFor({ state: 'attached' });
   await Promise.all([take(surveyor, 'survey'), take(operator, 'astrolabe')]);
   assert.equal(await button(chart, /\+15° CW/i).count(), 0);
   assert.equal(await button(operator, 'Log').count(), 0);
@@ -195,12 +297,13 @@ async function surveyStars({ tv, phones }) {
   await button(operator, /\+15° CW/i).tap();
   await tv.getByText('90°', { exact: true }).first().waitFor();
   await chart.reload();
+  await turn(chart, 'file');
   const signed = chart.locator('[data-saved-reading="B"][data-evidence="105"]');
   assert.match(await signed.innerText(), /Jo/);
   await signed.tap();
   await log(chart, 'B-31', 'B');
-  for (const phone of phones) await phone.locator('[data-logged="B"]').first().waitFor();
-  await item(operator, 'return', 'astrolabe').waitFor();
+  for (const phone of phones) await phone.locator('[data-logged="B"]').first().waitFor({ state: 'attached' });
+  await item(operator, 'return', 'astrolabe').waitFor({ state: 'attached' });
   await checkLayout(tv, phones);
 }
 
@@ -220,6 +323,17 @@ async function recall(tv, title) {
   if (await controls.isVisible()) await tv.keyboard.press('Escape');
 }
 
+// Headless Chromium can freeze time without changing document.hidden.
+// Drive the tab visibility signal separately from the process suspension.
+async function hidePhone(phone, hidden) {
+  await phone.evaluate(hide => {
+    if (hide) Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    else delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await phone.getByText(/Disconnected/).waitFor({ state: hidden ? 'visible' : 'hidden' });
+}
+
 test('three phones retain a signed sighting when the observer goes to sleep', {
   timeout: 80_000, skip: process.env.SOFA_DOSSIER_FULL_TABLE !== '1',
 }, async t => {
@@ -229,35 +343,52 @@ test('three phones retain a signed sighting when the observer goes to sleep', {
   await Promise.all([take(clerk, 'census'), take(chart, 'chart'), take(observer, 'astrolabe')]);
   await sendSighting(tv, observer, chart);
 
+  // A native modal lives outside the desk DOM. It must disappear while
+  // disconnected, and must not flash back after the instrument is recalled.
+  await visit(observer, 'table');
+  await item(observer, 'offer', 'astrolabe').tap();
+  const offer = observer.getByRole('dialog');
+  await offer.waitFor();
   const cdp = await observer.context().newCDPSession(observer);
+  await hidePhone(observer, true);
+  assert.equal(await offer.isVisible(), false);
+  assert.equal(await observer.locator('dialog:modal').count(), 0);
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   await recall(tv, 'Astrolabe');
+  await visit(chart, 'table');
   await item(chart, 'take', 'astrolabe').waitFor();
   await take(clerk, 'astrolabe');
   // An unrelated census roll must not hide the recovered instrument.
-  await item(clerk, 'return', 'census').waitFor();
+  await item(clerk, 'return', 'census').waitFor({ state: 'attached' });
   await button(clerk, /\+15° CW/i).tap();
   await tv.getByText('90°', { exact: true }).first().waitFor();
   await chart.reload();
+  await turn(chart, 'file');
   await chart.locator('[data-saved-reading="B"][data-evidence="105"]').tap();
   await log(chart, 'B-31', 'B');
   await cdp.send('Page.setWebLifecycleState', { state: 'active' });
-  await observer.locator('[data-logged="B"]').first().waitFor();
-  await observer.locator('.table-notes summary').tap();
+  await hidePhone(observer, false);
+  await observer.locator('[data-logged="B"]').first().waitFor({ state: 'attached' });
+  assert.equal(await offer.count(), 0);
+  await visit(observer, 'notes');
+  await observer.locator('[data-leaf=findings]').tap();
   await observer.getByText('Reading by Jo', { exact: true }).waitFor();
   assert.equal(await item(observer, 'return', 'astrolabe').count(), 0);
+  await visit(clerk, 'table');
   assert.ok(await item(clerk, 'return', 'astrolabe').isVisible());
   await checkLayout(tv, table.phones);
 });
 
 async function pass(from, to, id) {
+  await tableItem(to, id);
   await item(to, 'ask', id).tap();
   await item(from, 'accept', id).tap();
-  await item(to, 'return', id).waitFor();
+  await item(to, 'return', id).waitFor({ state: 'attached' });
   await item(from, 'return', id).waitFor({ state: 'detached' });
 }
 
 async function putDown(phone, id) {
+  await visit(phone, 'table');
   const control = item(phone, 'return', id);
   await control.tap();
   await control.waitFor({ state: 'detached' });
@@ -266,29 +397,167 @@ async function putDown(phone, id) {
 // Drive the touch stack as well as the alternative tap and keyboard paths.
 async function sweepLamp(phone) {
   const lamp = phone.locator('[data-lamp]');
-  await lamp.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  const { x, y, width, height } = await lamp.boundingBox();
+  await dragAcross(phone, lamp, .5, 1.5);
+}
+
+async function dragAcross(phone, target, from, to, row = .5, { cancel = false, beforeRelease } = {}) {
+  await target.waitFor();
+  const { x, y, width, height } = await target.boundingBox();
   const cdp = await phone.context().newCDPSession(phone);
   try {
-    // Model a 450 ms sweep and a 150 ms hold at the knot. Dispatching
+    // Model a 450 ms sweep and a 150 ms hold at the end. Dispatching
     // these at CPU speed triggers Chromium's post-fling tap suppression.
     const end = Date.now() / 1000;
     for (const dx of [0, .25, .5, .75, 1]) {
       await cdp.send('Input.dispatchTouchEvent', {
         type: dx === 0 ? 'touchStart' : 'touchMove', timestamp: end - .6 + dx * .45,
-        touchPoints: [{ x: x + width * (.5 + dx), y: y + height / 2 }],
+        touchPoints: [{ x: x + width * (from + dx * (to - from)), y: y + height * row }],
       });
     }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', timestamp: end, touchPoints: [] });
+    await beforeRelease?.();
+    await cdp.send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', timestamp: end, touchPoints: [] });
   } finally {
     await cdp.detach();
   }
 }
 
+test('packet marks stay with the current holder and clear on a hand-back', async t => {
+  const { phones: [writer, reader] } = await openTable(t, 2);
+  await visit(reader, 'packets');
+  assert.equal(await reader.locator('[data-packet]').count(), 0);
+  await take(writer, 'gate');
+  await visit(writer, 'packets');
+  await writer.locator('[data-packet="DISP-14"]').tap();
+  await pass(writer, reader, 'gate');
+  await reader.locator('[data-screen=desk][aria-pressed=true]').waitFor();
+  assert.equal(await button(reader, 'DISP-14').getAttribute('aria-pressed'), 'false');
+  await pass(reader, writer, 'gate');
+  await visit(writer, 'packets');
+  assert.equal(await writer.locator('[data-packet="DISP-14"]').getAttribute('aria-pressed'), 'false');
+  await fitsPhone(writer, 'fresh packet draft');
+});
+
+test('a phone keeps its place, marks and draft through swipes, tool changes and new evidence', {
+  timeout: 55_000,
+}, async t => {
+  const table = await openTable(t, 2);
+  const [clerk, partner] = table.phones;
+  await openLedgers(table);
+
+  await clerk.setViewportSize({ width: 568, height: 320 });
+  await button(clerk, 'Archive').tap();
+  const archive = clerk.getByRole('dialog', { name: 'Archive desk' });
+  await archive.locator('[data-page=brief]:visible').waitFor();
+  await fitsPhone(clerk, 'archive brief');
+  for (const record of ['safe house', 'relief cache']) {
+    if (record === 'relief cache') await button(archive, 'Relief cache').tap();
+    await archive.locator('[data-leaf=solve]:visible').tap();
+    await inView(button(archive, 'Restore ' + record));
+    await fitsPhone(clerk, record);
+  }
+  await button(archive, 'Close archive').tap();
+  await archive.waitFor({ state: 'hidden' });
+  await clerk.setViewportSize({ width: 320, height: 568 });
+
+  await take(clerk, 'census');
+  await dragAcross(clerk, clerk.locator('.audit-order h3'), .9, .1);
+  const first = clerk.locator('.households button').first();
+  await first.tap();
+  await button(clerk, 'Next households').tap();
+  await turn(clerk, 'file');
+  const form = clerk.locator('[data-candidate]:visible');
+  await form.tap();
+  const struck = clerk.locator('[data-option="F-12"]');
+  await table.tv.keyboard.press('Space');
+  await clerk.getByText(/host has paused/).waitFor();
+  assert.equal(await clerk.locator('dialog:modal').count(), 0);
+  await table.tv.keyboard.press('Space');
+  await struck.waitFor();
+  assert.equal(await struck.getAttribute('data-crossed'), 'true');
+  await struck.tap();
+  await turn(clerk, 'roll');
+  await button(clerk, 'Previous households').tap();
+  assert.equal(await first.getAttribute('aria-pressed'), 'false');
+  await first.tap();
+  await button(clerk, 'Next households').tap();
+  await turn(clerk, 'file');
+  assert.equal(await form.getAttribute('data-candidate'), '');
+  await form.tap();
+  await clerk.locator('[data-option="F-47"]').tap();
+  await hidePhone(clerk, true);
+  await hidePhone(clerk, false);
+  assert.equal(await form.getAttribute('data-candidate'), 'F-47');
+  await visit(clerk, 'notes');
+  await take(partner, 'abacus');
+  const coins = partner.getByRole('slider', { name: 'Denarii per shekel' });
+  await partner.setViewportSize({ width: 320, height: 488 });
+  await dragAcross(partner, coins, .13, .54);
+  assert.equal(await coins.getAttribute('aria-valuenow'), '7');
+  await partner.getByText('24 denarii = 3 shekels + 3 denarii').waitFor();
+  await fitsPhone(partner, 'abacus with a remainder');
+  await dragAcross(partner, coins, .54, .29, .5, {
+    cancel: true,
+    beforeRelease: async () => {
+      await partner.getByText('24 denarii = 6 shekels', { exact: true }).waitFor();
+      assert.ok(await partner.locator('[data-share-reading=A]').isDisabled());
+    },
+  });
+  assert.equal(await coins.getAttribute('aria-valuenow'), '7', 'an interrupted slide restores the last rate');
+  assert.ok(await partner.locator('[data-share-reading=A]').isEnabled());
+  await partner.setViewportSize({ width: 568, height: 320 });
+  await dragAcross(partner, coins, .54, .99);
+  assert.equal(await coins.getAttribute('aria-valuenow'), '12');
+  assert.ok(await button(partner, 'Increase exchange rate').isDisabled());
+  await fitsPhone(partner, 'landscape abacus');
+  await coins.press('Home');
+  assert.ok(await button(partner, 'Decrease exchange rate').isDisabled());
+  await coins.press('ArrowRight');
+  assert.equal(await coins.getAttribute('aria-valuenow'), '2');
+  await partner.setViewportSize({ width: 390, height: 844 });
+  for (let rate = 2; rate <= 6; rate++) {
+    if (rate > 2) await button(partner, /increase exchange rate/i).tap();
+    await partner.locator('[data-share-reading=A]').tap();
+    await partner.locator('[data-share-reading=A]:disabled').waitFor();
+  }
+  await clerk.locator('[data-screen=notes][aria-pressed=true]').waitFor();
+  await visit(clerk, 'desk');
+  assert.equal(await form.getAttribute('data-candidate'), 'F-47');
+  for (const [width, height] of [[320, 488], [320, 568], [360, 640], [390, 844], [430, 932], [568, 320], [844, 390]]) {
+    await clerk.setViewportSize({ width, height });
+    await fitsPhone(clerk, 'signed readings');
+  }
+  await clerk.setViewportSize({ width: 320, height: 568 });
+  const jump = clerk.getByLabel('Jump to signed reading');
+  await jump.selectOption('4');
+  await clerk.locator('[data-saved-reading=A][data-evidence="6"]').waitFor();
+  await button(clerk, 'Previous signed reading').tap();
+  await button(clerk, 'Previous signed reading').tap();
+  const rate = clerk.locator('[data-saved-reading=A][data-evidence="4"]');
+  await rate.tap();
+  await visit(clerk, 'leads');
+  await take(clerk, 'astrolabe');
+  // Dragging the brass ring should change the reading, never turn the page.
+  const sight = clerk.locator('[data-share-reading=B]');
+  const before = await sight.innerText();
+  await dragAcross(clerk, clerk.locator('.astrolabe-tool svg.touch-none'), .82, .18, .35);
+  await clerk.locator('[data-page=ring]:visible').waitFor();
+  await clerk.waitForFunction(initial => document.querySelector('[data-share-reading=B]')?.innerText !== initial, before);
+  assert.notEqual(await sight.innerText(), before);
+  await clerk.locator('[data-switch=census]').tap();
+  assert.equal(await rate.getAttribute('aria-pressed'), 'true');
+  assert.equal(await form.getAttribute('data-candidate'), 'F-47');
+  await turn(clerk, 'roll');
+  await button(clerk, 'Previous households').tap();
+  assert.equal(await first.getAttribute('aria-pressed'), 'true');
+  await log(clerk, 'F-47', 'A');
+  await fitsPhone(clerk, 'signed receipt');
+});
+
 // Pass the partly read page, leaving the lamp behind. The recipient must
 // be able to publish the first passage but not to read the other fold.
 async function readCustoms(tv, gate, reader, sweep = false) {
   const customs = phone => phone.locator('button[data-note="customs"]');
+  await turn(gate, 'fold');
   if (sweep) await sweepLamp(gate);
   else await gate.locator('[data-mark="customs"]').tap();
   await customs(gate).waitFor();
@@ -301,7 +570,8 @@ async function readCustoms(tv, gate, reader, sweep = false) {
     assert.equal(await customs(gate).count(), 0);
   }
   await reader.reload();
-  await item(reader, 'return', 'log').waitFor();
+  await item(reader, 'return', 'log').waitFor({ state: 'attached' });
+  await turn(reader, 'fold');
   await customs(reader).waitFor();
   assert.equal(await item(reader, 'return', 'lamp').count(), 0);
   assert.equal(await reader.locator('button[data-note="lodging"]').count(), 0);
@@ -312,13 +582,16 @@ async function readCustoms(tv, gate, reader, sweep = false) {
   await tv.locator('[data-tv-customs]').waitFor();
   if (gate === reader) await take(gate, 'lamp');
   else await pass(reader, gate, 'log');
+  await turn(gate, 'fold');
   await gate.locator('button[data-note="customs"]:disabled').waitFor();
   await gate.locator('[data-mark="lodging"]').press('Enter');
   await gate.locator('button[data-note="lodging"]').waitFor();
 }
 
 async function signWeighings(tv, manifest, all = false, scales = manifest) {
+  await turn(manifest, 'memo');
   for (let i = 0; i < 3; i++) await button(manifest, /crack wax seal/i).tap();
+  await turn(manifest, 'chests');
   // Both have six minas left after subtracting cargo. Only the first
   // chest carries gold. A private balance must not appear on the TV.
   const weights = {
@@ -350,7 +623,8 @@ async function signWeighings(tv, manifest, all = false, scales = manifest) {
     if (all && id === 'CHEST-5') {
       // Filing D early must leave the balance available for the other slips.
       await log(manifest, 'F-13', 'D');
-      await manifest.locator('[data-logged="D"]').first().waitFor();
+      await manifest.locator('[data-logged="D"]').first().waitFor({ state: 'attached' });
+      await turn(manifest, 'chests');
     }
   }
 }
@@ -370,16 +644,22 @@ async function appeal({ tv, phones }, advocate) {
   // No exclusive object is required to make the deduction, even solo.
   assert.equal(await advocate.locator('button[data-action="return"]').count(), 0);
   if (phones.length !== 16) {
-    await button(advocate, /More leads/).tap();
+    await visit(advocate, 'leads');
     await advocate.locator('[data-open-appeal]').tap();
   }
   const dialog = advocate.getByRole('dialog');
   const release = dialog.locator('select[data-appeal-release]');
   const detain = dialog.locator('select[data-appeal-detain]');
   const sign = dialog.locator('[data-submit-appeal]');
+  if (phones.length !== 16) {
+    await dialog.locator('[data-leaf=weights]').tap();
+    await inView(dialog.locator('tbody tr').last());
+    if (phones.length === 4) assert.equal(await dialog.locator('tbody tr').count(), 6);
+    await inView(button(advocate, /Make your case/));
+    await button(advocate, /Make your case/).tap();
+  }
+  await inView(sign);
   if (phones.length === 4) {
-    await dialog.locator('tbody tr').nth(5).waitFor();
-    assert.ok(await dialog.evaluate(el => el.scrollHeight > el.clientHeight), 'exercise a long petition');
     await release.selectOption('CHEST-5');
     await detain.selectOption('CHEST-5');
     assert.ok(await sign.isDisabled());
@@ -406,6 +686,7 @@ async function appeal({ tv, phones }, advocate) {
     // This petition was completed in the ring scene. Verify the result
     // from an independent reader rather than relying on a fleeting toast.
     const reader = phones[0];
+    await visit(reader, 'leads');
     await reader.locator('[data-open-appeal]').tap();
     assert.match(await reader.locator('[data-appeal-verdict]').innerText(), /Neri/);
     await closePaper(reader);
@@ -423,17 +704,24 @@ async function appeal({ tv, phones }, advocate) {
 test('one shared phone can complete both reports, all four instruments, drums, crossing and letters', { timeout: 100_000 }, async t => {
   const table = await openTable(t, 1);
   const { phones: [phone] } = table;
+  // Allow for a small phone with the browser's toolbars still open.
+  await phone.setViewportSize({ width: 320, height: 488 });
   await openLedgers(table);
-
+  await fitsPhone(phone, 'compact table');
+  await phone.setViewportSize({ width: 320, height: 568 });
+  await fitsPhone(phone, 'ledgers and tools');
   // The four reference slips can be read and passed independently of the ledgers.
   for (const id of ['witness', 'hours', 'survey', 'tariff']) {
     await take(phone, id);
     const pin = phone.locator(`button[data-note="${id}"]`);
     await pin.waitFor();
+    await fitsPhone(phone, id);
     if (id === 'tariff') {
       await pin.tap();
+      await visit(phone, 'notes');
       await phone.getByText('Shared notes · 1').waitFor();
       assert.ok(await pin.isDisabled());
+      await fitsPhone(phone, 'shared notes');
     }
   }
   await soloLedgers(table);
@@ -451,7 +739,9 @@ async function soloLedgers(table) {
   const { tv, phones: [phone] } = table;
   async function pair(page, tool) {
     await take(phone, page);
+    await fitsPhone(phone, page);
     await take(phone, tool);
+    await fitsPhone(phone, tool);
   }
   await pair('census', 'abacus');
   await setRate(phone);
@@ -461,6 +751,7 @@ async function soloLedgers(table) {
   await log(phone, 'B-31', 'B');
   await pair('log', 'lamp');
   await readCustoms(tv, phone, phone);
+  await turn(phone, 'hour');
   await button(phone, 'Mark Hora VIII').tap();
   await log(phone, 'CAVE-06', 'C');
   await pair('manifest', 'scales');
@@ -473,6 +764,7 @@ async function soloLedgers(table) {
 }
 
 async function sendHour(tv, lamp, gate) {
+  await turn(gate, 'fold');
   await lamp.locator('[data-mark="customs"]').tap();
   const customs = gate.locator('button[data-note="customs"]');
   await customs.waitFor();
@@ -482,12 +774,15 @@ async function sendHour(tv, lamp, gate) {
   await tv.locator('[data-tv-customs]').waitFor();
   await lamp.locator('[data-mark="lodging"]').tap();
   await gate.locator('button[data-note="lodging"]').tap();
+  await turn(lamp, 'hour');
   await button(lamp, 'Mark Hora VIII').tap();
   await lamp.locator('[data-send-hour]').tap();
+  await turn(gate, 'file');
   await gate.locator('[data-use-hour="8"]').waitFor();
 }
 
 async function checkWitness(reader) {
+  await visit(reader, 'leads');
   await reader.locator('[data-open-witness]').tap();
   await reader.locator('[data-flash-hour="7"]').tap();
   await reader.locator('[data-sign-flash]').tap();
@@ -509,6 +804,7 @@ async function splitLedgers({ tv, phones }, holders, readers) {
     signWeighings(tv, manifest, false, scales),
   ]);
   await abacus.locator('[data-share-reading="A"]').tap();
+  await turn(census, 'file');
   await census.locator('[data-saved-reading="A"][data-evidence="4"]').waitFor();
   // Pass all the instruments away after signing. The four readers should
   // still be able to file from those observations with just a page in hand.
@@ -522,7 +818,9 @@ async function splitLedgers({ tv, phones }, holders, readers) {
   // A clerk can start a petition while holding an instrument. The last
   // filing returns all tools but must leave this private draft untouched.
   const advocate = phones[10];
+  await visit(advocate, 'leads');
   await advocate.locator('[data-open-appeal]').tap();
+  await advocate.locator('[data-leaf=decision]').tap();
   await advocate.locator('[data-appeal-release]').selectOption('CHEST-1');
   await advocate.locator('[data-appeal-detain]').selectOption('CHEST-5');
   await log(manifest, 'F-13', 'D');
@@ -543,6 +841,7 @@ async function signRoads(phones) {
     // some seats would duplicate a task and four questions would go vacant.
     const title = { wadi: 'Reeds', coast: 'Harbour', well: 'Well' }[road];
     const task = { trail: 'Two stops', recipient: 'Recipient', patrol: 'Patrols', guide: 'Escort' }[lead];
+    await visit(phone, 'leads');
     await phone.locator('[data-open-roads]').filter({ hasText: `Check ${title} · ${task}` }).tap();
     await phone.locator(`[data-road="${road}"][aria-pressed="true"]`).waitFor();
     await phone.locator(`[data-lead="${lead}"]`).filter({ hasText: 'Try this' }).tap();
@@ -564,6 +863,7 @@ async function finishCase(table) {
     const phone = at(7 + i);
     const ring = 'ABCD'[i];
     if (solo) await take(phone, 'ring' + i);
+    if (solo) await fitsPhone(phone, 'cipher press');
     assert.equal(await button(phone, 'Increase Ring ' + 'BCDA'[i]).isDisabled(), true);
     for (let j = 1; j <= Math.abs(turns); j++) {
       await button(phone, (turns < 0 ? 'Decrease' : 'Increase') + ' Ring ' + ring).tap();
@@ -589,6 +889,7 @@ async function finishCase(table) {
     await board.waitFor();
     assert.equal(await board.getByText(/Letter ready/).count(), 3);
     await navigator.reload();
+    await visit(navigator, 'leads');
     await navigator.locator('[data-open-roads]').tap();
     await navigator.getByText('From the forgery case', { exact: true }).waitFor();
     await closePaper(navigator);
@@ -600,6 +901,7 @@ async function finishCase(table) {
     await button(navigator, new RegExp('^' + step + ' ')).tap();
     trail.push(step);
     await navigator.getByText('Plotted: ' + trail.join(' → ') + ' (').waitFor();
+    await fitsPhone(navigator, 'route at ' + step);
   }
   if (!solo) {
     const letter = navigator.locator('[data-carry="wadi"]');
@@ -611,26 +913,64 @@ async function finishCase(table) {
   await navigator.getByText(/route locked/i).first().waitFor();
   if (!solo) await navigator.locator('[data-carried-letter="wadi"]').waitFor();
   await take(signal, 'signal');
-  await signal.getByLabel('Return road').selectOption('RD-3');
+  await signal.locator('[data-choose-road]').tap();
+  await inView(signal.locator('[data-return-road]').last());
+  const road = 'RD-3';
+  await signal.locator(`[data-return-road="${road}"]`).tap();
   await button(signal, /Amber/).tap();
-  await signal.getByPlaceholder('2 digits').fill('13');
+  async function stamp(page, field, digits) {
+    await page.locator(`[data-stamp="${field}"]`).tap();
+    const keypad = page.getByRole('dialog');
+    await inView(button(keypad, 'Set'));
+    if (field === 'signal') {
+      await button(keypad, '0').tap();
+      assert.equal(await button(keypad, 'Set').isEnabled(), false);
+      await button(keypad, 'Erase last digit').tap();
+    }
+    for (const digit of digits) await button(keypad, digit).tap();
+    await button(keypad, 'Set').tap();
+    await keypad.waitFor({ state: 'hidden' });
+  }
+  await stamp(signal, 'signal', '13');
+  if (solo) {
+    const plate = signal.locator('[data-stamp="signal"]');
+    const marked = await plate.innerText();
+    await plate.tap();
+    await button(signal.getByRole('dialog'), '9').tap();
+    await button(signal.getByRole('dialog'), 'Cancel').tap();
+    assert.equal(await plate.innerText(), marked);
+    await visit(signal, 'notes');
+    await visit(signal, 'desk');
+    assert.equal(await plate.innerText(), marked);
+  }
+  await fitsPhone(signal, 'signal');
   await button(signal, /light ridge beacon/i).tap();
   await skip(tv);
   await take(provisions, 'provisions');
   for (const [name, amount] of [['Gold (Net)', '34'], ['Frankincense', '13'], ['Myrrh (Net)', '26']]) {
-    await provisions.getByRole('spinbutton', { name, exact: true }).fill(amount);
+    const key = name.split(' ')[0];
+    assert.match(await provisions.locator(`[data-stamp="${key}"]`).innerText(), name.includes('Net') ? /Net minas/ : /Seal digits/);
+    await stamp(provisions, key, amount);
   }
+  await fitsPhone(provisions, 'provisions');
   await button(provisions, /open border crossing/i).tap();
   await button(tv, /next plate/i).click();
   await tv.getByRole('heading', { name: 'The path through the reeds' }).waitFor();
-  for (const participant of phones) {
+  await Promise.all(phones.map(async participant => {
     const packet = button(participant, /^Open letter from/);
     await packet.first().waitFor();
     assert.equal(await packet.count(), 6);
+    await fitsPhone(participant, 'letters');
+    await participant.locator('[data-leaf=porter]').tap();
     await participant.locator('[data-porter-letter]').getByText(/Neri/).waitFor();
     assert.equal(await participant.locator('[data-road-letter]').count(), solo ? 0 : 1);
-    if (!solo) assert.match(await participant.locator('[data-road-letter="wadi"]').innerText(), /Yael/);
-  }
+    if (!solo) {
+      await participant.locator('[data-leaf=road]').tap();
+      await participant.locator('[data-road-letter="wadi"]').waitFor();
+      assert.match(await participant.locator('[data-road-letter="wadi"]').innerText(), /Yael/);
+    }
+    await participant.locator('[data-leaf=letters]').tap();
+  }));
   const letters = button(reader, /^Open letter from/);
   for (const letter of await letters.all()) {
     await letter.tap();
@@ -652,12 +992,15 @@ test('a request needs consent and handing back the lamp keeps the work', { timeo
   await mira.getByText(/We kept watch on the east ridge/i).waitFor();
   assert.equal(await eli.getByText(/We kept watch on the east ridge/i).count(), 0);
   await mira.locator('button[data-note="witness"]').tap();
-  await eli.getByText('Shared notes · 1').tap();
+  await visit(eli, 'notes');
+  await eli.getByText('Shared notes · 1').waitFor();
   await eli.getByText(/Amos saw the flash/).waitFor();
   await take(mira, 'log');
+  await visit(eli, 'table');
   await item(eli, 'ask', 'log').waitFor();
   assert.equal(await mira.locator('button[data-note="witness"]').count(), 0);
   assert.equal(await eli.getByText(/Empty cedar chests/).count(), 0);
+  await visit(mira, 'table');
   await item(mira, 'ask', 'lamp').tap();
   await item(eli, 'decline', 'lamp').tap();
   await item(mira, 'cancel', 'lamp').waitFor({ state: 'hidden' });
@@ -667,7 +1010,8 @@ test('a request needs consent and handing back the lamp keeps the work', { timeo
   await button(eli, 'Offer to Mira').tap();
   await item(mira, 'accept', 'lamp').tap();
   await readCustoms(tv, mira, eli);
-  await eli.getByText('Shared notes · 2').tap();
+  await visit(eli, 'notes');
+  await eli.getByText('Shared notes · 2').waitFor();
   await eli.getByText(/Empty cedar chests/).first().waitFor();
   await take(eli, 'manifest');
   await take(eli, 'scales');
@@ -675,23 +1019,39 @@ test('a request needs consent and handing back the lamp keeps the work', { timeo
   await putDown(eli, 'manifest');
   await putDown(eli, 'scales');
   await appeal(table, eli);
+  await turn(mira, 'hour');
+  const dial = mira.locator('[data-hour-dial]');
+  await dragAcross(mira, dial, .887, .113, .5, {
+    beforeRelease: async () => {
+      await mira.getByText('Hora IX · Release to mark').waitFor();
+      assert.equal(await mira.locator('[data-share-reading=C]:visible').count(), 0);
+    },
+  });
+  assert.equal(await button(mira, 'Mark Hora IX').getAttribute('aria-pressed'), 'true');
   await button(mira, 'Mark Hora VIII').tap();
+  for (const [width, height] of [[568, 320], [320, 568]]) {
+    await mira.setViewportSize({ width, height });
+    await fitsPhone(mira, 'night-watch dial');
+    assert.equal(await button(mira, 'Mark Hora VIII').getAttribute('aria-pressed'), 'true');
+  }
+  await visit(eli, 'table');
   await item(eli, 'ask', 'lamp').tap();
   await item(mira, 'accept', 'lamp').tap();
-  await item(eli, 'return', 'lamp').waitFor();
+  await item(eli, 'return', 'lamp').waitFor({ state: 'attached' });
 
   // Chromium suspends a background page. The host can recall its item
   // without waiting for the phone to wake up.
   const cdp = await eli.context().newCDPSession(eli);
   await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   await recall(tv, 'Oil lamp');
+  await visit(mira, 'table');
   await item(mira, 'take', 'lamp').waitFor();
   await take(mira, 'lamp');
   await cdp.send('Page.setWebLifecycleState', { state: 'active' });
   await item(eli, 'ask', 'lamp').waitFor();
   assert.equal(await item(eli, 'return', 'lamp').count(), 0);
   await log(mira, 'CAVE-06', 'C');
-  await eli.locator('[data-logged="C"]').first().waitFor();
+  await eli.locator('[data-logged="C"]').first().waitFor({ state: 'attached' });
 
   // A second sleep runs through the entire grace period. Advance only the
   // lease clock, leaving browser and game clocks on real time.
@@ -703,7 +1063,7 @@ test('a request needs consent and handing back the lamp keeps the work', { timeo
   await background.send('Page.setWebLifecycleState', { state: 'active' });
   await item(mira, 'ask', 'lamp').waitFor();
   await item(mira, 'take', 'log').waitFor();
-  await mira.locator('[data-logged="C"]').first().waitFor();
+  await mira.locator('[data-logged="C"]').first().waitFor({ state: 'attached' });
 });
 
 async function checkLargeTable(t, size) {
@@ -718,11 +1078,24 @@ async function checkLargeTable(t, size) {
   for (const i of [6, 7]) {
     await take(holders[i], objects[i]);
     await holders[i].reload();
-    await item(holders[i], 'return', objects[i]).waitFor();
+    await item(holders[i], 'return', objects[i]).waitFor({ state: 'attached' });
     await item(phones[0], 'ask', objects[i]).waitFor();
   }
   await Promise.all(holders.slice(0, 6).map((phone, i) => take(phone, objects[i])));
   await checkLayout(tv, phones);
+
+  if (size === 16) {
+    const clerk = holders[0];
+    await visit(clerk, 'table');
+    await item(clerk, 'offer', 'census').tap();
+    assert.ok(await button(clerk, 'Offer to Eli').isDisabled());
+    for (let i = 0; i < 3; i++) await button(clerk, 'Next clerks').tap();
+    await inView(button(clerk, 'Offer to Ivy'));
+    assert.ok(await button(clerk, 'Offer to Ivy').isDisabled());
+    assert.ok(await button(clerk, 'Offer to Jules').isEnabled());
+    await closePaper(clerk);
+    await visit(clerk, 'desk');
+  }
 
   // At capacity there are now eight free hands. Four take the references
   // alongside the occupied ledgers and pass them to the remaining four.
@@ -732,9 +1105,10 @@ async function checkLargeTable(t, size) {
   await checkLayout(tv, phones);
   for (const [i, recipient] of readers.slice(4).entries()) {
     const id = slips[i];
+    await tableItem(recipient, id);
     await item(recipient, 'ask', id).tap();
     await item(readers[i], 'accept', id).tap();
-    await item(recipient, 'return', id).waitFor();
+    await item(recipient, 'return', id).waitFor({ state: 'attached' });
     await item(readers[i], 'ask', id).waitFor();
     await recipient.locator(`button[data-note="${id}"]`).waitFor();
     assert.equal(await readers[i].locator(`button[data-note="${id}"]`).count(), 0);
@@ -744,6 +1118,7 @@ async function checkLargeTable(t, size) {
     await readers[6].locator('[data-survey-mark="195"]').tap();
     await Promise.all(readers.slice(4).map((phone, i) =>
       phone.locator(`button[data-note="${slips[i]}"]`).tap()));
+    await visit(holders[0], 'notes');
     await holders[0].getByText('Shared notes · 4').waitFor();
     await splitLedgers(table, holders, readers);
     await finishCase(table);

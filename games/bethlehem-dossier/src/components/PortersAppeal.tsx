@@ -1,3 +1,4 @@
+import { Folio, Leaf, TurnTo } from "./Folio";
 import { useInquiries } from "./Inquiries";
 import { useState } from "react";
 import type { RoomState } from "../../shared/types";
@@ -30,8 +31,7 @@ function Weighings({ slips }: { slips: Weighing[] }) {
   );
 }
 
-// When a clerk signs, the controls at the bottom disappear. Bring the
-// decision into view on small phones, including other open petitions.
+// A signed decision replaces the draft on every open petition.
 function showVerdict(node: HTMLDivElement | null) {
   if (!node) return;
   node.focus({ preventScroll: true });
@@ -76,72 +76,84 @@ export function PortersAppeal({ state, send, error, guidedMode }: Props) {
         </svg>
       </button>
       {open && !state.paused && !state.storySlide && (
-        <DeskDialog label="The Porter’s Appeal" className="folio-sheet appeal-sheet" onClose={close}>
-          <article>
-            <header>
-              <span>South gate · Petition</span>
-              <button type="button" onClick={close}>Close</button>
-            </header>
+        <DeskDialog label="The Porter’s Appeal" className="folio-sheet field-book appeal-sheet" onClose={close}>
+          <header>
             <h2>The Porter’s Appeal</h2>
-            {appeal ? (
-              <div data-appeal-verdict ref={showVerdict} tabIndex={-1} role="status" className="appeal-verdict">
-                <p>Released</p>
-                <strong>{porterFor(appeal.release)} goes free.</strong>
-                <p>Both empty chests weighed six minas. The gold chest needed the extra bracing.
-                  The guard kept {porterFor(appeal.detain)}’s chest for inspection.</p>
-                <em>Heard on the word of <bdi>{appeal.by}</bdi></em>
-              </div>
-            ) : (
-              <blockquote>“The guard held us because our empty chests weighed the same.
-                Only one broke the rule. Can you clear one of us?”</blockquote>
+            <button type="button" onClick={close}>Close</button>
+          </header>
+          <Folio name="Petition" hand={appeal ? "settled" : "open"}
+            start={appeal ? "petition" : release || detain ? "decision" : "petition"}>
+            <Leaf id="petition" title={appeal ? "Verdict" : "Petition"}>
+              {appeal ? (
+                <div data-appeal-verdict ref={showVerdict} tabIndex={-1} role="status" className="appeal-verdict">
+                  <p>Released</p>
+                  <strong>{porterFor(appeal.release)} goes free.</strong>
+                  <p>Both empty chests weighed six minas. The gold chest needed the extra bracing.
+                    The guard kept {porterFor(appeal.detain)}’s chest for inspection.</p>
+                  <em>Heard on the word of <bdi>{appeal.by}</bdi></em>
+                </div>
+              ) : (
+                <blockquote>“The guard held us because our empty chests weighed the same.
+                  Only one broke the rule. Can you clear one of us?”</blockquote>
+              )}
+              {rule ? (
+                <p className="appeal-rule"><strong>Customs · <bdi>{rule.by}</bdi></strong> {rule.text}</p>
+              ) : (
+                <p className="appeal-rule"><strong>Customs rule missing</strong>
+                  {guidedMode ? "Light the knot in the gate log and pin the passage." : "Find the faded rule and pin it for the table."}</p>
+              )}
+              {!appeal && (
+                <>
+                  {!atCipher && slips.length < 6 && (
+                    <p className="appeal-hint">{slips.length < 2 ? "Two signed weighings needed. " : "Need more weighings? "}
+                      Balance chests and pin the readings from the manifest.</p>
+                  )}
+                  {atCipher && <p className="appeal-hint">The gate clerk has closed the ledgers. If no pair fits, the petition can go unsigned.</p>}
+                  <p className="appeal-deadline">{atCipher || ready
+                    ? "Optional · sign before the red seal breaks"
+                    : "Optional · gather evidence before the fourth finding"}</p>
+                </>
+              )}
+              {slips.length > 0 && <TurnTo page="weights">Check the weighings</TurnTo>}
+            </Leaf>
+            {slips.length > 0 && (
+              <Leaf id="weights" title={"Weights " + slips.length}>
+                <Weighings slips={slips} />
+                {!appeal && ready && <TurnTo page="decision">Make your case</TurnTo>}
+              </Leaf>
             )}
-            {rule ? (
-              <p className="appeal-rule"><strong>Customs · <bdi>{rule.by}</bdi></strong> {rule.text}</p>
-            ) : (
-              <p className="appeal-rule"><strong>Customs rule missing</strong>
-                {guidedMode ? "Light the knot in the gate log and pin the passage." : "Find the faded rule and pin it for the table."}</p>
+            {!appeal && ready && (
+              <Leaf id="decision" title="Sign">
+                <p>Release the porter with the lawful load. Send the other chest for inspection.</p>
+                <form onSubmit={event => {
+                  event.preventDefault();
+                  if (release && detain && release !== detain) {
+                    setSubmitted(true);
+                    send({ type: "TABLE_APPEAL", release, detain });
+                  }
+                }}>
+                  <div className="appeal-choice">
+                    <label>Release
+                      <select data-appeal-release value={release} onChange={e => { setSubmitted(false); setRelease(e.target.value); }}>
+                        <option value="">Porter…</option>{options}
+                      </select>
+                    </label>
+                    <label>Inspect
+                      <select data-appeal-detain value={detain} onChange={e => { setSubmitted(false); setDetain(e.target.value); }}>
+                        <option value="">Chest…</option>{options}
+                      </select>
+                    </label>
+                  </div>
+                  {release && release === detain && <p role="status">Choose two different chests.</p>}
+                  {submitted && error && <p ref={showError} className="appeal-error" role="alert">{error}</p>}
+                  <button type="submit" data-submit-appeal disabled={!release || !detain || release === detain}>
+                    Sign the appeal
+                  </button>
+                </form>
+                <p className="appeal-rule"><strong>Customs · <bdi>{rule.by}</bdi></strong> {rule.text}</p>
+              </Leaf>
             )}
-            {slips.length > 0 && <Weighings slips={slips} />}
-            {!appeal && (
-              <>
-                {ready && (
-                  <form onSubmit={event => {
-                    event.preventDefault();
-                    if (release && detain && release !== detain) {
-                      setSubmitted(true);
-                      send({ type: "TABLE_APPEAL", release, detain });
-                    }
-                  }}>
-                    <div className="appeal-choice">
-                      <label>Release
-                        <select data-appeal-release value={release} onChange={e => { setSubmitted(false); setRelease(e.target.value); }}>
-                          <option value="">Porter…</option>{options}
-                        </select>
-                      </label>
-                      <label>Inspect
-                        <select data-appeal-detain value={detain} onChange={e => { setSubmitted(false); setDetain(e.target.value); }}>
-                          <option value="">Chest…</option>{options}
-                        </select>
-                      </label>
-                    </div>
-                    {release && release === detain && <p role="status">Choose two different chests.</p>}
-                    {submitted && error && <p ref={showError} className="appeal-error" role="alert">{error}</p>}
-                    <button type="submit" data-submit-appeal disabled={!release || !detain || release === detain}>
-                      Sign the appeal
-                    </button>
-                  </form>
-                )}
-                {!atCipher && slips.length < 6 && (
-                  <p className="appeal-hint">{slips.length < 2 ? "Two signed weighings needed. " : "Need more weighings? "}
-                    Balance chests and pin the readings from the manifest.</p>
-                )}
-                {atCipher && <p className="appeal-hint">The gate clerk has closed the ledgers. If no pair fits, the petition can go unsigned.</p>}
-                <p className="appeal-deadline">{atCipher || ready
-                  ? "Optional · sign before the red seal breaks"
-                  : "Optional · gather evidence before the fourth finding"}</p>
-              </>
-            )}
-          </article>
+          </Folio>
         </DeskDialog>
       )}
     </>

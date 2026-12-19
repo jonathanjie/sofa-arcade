@@ -1,4 +1,5 @@
 import { hora } from "../../../shared/patrols";
+import { Register } from "../Folio";
 import type { LedgerDesk } from "../SharedTableNotes";
 import { UiActionIcon } from "../art/PhoneAssets";
 
@@ -36,14 +37,16 @@ export function SignedReadings({ desk, tray, choice, onChoose }: {
   return (
     <fieldset className="signed-readings folio-sheet">
       <legend>{{ A: "Signed exchange rates", B: "Signed sightings", C: "Signed arrival times" }[tray]}</legend>
-      {readings.map(({ evidence, by }) => (
-        <button key={evidence} type="button" data-saved-reading={tray}
-          data-use-hour={tray === "C" ? evidence : undefined} data-evidence={evidence}
-          aria-pressed={choice === evidence} onClick={() => onChoose(choice === evidence ? null : evidence)}>
-          <span>{describe(tray, evidence)}<bdi>{by}</bdi></span>
-          <em>{choice === evidence ? "Using" : "Use"}</em>
-        </button>
-      ))}
+      <Register size={1} label="signed reading" titles={readings.map(r => describe(tray, r.evidence) + " · " + r.by)}>
+        {readings.map(({ evidence, by }) => (
+          <button key={evidence} type="button" data-saved-reading={tray}
+            data-use-hour={tray === "C" ? evidence : undefined} data-evidence={evidence}
+            aria-pressed={choice === evidence} onClick={() => onChoose(choice === evidence ? null : evidence)}>
+            <span>{describe(tray, evidence)}<bdi>{by}</bdi></span>
+            <em>{choice === evidence ? "Using" : "Use"}</em>
+          </button>
+        ))}
+      </Register>
     </fieldset>
   );
 }

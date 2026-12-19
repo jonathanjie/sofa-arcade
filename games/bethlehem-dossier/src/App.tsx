@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import { HostBoard, hostUpdate, type PinToast } from "./components/HostBoard";
 import { MobilePlay } from "./components/MobilePlay";
 import { connectCase, validCode, type Feedback, type Platform, type Projection, type Request, type Send } from "./lib/roomClient";
@@ -60,7 +60,7 @@ export function App({ platform }: { platform: Request & Platform }) {
   const seated = Boolean(seat);
   useEffect(() => {
     if (!feedback || !seated) return;
-    const timer = setTimeout(() => setFeedback(null), 5100);
+    const timer = setTimeout(() => setFeedback(null), feedback.ok ? 2500 : 5100);
     return () => clearTimeout(timer);
   }, [feedback, seated]);
 
@@ -99,7 +99,7 @@ export function App({ platform }: { platform: Request & Platform }) {
   if (!seat) {
     const host = platform.mode === "host";
     return (
-      <main className="clerk-desk flex min-h-screen flex-col items-center justify-center px-5 py-6">
+      <main className="clerk-desk clerk-entry items-center px-5 py-6">
         <div className="folio-sheet w-full max-w-sm px-5 pb-4">
           <img className="-mx-5 mb-5 block aspect-[2.4] w-[calc(100%+2.5rem)] max-w-none object-cover" src="/assets/bethlehem-dossier/cover-560.webp" alt="" />
           <div className="mb-4 text-center">
@@ -145,19 +145,22 @@ export function App({ platform }: { platform: Request & Platform }) {
     setFeedback(null);
     void client.current?.submit(seat.state, action);
   };
+  // Suspending the whole phone closes native dialogs (including portals)
+  // while its projection is stale. React keeps local pages and drafts.
+  const hideDesk = offline && !!seat.state.game.table;
   return (
     <>
       {(feedback || offline) && (
-        <div role="status" className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-md border-l-4 border-[#F3C775] bg-[#1C2D3F] py-1 pl-3 text-[#FFF1D5] shadow-2xl">
+        <div role="status" data-notice={platform.mode} className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-md border-l-4 border-[#F3C775] bg-[#1C2D3F] py-1 pl-3 text-[#FFF1D5] shadow-2xl">
           <span className="font-serif text-base leading-snug">{offline ? "Disconnected. Reconnecting to the TV…" : feedback?.message}</span>
           {!offline && <button type="button" onClick={() => setFeedback(null)} aria-label="Dismiss message" className="min-h-11 min-w-11 text-2xl">×</button>}
         </div>
       )}
       {platform.mode === "host"
         ? <HostBoard key={seat.state.matchId} state={seat.state.game} send={send} joinOrigin={platform.joinOrigin} pinToast={pinToast} />
-        : <div className={offline && seat.state.game.table ? "hidden" : "contents"}>
+        : <Activity mode={hideDesk ? "hidden" : "visible"}>
             <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} failure={feedback?.ok === false ? feedback : undefined} />
-          </div>}
+          </Activity>}
     </>
   );
 }

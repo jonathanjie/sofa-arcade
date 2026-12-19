@@ -53,24 +53,26 @@ export function WitnessDesk({ state, send, error }: Props) {
               <span>East ridge · Testimony</span>
               <button type="button" onClick={close}>Close</button>
             </header>
-            <div className="flex items-end justify-between gap-2">
-              <h2>Ridge flash</h2>
-              <EastRidge />
+            <div className="star-statement">
+              <div className="flex items-end justify-between gap-2">
+                <h2>Ridge flash</h2>
+                <EastRidge />
+              </div>
+              <p className="mt-3">The gate clerk put two events under one hour. When did Amos see the flash?</p>
+              {(["hours", "witness"] as const).map(id => {
+                const note = notes[id];
+                const title = id === "hours" ? "Night watches" : "Amos’s account";
+                const owner = state.table?.items[id].owner;
+                return (
+                  <div key={id}>
+                    <h3>{title}{note && <> · <bdi>{note.by}</bdi></>}</h3>
+                    <p>{note ? note.text : owner
+                      ? <>Ask <bdi>{state.players[owner].name}</bdi> to pin this slip.</>
+                      : "Take this slip from the table and pin it."}</p>
+                  </div>
+                );
+              })}
             </div>
-            <p className="mt-3">The gate clerk put two events under one hour. When did Amos see the flash?</p>
-            {(["hours", "witness"] as const).map(id => {
-              const note = notes[id];
-              const title = id === "hours" ? "Night watches" : "Amos’s account";
-              const owner = state.table?.items[id].owner;
-              return (
-                <div key={id}>
-                  <h3>{title}{note && <> · <bdi>{note.by}</bdi></>}</h3>
-                  <p>{note ? note.text : owner
-                    ? <>Ask <bdi>{state.players[owner].name}</bdi> to pin this slip.</>
-                    : "Take this slip from the table and pin it."}</p>
-                </div>
-              );
-            })}
             {flash ? (
               <p data-signed-flash role="status" className="star-signed" ref={showResult}>
                 <strong>Flash · {hora(flash.hour)}</strong>

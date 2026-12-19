@@ -85,3 +85,89 @@
   color: #85492c;
   transform: rotate(-8deg);
 }
+
+.ink-index:not([hidden]) { flex: 1; display: flex; min-height: 0; }
+.field-book.ink-sheet:has(.ink-detail) { height: auto; max-height: 94dvh; }
+.ink-next {
+  margin-top: 1rem;
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: right;
+  font-weight: 700;
+  border-top: 1px solid var(--paper-rule);
+  color: var(--stamp);
+}
+.ink-detail { overflow-y: auto; overscroll-behavior: contain; padding: .75rem var(--gutter); border-top: 1px solid var(--stamp); }
+.ink-sheet h2 { font-weight: 700; }
+@media (max-height: 650px) {
+  .ink-sheet h2 { font-size: 1.4rem; }
+  .ink-sheet h3 { margin-top: .5rem; }
+  .ink-grid { gap: 0 .375rem; }
+  .ink-line { min-height: 2.75rem; padding-block: .25rem; }
+}
+
+/* The same private picks appear on the fan and on the packet faces.
+   Keep the impression itself legible when a packet is marked. */
+.packet-screen { justify-content: safe center; }
+.dispatch-compare { width: 100%; margin-block: auto; }
+.dispatch-compare > .wax-btn { margin-top: min(2dvh, 1rem); min-height: 2.75rem; }
+.packet-faces { padding: .75rem; }
+.packet-faces > h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--stamp);
+}
+.packet-faces h3 small { font-size: 1rem; font-weight: 400; }
+.packet-faces .slip-summary {
+  color: #63371d;
+  font-weight: 600;
+  padding-block: .15rem .6rem;
+  font-size: 1.0625rem;
+}
+.packet-faces li { border-top: 1px solid var(--paper-rule); }
+.packet-face {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  gap: .5rem;
+  align-items: center;
+  text-align: left;
+  padding: clamp(.3rem, 1.6dvh, .875rem) .25rem;
+  line-height: 1.2;
+  font-size: 1.0625rem;
+}
+.packet-face > strong { text-align: center; min-width: 1.65rem; color: var(--stamp); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.packet-face > span:nth-child(2) { flex: 1; min-width: 0; }
+.packet-face em { display: block; }
+.packet-face[aria-pressed=true] {
+  background-color: #24564117;
+  box-shadow: inset 3px 0 #26533f;
+  color: #163e31;
+}
+.packet-face[aria-pressed=true] strong { color: #164d37; text-decoration: underline double; text-underline-offset: 3px; }
+.packet-face[aria-pressed=true] > span:nth-child(2)::after {
+  position: absolute;
+  content: "✓";
+  top: 50%;
+  right: .2rem;
+  transform: translateY(-50%);
+  font-size: 1.25rem;
+}
+.packet-face > span:nth-child(2) { position: relative; }
+.packet-face[aria-pressed=true] > span:nth-child(2) { padding-right: 1.2rem; }
+.packet-tip { font-style: italic; border-top: 1px solid var(--paper-rule); padding-top: .45rem; }
+@media (max-height: 740px), (max-width: 355px) {
+  .packet-faces { padding: .5rem; }
+  .packet-faces .packet-face { padding: .35rem .2rem; gap: .4rem; font-size: 1rem; line-height: 1.14; }
+  .packet-screen .packet-faces li { padding: 0; }
+  .packet-faces .slip-summary { padding-block: 0 .35rem; font-size: 1rem; }
+  .packet-faces .packet-tip { font-size: 1rem; }
+  .packet-screen .dispatch-compare > .wax-btn { padding-block: .45rem; margin-top: .625rem; }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 500px) {
+  .packet-screen .packet-faces ol { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 .625rem; }
+  .packet-screen .packet-faces .packet-face { font-size: .94rem; padding-block: .15rem; line-height: 1.07; }
+}

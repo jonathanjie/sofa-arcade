@@ -159,39 +159,48 @@ export function RoadDesk(props: Props) {
       {road && !state.paused && !state.storySlide && (
         <DeskDialog onClose={close} label={title} className="folio-sheet post-book">
           <header>
-            <h2>{title}</h2>
+            {lead ? (
+              <button type="button" className="post-back" onClick={() => setLead(null)}>
+                ← {POST[road].name} · All lines
+              </button>
+            ) : <h2>{title}</h2>}
             <button type="button" data-close-roads onClick={close}>Close</button>
           </header>
           <div className="post-body">
-            <p>{twist ? "Three runners leave at the hour in Ledger C. Check any line while the rings turn."
-              : "The family can carry one letter. Pin its two stops and recipient before sending the route. You can also leave the satchel empty."}</p>
-            <div role="group" aria-label="Compare runs" className="post-index">
-              {ROADS.map(id => (
-                <button type="button" key={id} data-road={id} aria-pressed={id === road}
-                  onClick={() => { setRoad(id); setLead(null); }}>
-                  {POST[id].name}
-                  <em>{!twist && addressed(state.roadWork?.drafts?.[id]) ? "Ready"
-                    : Object.keys(state.roadWork?.drafts?.[id] ?? {}).length + " of 4"}</em>
-                </button>
-              ))}
-            </div>
-            {!twist && <p className="post-letter"><strong>{dispatches[road].title}</strong>{dispatches[road].request}</p>}
-            <div role="group" aria-label="Check a line" className="post-lines">
-              {LEADS.map(id => {
-                const signed = draft?.[id];
-                const suggested = task?.road === road && task.lead === id;
-                const prompt = suggested ? "Try this" : id === "trail" || id === "recipient" ? "Address" : "Advice";
-                return (
-                  <button type="button" key={id} data-lead={id} aria-expanded={lead === id}
-                    onClick={() => setLead(lead === id ? null : id)}>
-                    <span>{labels[id]}</span>
-                    {signed ? <strong>{wording(id, signed.value)}</strong> : <em>{prompt} →</em>}
-                  </button>
-                );
-              })}
-            </div>
-            {lead && <Inquiry key={road + lead} {...props} road={road} lead={lead} />}
-            {warning && <p className="post-intel"><strong>From the forgery case</strong> {warning}</p>}
+            {lead ? (
+              <Inquiry key={road + lead} {...props} road={road} lead={lead} />
+            ) : (
+              <>
+                <p>{twist ? "Check any line while the rings turn. All three runners leave at Ledger C’s hour."
+                  : "Pin two stops and a recipient to prepare a letter. The family can carry one."}</p>
+                <div role="group" aria-label="Compare runs" className="post-index">
+                  {ROADS.map(id => (
+                    <button type="button" key={id} data-road={id} aria-pressed={id === road}
+                      onClick={() => { setRoad(id); setLead(null); }}>
+                      {POST[id].name}
+                      <em>{!twist && addressed(state.roadWork?.drafts?.[id]) ? "Ready"
+                        : Object.keys(state.roadWork?.drafts?.[id] ?? {}).length + " of 4"}</em>
+                    </button>
+                  ))}
+                </div>
+                {!twist && <p className="post-letter"><strong>{dispatches[road].title}</strong>{dispatches[road].request}</p>}
+                <div role="group" aria-label="Check a line" className="post-lines">
+                  {LEADS.map(id => {
+                    const signed = draft?.[id];
+                    const suggested = task?.road === road && task.lead === id;
+                    const prompt = suggested ? "Try this" : id === "trail" || id === "recipient" ? "Address" : "Advice";
+                    return (
+                      <button type="button" key={id} data-lead={id}
+                        onClick={() => setLead(id)}>
+                        <span>{labels[id]}</span>
+                        {signed ? <strong>{wording(id, signed.value)}</strong> : <em>{prompt} →</em>}
+                      </button>
+                    );
+                  })}
+                </div>
+                {warning && <p className="post-intel"><strong>From the forgery case</strong> {warning}</p>}
+              </>
+            )}
           </div>
         </DeskDialog>
       )}

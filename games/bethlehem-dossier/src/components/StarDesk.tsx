@@ -81,19 +81,21 @@ function BeaconRegister({ state, send, feedback, feedbackType }: Props) {
   );
   return (
     <>
-      <blockquote>“Keep the dawn roll unless we have <strong>four sound jars</strong> at sunset.
-        Then strike it out and open the dusk roll.”</blockquote>
-      <div className="star-oil">
-        <p>In store
-          <span>{Array.from({ length: stored }, (_, i) => <OilJar key={i} cracked={false} />)}</span>
-          <small>{stored || "None"}</small>
-        </p>
-        <p>Delivered
-          <span>{Array.from({ length: received }, (_, i) => <OilJar key={i} cracked={i === 1} />)}</span>
-          <small>{received}</small>
-        </p>
+      <div className="star-statement">
+        <blockquote>“Keep the dawn roll unless we have <strong>four sound jars</strong> at sunset.
+          Then strike it out and open the dusk roll.”</blockquote>
+        <div className="star-oil">
+          <p>In store
+            <span>{Array.from({ length: stored }, (_, i) => <OilJar key={i} cracked={false} />)}</span>
+            <small>{stored || "None"}</small>
+          </p>
+          <p>Delivered
+            <span>{Array.from({ length: received }, (_, i) => <OilJar key={i} cracked={i === 1} />)}</span>
+            <small>{received}</small>
+          </p>
+        </div>
+        <p>One jar broke on the road. The others arrived just before sunset.</p>
       </div>
-      <p>One jar broke on the road. The others arrived just before sunset.</p>
       <h3>Which roll was in use?</h3>
       <div className="star-choices">
         {(["dawn", "dusk"] as const).map(edition => (
@@ -118,9 +120,11 @@ function GuildRoll({ state, send, feedback, feedbackType }: Props) {
   const { left, double } = sign;
   return (
     <>
-      <p>Three carpenters and one stonemason shared a yard. Only the mason worked on the new lintel.</p>
-      <blockquote>“His mark on the lintel branches to the <strong>{left ? "left" : "right"}</strong>.”</blockquote>
-      <p>The quarry received a chisel from the same man. Its handle bears <strong>{double ? "two crossbars" : "one crossbar"}</strong>.</p>
+      <div className="star-statement">
+        <p>Three carpenters and one stonemason shared a yard. Only the mason worked on the new lintel.</p>
+        <blockquote>“His mark on the lintel branches to the <strong>{left ? "left" : "right"}</strong>.”</blockquote>
+        <p>The quarry received a chisel from the same man. Its handle bears <strong>{double ? "two crossbars" : "one crossbar"}</strong>.</p>
+      </div>
       {signed ? (
         <p className="star-signed" data-verified-census role="status" tabIndex={-1} ref={scrollToEntry}>
           <strong>{signed.folio} · Stonemason</strong>
