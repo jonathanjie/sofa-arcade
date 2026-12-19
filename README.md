@@ -9,7 +9,7 @@ Play on one Mac with a shared TV board and phone controllers. Party play support
 | Sofa Kingdoms | Playable | A crumb-collecting rivalry on a board rearranged by Lala |
 | Borrowed Minutes | Planned | A cooperative time-loop heist with echoes of earlier attempts |
 | Party arcade | Playable on the local Mac host | Eleven short games with one TV and up to 16 phones |
-| [The Bethlehem Dossier](games/bethlehem-dossier/README.md) | Playable on the local host | Compare clues on 2–6 phones and solve a three-act escape room together |
+| [The Bethlehem Dossier](games/bethlehem-dossier/README.md) | Playable on the local host | Solve a three-act escape room on 2–6 phones in classic mode or 1–16 in the Shared table beta |
 | Gravity Orchard | Playable on the local Mac host | Tilt your garden and pass fruit across the bridge to fill picnic orders together |
 | Afterglow Market | Planned | Build and trade at an unpredictable night market |
 | The Odd Laws Society | Playable on the local host | Build a nine-plot borough through six sealed councils, finite markets and changing laws |
@@ -37,7 +37,7 @@ Open a Mac app build from this source or run `start-sofa.command` from the porta
 
 ### The Bethlehem Dossier
 
-Use the [portable ZIP](public/downloads/sofa-arcade-local.zip) or a Mac build from this source. Desktop v0.3.6 predates the game. Choose **Party → The Bethlehem Dossier → Host on the TV**. On 2–6 phones, scan the QR code, enter a clerk name and tap **Sit Down**. Select **Open the Dossier** on the TV. Allow 45–60 minutes for the case. See [host controls and reconnects](docs/LAN.md#the-bethlehem-dossier).
+Use the [portable ZIP](public/downloads/sofa-arcade-local.zip) or a Mac build from this source. Desktop v0.3.6 predates the game. Choose **Party → The Bethlehem Dossier → Host on the TV**. Keep classic mode for 2–6 phones or select **Shared table** in the TV lobby for 1–16 phones. On each phone, scan the QR code, enter a clerk name and tap **Sit Down**. Select **Open the Dossier** on the TV. Allow 45–60 minutes for the case. See [host controls and reconnects](docs/LAN.md#the-bethlehem-dossier).
 
 ## Sound and motion
 

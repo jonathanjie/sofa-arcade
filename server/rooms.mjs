@@ -10,6 +10,7 @@ export const EXPIRED_ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const MAX_BODY_BYTES = 12 * 1024;
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const CONNECTED_WINDOW_MS = 30_000;
+const LEASE_MS = 30_000;
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const CODE_PATTERN = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,128}$/;
@@ -126,7 +127,8 @@ async function loadRoom(db, code, { optional = false } = {}) {
  * serve HTTP and each authenticated SSE subscriber; never cache a shared view.
  * Resolvers are server configuration, never fields supplied by a request.
  */
-export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEngine, realtime = null, local = false } = {}) {
+export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEngine, realtime = null, local = false,
+  leaseNow = () => performance.now() } = {}) {
   if (typeof resolveGame !== 'function' || typeof resolveEngine !== 'function') {
     throw new TypeError('Room engine resolvers must be functions.');
   }
@@ -162,6 +164,7 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     const methods = legacy ? ['create', 'apply'] : ['create', 'apply', 'normalizeAction', 'actionKey', 'project', 'canRebaseAction'];
     const group = engine.group === true;
     if (group) methods.push('join', 'hasPlayer', 'isHostAction', 'resetsMatch');
+    if (group && engine.leases) methods.push('leases', 'expireLeases');
     const ids = engine.playerIds;
     const validSeats = Array.isArray(ids) && (group
       ? local && ids.length >= 2 && ids.length <= 16 && new Set(ids).size === ids.length
@@ -230,6 +233,99 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     if (auth.role !== 'player') throw new ApiError(403, 'Use your phone controller to take a turn.', 'player_required');
   }
 
+  // Ownership is durable game state. Only the short foreground deadlines live
+  // on this LAN host. SSE pushes and ordinary presence never renew a grant.
+  const leaseRooms = new Map();
+  const leaseWrites = new Map();
+  function leaseEngine(room) {
+    const engine = local && resolveEngine(room.data.gameId || SOFA_GAME_ID);
+    return engine?.group && engine.leases ? engine : null;
+  }
+
+  // Keep quiet writes, ordinary commands and expiry in order for a leased
+  // room. SQLite's revision check remains the authority for game changes.
+  async function inLeaseOrder(code, task) {
+    const prior = leaseWrites.get(code);
+    const pending = (prior ?? Promise.resolve()).then(() => task(!!prior));
+    const tail = pending.catch(() => {});
+    leaseWrites.set(code, tail);
+    try { return await pending; }
+    finally { if (leaseWrites.get(code) === tail) leaseWrites.delete(code); }
+  }
+
+  function leaseRecord(room, engine) {
+    const state = room.data.state;
+    const active = engine.leases(state);
+    const previous = leaseRooms.get(room.code);
+    const deadlines = new Map();
+    // After restart or a suspended interval, every holder gets fresh grace.
+    // Ordinary unrelated revisions preserve the existing deadlines.
+    if (active && !active.suspended) {
+      const fresh = leaseNow() + LEASE_MS;
+      for (const { id, gen, playerId } of active.grants) {
+        const old = previous?.matchId === state.matchId ? previous.deadlines.get(id) : null;
+        const until = old?.gen === gen && old.playerId === playerId ? old.until : fresh;
+        deadlines.set(id, { gen, playerId, until });
+      }
+    }
+    return { enabled: !!active, deadlines, matchId: state.matchId, revision: room.revision, expiresAt: room.expires_at };
+  }
+
+  function dueGrants(record, now) {
+    const due = [];
+    for (const [id, { gen, playerId, until }] of record.deadlines) {
+      if (until <= now) due.push({ id, gen, playerId });
+    }
+    return due;
+  }
+
+  async function releaseDue(room, engine, env) {
+    let record = leaseRooms.get(room.code);
+    if (record?.revision !== room.revision) {
+      record = leaseRecord(room, engine);
+      leaseRooms.set(room.code, record);
+    }
+    const grants = dueGrants(record, leaseNow());
+    if (!grants.length) return room;
+    const next = structuredClone(room.data);
+    const state = engine.expireLeases(next.state, grants, Date.now());
+    if (state?.matchId !== record.matchId || state.phaseId !== room.data.state.phaseId || state.phase !== room.data.state.phase) {
+      throw new Error('An item return cannot change the match or phase.');
+    }
+    next.state = state;
+    envelope({ ...room, data: next }, { role: 'host' });
+    const committed = await commit(env.DB, room, next);
+    if (!committed) throw staleRevision();
+    env.onRoomChange?.(room.code);
+    return committed;
+  }
+
+  function renew(room, auth, body) {
+    const record = leaseRooms.get(room.code);
+    if (!record?.enabled) throw new ApiError(404, 'That game endpoint does not exist.', 'not_found');
+    requirePlayer(auth);
+    const validId = value => typeof value === 'string' && value.length > 0 && value.length <= 128;
+    const { matchId, phaseId, grants } = body;
+    if (Object.keys(body).length !== 3 || !validId(matchId) || !validId(phaseId)
+        || !Array.isArray(grants) || grants.length < 1 || grants.length > 2
+        || grants.some(g => !g || Object.keys(g).length !== 2 || !validId(g.id) || g.id.length > 96
+          || !Number.isSafeInteger(g.gen) || g.gen < 0)
+        || new Set(grants.map(g => g.id)).size !== grants.length) {
+      throw new ApiError(400, 'Choose the items currently in your hand.', 'invalid_grants');
+    }
+    fenceAction(room, body, false);
+    const now = leaseNow();
+    // Validate all requested grants before extending either item.
+    for (const { id, gen } of grants) {
+      const held = record.deadlines.get(id);
+      if (!held || held.playerId !== auth.playerId || held.gen !== gen || held.until <= now) {
+        throw new ApiError(409, 'Check your hand and the shared table.', 'stale_grant');
+      }
+    }
+    for (const { id } of grants) record.deadlines.get(id).until = now + LEASE_MS;
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store, private' } });
+  }
+
   /** Every gameplay mutation is a compare-and-swap. Heartbeats deliberately are not. */
   async function commit(db, room, nextData, seenPlayer = null) {
     const now = Date.now();
@@ -239,11 +335,17 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     const args = [revision, JSON.stringify(nextData), now];
     if (seenColumn) args.push(now);
     args.push(room.code, room.revision, now);
+    // Prepare the adapter's deadlines before writing. Publish them only if
+    // the same revision successfully commits.
+    const committed = { ...room, data: nextData, revision, updated_at: now, ...(seenColumn ? { [seenColumn]: now } : {}) };
+    const engine = leaseEngine(committed);
+    const record = engine && leaseRecord(committed, engine);
     const result = await db.prepare(
       `UPDATE sofa_rooms SET ${fields} WHERE code = ? AND revision = ? AND expires_at > ?`,
     ).bind(...args).run();
     if (Number(result.meta?.changes) !== 1) return null;
-    return { ...room, data: nextData, revision, updated_at: now, ...(seenColumn ? { [seenColumn]: now } : {}) };
+    if (record) leaseRooms.set(room.code, record);
+    return committed;
   }
 
   async function heartbeat(db, room, playerId) {
@@ -315,18 +417,16 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     throw new ApiError(503, 'The room could not be created. Please try again.', 'room_busy');
   }
 
-  async function joinRoom(db, request, code, body) {
-    if (typeof body.clientId !== 'string' || !TOKEN_PATTERN.test(body.clientId)) {
-      throw new ApiError(400, 'This phone needs a new controller session. Reload the controller page.', 'invalid_client_id');
-    }
+  async function joinRoom(db, request, body, initial, initialAuth) {
     const clientHash = await sha256(body.clientId);
     const playerToken = randomToken();
     const tokenHash = await sha256(playerToken);
-    // All six phones may scan the QR at once. Let each earlier join win
+    // All phones may scan the QR at once. Let each earlier join win
     // one compare-and-swap before reporting contention to the last guest.
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const room = await loadRoom(db, code);
-      const auth = await authenticate(request, room);
+    const attempts = Math.max(8, leaseEngine(initial)?.playerIds.length ?? 0);
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const room = attempt === 0 ? initial : await loadRoom(db, initial.code);
+      const auth = attempt === 0 ? initialAuth : await authenticate(request, room);
       const { group, engine } = adapter(room.data.gameId || SOFA_GAME_ID);
       let playerId = body.playerId;
       if (group) {
@@ -335,8 +435,12 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
           || body.name.length > 24 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(body.name)) {
           throw new ApiError(400, 'Enter a name of up to 24 characters.', 'invalid_player');
         }
+        const limit = engine.seatLimit?.(room.data.state) ?? engine.playerIds.length;
+        if (!Number.isInteger(limit) || limit < 1 || limit > engine.playerIds.length) {
+          throw new ApiError(503, 'This game is not ready for private room play.', 'invalid_engine');
+        }
         playerId = engine.playerIds.find(id => sameHash(room.data.seats[id]?.clientHash, clientHash))
-          ?? engine.playerIds.find(id => !room.data.seats[id]);
+          ?? engine.playerIds.slice(0, limit).find(id => !room.data.seats[id]);
         if (!playerId) throw new ApiError(409, 'All seats are taken. Ask the host to free a seat.', 'room_full');
       } else if (!PLAYER_IDS.includes(playerId)) {
         throw new ApiError(400, 'Choose Jon or Lydia.', 'invalid_player');
@@ -518,11 +622,8 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     }).reverse();
   }
 
-  async function act(db, request, code, body) {
-    validateActionBody(body);
-    let room = await loadRoom(db, code);
+  async function act(db, request, body, room, initialAuth) {
     // A group host can run the table, but can never submit a player's answer.
-    const initialAuth = await authenticate(request, room);
     const selected = adapter(room.data.gameId || SOFA_GAME_ID);
     const hostAction = selected.group && initialAuth.role !== 'public' && selected.engine.isHostAction(body.action);
     const requireActor = hostAction ? requireHost : requirePlayer;
@@ -603,7 +704,7 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
         if (group && auth.playerId) markPresent(nextData.seats[auth.playerId]);
         return json({ ...envelope(committed, auth), ...(feedback && { feedback }) });
       }
-      room = await loadRoom(db, code);
+      room = await loadRoom(db, room.code);
     }
     throw staleRevision();
   }
@@ -613,10 +714,11 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
     try {
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/$/, '');
-      const parts = /^\/api\/rooms(?:\/([^/]+)(?:\/(join|start|rematch|action))?)?$/.exec(path);
+      const parts = /^\/api\/rooms(?:\/([^/]+)(?:\/(join|start|rematch|action|renew))?)?$/.exec(path);
       if (!parts) return json({ error: 'That game endpoint does not exist.', code: 'not_found' }, 404);
       const code = parts[1]?.toUpperCase();
       const operation = parts[2] || null;
+      if (!local && operation === 'renew') return json({ error: 'That game endpoint does not exist.', code: 'not_found' }, 404);
       if (code && !CODE_PATTERN.test(code)) throw new ApiError(400, 'Enter a valid six-character room code.', 'invalid_room_code');
       const allowedMethods = !code || operation ? ['POST'] : ['GET'];
       if (!allowedMethods.includes(request.method)) {
@@ -630,10 +732,18 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
         body = await readBody(request);
       }
       if (!code) return await createRoom(db, body);
-      if (request.method === 'GET') {
-        let room = await loadRoom(db, code, { optional: url.searchParams.get('lookup') === '1' });
-        if (room === null) return json(null);
-        const auth = await authenticate(request, room);
+      if (operation === 'start' || operation === 'rematch') return await startRoom(db, request, code, operation === 'rematch');
+      if (operation === 'action') validateActionBody(body);
+      if (operation === 'join' && (typeof body.clientId !== 'string' || !TOKEN_PATTERN.test(body.clientId))) {
+        throw new ApiError(400, 'This phone needs a new controller session. Reload the controller page.', 'invalid_client_id');
+      }
+      const initial = await loadRoom(db, code, { optional: !operation && url.searchParams.get('lookup') === '1' });
+      if (initial === null) return json(null);
+      const engine = leaseEngine(initial);
+      async function dispatch(room, auth) {
+        if (operation === 'join') return joinRoom(db, request, body, room, auth);
+        if (operation === 'action') return act(db, request, body, room, auth);
+        if (operation === 'renew') return renew(room, auth, body);
         if (room.data.gameId === 'gravity-orchard' && room.data.state !== null) {
           adapter('gravity-orchard');
           try { await realtime.ensureRoom(code); }
@@ -646,15 +756,41 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
         env.onRoomRead?.(auth);
         return json(view);
       }
-      if (operation === 'join') return await joinRoom(db, request, code, body);
-      if (operation === 'start' || operation === 'rematch') return await startRoom(db, request, code, operation === 'rematch');
-      if (operation === 'action') return await act(db, request, code, body);
-      return json({ error: 'That game endpoint does not exist.', code: 'not_found' }, 404);
+      const tracked = leaseRooms.get(code);
+      // Most SSE reads can use their snapshot directly. A reloaded room or
+      // a deadline crossed between timer ticks needs the same path as writes.
+      const passive = !operation && (!request.headers.has('authorization')
+        || (tracked?.revision === initial.revision && !dueGrants(tracked, leaseNow()).length));
+      if (!engine || passive) return await dispatch(initial, await authenticate(request, initial));
+      return await inLeaseOrder(code, async queued => {
+        const room = queued || leaseRooms.get(code)?.revision > initial.revision ? await loadRoom(db, code) : initial;
+        const auth = await authenticate(request, room);
+        return dispatch(await releaseDue(room, engine, env), auth);
+      });
     } catch (error) {
       if (error instanceof ApiError) return json({ error: error.message, code: error.code }, error.status);
       return json({ error: 'The room could not be updated. Please try again.', code: 'server_error' }, 500);
     }
   }
+
+  // Invoked only by this LAN host. No database read is needed until at
+  // least one deadline is due. Recheck ownership inside the room queue.
+  if (local) Object.defineProperty(handleApi, 'sweepLeases', { value: async env => {
+    const pending = [];
+    const now = leaseNow();
+    for (const [code, record] of leaseRooms) {
+      if (record.expiresAt <= Date.now()) leaseRooms.delete(code);
+      else if (dueGrants(record, now).length) {
+        pending.push(inLeaseOrder(code, async () => {
+          const room = await loadRoom(env.DB, code);
+          const engine = leaseEngine(room);
+          if (engine) await releaseDue(room, engine, env);
+          else leaseRooms.delete(code);
+        }));
+      }
+    }
+    await Promise.allSettled(pending);
+  } });
 
   // Server-only capability: a projected GET is never proof of a socket seat.
   // Reuse the exact expiry and bearer-hash checks, then return no stored data.

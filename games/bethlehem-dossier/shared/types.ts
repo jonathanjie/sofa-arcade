@@ -1,3 +1,7 @@
+import type { CaseMaterial } from "./projection";
+import type { TableState, TableAction } from "./tableTypes";
+import type { TableWork, WorkAction } from "./tableWork";
+
 export type TrayId = "A" | "B" | "C" | "D";
 
 export type Slip = "gate" | "wax";
@@ -57,6 +61,12 @@ export interface EscapeState {
 }
 
 export interface RoomState {
+  /** Sent to a particular screen. Never part of an authoritative save. */
+  material?: CaseMaterial;
+  /** Absent for classic tables, including rooms created before the opt-in. */
+  table?: TableState;
+  tableWork?: TableWork;
+  reportAuthors?: Partial<Record<Slip, string>>;
   /** Rooms created before the alternate ledgers have no version marker. */
   casebookVersion?: 1;
   roomCode: string;
@@ -97,6 +107,7 @@ export interface RoomState {
 }
 
 export type HostAction =
+  | "TOGGLE_TABLE"
   | "NEXT_WATCH"
   | "START_GAME"
   | "TOGGLE_PAUSE"
@@ -114,9 +125,11 @@ export type HostAction =
   | "DEBRIEF_PREV";
 
 export type ClientMessage =
+  | TableAction
+  | WorkAction
   | { type: "JOIN_ROOM"; playerId: string; name: string; role: "host" | "player" }
   | { type: "RENAME_PLAYER"; playerId: string; name: string }
-  | { type: "HOST_KICK_PLAYER"; targetPlayerId: string }
+  | { type: "HOST_KICK_PLAYER"; targetPlayerId: string; targetJoinedAt?: number }
   | { type: "CLAIM_TRAY"; playerId: string; tray: TrayId }
   | { type: "RELEASE_TRAY"; playerId: string; tray: TrayId }
   | { type: "PROJECT_BEARING"; playerId: string; bearingDeg: number }

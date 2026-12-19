@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import type { RoomState, TrayId } from "../../shared/types";
 import { WatchMark } from "./art/WatchMark";
-import { evidenceFor } from "../../shared/casebook";
-import { ledgerHint, watchPlate } from "../lib/watchNotes";
+import { evidenceFor } from "../lib/evidence";
+import { watchPlate } from "../lib/watchNotes";
 import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
 import type { Send } from "../lib/roomClient";
 import { TrayA } from "./trays/TrayA";
@@ -11,7 +11,9 @@ import { TrayC } from "./trays/TrayC";
 import { TrayD } from "./trays/TrayD";
 import { DispatchReport } from "./DispatchReport";
 import { ArchiveDesk } from "./ArchiveDesk";
-import { crossingFor, isArrival, OpenLetter, SealedLetter } from "./Crossing";
+import { crossingFor, isArrival, LetterPacket, OpenLetter, SealedLetter } from "./Crossing";
+import { heldTray, ItemTable, SharedTable } from "./SharedTable";
+import { SharedNotes } from "./SharedTableNotes";
 import { ArchiveOutcome } from "./ArchiveOutcome";
 import { Act3Mobile } from "./Act3Mobile";
 import { TwistCipher } from "./TwistCipher";
@@ -64,12 +66,18 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   const displayName = state.players[playerId]?.name ?? "Clerk";
   const seat = state.players[playerId]?.seatIndex ?? 0;
   const [selectedTray, setActiveTray] = useState<TrayId | null>(null);
-  // Suggest different work without claiming a desk. A reload returns its holder to it.
-  const activeTray = selectedTray ?? TRAYS.find(id => state.trayOwners[id] === playerId) ?? TRAYS[seat] ?? "A";
+  const inHand = state.table && heldTray(state, playerId);
+  const slots = state.table?.slots[playerId];
+  // Classic desks suggest work by seat. Shared hints follow the object,
+  // and are dismissed when its holder changes, even after a fast hand-back.
+  const activeTray = state.table ? inHand ?? "A"
+    : selectedTray ?? TRAYS.find(id => state.trayOwners[id] === playerId) ?? TRAYS[seat] ?? "A";
+  const hintKey = slots ? `${activeTray}/${slots.clue}/${slots.tool}` : activeTray;
   const [guidedMode, setGuidedMode] = useState(() => {
     try { return localStorage.getItem("bethlehem_guided") !== "false"; } catch { return true; }
   });
-  const [showHints, setShowHints] = useState(false);
+  const [openHint, setOpenHint] = useState<string | null>(null);
+  const showHints = openHint === hintKey && (!state.table || !!inHand);
   const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -98,14 +106,15 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   const archiveCount = Object.keys(state.archive ?? {}).length;
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [activeTray, state.phase, state.storySlide?.deckId, state.storySlide?.index, state.debriefCardIdx]);
+  }, [activeTray, slots?.clue, slots?.tool, state.phase, state.storySlide?.deckId, state.storySlide?.index, state.debriefCardIdx]);
 
   const activeSlide = state.storySlide
     ? watchPlate(state.storySlide, book)
     : null;
 
   const note = HISTORICITY_CARDS[state.debriefCardIdx];
-  const slip = assignedSlip(state, state.players[playerId]);
+  const slip = !state.table && assignedSlip(state, state.players[playerId]);
+  const showItems = state.table && ["ACT_1_ONBOARDING", "TWIST_CIPHER", "ACT_3_ESCAPE_MAP"].includes(state.phase);
   const showLockerButton = state.phase === "ACT_3_ESCAPE_MAP";
 
   return (
@@ -208,7 +217,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             <div className="clerk-tools flex shrink-0 items-center">
               <button aria-label="Archive" type="button" onClick={() => {
                 setArchiveOpen(true);
-                setShowHints(false);
+                setOpenHint(null);
               }}>
                 <UiActionIcon name="dossier" className="h-5 w-5" />
                 <span>Archive <small>{archiveCount}/2</small></span>
@@ -236,9 +245,12 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   <button
                     type="button"
                     aria-expanded={showHints}
+                    disabled={!!state.table && !inHand}
+                    title={state.table && !inHand ? "Take a clue or tool for a hint" : undefined}
+                    className="disabled:opacity-50"
                     onClick={() => {
                       if (!showHints) send({ type: "LOG_HINT_USED", stage: `TRAY_${activeTray}`, tier: 1 });
-                      setShowHints(!showHints);
+                      setOpenHint(showHints ? null : hintKey);
                       setHintTier(1);
                     }}
                   >
@@ -255,7 +267,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             </span>
           )}
         </div>
-        {state.phase === "ACT_2_DOSSIER" && !activeSlide && (
+        {!state.table && state.phase === "ACT_2_DOSSIER" && !activeSlide && (
           <div className="ledger-index grid grid-cols-4">
             {TRAYS.map(id => {
               const finding = state.pinnedFindings[id];
@@ -271,7 +283,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   onClick={() => {
                     setActiveTray(id);
                     setHintTier(0);
-                    setShowHints(false);
+                    setOpenHint(null);
                     window.scrollTo({ top: 0, behavior: "instant" });
                   }}
                 >
@@ -292,7 +304,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
       {paused && <p role="status" className="p-4 text-center text-[#D89B2B]">The TV host has paused the watch.</p>}
       <div className="mx-auto max-w-lg px-3 py-4 min-[380px]:px-4" inert={paused}>
         {arrival ? (
-          <SealedLetter crossing={crossing} state={state} seat={seat} name={displayName} open={openLetter} />
+          !state.table && <SealedLetter crossing={crossing} state={state} seat={seat} name={displayName} open={openLetter} />
         ) : activeSlide ? (
           <div className="space-y-3 text-center">
             <div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
@@ -327,30 +339,50 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   <WatchMark edition={book.edition} className="size-8 shrink-0" />
                   Watch {book.numeral} · {book.title}
                 </p>
-                <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
-                  <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
-                    {slip === "gate" ? "The Gate clerks" : "The Wax clerks"}
-                  </h2>
-                  <p className="mt-3 text-lg leading-snug">
-                    {slip === "gate"
-                      ? "Read out the gate, hour and weight on your slip. Ask the Wax clerks what was pressed into the seal."
-                      : "Look at the impression in the wax. The Gate clerks can tell you where and when the packet arrived."}
-                  </p>
-                  <p className="mt-3 text-lg font-semibold italic text-[#632F1C] [overflow-wrap:anywhere]" aria-live="polite">
-                    {Object.values(state.players).filter(p => assignedSlip(state, p) === slip).map(p => p.name).join(" · ")}
-                  </p>
-                </article>
+                {state.table ? (
+                  <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
+                    <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
+                      Two slips, one dispatch
+                    </h2>
+                    <p className="mt-3 text-lg leading-snug">Take the gate watch or the wax standard. Find the two packets that fit your slip.</p>
+                    <p className="mt-3 text-lg leading-snug">{Object.keys(state.players).length === 1
+                      ? "File your report, then take the other slip. Only one packet fits both."
+                      : "File both reports yourself, or pass a slip to another clerk. One packet fits both."}</p>
+                  </article>
+                ) : (
+                  <article className="folio-sheet mx-auto mt-5 max-w-sm -rotate-1 px-5 py-5 text-left">
+                    <h2 className="border-b border-[#6D482B]/35 pb-2 font-serif text-2xl font-semibold text-[#822719]">
+                      {slip === "gate" ? "The Gate clerks" : "The Wax clerks"}
+                    </h2>
+                    <p className="mt-3 text-lg leading-snug">
+                      {slip === "gate"
+                        ? "Read out the gate, hour and weight on your slip. Ask the Wax clerks what was pressed into the seal."
+                        : "Look at the impression in the wax. The Gate clerks can tell you where and when the packet arrived."}
+                    </p>
+                    <p className="mt-3 text-lg font-semibold italic text-[#632F1C] [overflow-wrap:anywhere]" aria-live="polite">
+                      {Object.values(state.players).filter(p => assignedSlip(state, p) === slip).map(p => p.name).join(" · ")}
+                    </p>
+                  </article>
+                )}
                 <p className="mx-auto mt-6 max-w-xs font-serif text-lg italic text-[#DFCFAF]">
                   The host will open the dossier on the TV.
                 </p>
               </div>
             )}
 
+            {showItems && (
+              <ItemTable key={state.phase} state={state} playerId={playerId} send={send} />
+            )}
+
             {state.phase === "ACT_1_ONBOARDING" && (
               <DispatchReport state={state} playerId={playerId} send={send} />
             )}
 
-            {state.phase === "ACT_2_DOSSIER" && (
+            {state.phase === "ACT_2_DOSSIER" && state.table && (
+              <SharedTable state={state} playerId={playerId} send={send} guidedMode={guidedMode} />
+            )}
+
+            {state.phase === "ACT_2_DOSSIER" && !state.table && (
               <div className="space-y-3">
                 {seat >= 4 && !isOwner && archiveCount < 2 && (
                   <button type="button" onClick={() => setArchiveOpen(true)} className="desk-plate block w-full border-l-2 border-[#D89B2B] p-3 text-left font-serif text-base leading-snug text-[#F3E8CE]">
@@ -443,6 +475,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             {state.phase === "TWIST_CIPHER" && (
               <TwistCipher
                 state={state}
+                playerId={playerId}
                 onTurn={(ring, step) => send({ type: "TURN_RING", ring, step })}
                 onSubmit={(phrase) => send({ type: "SUBMIT_TWIST", phrase })}
               />
@@ -450,6 +483,8 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
 
             {state.phase === "ACT_3_ESCAPE_MAP" && (
               <Act3Mobile
+                key={slots?.tool}
+                playerId={playerId}
                 seat={seat}
                 state={state}
                 onOpenLocker={() => setLockerOpen(true)}
@@ -466,6 +501,12 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
               />
             )}
 
+            {state.table && (state.phase === "TWIST_CIPHER" || state.phase === "ACT_3_ESCAPE_MAP") && (
+              <div className="shared-table mt-5">
+                <SharedNotes state={state} />
+              </div>
+            )}
+
             {state.phase === "DEBRIEF_HISTORICITY" && (
               <div className="space-y-4">
                 <article key={note.title} className="folio-sheet panel-reveal p-4" aria-live="polite">
@@ -476,7 +517,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   <p className="mt-3 font-serif text-lg leading-snug">{note.history}</p>
                   <p className="mt-3 border-l-2 border-[#8A2C23] pl-3 font-serif text-lg italic leading-snug">{note.meaning}</p>
                 </article>
-                {crossing && (
+                {crossing && !state.table && (
                   <button type="button" onClick={openLetter} className="flex min-h-12 w-full items-center justify-between gap-3 border-y border-[#F4C067]/30 py-2 text-lg text-[#F1C77B]">
                     <span className="text-left italic">{crossing.title}</span>
                     <span className="shrink-0 font-semibold">Your letter →</span>
@@ -486,10 +527,15 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
               </div>
             )}
         </div>
+        {state.table && crossing && (arrival || !activeSlide) && (
+          <div className={arrival ? "" : "mt-6"}>
+            <LetterPacket crossing={crossing} state={state} name={displayName} />
+          </div>
+        )}
       </div>
 
       {canReadArchive && (
-        <ArchiveDesk preferCache={seat === 5} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
+        <ArchiveDesk preferCache={!state.table && seat === 5} open={archiveOpen && !paused && !activeSlide} state={state} send={send} onClose={() => setArchiveOpen(false)} />
       )}
       <DossierLocker state={state} open={lockerOpen && showLockerButton && !paused && !activeSlide} onClose={() => setLockerOpen(false)} />
 
@@ -532,14 +578,14 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
 
       {/* Private 3-Tier Hints Drawer */}
       {showHints && !paused && !activeSlide && state.phase === "ACT_2_DOSSIER" && (
-        <DeskDialog label={`Hint for ledger ${activeTray}`} onClose={() => setShowHints(false)}
+        <DeskDialog label={`Hint for ledger ${activeTray}`} onClose={() => setOpenHint(null)}
           className="desk-plate fixed inset-x-0 bottom-0 top-auto mx-auto mb-3 max-h-[92dvh] w-[calc(100%-1rem)] max-w-md p-4 shadow-2xl backdrop:bg-[#030811]/70">
           <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-1.5">
             <h2 className="font-serif text-xl font-semibold text-[#EEC183]">Ledger {activeTray} · Hint {hintTier} of 3</h2>
-            <button type="button" onClick={() => setShowHints(false)} className="desk-key px-4">Close</button>
+            <button type="button" onClick={() => setOpenHint(null)} className="desk-key px-4">Close</button>
           </div>
           <p className="mt-3 font-serif text-lg leading-snug text-[#F3E8CE]" aria-live="polite">
-            {ledgerHint(activeTray, Math.max(0, hintTier - 1), book)}
+            {state.material?.hints[`TRAY_${activeTray}-${hintTier}`] ?? "Unfolding the hint…"}
           </p>
           <div className="mt-3 flex gap-2">
             {([1, 2, 3] as const).map((t) => (

@@ -616,3 +616,81 @@ test('Dossier actions have canonical identities, strict shapes, bounded values a
   assert.equal(key(dispatch), key({ ...dispatch, dispatchIds: [' disp-68 ', 'disp-53'] }));
   assert.notEqual(key(dispatch), key({ ...dispatch, dispatchIds: ['DISP-14', 'DISP-53'] }));
 });
+
+test('Shared table lets a single phone investigate all three watches, read the archive and escape unaided', () => {
+  const t = table(1);
+  const hands = (...ids) => ids.map(id => ({ id, gen: t.state.game.table.items[id].gen }));
+  const actWith = (cmd, ...ids) => t.send('p1', { ...cmd, hands: hands(...ids) });
+  function take(id, slot) {
+    const hand = t.state.game.table;
+    const before = Object.keys(hand.items).find(name => hand.items[name].owner === 'p1' &&
+      (['gate','wax','census','log','chart','manifest','hours','survey','tariff','witness'].includes(name) ? 'clue' : 'tool') === slot);
+    t.send('p1', { type: 'TABLE_TAKE', ref: hands(id)[0], destSlotRev: hand.slots.p1[slot],
+      ...(before && { swap: hands(before)[0] }) });
+  }
+  const note = (id, source) => actWith({ type: 'TABLE_NOTE', note: id }, source);
+  t.host('TOGGLE_TABLE');
+  for (const [watch, expected] of rotas.entries()) {
+    assert.deepEqual(t.state.game.tableWork, { measured: {}, notes: {} });
+    t.open();
+    assert.throws(() => t.send('p1', dispatch));
+    for (const slip of ['gate', 'wax']) {
+      take(slip, 'clue');
+      assert.equal(actWith({ type: 'SUBMIT_ACT1', slip, dispatchIds: expected[slip] }, slip).ok, true);
+    }
+    assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
+    assert.throws(() => t.send('p1', claim('B')));
+    for (const slip of ['survey', 'tariff', 'hours', 'witness']) {
+      take(slip, 'clue');
+      note(slip, slip);
+    }
+    take('chart', 'clue');
+    take('astrolabe', 'tool');
+    actWith({ type: 'SET_ASTROLABE_ROTATION', rotationDeg: expected.rotation }, 'chart', 'astrolabe');
+    assert.equal(actWith(pin('B', ...expected.ledgers.B), 'chart', 'astrolabe').ok, true);
+
+    take('log', 'clue');
+    assert.throws(() => note('customs', 'log'));
+    take('lamp', 'tool');
+    actWith({ type: 'TABLE_LIGHT' }, 'log', 'lamp');
+    for (const name of ['customs','lodging','tallow']) note(name, 'log');
+    actWith({ type: 'TABLE_HOUR', hour: expected.ledgers.C[1] }, 'log', 'lamp');
+    assert.equal(actWith(pin('C', ...expected.ledgers.C), 'log', 'lamp').ok, true);
+
+    take('manifest', 'clue');
+    take('scales', 'tool');
+    const chest = ['CHEST-5','CHEST-6','CHEST-2'][watch];
+    assert.throws(() => actWith(pin('D', ...expected.ledgers.D), 'manifest', 'scales'));
+    assert.throws(() => actWith({ type: 'TABLE_WEIGH', chest, weight: 1 }, 'manifest', 'scales'));
+    assert.deepEqual(t.state.attempts, {});
+    actWith({ type: 'TABLE_WEIGH', chest, weight: expected.ledgers.D[1] }, 'manifest', 'scales');
+    assert.equal(actWith(pin('D', ...expected.ledgers.D), 'manifest', 'scales').ok, true);
+    take('census', 'clue');
+    take('abacus', 'tool');
+    actWith({ type: 'TABLE_RATE', rate: expected.ledgers.A[1] }, 'census', 'abacus');
+    assert.equal(actWith(pin('A', ...expected.ledgers.A), 'census', 'abacus').ok, true);
+    assert.equal(t.state.game.phase, 'TWIST_CIPHER');
+    assert.equal(Object.keys(t.state.game.tableWork.notes).length, 7);
+    assert.equal(engine.leases(t.state).grants.length, 0);
+    t.host('STORY_DISMISS');
+    assert.equal(t.send('p1', restore('cache', expected.archive.cache)).ok, true);
+    for (const [ring, steps] of expected.key.entries()) {
+      take('ring' + ring, 'tool');
+      for (let i = 0; i < Math.abs(steps); i++) actWith({ type: 'TURN_RING', ring, step: Math.sign(steps) }, 'ring' + ring);
+    }
+    assert.equal(t.send('p1', { type: 'SUBMIT_TWIST', phrase: 'SEIZE CHILD AT DAWN' }).ok, true);
+    t.host('STORY_DISMISS');
+    assert.equal(t.send('p1', restore('shelter', expected.archive.shelter)).ok, true);
+    take('pencil', 'tool');
+    assert.equal(actWith({ type: 'SUBMIT_ESCAPE_PATH', pathNodes: expected.clear }, 'pencil').ok, true);
+    take('signal', 'tool');
+    assert.equal(actWith(expected.beacon, 'signal').ok, true);
+    t.host('STORY_DISMISS');
+    take('provisions', 'tool');
+    assert.equal(actWith(expected.seal, 'provisions').ok, true);
+    assert.equal(t.state.game.phase, 'DEBRIEF_HISTORICITY');
+    t.host('RESET_ROOM', { matchId: 'solo-' + watch });
+    assert.equal(t.state.game.table.rulesVersion, 'table-1');
+    assert.equal(t.state.game.escapeState.watch, (watch + 1) % 3);
+  }
+});

@@ -1,8 +1,25 @@
 # The Bethlehem Dossier playtest
 
-This pass uses the local Sofa Arcade server and separate Chromium sessions for the TV and each phone. The clients join through the Party shelf and play using the on-screen controls. They share the ordinary room service. The scripted players already know the answers, so their run time says nothing about first-time difficulty.
+This pass uses the local Sofa Arcade server and separate Chromium sessions for the TV and each phone. The clients enter through the Party shelf or its direct TV and phone links and play using the on-screen controls. They share the ordinary room service. The scripted players already know the answers, so their run time says nothing about first-time difficulty.
 
-## What the players see
+## Shared table beta
+
+Run the [shared browser checks](../../../tests/browser/bethlehem-table.browser.test.mjs) with a 720p TV and independent phone sessions. The default tests exercise a complete solo case, two-player consent and recovery, and eight players splitting the work. Set `SOFA_DOSSIER_FULL_TABLE=1` for the 16-seat case. The [ownership tests](../table.test.mjs) cover competing claims, private readings and late commands. [Room checks](../../../server/room-leases.test.mjs) exercise idle expiry and SQLite recovery.
+
+| Simulated phones | Scenarios exercised |
+| --- | --- |
+| 1 | All three watches, including both archive records and the six letters. The narrowest phone was 320 × 568. |
+| 2 | Pin Amos’s account, trade the oil lamp, preserve the hour, recall the lamp from a frozen phone and let an unattended hand expire. |
+| 3 | Join after the first pin, read the earlier note and pick up the original slip. |
+| 4, 6, 8 | Split the ledgers and instruments. The eight-phone check reloads two later seats. |
+| 12 | Occupy all four ledgers, all four tools and all four slips at the same time. |
+| 16 | Reload seats seven and sixteen. Pass the four independent slips to the remaining four readers, trade the four instruments, turn a ring on each of four phones and split the escape jobs. Verify all six letters on every phone. |
+
+Video review covered the TV alongside a solo run and a two-phone handoff. Check the phone’s first visible choice after signing at the bottom of a page. Keep the current notes in view when the board is at 1280 × 720, including during overtime. Compare the cipher positions on both screens after each turn. Use actual device timings to judge latency.
+
+A cold burst of phone joins exposed missing modules and opening art. The QR link now loads only the phone interface and its shared services. The LAN server staggers batches of join pages and reclaims completed HTTP asset connections at capacity. Test another simultaneous QR scan on actual Wi-Fi. Watch for downtime during Gate and Wax, confusion over who needs to accept a handoff, and any reader waiting through all four cipher rings.
+
+## Classic mode
 
 1. **Compare dispatches.** Choose a watch on the TV before opening the case. The [TV](tv.jpg) lays out five sealed envelopes. Each [phone](phone.jpg) has one slip. Two envelopes fit each report and only one fits both. A signer's report stays attached to that player if a different seat leaves.
 2. **Divide the work.** The [ledgers](ledgers.jpg) open at different desks by seat. Filing a code requires a matching reading. Clerks can read each other’s reference material, and the other two seats get separate optional assignments. Losing a desk locks its controls.

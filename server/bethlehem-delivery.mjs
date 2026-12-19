@@ -4,7 +4,7 @@ export const DOSSIER_HOST_FILES = Object.freeze([
   'games/bethlehem-dossier/engine.mjs',
 ]);
 
-export const DOSSIER_BROWSER_FILES = Object.freeze(['index.mjs', 'style.css'].map(file => Object.freeze({
+export const DOSSIER_BROWSER_FILES = Object.freeze(['index.mjs', 'phone.mjs', 'style.css'].map(file => Object.freeze({
   source: `ui/games/bethlehem-dossier/${file}`,
   url: `/games/bethlehem-dossier/${file}`,
 })));
@@ -34,3 +34,23 @@ export const DOSSIER_ASSET_FILES = Object.freeze([
   'ibm-plex-mono-latin-700-normal.woff2',
   'THIRD-PARTY-LICENSES.txt',
 ].map(name => `public/assets/bethlehem-dossier/${name}`));
+
+
+// The join URL never embeds the room code or a seat credential into HTML.
+// The phone reads its public join code from location after loading.
+export const DOSSIER_PHONE_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070E1A">
+  <title>The Bethlehem Dossier — Sofa Arcade</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/games/bethlehem-dossier/style.css">
+  <script type="module" src="/games/bethlehem-dossier/phone.mjs"></script>
+</head>
+<body style="background:#070E1A;color:#fff2d1">
+  <div id="app"><main role="status">Opening the dossier… <a href="">Retry</a></main></div>
+  <noscript>Enable JavaScript to join the table.</noscript>
+</body>
+</html>`;

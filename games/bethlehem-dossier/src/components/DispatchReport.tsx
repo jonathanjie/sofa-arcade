@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { assignedSlip, ACT1_DISPATCHES } from "../../shared/puzzleData";
-import { evidenceFor } from "../../shared/casebook";
+import { assignedSlip, PACKET_IDS } from "../../shared/puzzleData";
+import { dispatchesFor, evidenceFor } from "../lib/evidence";
+import { heldItem } from "../../shared/tableTypes";
 import type { RoomState, Slip } from "../../shared/types";
 import type { Send } from "../lib/roomClient";
 import { sfx } from "../lib/sfx";
@@ -11,18 +12,19 @@ const title = { gate: "Gate", wax: "Wax" };
 const names = new Intl.ListFormat("en");
 const fan = ["-rotate-6 translate-y-1", "-rotate-3", "-translate-y-0.5", "rotate-3", "rotate-6 translate-y-1"];
 
-function Envelopes({ slip, send }: { slip: Slip; send: Send }) {
+function Envelopes({ slip, send, shared }: { slip: Slip; send: Send; shared: boolean }) {
   const [picks, setPicks] = useState<string[]>([]);
   const ready = picks.length === 2;
   return (
     <div className="text-center">
       <h3 id="dispatch-prompt" className="text-xl leading-6 font-bold text-balance text-[#FFF2D1]">
-        {slip === "gate"
+        {shared ? (slip === "gate" ? "Which two match the gate, watch and weight?" : "Which two match the wax and impression?")
+          : slip === "gate"
           ? "On the TV, which two match the gate, watch and weight?"
           : "Which two envelopes on the TV match this seal?"}
       </h3>
       <div role="group" aria-labelledby="dispatch-prompt" className="mt-4 grid grid-cols-5 gap-1 min-[360px]:mt-5">
-        {ACT1_DISPATCHES.map(({ id }, index) => {
+        {PACKET_IDS.map((id, index) => {
           const selected = picks.includes(id);
           return (
             <button
@@ -65,24 +67,61 @@ function Envelopes({ slip, send }: { slip: Slip; send: Send }) {
   );
 }
 
+// The outside of every packet is public. The instructions inside a slip
+// appear only while that slip is in this clerk's hand.
+function PacketFaces({ state }: { state: RoomState }) {
+  return (
+    <section className="folio-sheet px-3 py-2" aria-label="Packet faces">
+      <h3 className="text-xl font-bold text-[#82271C]">The five dispatches</h3>
+      <ol className="divide-y divide-[#764822]/30 text-base leading-tight">
+        {dispatchesFor(state).map(packet => (
+          <li key={packet.id} className="flex items-center gap-2 py-2">
+            <strong className="text-xl tabular-nums text-[#82271C]">{packet.id.slice(5)}</strong>
+            <div className="min-w-0 flex-1">
+              <p>{packet.gate} · {packet.hour.replace(" (Night)", "")} · {packet.weight} drachmae</p>
+              <p className="italic">{packet.wax} wax · {packet.glyph === "Crescent" ? "crescent"
+                : packet.glyph === "Star-6" ? "six-pointed star" : "eight-pointed star"}</p>
+            </div>
+            <WaxSeal glyph={packet.glyph} wax={packet.wax} className="size-10 shrink-0" />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function DispatchReport({ state, playerId, send }: Props) {
   const [soloSlip, setSoloSlip] = useState<Slip>("gate");
   const { players, reports = {} } = state;
-  const clue = evidenceFor(state).slip;
   const clerks = Object.values(players);
   const solo = clerks.length === 1;
   const filed = reports.gate ? "gate" : reports.wax ? "wax" : null;
-  const slip = solo ? (filed === "gate" ? "wax" : filed === "wax" ? "gate" : soloSlip)
-    : assignedSlip(state, players[playerId]);
-  const other = slip === "gate" ? "wax" : "gate";
-  const partners = names.format(clerks.filter(p => assignedSlip(state, p) === other).map(p => p.name));
   const author = filed && reports[filed];
-  const signedBy = author && players[author]?.name;
+  const signedBy = filed && (state.reportAuthors?.[filed] ?? (author && players[author]?.name));
+  const held = state.table && heldItem(state.table, playerId, "clue");
+  const sharedSlip = held === "gate" || held === "wax" ? held : undefined;
+  if (state.table && (!sharedSlip || reports[sharedSlip])) {
+    return (
+      <section className="mx-auto max-w-md space-y-4 font-serif">
+        <p role="status" className="text-center text-lg leading-snug text-balance [overflow-wrap:anywhere]">
+          {filed
+            ? <><strong className="text-[#F7C878]">{title[filed]} report filed</strong>{signedBy && <> by <bdi>{signedBy}</bdi></>}. Check the {filed === "gate" ? "wax" : "gate"} slip against these packets.</>
+            : "Each slip fits two packets. Take a slip to file a report, or help compare the marks below."}
+        </p>
+        <PacketFaces state={state} />
+      </section>
+    );
+  }
+  const clue = evidenceFor(state).slip;
+  const slip = sharedSlip ?? (solo ? (filed === "gate" ? "wax" : filed === "wax" ? "gate" : soloSlip)
+    : assignedSlip(state, players[playerId]));
+  const other = slip === "gate" ? "wax" : "gate";
+  const partners = !state.table && names.format(clerks.filter(p => assignedSlip(state, p) === other).map(p => p.name));
   const done = Boolean(reports[slip]);
 
   return (
     <section className="mx-auto max-w-md space-y-3 font-serif [overflow-wrap:anywhere] min-[360px]:space-y-5">
-      {solo && !filed && (
+      {!state.table && solo && !filed && (
         <div role="group" aria-label="Choose your report" className="grid grid-cols-2 gap-2">
           {(["gate", "wax"] as const).map(option => (
             <button key={option} type="button" aria-pressed={option === slip}
@@ -109,7 +148,15 @@ export function DispatchReport({ state, playerId, send }: Props) {
         </p>
         <GateEtching />
       </article>
-      {!done && <Envelopes key={slip} slip={slip} send={send} />}
+      {!done && <Envelopes key={slip + (state.table?.items[slip].gen ?? "")} slip={slip} send={send} shared={!!state.table} />}
+      {state.table && (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 text-center text-lg italic text-[#F7C878]">
+            Compare the five dispatches
+          </summary>
+          <PacketFaces state={state} />
+        </details>
+      )}
       <div role="status" className="text-center text-[17px] leading-[1.3] text-pretty text-[#E7D9BC]">
         {filed && (
           <div className="mb-2 flex items-center justify-center gap-2 text-xl text-[#F7C878]">
@@ -117,7 +164,8 @@ export function DispatchReport({ state, playerId, send }: Props) {
             <p><strong>{title[filed]} report filed</strong>{signedBy && <> by {signedBy}</>}</p>
           </div>
         )}
-        {solo
+        {state.table ? (!filed && "One packet fits both reports.")
+          : solo
           ? (filed ? <>File the {slip} report to finish.</> : "You’re the only clerk. File one report, then the other.")
           : done
             ? <>Help <strong>{partners}</strong> file the {other} report. Which envelope appears on both lists?</>

@@ -1,11 +1,13 @@
+import { useState } from "react";
 import type { RecordId, RoomState } from "../../shared/types";
-import { evidenceFor } from "../../shared/casebook";
+import { evidenceFor } from "../lib/evidence";
 import { STORY_DECKS } from "../../shared/puzzleData";
 import { escortRoad } from "../../shared/patrols";
 import { DeskDialog } from "./DeskDialog";
 import { DawnCrossing } from "./art/DawnCrossing";
 import { WaxSeal } from "./art/Packet";
 import { passes, roadStory } from "../lib/roads";
+import { sfx } from "../lib/sfx";
 
 // The final plate is a shared landscape. Each clerk has a different witness
 // to read aloud. Derive the letters from the locked case, including on rejoin.
@@ -65,7 +67,7 @@ export function Arrival({ state, crossing, previous, next }: {
       </article>
       <div className="mt-3 flex items-center justify-between gap-4 font-serif text-lg">
         <button type="button" onClick={previous} className="min-h-11 px-2 text-[#F1C77B]">← Previous</button>
-        <p className="italic">Open the letters on your phones and read them to one another.</p>
+        <p className="italic">{state.table ? "Six witnesses sent letters. Open any of them on your phone." : "Open the letters on your phones and read them to one another."}</p>
         <button type="button" onClick={next} className="min-h-11 px-2 font-semibold text-[#F1C77B]">Story &amp; history →</button>
       </div>
     </section>
@@ -110,8 +112,52 @@ function witnesses(crossing: Crossing, state: RoomState) {
 
 type LetterProps = { crossing: Crossing; state: RoomState; seat: number; name: string };
 
+// A packet is a public record of this crossing. Keep the reader's position
+// on this phone, independent of how many seats are occupied.
+export function LetterPacket({ crossing, state, name }: Omit<LetterProps, "seat">) {
+  const letters = witnesses(crossing, state);
+  const [reading, setReading] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string[]>([]);
+  const current = letters.find(letter => letter.witness === reading);
+  return (
+    <section className="mx-auto max-w-sm font-serif" aria-labelledby="letter-packet">
+      <h2 id="letter-packet" className="mb-3 text-center text-2xl font-semibold">{crossing.title}</h2>
+      <div className="folio-sheet overflow-hidden">
+        <img className="aspect-[3.5] w-full object-cover" src="/assets/bethlehem-dossier/comic-08-dawn-egypt.webp" alt="Crossing into Egypt" />
+        <h3 className="mx-4 mt-4 flex items-baseline justify-between gap-2">
+          <span className="text-xl font-semibold text-[#84281A]">Letters at dawn</span>
+          <span className="italic" aria-live="polite">{opened.length} of {letters.length} read</span>
+        </h3>
+        <ul className="mx-4 mb-2 divide-y divide-[#754422]/25">
+          {letters.map(({ witness }, index) => {
+            const read = opened.includes(witness);
+            return (
+              <li key={witness}>
+                <button type="button" aria-label={"Open letter from " + witness} aria-haspopup="dialog"
+                  onClick={() => {
+                    sfx.play(read ? "click" : "wax");
+                    setReading(witness);
+                    if (!read) setOpened([...opened, witness]);
+                  }}
+                  className="flex min-h-14 w-full items-center gap-2 py-1 text-left">
+                  <WaxSeal wax={read ? "Forest" : index % 2 ? "Cobalt" : "Crimson"}
+                    glyph={read ? "Check" : index % 2 ? "Crescent" : "Star-8"} className="size-10 shrink-0" />
+                  <span className="flex-1 text-lg font-semibold leading-tight">{witness}</span>
+                  <span className="italic text-[#84281A]">{read ? "Reread" : "Open"}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {current && <LetterPage crossing={crossing} name={name} {...current} close={() => setReading(null)} />}
+    </section>
+  );
+}
+
 export function SealedLetter({ crossing, state, seat, name, open }: LetterProps & { open: () => void }) {
-  const { witness } = witnesses(crossing, state)[seat];
+  const letters = witnesses(crossing, state);
+  const { witness } = letters[seat % letters.length];
   return (
     <section className="mx-auto max-w-sm text-center">
       <h2 className="mb-3 text-2xl font-semibold">{crossing.title}</h2>
@@ -133,7 +179,13 @@ export function SealedLetter({ crossing, state, seat, name, open }: LetterProps 
 }
 
 export function OpenLetter({ crossing, state, seat, name, close }: LetterProps & { close: () => void }) {
-  const { letter, witness } = witnesses(crossing, state)[seat];
+  const letters = witnesses(crossing, state);
+  return <LetterPage crossing={crossing} name={name} {...letters[seat % letters.length]} close={close} />;
+}
+
+function LetterPage({ crossing, name, witness, letter, close }: {
+  crossing: Crossing; name: string; witness: string; letter: string; close: () => void;
+}) {
   return (
     <DeskDialog label={'Letter from ' + witness} onClose={close}
       className="folio-sheet fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-sm overflow-y-auto overscroll-contain p-0 backdrop:bg-[#060D18]/95">

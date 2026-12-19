@@ -1,5 +1,8 @@
 import type { RoomState, TrayId } from "../../shared/types";
+import { TABLE_ITEMS } from "../../shared/tableTypes";
+import { PAIRS } from "../../shared/tableWork";
 import { BrassAstrolabe, LedgerTool, RecordSeal } from "./art/LedgerTools";
+import { holderName } from "./TableBoard";
 
 const entries = {
   A: {
@@ -21,6 +24,60 @@ const entries = {
 };
 
 type Props = { state: RoomState; justPinned?: TrayId };
+
+const questions = {
+  A: "Which household?",
+  B: "Which beacon?",
+  C: "Where did they sleep?",
+  D: "Which chest?"
+};
+
+function LooseSlips({ state }: { state: RoomState }) {
+  return (
+    <section className="ledger-references" aria-label="Loose slips">
+      <h3>Loose slips</h3>
+      {(["survey", "tariff", "hours", "witness"] as const).map(id => {
+        const holder = holderName(state, id);
+        const shared = state.tableWork?.notes[id];
+        return (
+          <div key={id}>
+            <strong>{TABLE_ITEMS[id].title}</strong>
+            {shared && <span title={`Shared by ${shared.by}`}>✓<span className="sr-only"> Shared</span></span>}
+            <bdi title={holder}>{holder ?? "Free"}</bdi>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function TableLeaf({ state, justPinned, tools }: Props & { tools?: boolean }) {
+  // Keep the same row order as the index on the phones.
+  const rows: TrayId[] = ["A", "B", "C", "D"];
+  return (
+    <section className="ledger-leaf" aria-label={tools ? "Tools" : "Clues"}>
+      {rows.map(tray => {
+        const id = PAIRS[tray][tools ? 1 : 0];
+        const holder = holderName(state, id);
+        const pin = !tools && state.pinnedFindings[tray];
+        return (
+          <article key={id} className="ledger-line">
+            {tools ? <div className="ledger-figure"><LedgerTool tray={tray} /></div> : (
+              <div className="ledger-initial">{pin ? <RecordSeal fresh={justPinned === tray} /> : tray}</div>
+            )}
+            <div className="min-w-0 flex-1">
+              <h3>{TABLE_ITEMS[id].title}</h3>
+              {!tools && (pin
+                ? <p className="truncate" title={pin.label}><strong>{pin.code}</strong> · <bdi>{pin.pinnedBy}</bdi></p>
+                : <p className="italic">{questions[tray]}</p>)}
+            </div>
+            <bdi className="ledger-holder" title={holder}>{holder ?? "Free"}</bdi>
+          </article>
+        );
+      })}
+    </section>
+  );
+}
 
 function Entry({ tray, state, justPinned }: Props & { tray: TrayId }) {
   const pin = state.pinnedFindings[tray];
@@ -58,12 +115,12 @@ export function LedgerBoard({ state, justPinned }: Props) {
   const sealed = Object.keys(state.pinnedFindings).length;
   const sighting = state.projectedBearingDeg;
   return (
-    <section className="chancery-ledger">
+    <section className={state.table ? "chancery-ledger mx-auto w-full max-w-[170dvh]" : "chancery-ledger"}>
       <style>{styles}</style>
       <div className="ledger-heading">
         <div>
           <h2>The four ledgers</h2>
-          <p>{sealed
+          <p>{state.table ? `${sealed} of 4 sealed. Share a slip or try a ledger with its tool.` : sealed
             ? `${sealed} of 4 sealed. Read your clues aloud before you change desks.`
             : "Take a desk on your phone. Read your clues aloud."}</p>
         </div>
@@ -72,9 +129,11 @@ export function LedgerBoard({ state, justPinned }: Props) {
           <p>{records.length ? records.join(" · ") : "Optional records on any phone"}</p>
         </div>
       </div>
+      {state.table && <LooseSlips state={state} />}
       <div className="ledger-binding">
         <div className="folio-sheet ledger-pages">
-          <Entry tray="A" state={state} justPinned={justPinned} />
+          {state.table ? <TableLeaf state={state} justPinned={justPinned} />
+            : <Entry tray="A" state={state} justPinned={justPinned} />}
           <div className="ledger-hinge">
             <BrassAstrolabe offset={state.astrolabeRotationDeg} sighting={sighting} />
             <div className="ledger-engraving">
@@ -83,9 +142,11 @@ export function LedgerBoard({ state, justPinned }: Props) {
               {sighting !== null && <p className="ledger-sighting">Sighting: {sighting}°</p>}
             </div>
           </div>
-          <Entry tray="B" state={state} justPinned={justPinned} />
-          <Entry tray="C" state={state} justPinned={justPinned} />
-          <Entry tray="D" state={state} justPinned={justPinned} />
+          {state.table ? <TableLeaf state={state} tools /> : <>
+            <Entry tray="B" state={state} justPinned={justPinned} />
+            <Entry tray="C" state={state} justPinned={justPinned} />
+            <Entry tray="D" state={state} justPinned={justPinned} />
+          </>}
         </div>
       </div>
     </section>
@@ -122,6 +183,34 @@ const styles = `
 .ledger-archive { text-align: right; max-width: 43%; min-width: 0; }
 .ledger-archive strong { color: var(--gilt); font-size: clamp(21px, 2cqw, 29px); }
 .ledger-archive p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledger-references {
+  display: grid;
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
+  align-items: baseline;
+  margin: -.4cqw 1.2cqw 1.25cqw;
+  padding-top: .8cqw;
+  border-top: 1px solid #edc07959;
+  font-size: clamp(16px, 1.55cqw, 23px);
+  line-height: 1.15;
+  text-shadow: 0 1px 4px #070e1a;
+}
+.ledger-references h3 { margin-right: .9cqw; color: var(--gilt); font-style: italic; }
+.ledger-references > div {
+  display: flex;
+  align-items: baseline;
+  gap: .48cqw;
+  border-left: 1px solid #edc07959;
+  padding: 0 .95cqw;
+}
+.ledger-references strong { flex-shrink: 0; font-weight: 600; }
+.ledger-references span { color: var(--gilt); }
+.ledger-references bdi {
+  font-style: italic;
+  color: #f5d3a2;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .ledger-binding {
   margin: 0 0 12px;
   padding: .7cqw .9cqw 1.1cqw;
@@ -247,6 +336,42 @@ const styles = `
 }
 .ledger-engraving strong { font-size: 1.55em; color: #ffedce; font-variant-numeric: tabular-nums; }
 .ledger-sighting { color: #ffdc8b; font-style: italic; }
+.ledger-leaf {
+  grid-row: 1 / 3;
+  min-width: 0;
+  margin: .6cqw 1.8cqw;
+  display: grid;
+  grid-template-rows: repeat(4, 1fr);
+}
+.ledger-line {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  padding: .35cqw 0;
+  font-size: clamp(16px, 1.55cqw, 24px);
+  line-height: 1.12;
+}
+.ledger-line + .ledger-line { border-top: 1px solid #99633482; }
+.ledger-initial {
+  position: relative;
+  flex: 0 0 10%;
+  text-align: center;
+  font: 700 1.5em var(--font-display);
+  color: var(--mahogany);
+}
+.ledger-initial .ledger-seal { position: static; width: 100%; }
+.ledger-line h3 { font-size: 1.25em; font-weight: 700; }
+.ledger-line .ledger-figure { flex-basis: 17%; }
+.ledger-holder {
+  max-width: 33%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 1.15em;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--mahogany);
+}
 @media (prefers-reduced-motion: no-preference) {
   .ledger-seal.fresh { animation: ledger-press .45s cubic-bezier(.28,.85,.24,1.19) both; }
   .ledger-rete { transition: transform .28s ease-out; transform-origin: 0 0; }
@@ -264,6 +389,11 @@ const styles = `
 }
 @keyframes ledger-pulse { to { opacity: .3; } }
 @container (max-width: 880px) {
+  .ledger-references { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .6em; }
+  .ledger-references h3 { grid-column: 1 / -1; }
+  .ledger-line { padding: .6em 0; }
+  .ledger-line .ledger-figure { margin: 0; }
+  .ledger-line h3 { font-size: 1.1em; }
   .ledger-pages { grid-template-columns: minmax(0,1fr) 20% minmax(0,1fr); }
   .ledger-entry { display: block; padding: 1em .4em; }
   .ledger-figure { width: 22%; float: right; margin: 0 0 6px 5px; }
@@ -272,6 +402,8 @@ const styles = `
   .ledger-engraving { width: 100%; }
 }
 @container (max-width: 640px) {
+  .ledger-references { grid-template-columns: minmax(0, 1fr); padding: 1em 0; }
+  .ledger-leaf { margin-inline: 1em; }
   .ledger-heading { display: block; }
   .ledger-archive { text-align: left; margin-top: .6em; max-width: none; }
   .ledger-pages { display: flex; flex-direction: column; background-color: #f4e6c9; }

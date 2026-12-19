@@ -97,12 +97,14 @@ export function assignedSlip({ players, reports }: RoomState, player: PlayerInfo
   return player.seatIndex % 2 === gateParity ? "gate" : "wax";
 }
 
+export const PACKET_IDS = ["DISP-14", "DISP-29", "DISP-41", "DISP-53", "DISP-68"];
+
 export const ACT1_DISPATCHES = [
-  { id: "DISP-14", gate: "Ephraim Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Crescent" },
-  { id: "DISP-29", gate: "Fish Gate", wax: "Ochre", hour: "Hora II (Night)", weight: 9, glyph: "Star-6" },
-  { id: "DISP-41", gate: "Dung Gate", wax: "Crimson", hour: "Hora IV (Night)", weight: 12, glyph: "Star-8" },
-  { id: "DISP-53", gate: "Fish Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" },
-  { id: "DISP-68", gate: "Fish Gate", wax: "Cobalt", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" }
+  { id: PACKET_IDS[0], gate: "Ephraim Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Crescent" },
+  { id: PACKET_IDS[1], gate: "Fish Gate", wax: "Ochre", hour: "Hora II (Night)", weight: 9, glyph: "Star-6" },
+  { id: PACKET_IDS[2], gate: "Dung Gate", wax: "Crimson", hour: "Hora IV (Night)", weight: 12, glyph: "Star-8" },
+  { id: PACKET_IDS[3], gate: "Fish Gate", wax: "Crimson", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" },
+  { id: PACKET_IDS[4], gate: "Fish Gate", wax: "Cobalt", hour: "Hora III (Night)", weight: 12, glyph: "Star-8" }
 ];
 
 export const CENSUS_ROWS = [

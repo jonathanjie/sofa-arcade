@@ -13,8 +13,8 @@ const hostCommand = action => ({ type: 'HOST_COMMAND', action });
 const packet = ({ revision, state: { matchId, phaseId } }, message) =>
   command({ revision }, { matchId, phaseId, ...message });
 
-async function openDesk(t, databasePath = ':memory:') {
-  const host = await startFixtureServer({ databasePath });
+async function openDesk(t, databasePath = ':memory:', leaseNow) {
+  const host = await startFixtureServer({ databasePath, leaseNow });
   const stops = [];
   async function close() {
     for (const stop of stops.splice(0)) stop();
@@ -33,7 +33,7 @@ async function openDesk(t, databasePath = ':memory:') {
     const result = await request(host, route + '/join', { body: { clientId, name } });
     assert.equal(result.status, 200, result.value.error);
     const { playerId, playerToken } = result.value;
-    assert.match(playerId, /^p[1-6]$/);
+    assert.match(playerId, result.value.state.game.table ? /^p(?:[1-9]|1[0-6])$/ : /^p[1-6]$/);
     assert.equal(result.value.state.game.players[playerId].name, name);
     live.tokens[playerId] = playerToken;
     live.clients[playerId] = clientId;
@@ -63,7 +63,7 @@ async function openDesk(t, databasePath = ':memory:') {
       return room.state.game;
     };
   }
-  return { host, route, live, seat, act, watch, close };
+  return { host, route, live, seat, act, watch, close, initial: created.value };
 }
 
 test('Dossier requires a local host and cannot be started as a short party round', async t => {
@@ -75,6 +75,20 @@ test('Dossier requires a local host and cannot be started as a short party round
   const otherApi = await request(host, '/api/party/rooms', { body: { gameId, requestId: crypto.randomUUID() } });
   assert.equal(otherApi.status, 400);
   assert.equal((await request(host, '/games/bethlehem-dossier/engine.mjs')).status, 404);
+});
+
+test('A Dossier QR scan loads only its phone entry and retains the LAN policy', async t => {
+  const host = await startFixtureServer();
+  t.after(() => host.close());
+  const page = await fetch(host.origin + '/?dossier=join&code=TEST23');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  const html = await page.text();
+  assert.match(html, /name="sofa-transport" content="lan"/);
+  assert.match(html, /src="\/games\/bethlehem-dossier\/phone\.mjs"/);
+  assert.doesNotMatch(html, /TEST23|qrcode\.js|app\.js|board-view/);
+  const tv = await fetch(host.origin + '/?dossier=host');
+  assert.match(await tv.text(), /qrcode\.js/);
 });
 
 test('Dossier assigns six private seats through the shared room API and frees a kicked seat', async t => {
@@ -107,6 +121,78 @@ test('Dossier assigns six private seats through the shared room API and frees a 
   const replacement = await seat('Willow');
   assert.equal(replacement.playerId, 'p3');
   assert.equal(new Set(Object.values(replacement.state.game.players).map(p => p.seatIndex)).size, 6);
+});
+
+test('Dossier shared table keeps seat 16 through renewal, pause and restart, then rejects an expired grant', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sofa-table-'));
+  const databasePath = join(dir, 'rooms.sqlite');
+  let elapsed = 0;
+  const leaseNow = () => elapsed;
+  const { host, route, live, seat, act, watch, close, initial } = await openDesk(t, databasePath, leaseNow);
+  let restarted;
+  t.after(async () => {
+    await restarted?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await act('host', initial, hostCommand('TOGGLE_TABLE'));
+  await Promise.all(Array.from({ length: 16 }, (_, i) => seat('Clerk ' + (i + 1))));
+  assert.equal(Object.keys(live.tokens).length, 17);
+  const extra = await request(host, route + '/join', { body: { clientId: crypto.randomUUID(), name: 'Extra' } });
+  assert.equal(extra.value.code, 'room_full');
+
+  const token = live.tokens.p16;
+  const read = async server => {
+    const result = await request(server, route, { token });
+    assert.equal(result.status, 200);
+    assertNoCredentials(result.text, live);
+    return result.value;
+  };
+  const takeGate = ({ state: { game: { table } } }) => ({
+    type: 'TABLE_TAKE', ref: { id: 'gate', gen: table.items.gate.gen }, destSlotRev: table.slots.p16.clue,
+  });
+  const lobby = await read(host);
+  const tv = watch('host');
+  await tv(lobby.revision);
+  const intro = await act('host', lobby, hostCommand('START_GAME'));
+  const desk = await act('host', intro, hostCommand('STORY_DISMISS'));
+  const held = await act('p16', desk, takeGate(desk));
+  assert.equal((await tv(held.revision)).table.items.gate.owner, 'p16');
+  const gen = held.state.game.table.items.gate.gen;
+  const renew = (server, { state: { matchId, phaseId } }) => request(server, route + '/renew', {
+    token, body: { matchId, phaseId, grants: [{ id: 'gate', gen }] },
+  });
+  elapsed = 27_000;
+  assert.equal((await renew(host, held)).status, 204);
+  elapsed = 56_999;
+  assert.equal((await read(host)).revision, held.revision);
+  const paused = await act('host', held, hostCommand('TOGGLE_PAUSE'));
+  elapsed = 120_000;
+  assert.equal((await renew(host, paused)).status, 409);
+  const resumed = await act('host', paused, hostCommand('TOGGLE_PAUSE'));
+  elapsed = 149_999;
+  assert.equal((await read(host)).state.game.table.items.gate.owner, 'p16');
+
+  await close();
+  elapsed = 240_000;
+  restarted = await startFixtureServer({ databasePath, leaseNow });
+  assert.equal((await read(restarted)).revision, resumed.revision);
+  elapsed = 269_999;
+  assert.equal((await read(restarted)).state.game.table.items.gate.owner, 'p16');
+  elapsed = 270_000;
+  const expired = await read(restarted);
+  assert.equal(expired.revision, resumed.revision + 1);
+  assert.equal(expired.state.game.table.items.gate.owner, null);
+
+  // Even the same authenticated holder must present the new generation.
+  const taken = await submit(restarted, live, 'p16', packet(expired, takeGate(expired)));
+  assert.equal(taken.status, 200);
+  assert.ok(taken.value.state.game.table.items.gate.gen > gen);
+  elapsed = 299_999;
+  const stale = await renew(restarted, taken.value);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.value.code, 'stale_grant');
+  elapsed = 300_000;
+  assert.equal((await read(restarted)).state.game.table.items.gate.owner, null);
 });
 
 test('Dossier pushes shared progress and keeps retry feedback private across a restart and reset', async t => {

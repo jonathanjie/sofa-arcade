@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
+import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 
 interface Props {
+  desk?: LedgerDesk;
   book: Casebook;
   readOnly: boolean;
   solved: boolean;
@@ -149,10 +151,32 @@ const RoadSurveyDiagram: React.FC<{ bearing: number }> = ({ bearing }) => {
   );
 };
 
-export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
+export function RidgeSurvey({ book, guidedMode, desk }: Pick<Props, "book" | "guidedMode" | "desk">) {
+  return (
+    <div className="desk-plate p-3.5 text-[#EFE3C8]">
+      <h3 className="text-xl font-bold leading-tight">Judean road survey <span className="text-base font-normal italic text-[#d6b474]"> · 14 BC</span></h3>
+      <div className="mt-2 flex items-center gap-3">
+        <RoadSurveyDiagram bearing={book.survey} />
+        <p className="text-base leading-snug">
+          From Jerusalem’s Temple Mount, the Bethlehem Ridge cairn lies at <strong className="text-[#f3cb86]">{book.survey}°</strong>,{" "}
+          {book.survey === 180 ? "due south" : `${book.survey - 180}° west of due south`}.
+        </p>
+      </div>
+      {guidedMode && <p className="mt-2 text-[15px] italic text-[#dec59c]">Pass the bearing to Ledger B.</p>}
+      <PinNote desk={desk} note="survey" />
+    </div>
+  );
+}
+
+export const TrayA: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState("");
-  const [rate, setRate] = useState<number | null>(null);
+  const [rate, setRate] = useState<number | null>(desk?.work?.rate ?? null);
+  const changeRate = (next: number) => {
+    sfx.play("bead");
+    setRate(next);
+    desk?.send({ type: "TABLE_RATE", rate: next });
+  };
   const editable = !readOnly && !solved;
   const exchangeRate = finding?.evidence ?? (editable ? rate : null) ?? 2;
 
@@ -175,9 +199,11 @@ export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guided
         </p>
         {guidedMode && (
           <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
-            Ask Ledger D for the tariff and Ledger C where late arrivals slept.
+            {desk ? "Check the silver tariff in Loose slips. Ask Ledger C where late arrivals slept."
+              : "Ask Ledger D for the tariff and Ledger C where late arrivals slept."}
           </p>
         )}
+        {(!desk || desk.paired) && (
         <div className="mt-4 border-t border-[#795631]/35 pt-3">
           <h4 className="text-lg font-bold">Moneychanger’s abacus</h4>
           {solved ? (
@@ -196,10 +222,7 @@ export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guided
                     type="button"
                     aria-label="Decrease exchange rate"
                     disabled={!editable || exchangeRate <= 1}
-                    onClick={() => {
-                      sfx.play("bead");
-                      setRate(exchangeRate - 1);
-                    }}
+                    onClick={() => changeRate(exchangeRate - 1)}
                     className="brass-btn text-2xl!"
                   >
                     −
@@ -216,10 +239,7 @@ export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guided
                     type="button"
                     aria-label="Increase exchange rate"
                     disabled={!editable || exchangeRate >= 12}
-                    onClick={() => {
-                      sfx.play("bead");
-                      setRate(exchangeRate + 1);
-                    }}
+                    onClick={() => changeRate(exchangeRate + 1)}
                     className="brass-btn text-2xl!"
                   >
                     +
@@ -235,6 +255,7 @@ export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guided
             </>
           )}
         </div>
+        )}
       </div>
 
       <div className="folio-sheet p-4 font-serif">
@@ -269,25 +290,14 @@ export const TrayA: React.FC<Props> = ({ book, readOnly, solved, finding, guided
         </div>
       </div>
 
-      {/* Surveyor's Margin Sketch */}
-      <div className="desk-plate p-3.5 text-[#EFE3C8]">
-        <h3 className="text-xl font-bold leading-tight">Judean road survey <span className="text-base font-normal italic text-[#d6b474]"> · 14 BC</span></h3>
-        <div className="mt-2 flex items-center gap-3">
-          <RoadSurveyDiagram bearing={book.survey} />
-          <p className="text-base leading-snug">
-            From Jerusalem’s Temple Mount, the Bethlehem Ridge cairn lies at <strong className="text-[#f3cb86]">{book.survey}°</strong>,{" "}
-            {book.survey === 180 ? "due south" : `${book.survey - 180}° west of due south`}.
-          </p>
-        </div>
-        {guidedMode && <p className="mt-2 text-[15px] italic text-[#dec59c]">Pass the bearing to Ledger B.</p>}
-      </div>
+      {!desk && <RidgeSurvey book={book} guidedMode={guidedMode} />}
 
       {editable && (
         <LedgerEntry
           label="Census folio"
           code={selected}
           onSelect={setSelected}
-          evidence={rate}
+          evidence={desk && desk.work?.rate !== rate ? null : rate}
           reading={rate === null ? "Set the abacus to the exchange tariff." : `Rate · ${rate} ${rate === 1 ? "denarius" : "denarii"} per shekel`}
           onPin={onPin}
         >

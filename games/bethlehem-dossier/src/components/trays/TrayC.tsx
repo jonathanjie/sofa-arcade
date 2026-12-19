@@ -1,11 +1,13 @@
 import React, { useRef, useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
+import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
 
 interface Props {
+  desk?: LedgerDesk;
   book: Casebook;
   readOnly: boolean;
   solved: boolean;
@@ -78,11 +80,30 @@ const StallArch: React.FC = () => {
   );
 };
 
-export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
-  const [lampPinned, setLampPinned] = useState(false);
+export function WitnessAccount({ book, desk }: Pick<Props, "book" | "desk">) {
+  return (
+    <>
+      <h3 className="text-xl font-bold leading-tight text-[#812d25]">
+        Shepherd Amos’s testimony
+      </h3>
+      <p className="mt-2 text-base italic leading-snug">
+        &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>.{" "}
+        <strong>{FLASH_TIMES[book.edition]}</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
+        arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
+        with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>.&quot;
+      </p>
+
+      <PinNote desk={desk} note="witness" />
+    </>
+  );
+}
+
+export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
+  const [lampOpen, setLampPinned] = useState(false);
+  const lampPinned = desk ? !!desk.work?.lit : lampOpen;
   const [lampPos, setLampPos] = useState<{ x: number; y: number } | null>(null);
   const [crossed, setCrossed] = useState<Record<string, boolean>>({});
-  const [markedHora, setMarkedHora] = useState<number | null>(null);
+  const [markedHora, setMarkedHora] = useState<number | null>(desk?.work?.hour ?? null);
   const [selected, setSelected] = useState("");
   const marginRef = useRef<HTMLDivElement | null>(null);
   const editable = !readOnly && !solved;
@@ -103,22 +124,23 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
   return (
     <div className="space-y-4">
       <div className="folio-sheet p-4 font-serif">
-        <h3 className="text-xl font-bold leading-tight text-[#812d25]">
-          Shepherd Amos’s testimony
-        </h3>
-        <p className="mt-2 text-base italic leading-snug">
-          &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>.{" "}
-          <strong>{FLASH_TIMES[book.edition]}</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
-          arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
-          with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>.&quot;
-        </p>
+        {desk ? (
+          <>
+            <h3 className="text-xl font-bold leading-tight text-[#812d25]">South Gate register</h3>
+            <p className="mt-2 text-base leading-snug">
+              Find the stall the shepherds visited after the flash. Record when they reached the gate.
+              {!solved && guidedMode && <em className="text-[#693929]"> Read Amos’s account and Night watches in Loose slips.</em>}
+            </p>
+          </>
+        ) : <WitnessAccount book={book} />}
 
         {/* Night-Watch Timeline Strip */}
+        {(!desk || desk.paired) && (
         <div className="mt-4 border-t border-[#795631]/35 pt-3">
           <h4 className="text-lg font-bold">Night-watch tally</h4>
           <p className="text-[15px] leading-snug">
             {solved ? finding?.label : "Mark the Roman hour when the shepherds reached the gate. Log it with the matching stall."}
-            {!solved && guidedMode && <em className="text-[#693929]"> Check Watch 2 on the back of Ledger B’s astrolabe.</em>}
+            {!desk && !solved && guidedMode && <em className="text-[#693929]"> Check Watch 2 on the back of Ledger B’s astrolabe.</em>}
           </p>
           <div className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-sm bg-[#896942]/35 min-[390px]:grid-cols-6">
             {HORAE.map((h, index) => {
@@ -133,7 +155,8 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
                   disabled={!editable}
                   onClick={() => {
                     sfx.play("click");
-                    setMarkedHora(active ? null : hora);
+                    setMarkedHora(!desk && active ? null : hora);
+                    desk?.send({ type: "TABLE_HOUR", hour: hora });
                   }}
                   className={`relative min-h-11 touch-manipulation bg-[#f5e8cc] text-lg font-bold tabular-nums enabled:hover:bg-[#efdab1] enabled:active:bg-[#e5c991] focus-visible:z-10 focus-visible:outline-offset-[-2px] ${
                     active ? "text-[#85271b]" : "text-[#402c19]"
@@ -150,6 +173,7 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
             })}
           </div>
         </div>
+        )}
       </div>
 
       {/* South Gate & Lower Terrace Stalls */}
@@ -203,28 +227,31 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
             );
           })}
         </div>
+        <PinNote desk={desk} note="tallow" />
       </div>
 
       {/* Oil-Lamp Marginalia */}
+      {(!desk || desk.paired || lampPinned) && (
       <div className="desk-plate p-3.5 text-[#EFE3C8]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-xl font-bold leading-tight">
             <AnimatedFlameBadge />
             Faded ink
           </h3>
-          <button
+          {(!desk || !lampPinned) && <button
             type="button"
             onClick={() => {
               sfx.play("click");
               setLampPos(null);
-              setLampPinned((v) => !v);
+              if (desk) desk.send({ type: "TABLE_LIGHT" });
+              else setLampPinned((v) => !v);
             }}
             aria-pressed={lampPinned}
             aria-label={lampPinned ? "Dim Lamp" : "Pin Lamp Open"}
             className="brass-btn min-h-11 px-2.5 py-1"
           >
             {lampPinned ? "Dim lamp" : "Pin lamp open"}
-          </button>
+          </button>}
         </div>
 
         <div
@@ -235,9 +262,9 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
             if (event.pointerType === "mouse") setLampPos(null);
           }}
           onPointerCancel={() => setLampPos(null)}
-          className="relative mt-2 touch-pan-y overflow-hidden py-2 select-none"
+          className={`relative mt-2 touch-pan-y overflow-hidden py-2 select-none ${desk && !lampPinned ? "min-h-44" : ""}`}
         >
-          <div
+          {(!desk || lampPinned || lampPos) && <div
             className="space-y-3 font-serif text-base leading-snug text-[#F3E8CE] transition-opacity duration-150"
             style={
               lampPinned
@@ -259,7 +286,7 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
               <strong>4 minas</strong>, except <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
               If gross minus net exceeds the standard tare, the chest has a false bottom.
             </p>
-          </div>
+          </div>}
 
           {!lampPinned && lampPos && (
             <div
@@ -298,14 +325,19 @@ export const TrayC: React.FC<Props> = ({ book, readOnly, solved, finding, guided
             </div>
           )}
         </div>
+        {desk && lampPinned && <div className="flex flex-wrap justify-between gap-x-3">
+          <PinNote desk={desk} note="lodging" />
+          <PinNote desk={desk} note="customs" />
+        </div>}
       </div>
+      )}
 
       {editable && (
         <LedgerEntry
           label="Cave stall"
           code={selected}
           onSelect={setSelected}
-          evidence={markedHora}
+          evidence={desk && desk.work?.hour !== markedHora ? null : markedHora}
           reading={markedHora === null ? "Mark the gate arrival on the time strip." : `Marked · Hora ${HORAE[markedHora - 1]}`}
           onPin={onPin}
         >

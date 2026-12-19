@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { ASTROLABE_BEACONS, HEBREW_WATCHES, ZODIAC_HOUSES } from "../../../shared/puzzleData";
 import type { PinnedFinding } from "../../../shared/types";
+import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 
 interface Props {
+  desk?: LedgerDesk;
   readOnly: boolean;
   solved: boolean;
   finding?: PinnedFinding;
@@ -192,7 +194,34 @@ const AstrolabeFace: React.FC<{ rotation: number; isDragging: boolean }> = ({ ro
   </>
 );
 
+export function NightWatches({ guidedMode, desk }: Pick<Props, "guidedMode" | "desk">) {
+  return (
+    <div className="rounded-lg bg-linear-to-br from-[#efce8c] via-[#c69a57] to-[#e7c182] px-4 py-5 text-[#342112] shadow-[inset_0_1px_2px_#fff5dc,0_3px_0_#75502c]">
+      <p className="text-lg font-bold leading-snug">Jerusalem Temple watch</p>
+      <p className="mt-1 text-[15px] italic leading-snug">
+        {guidedMode ? "Share these hours with Ledger C." : "Hebrew watches in Roman hours"}
+      </p>
+      <div className="mt-3 divide-y divide-[#493115]/40">
+        {HEBREW_WATCHES.map(w => (
+          <div key={w.code} className="py-2.5 leading-snug">
+            <div className="text-base font-bold">{w.label}</div>
+            <div className="flex flex-wrap justify-between gap-x-3 text-[15px] tabular-nums">
+              <span>{w.clock}</span>
+              <span>{w.horae}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[15px] leading-snug">
+        Each hour lasts 60 minutes. Hora I begins at sunset (18:00). Hora XII ends at dawn (06:00).
+      </p>
+      <PinNote desk={desk} note="hours" />
+    </div>
+  );
+}
+
 export const TrayB: React.FC<Props> = ({
+  desk,
   readOnly,
   solved,
   finding,
@@ -246,12 +275,12 @@ export const TrayB: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      <div className="desk-plate p-3.5 font-serif">
+      {(!desk || desk.paired) && <div className="desk-plate p-3.5 font-serif">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="text-xl font-bold leading-tight">
             {flippedBack ? "Night watches" : "Brass astrolabe"}
           </h3>
-          <button
+          {!desk && <button
             type="button"
             aria-label={flippedBack ? "Flip to Front Star-Ring" : "Flip Astrolabe Over"}
             onClick={() => {
@@ -264,7 +293,7 @@ export const TrayB: React.FC<Props> = ({
               <path d="M5 6V2m0 4h4m-4 0a9 9 0 0 1 16 6m-2 6v4m0-4h-4m4 0a9 9 0 0 1-16-6" />
             </svg>
             {flippedBack ? "Star ring" : "Flip over"}
-          </button>
+          </button>}
         </div>
 
         {!flippedBack ? (
@@ -323,39 +352,20 @@ export const TrayB: React.FC<Props> = ({
             )}
           </div>
         ) : (
-          <div className="rounded-lg bg-linear-to-br from-[#efce8c] via-[#c69a57] to-[#e7c182] px-4 py-5 text-[#342112] shadow-[inset_0_1px_2px_#fff5dc,0_3px_0_#75502c]">
-            <p className="text-lg font-bold leading-snug">Jerusalem Temple watch</p>
-            <p className="mt-1 text-[15px] italic leading-snug">
-              {guidedMode ? "Share these hours with Ledger C." : "Hebrew watches in Roman hours"}
-            </p>
-            <div className="mt-3 divide-y divide-[#493115]/40">
-              {HEBREW_WATCHES.map(w => (
-                <div key={w.code} className="py-2.5 leading-snug">
-                  <div className="text-base font-bold">{w.label}</div>
-                  <div className="flex flex-wrap justify-between gap-x-3 text-[15px] tabular-nums">
-                    <span>{w.clock}</span>
-                    <span>{w.horae}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-[15px] leading-snug">
-              Each hour lasts 60 minutes. Hora I begins at sunset (18:00). Hora XII ends at dawn (06:00).
-            </p>
-          </div>
+          <NightWatches guidedMode={guidedMode} />
         )}
-      </div>
+      </div>}
 
       <div className="folio-sheet p-4 font-serif">
         <h3 className="text-xl font-bold leading-tight text-[#812d25]">Scroll of the scepter</h3>
         <p className="mt-2 text-base leading-snug">
           Turn the ring until <strong>LE-5 (Lion)</strong> meets the bearing of Bethlehem Ridge from Jerusalem
-          {guidedMode && <em> on Ledger A’s survey</em>}. Sight <strong>90° counterclockwise</strong> from the Lion.
+          {guidedMode && <em>{desk ? " on the Ridge survey in Loose slips" : " on Ledger A’s survey"}</em>}. Sight <strong>90° counterclockwise</strong> from the Lion.
           Read the beacon on the outer rim above <strong>TA-2 (Bull)</strong>.
         </p>
-        <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
+        {(!desk || desk.paired) && <p className="mt-2 text-[15px] italic leading-snug text-[#693929]">
           {solved ? finding?.label : "Leave the ring in place for the host to check. A pulse shares the sighting with the table."}
-        </p>
+        </p>}
       </div>
 
       {!solved && !readOnly && (

@@ -163,7 +163,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     // If a clerk leaves before the second signature, a new occupant must
     // never inherit authorship of an earlier player's report.
     const reports = { ...state.reports };
-    if (state.phase === "ACT_1_ONBOARDING") {
+    if (!state.table && state.phase === "ACT_1_ONBOARDING") {
       if (reports.gate === msg.targetPlayerId) delete reports.gate;
       if (reports.wax === msg.targetPlayerId) delete reports.wax;
     }
@@ -278,15 +278,20 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage, now = Da
     const feedback = { playerId: msg.playerId, ok: result.ok, message: result.message };
     if (!result.ok) return { state, feedback, sfx: "error" };
     const reports = { ...state.reports, [msg.slip]: msg.playerId };
-    if (!reports.gate || !reports.wax) return { state: { ...state, reports }, feedback, sfx: "wax" };
-    const signers = [...new Set([reports.gate, reports.wax])].map(id => state.players[id].name);
+    const signed = state.table
+      ? { reportAuthors: { ...state.reportAuthors, [msg.slip]: state.players[msg.playerId].name } }
+      : {};
+    if (!reports.gate || !reports.wax) return { state: { ...state, reports, ...signed }, feedback, sfx: "wax" };
+    const signers = signed.reportAuthors
+      ? [...new Set(Object.values(signed.reportAuthors))]
+      : [...new Set([reports.gate, reports.wax])].map(id => state.players[id].name);
     return {
       state: {
-        ...state, reports,
+        ...state, reports, ...signed,
         act1Solved: true,
         act1PinnedBy: signers.join(" & "),
         phase: "ACT_2_DOSSIER",
-        lastCaption: `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
+        lastCaption: state.table ? `Both reports identify ${result.genuine}. Pick up a clue and a tool from the shared table.` : `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
       },
       feedback: { ...feedback, message: `${result.genuine} matches both reports. The ledgers are open.` },
       sfx: "pin"

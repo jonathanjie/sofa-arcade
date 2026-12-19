@@ -2,7 +2,7 @@ import React, { useRef } from "react";
 import { passes, roadStory } from "../lib/roads";
 import { DeskDialog } from "./DeskDialog";
 import { escortRoad } from "../../shared/patrols";
-import { evidenceFor } from "../../shared/casebook";
+import { evidenceFor } from "../lib/evidence";
 import { provisionNote } from "../lib/watchNotes";
 import type { RecordId, RoomState, TrayId } from "../../shared/types";
 import { GiftChestIcon, TrayEmblemIcon } from "./art/PhoneAssets";

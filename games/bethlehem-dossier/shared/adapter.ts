@@ -1,9 +1,19 @@
+import { materialFor } from "./projection";
 import { createInitialState, reduceRoomMessage } from "./gameEngine";
 import { ACT1_DISPATCHES, assignedSlip, ESCAPE_NODES, MAGI_ROADS, decodeWithDials } from "./puzzleData";
 import { cipherFor, nextWatch } from "./casebook";
 import type { ClientMessage, HostAction, RoomState, TrayId, Slip, RecordId } from "./types";
 
-const playerIds = Object.freeze(["p1", "p2", "p3", "p4", "p5", "p6"]);
+import {
+  createTable, joinTable, applyTableAction, projectTable, normalizeTableAction, normalizeGrant,
+  isTableAction, isTableActionType, reconcileTable, expireGrants
+} from "./table";
+import { ITEM_IDS, type Grant, type ItemId } from "./tableTypes";
+import { hintSources, NOTE_LABELS, requiredItems, type NoteId } from "./tableWork";
+import { hasHands, isWork, projectWork, recordedReading, recordWork } from "./tableEvidence";
+
+const playerIds = Object.freeze(Array.from({ length: 16 }, (_, index) => "p" + (index + 1)));
+const classicLimit = 6;
 type Viewer = { role: string; playerId?: string };
 type Presence = Record<string, { connected: boolean }>;
 type State = {
@@ -17,7 +27,7 @@ type State = {
 // The room service alone can issue seats and identify the actor.
 type Command = Exclude<ClientMessage, { type: "JOIN_ROOM" }>;
 type Payload<T> = T extends Command ? Omit<T, "playerId"> : never;
-type Action = Payload<Command> & { matchId: string; phaseId: string };
+type Action = Payload<Command> & { matchId: string; phaseId: string; hands?: Grant[] };
 
 function check(valid: unknown, code = "invalid_action"): asserts valid {
   if (!valid) throw Object.assign(new Error(code), { code });
@@ -46,7 +56,7 @@ function tray(value: unknown) {
 }
 
 const hostActions: readonly HostAction[] = [
-  "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
+  "TOGGLE_TABLE", "NEXT_WATCH", "START_GAME", "TOGGLE_PAUSE", "ADJUST_TIMER_PLUS5", "ADJUST_TIMER_MINUS5",
   "COURIER_BURST_IN", "TOGGLE_FOG", "ADVANCE_PHASE", "RESET_ROOM", "STORY_NEXT",
   "STORY_PREV", "STORY_DISMISS", "REPLAY_STORY", "DEBRIEF_NEXT", "DEBRIEF_PREV"
 ];
@@ -58,17 +68,37 @@ function normalizeAction(raw: Record<string, unknown>): Action {
   check(typeof phaseId === "string" && /^d[0-9]{1,12}$/.test(phaseId));
   // Build in a fixed order so equivalent encodings have one retry identity.
   const finish = (command: Payload<Command>): Action => {
-    const action = { matchId, phaseId, ...command };
+    let hands: Grant[] | undefined;
+    if (Object.hasOwn(raw, "hands")) {
+      check(Array.isArray(raw.hands) && raw.hands.length > 0 && raw.hands.length <= 2);
+      hands = raw.hands.map(normalizeGrant);
+      if (command.type === "LOG_HINT_USED") {
+        check(hands.length === 1 && hintSources(command.stage).includes(hands[0].id));
+      } else {
+        const required = requiredItems(command);
+        check(hands.length === required.length && hands.every((ref, i) => ref.id === required[i]));
+      }
+    }
+    const action = { matchId, phaseId, ...command, ...(hands && { hands }) };
     check(Object.keys(raw).every(key => Object.hasOwn(action, key)));
     return action;
   };
+  if (isTableActionType(type)) return finish(normalizeTableAction(raw));
   switch (type) {
+    case "TABLE_NOTE":
+      check(typeof raw.note === "string" && Object.hasOwn(NOTE_LABELS, raw.note));
+      return finish({ type, note: raw.note as NoteId });
+    case "TABLE_LIGHT": return finish({ type });
+    case "TABLE_RATE": return finish({ type, rate: integer(raw.rate, 1, 12) });
+    case "TABLE_HOUR": return finish({ type, hour: integer(raw.hour, 1, 12) });
+    case "TABLE_WEIGH": return finish({ type, chest: text(raw.chest, 12), weight: integer(raw.weight, 1, 100) });
     case "HOST_COMMAND":
       check(hostActions.includes(raw.action as HostAction));
       return finish({ type, action: raw.action as HostAction });
     case "HOST_KICK_PLAYER":
       check(typeof raw.targetPlayerId === "string" && playerIds.includes(raw.targetPlayerId));
-      return finish({ type, targetPlayerId: raw.targetPlayerId });
+      return finish({ type, targetPlayerId: raw.targetPlayerId,
+        ...(raw.targetJoinedAt !== undefined && { targetJoinedAt: integer(raw.targetJoinedAt, 0, Number.MAX_SAFE_INTEGER) }) });
     case "RENAME_PLAYER":
       return finish({ type, name: nameOf(raw.name) });
     case "CLAIM_TRAY":
@@ -143,16 +173,28 @@ function hasPlayer(state: State, id: string) {
   return playerIds.includes(id) && Object.hasOwn(state.game.players, id);
 }
 
+function seatLimit(state: State) {
+  return state.game.table ? playerIds.length : classicLimit;
+}
+
 function join(state: State, playerId: string, name: string, now: number): State {
-  check(playerIds.includes(playerId));
+  check(playerIds.slice(0, seatLimit(state)).includes(playerId));
   const result = reduceRoomMessage(state.game, { type: "JOIN_ROOM", role: "player", playerId, name: nameOf(name) }, now);
-  return { ...state, game: result.state };
+  const game = result.state;
+  if (game.table) game.table = joinTable(game.table, playerId);
+  return { ...state, game };
 }
 
 function project(state: State, viewer: Viewer, presence?: Presence) {
   if (viewer.role !== "host" && !(viewer.role === "player" && hasPlayer(state, viewer.playerId ?? ""))) return {};
-  // All seated analysts share the case. Attempts and feedback are server-only.
+  // Attempts and feedback are server-only. Give each clerk a private copy.
   const game = structuredClone(state.game);
+  const playerId = viewer.role === "player" ? viewer.playerId : undefined;
+  game.material = structuredClone(materialFor(game, playerId));
+  if (game.table) {
+    game.tableWork = projectWork(game, playerId);
+    game.table = projectTable(game.table, playerId, Date.now());
+  }
   for (const player of Object.values(game.players)) {
     player.connected = presence?.[player.id]?.connected ?? player.connected;
   }
@@ -161,11 +203,14 @@ function project(state: State, viewer: Viewer, presence?: Presence) {
 
 function hostCommand(game: RoomState, action: HostAction): HostAction {
   switch (action) {
+    case "TOGGLE_TABLE":
+      check(game.phase === "LOBBY" && (!game.table || Object.keys(game.players).every(id => playerIds.indexOf(id) < classicLimit)));
+      break;
     case "NEXT_WATCH":
       check(game.phase === "LOBBY");
       break;
     case "START_GAME":
-      check(game.phase === "LOBBY" && Object.keys(game.players).length >= 2);
+      check(game.phase === "LOBBY" && Object.keys(game.players).length >= (game.table ? 1 : 2));
       break;
     case "RESET_ROOM": break;
     case "STORY_NEXT":
@@ -204,17 +249,28 @@ function authorize(state: State, actor: string, action: Action): Command {
   }
   if (action.type === "HOST_KICK_PLAYER") {
     check(actor === "host" && hasPlayer(state, action.targetPlayerId));
+    check(action.targetJoinedAt === undefined || game.players[action.targetPlayerId].joinedAt === action.targetJoinedAt);
+    return action;
+  }
+  if (isTableAction(action)) {
+    check(game.table && (action.type === "HOST_RECALL" ? actor === "host" : hasPlayer(state, actor)));
+    check(!game.paused && !game.storySlide);
     return action;
   }
   check(hasPlayer(state, actor));
+  check(hasHands(game, actor, action));
   if (action.type !== "RENAME_PLAYER") check(!game.paused && !game.storySlide);
+  if (isWork(action)) {
+    check(game.table && game.phase === "ACT_2_DOSSIER");
+    return action;
+  }
   const escape = game.escapeState;
   switch (action.type) {
     case "RENAME_PLAYER": break;
     case "SUBMIT_ACT1": {
       check(game.phase === "ACT_1_ONBOARDING" && !game.reports?.[action.slip]);
       const assigned = assignedSlip(game, game.players[actor]);
-      check(action.slip === assigned || Object.keys(game.players).length === 1);
+      check(game.table || action.slip === assigned || Object.keys(game.players).length === 1);
       break;
     }
     case "RESTORE_RECORD":
@@ -222,21 +278,23 @@ function authorize(state: State, actor: string, action: Action): Command {
         && !game.archive?.[action.record]);
       break;
     case "CLAIM_TRAY":
-      check(!game.pinnedFindings[action.tray]);
+      check(!game.table && !game.pinnedFindings[action.tray]);
       check(game.phase === "ACT_2_DOSSIER");
       break;
     case "LOG_HINT_USED":
       check(game.phase === "ACT_2_DOSSIER");
       break;
     case "RELEASE_TRAY":
+      check(!game.table && game.phase === "ACT_2_DOSSIER" && game.trayOwners[action.tray] === actor);
+      break;
     case "PIN_FINDING":
-      check(game.phase === "ACT_2_DOSSIER" && game.trayOwners[action.tray] === actor);
-      if (action.type === "PIN_FINDING") check(!game.pinnedFindings[action.tray]);
+      check(game.phase === "ACT_2_DOSSIER" && !game.pinnedFindings[action.tray]);
+      check(game.table ? recordedReading(game, action) : game.trayOwners[action.tray] === actor);
       break;
     case "PROJECT_BEARING":
     case "SET_ASTROLABE_ROTATION":
     case "STEP_ASTROLABE":
-      check(game.phase === "ACT_2_DOSSIER" && !game.pinnedFindings.B && game.trayOwners.B === actor);
+      check(game.phase === "ACT_2_DOSSIER" && !game.pinnedFindings.B && (game.table || game.trayOwners.B === actor));
       break;
     case "TURN_RING":
     case "SUBMIT_TWIST":
@@ -267,6 +325,15 @@ function authorize(state: State, actor: string, action: Action): Command {
 
 function canRebaseAction(state: State, actor: string, action: Action) {
   if (action.matchId !== state.matchId || action.phaseId !== state.phaseId || !hasPlayer(state, actor)) return false;
+  if (state.game.table) {
+    // Check the item and both hands on a draft. Only apply uses the authoritative clock.
+    if (isTableAction(action)) {
+      try { applyTableAction(state.game, actor, action, 0); return true; }
+      catch { return false; }
+    }
+    if (!hasHands(state.game, actor, action)) return false;
+    if (isWork(action) || action.type === "PREVIEW_ESCAPE_PATH") return true;
+  }
   // Independent desk submissions can race. Never overwrite a new owner, a
   // newer path preview or locked submission. Relative ring turns commute.
   if (action.type === "CLAIM_TRAY") return state.game.trayOwners[action.tray] === null;
@@ -280,11 +347,23 @@ function canRebaseAction(state: State, actor: string, action: Action) {
 }
 
 function isHostAction(action: Action) {
-  return action.type === "HOST_COMMAND" || action.type === "HOST_KICK_PLAYER";
+  return action.type === "HOST_COMMAND" || action.type === "HOST_KICK_PLAYER" || action.type === "HOST_RECALL";
 }
 
 function resetsMatch(action: Action) {
   return action.type === "HOST_COMMAND" && action.action === "RESET_ROOM";
+}
+
+function toggleTable(game: RoomState): RoomState {
+  const next = { ...game };
+  if (game.table) {
+    delete next.table;
+    delete next.tableWork;
+  } else {
+    next.table = createTable(Object.keys(game.players));
+    next.tableWork = { measured: {}, notes: {} };
+  }
+  return next;
 }
 
 function apply(state: State, actor: string, action: Action, { now, matchId }: { now: number; matchId?: string }) {
@@ -297,7 +376,15 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     const fresh = create({ roomCode: state.game.roomCode, matchId });
     fresh.game.players = structuredClone(state.game.players);
     fresh.game.escapeState.watch = nextWatch(state.game.escapeState.watch);
+    if (state.game.table) fresh.game = toggleTable(fresh.game);
     return { state: fresh };
+  }
+  if (isTableAction(message)) {
+    const table = applyTableAction(state.game, actor, message, now);
+    return { state: { ...state, game: { ...state.game, table } } };
+  }
+  if (isWork(message)) {
+    return { state: { ...state, game: recordWork(state.game, actor, message) } };
   }
   // Preserve the desk's three-strike cooldown with the match, including on
   // host restart. The room service deduplicates retries before this transition.
@@ -313,7 +400,10 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
   if (prior && prior.until > now) {
     return { state, feedback: { playerId: actor, ok: false, message: `Review this clue for ${Math.ceil((prior.until - now) / 1000)}s before trying again.`, cooldownMs: prior.until - now } };
   }
-  const { state: game, feedback } = reduceRoomMessage(state.game, message, now);
+  const toggle = message.type === "HOST_COMMAND" && message.action === "TOGGLE_TABLE";
+  const result = reduceRoomMessage(state.game, message, now);
+  const feedback = result.feedback;
+  let game = toggle ? toggleTable(state.game) : result.state;
   if (key && feedback && !feedback.ok) {
     const count = (prior?.count ?? 0) + 1;
     if (count === 3) {
@@ -323,14 +413,33 @@ function apply(state: State, actor: string, action: Action, { now, matchId }: { 
     attempts[key] = count === 3 ? { count: 0, until: now + 15_000 } : { count, until: 0 };
   }
   const phase = game.phase === "LOBBY" ? "lobby" : game.phase === "DEBRIEF_HISTORICITY" ? "finished" : "playing";
-  const boundary = game.escapeState.watch !== state.game.escapeState.watch
+  const boundary = toggle || game.escapeState.watch !== state.game.escapeState.watch
     || game.phase !== state.game.phase || game.paused !== state.game.paused || game.storySlide !== state.game.storySlide;
+  if (game.table) game = { ...game, table: reconcileTable(game, boundary, now) };
   const phaseId = boundary ? `d${Number(state.phaseId.slice(1)) + 1}` : state.phaseId;
   const next: State = { matchId: state.matchId, phaseId, phase, game, attempts };
   return { state: next, feedback };
 }
 
+function leases({ game }: State) {
+  const table = game.table;
+  if (!table) return null;
+  const grants = ITEM_IDS.flatMap(id => {
+    const { owner, gen } = table.items[id];
+    return owner ? [{ id, gen, playerId: owner }] : [];
+  });
+  return { suspended: game.paused || !!game.storySlide, grants };
+}
+
+function expireLeases(state: State, grants: Array<{ id: ItemId; gen: number; playerId: string }>, now: number) {
+  if (!state.game.table || state.game.paused || state.game.storySlide) return state;
+  const table = expireGrants(state.game.table, grants, now);
+  if (table === state.game.table) return state;
+  return { ...state, game: { ...state.game, table } };
+}
+
 export const bethlehemEngine = Object.freeze({
+  seatLimit, leases, expireLeases,
   group: true, playerIds, create, join, hasPlayer, project, normalizeAction, canRebaseAction, isHostAction, resetsMatch, apply,
   actionKey: (action: Action) => JSON.stringify(action)
 });

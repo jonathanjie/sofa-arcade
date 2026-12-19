@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "./shared-table.css";
 @source "./**/*.tsx";
 
 @theme {

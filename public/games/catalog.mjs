@@ -25,7 +25,7 @@ export const GAME_CATALOG = Object.freeze([
   {
     id: DOSSIER_GAME_ID, title: 'The Bethlehem Dossier', tagline: 'Four ledgers. One midnight decree.',
     description: 'Gather around the TV, compare clues on your phones and crack a royal cipher. Can you plot a way out of Judea before dawn?',
-    mode: 'Cooperative escape room · 2–6 players', duration: '45–60 min',
+    mode: '2–6 classic · 1–16 shared', duration: '45–60 min',
     status: 'local-only', category: 'escape-room', accent: '#87532e', icon: 'search',
   },
   { id: 'afterglow-market', title: 'Afterglow Market', tagline: 'A little stall. A big night.', description: 'Build a night-market stall, trade curious goods, and guess what the next wave of customers will crave.', mode: 'Trading & strategy', duration: '25–35 min', status: 'planned', accent: '#ad6f65', icon: 'market' },

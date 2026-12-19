@@ -49,13 +49,17 @@ See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authori
 
 ## The Bethlehem Dossier
 
-Choose **Party → The Bethlehem Dossier → Host on the TV**. Each of 2–6 players scans the QR code or enters the six-character code under **Join a party**. Enter a clerk name and tap **Sit Down**. The host can cycle through **The Star Reader**, **The Linen Thread** and **The Clay Sparrow** with **Next watch**. After two players join, select **Open the Dossier**. Compare phone clues out loud and watch the TV for the next step.
+Choose **Party → The Bethlehem Dossier → Host on the TV**. Leave the TV in classic mode for 2–6 phones or enable **Shared table** for 1–16 phones before seating the group. Each phone scans the QR code or enters the six-character code under **Join a party**. Enter a clerk name and tap **Sit Down**. The host can cycle through **The Star Reader**, **The Linen Thread** and **The Clay Sparrow** with **Next watch**. Select **Open the Dossier** once the players are seated. Shared table can start with one phone. Compare phone clues out loud and watch the TV for the next step.
 
-The opening needs a Gate report and a Wax report. Each group picks two envelopes from the TV. At the ledgers, use **Take desk** to work an instrument. You can read any other ledger without claiming it. The fifth and sixth phones suggest two different Archive puzzles, which anyone can try until the escape ends. At the cipher, swipe a drum up or down or tap its arrows. The TV shows who last moved each ring. You can tackle the beacon, route and provisions in any order.
+**Shared table.** Take one clue and one tool on each phone. Each object has one holder. Tap **Table** to swap a held item for a free one or **Return** to set it down. Ask a holder for an occupied item, or offer yours to a player with a free hand. The other person has 20 seconds to accept. Read and pin the loose references so the group can use them. All six letters can be opened on any phone at dawn.
+
+A phone that stops checking in returns its items automatically after 30 seconds during active play. Pauses and story panels give everyone time to read. The TV host can recall an item from **Host** without removing the player. Shared readings and pinned notes survive a return. During the escape, pick up the route pencil, signal lamp or provision scales to work on the corresponding objective.
+
+**Classic mode.** The opening needs a Gate report and a Wax report. Each group picks two envelopes from the TV. At the ledgers, use **Take desk** to work an instrument. You can read any other ledger without claiming it. The fifth and sixth phones suggest two different Archive puzzles, which anyone can try until the escape ends. At the cipher, swipe a drum up or down or tap its arrows. The TV shows who last moved each ring. You can tackle the beacon, route and provisions in any order.
 
 Each restored record earns a pass for a different road. Check **Patrol schedule** for tonight’s two stops. Plot the route on a phone, then tap the paper pass at the border to travel with its guides. **Send escape route** travels without a guide. There is always a clear road, even if the table skips the Archive. Once a clerk locks the route, later archive finds still count in the closing account.
 
-At the last crossing, advance the TV one page to see the road you chose. Tap the wax on each phone to open a different letter. **Your letter** in the discussion lets you read it again if the host has already turned the page.
+At the last crossing, advance the TV one page to see the road you chose. In classic mode, tap the wax on each phone to open a different letter. **Your letter** in the discussion lets you read it again if the host has already turned the page.
 
 Press **H** for host controls or **Space** to pause and resume during puzzles. The clock starts at 55 minutes. You can finish in overtime. Reload the same browser tab to reconnect to a saved case. Filed work is shared. Unsubmitted notes stay on the phone while you switch tasks, but a reload clears those drafts. If a phone loses its session, the TV host can free its seat for a replacement.
 

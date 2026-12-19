@@ -15,18 +15,29 @@ const upcoming: Partial<Record<RoomPhase, StoryDeckId[]>> = {
   ACT_3_ESCAPE_MAP: ["MAGI_SAVED", "ESCAPE_VICTORY"]
 };
 
-function useNextPlates(phase?: RoomPhase) {
+function useNextPlates(phase?: RoomPhase, playerId?: string) {
   useEffect(() => {
     if (!phase) return;
-    const images = upcoming[phase]?.flatMap(deck => STORY_DECKS[deck].map(plate => {
-      const image = new Image();
-      image.fetchPriority = "low";
-      image.src = plate.image;
-      void image.decode().catch(() => { /* The visible plate handles a missing image. */ });
-      return image;
-    }));
-    return () => { images?.splice(0); };
-  }, [phase]);
+    const plates = upcoming[phase]?.flatMap(deck => STORY_DECKS[deck]);
+    if (!plates?.length) return;
+    // Give commands and streams priority when a roomful of phones scan
+    // together. Keep one image request per device in flight at a time.
+    const images: HTMLImageElement[] = [];
+    let cancelled = false;
+    const preload = async () => {
+      for (const plate of plates) {
+        if (cancelled) return;
+        const image = new Image();
+        images.push(image);
+        image.fetchPriority = "low";
+        image.src = plate.image;
+        try { await image.decode(); } catch { /* The visible plate can retry. */ }
+      }
+    };
+    const delay = playerId && playerId !== "host" ? Number(playerId.slice(1)) * 120 : 0;
+    const timer = setTimeout(preload, delay);
+    return () => { cancelled = true; clearTimeout(timer); images.length = 0; };
+  }, [phase, playerId]);
 }
 
 export function App({ platform }: { platform: Request & Platform }) {
@@ -38,7 +49,7 @@ export function App({ platform }: { platform: Request & Platform }) {
   const [offline, setOffline] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const client = useRef<ReturnType<typeof connectCase> | null>(null);
-  useNextPlates(seat?.state.game.phase);
+  useNextPlates(seat?.state.game.phase, seat?.state.game.table ? seat.playerId : undefined);
 
   useEffect(() => {
     if (!pinToast) return;
@@ -144,7 +155,9 @@ export function App({ platform }: { platform: Request & Platform }) {
       )}
       {platform.mode === "host"
         ? <HostBoard key={seat.state.matchId} state={seat.state.game} send={send} joinOrigin={platform.joinOrigin} pinToast={pinToast} />
-        : <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} />}
+        : <div className={offline && seat.state.game.table ? "hidden" : "contents"}>
+            <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} />
+          </div>}
     </>
   );
 }

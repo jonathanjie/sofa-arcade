@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import type { RecordId, RoomState } from "../../shared/types";
 import { ESCAPE_NODES } from "../../shared/puzzleData";
-import { evidenceFor } from "../../shared/casebook";
+import { heldItem } from "../../shared/tableTypes";
+import { evidenceFor } from "../lib/evidence";
 import { provisionNote, sealGift } from "../lib/watchNotes";
 import { escortFor, escortRoad, hora, patrolNodes, patrolSchedule } from "../../shared/patrols";
 import { passes } from "../lib/roads";
@@ -11,6 +12,7 @@ import { GiftChestIcon, RidgeBeaconSvg, UiActionIcon, type UiActionName } from "
 
 interface Props {
   state: RoomState;
+  playerId: string;
   seat: number;
   onOpenLocker: () => void;
   onPreviewPath: (nodes: string[]) => void;
@@ -100,6 +102,7 @@ const PROVISION_FIELDS = [
 
 export const Act3Mobile: React.FC<Props> = ({
   state,
+  playerId,
   seat,
   onOpenLocker,
   onPreviewPath,
@@ -107,12 +110,18 @@ export const Act3Mobile: React.FC<Props> = ({
   onSubmitPath,
   onSubmitGiftSeal
 }) => {
-  const [tab, setTab] = useState<keyof typeof TAB_ICONS>(() => {
+  const [selectedTab, setTab] = useState<keyof typeof TAB_ICONS>(() => {
     const { magiRerouted, pathLocked, giftSealLocked } = state.escapeState;
     const completed = { MAGI: magiRerouted, PATH: pathLocked, SEAL: giftSealLocked };
     const open = (["MAGI", "PATH", "SEAL"] as const).filter(id => !completed[id]);
     return open[seat % open.length] ?? "MAGI";
   });
+  // At the shared table the instrument chooses the work. Empty-handed
+  // clerks can follow the route and look ahead at patrols on their phone.
+  const held = state.table && heldItem(state.table, playerId, "tool");
+  const mayDraw = !state.table || held === "pencil";
+  const tab = !state.table ? selectedTab
+    : held === "signal" ? "MAGI" : held === "provisions" ? "SEAL" : "PATH";
   const [road, setRoad] = useState("");
   const [flame, setFlame] = useState("");
   const [pulse, setPulse] = useState("");
@@ -123,7 +132,7 @@ export const Act3Mobile: React.FC<Props> = ({
   const [frankincense, setFrankincense] = useState("");
   const [myrrh, setMyrrh] = useState("");
 
-  // Every phone edits the same TV trail. Rejoining, undoing or receiving
+  // Every phone follows the same TV trail. Rejoining, undoing or receiving
   // another clerk's edit must never leave a private, stale path to submit.
   const { pathLocked, previewPathNodes, fogActive, watch = 0, navigator, escort } = state.escapeState;
   const book = evidenceFor(state);
@@ -151,24 +160,35 @@ export const Act3Mobile: React.FC<Props> = ({
   const title = { MAGI: "Ridge beacon", PATH: "Night route", SEAL: "Border seal" }[tab];
   return (
     <section className="mx-auto max-w-md space-y-3 font-serif text-base leading-[1.32] text-[#F4E7CE]">
-      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Escape tasks">
-        {([
-          ["MAGI", "I. Magi", beaconLit],
-          ["PATH", "II. Route", pathLocked],
-          ["SEAL", "III. Seal", state.escapeState.giftSealLocked]
-        ] as const).map(([id, label, done]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tab === id}
-            onClick={() => setTab(id)}
-            className={`${tab === id ? "brass-btn" : "desk-key"} flex min-h-14 flex-col items-center justify-center py-1 font-bold`}
-          >
-            <UiActionIcon name={done ? "verifiedStamp" : TAB_ICONS[id]} className="h-6 w-6" />
-            {label}{done && <span className="sr-only"> complete</span>}
-          </button>
-        ))}
-      </div>
+      {state.table ? (
+        <div className="space-y-1 text-center text-[#F6D797]" role="status">
+          {beaconLit && <p>Beacon lit · {state.escapeState.magiCode}</p>}
+          {pathLocked && <p>Route locked · {trailNodes.join(" → ")}</p>}
+          {state.escapeState.giftSealLocked && <p>Provisions cleared · {state.escapeState.giftSealCode}</p>}
+          {!held && <p className="text-balance italic text-[#E9D4AD]">
+            Take an instrument to work on the crossing, or check the route and case file below.
+          </p>}
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Escape tasks">
+          {([
+            ["MAGI", "I. Magi", beaconLit],
+            ["PATH", "II. Route", pathLocked],
+            ["SEAL", "III. Seal", state.escapeState.giftSealLocked]
+          ] as const).map(([id, label, done]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={`${tab === id ? "brass-btn" : "desk-key"} flex min-h-14 flex-col items-center justify-center py-1 font-bold`}
+            >
+              <UiActionIcon name={done ? "verifiedStamp" : TAB_ICONS[id]} className="h-6 w-6" />
+              {label}{done && <span className="sr-only"> complete</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-[26px] leading-none font-bold text-[#F6D797]">{title}</h2>
         <button type="button" aria-haspopup="dialog" onClick={onOpenLocker}
@@ -297,7 +317,7 @@ export const Act3Mobile: React.FC<Props> = ({
               {!pathLocked && <RoadPasses state={state} />}
             </div>
           )}
-          {!pathLocked && (
+          {!pathLocked && mayDraw && (
             <>
               {!atBorder && (
                 <div className="grid gap-2">
@@ -338,10 +358,10 @@ export const Act3Mobile: React.FC<Props> = ({
               ))}
             </>
           )}
-          <button type="button" disabled={pathLocked || !atBorder} onClick={() => onSubmitPath(trailNodes)}
+          {mayDraw && <button type="button" disabled={pathLocked || !atBorder} onClick={() => onSubmitPath(trailNodes)}
             className={`${pathLocked ? "brass-btn" : "wax-btn"} min-h-12 w-full py-3 text-lg font-bold ${atBorder ? "" : "opacity-55"}`}>
             {pathLocked ? "Route locked ✓" : "Send escape route"}
-          </button>
+          </button>}
         </>
       )}
 

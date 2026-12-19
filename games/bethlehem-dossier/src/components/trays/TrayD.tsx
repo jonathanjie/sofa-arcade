@@ -1,11 +1,13 @@
 import React, { useRef, useState } from "react";
 import type { Casebook } from "../../../shared/casebook";
 import type { PinnedFinding } from "../../../shared/types";
+import { PinNote, type LedgerDesk } from "../SharedTableNotes";
 import { LedgerEntry } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
 import { GiftChestIcon } from "../art/PhoneAssets";
 
 interface Props {
+  desk?: LedgerDesk;
   book: Casebook;
   readOnly: boolean;
   solved: boolean;
@@ -205,11 +207,27 @@ const BalanceScale: React.FC<{
   );
 };
 
-export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guidedMode, onPin }) => {
+export function SilverTariff({ book, guidedMode, desk }: Pick<Props, "book" | "guidedMode" | "desk">) {
+  return (
+    <div className="desk-plate p-4 font-serif">
+      <h3 className="text-xl font-bold leading-tight">Official tariff <span className="text-base font-normal italic text-[#d6b474]"> · 4 BC</span></h3>
+      <p className="mt-2 text-base leading-snug text-[#f3e8ce]">
+        <strong>1 Tyrian shekel = {book.rate} Roman denarii.</strong>
+      </p>
+      {guidedMode && <p className="mt-1 text-[15px] italic text-[#dec59c]">Pass the tariff to Ledger A.</p>}
+      <PinNote desk={desk} note="tariff" />
+    </div>
+  );
+}
+
+export const TrayD: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
   const [weights, setCounterWeight] = useState(0);
-  const [measuredGross, setMeasuredGross] = useState<Record<string, number>>({});
+  const [localMeasurements, setLocalMeasurements] = useState<Record<string, number>>({});
+  // Shared readings only enter the manifest when the host has accepted
+  // the balance. Rebalancing after a failed request must send it again.
+  const measuredGross = desk ? desk.work?.measured ?? {} : localMeasurements;
   const [selectedSeal, setSelectedSeal] = useState("");
 
   const pans = useRef<HTMLDivElement>(null);
@@ -240,7 +258,10 @@ export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guided
     setCounterWeight(nextWeight);
     if (nextWeight === activeChest.gross) {
       sfx.play("balance");
-      setMeasuredGross((prev) => ({ ...prev, [activeChest.id]: nextWeight }));
+      if (!desk) setLocalMeasurements(prev => ({ ...prev, [activeChest.id]: nextWeight }));
+      else if (measuredGross[activeChest.id] !== nextWeight) {
+        desk.send({ type: "TABLE_WEIGH", chest: activeChest.id, weight: nextWeight });
+      }
     } else {
       sfx.play("weight");
     }
@@ -261,7 +282,7 @@ export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guided
             <button
               type="button"
               aria-label="Crack Wax Seal"
-              disabled={readOnly}
+              disabled={readOnly && !desk}
               onClick={() => {
                 sfx.play("crack");
                 setPeelStage((s) => Math.min(3, s + 1));
@@ -287,13 +308,13 @@ export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guided
 
       {/* Caravan Chests + Brass Balance Scale */}
       <div className="desk-plate p-4 font-serif">
-        <h3 className="text-xl font-bold leading-tight">Quartermaster’s balance</h3>
+        <h3 className="text-xl font-bold leading-tight">{desk && !desk.paired ? "Caravan chests" : "Quartermaster’s balance"}</h3>
         <p className="mt-2 text-base leading-snug text-[#EFE3C8]">
-          {solved ? finding?.label : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
+          {solved ? finding?.label : desk && !desk.paired ? "The manifest lists declared net weights. Take the scales to weigh each chest." : "Tap a chest and balance the pans. The clerk records each balanced weight in minas (m)."}
         </p>
         <div className="mt-3 divide-y divide-[#d5b068]/25">
           {book.chests.map((c) => {
-            const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly ? undefined : measuredGross[c.id];
+            const knownGross = c.id === recordedChest?.id ? recordedGross : readOnly && !desk ? undefined : measuredGross[c.id];
             const tare = knownGross !== undefined ? knownGross - c.net : null;
             return (
               <button
@@ -332,7 +353,7 @@ export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guided
         </div>
 
         {/* Two-Pan Brass Balance Scale */}
-        {activeChest && (
+        {activeChest && (!desk || desk.paired) && (
           <div ref={pans} role="group" aria-label={`Balance for ${activeChest.id}`} tabIndex={-1}
             className="scroll-mt-28 scroll-mb-4 border-t border-[#d5b068]/35 pt-4">
             <div className="space-y-1 text-center leading-snug">
@@ -391,14 +412,7 @@ export const TrayD: React.FC<Props> = ({ book, readOnly, solved, finding, guided
         )}
       </div>
 
-      {/* Tyrian Silver Coin Tariff Stamp */}
-      <div className="desk-plate p-4 font-serif">
-        <h3 className="text-xl font-bold leading-tight">Official tariff <span className="text-base font-normal italic text-[#d6b474]"> · 4 BC</span></h3>
-        <p className="mt-2 text-base leading-snug text-[#f3e8ce]">
-          <strong>1 Tyrian shekel = {book.rate} Roman denarii.</strong>
-        </p>
-        {guidedMode && <p className="mt-1 text-[15px] italic text-[#dec59c]">Pass the tariff to Ledger A.</p>}
-      </div>
+      {!desk && <SilverTariff book={book} guidedMode={guidedMode} />}
 
       {editable && (
         <LedgerEntry

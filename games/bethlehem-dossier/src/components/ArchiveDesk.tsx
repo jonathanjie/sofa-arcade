@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { evidenceFor } from "../../shared/casebook";
+import { evidenceFor } from "../lib/evidence";
 import { HEBREW_WATCHES } from "../../shared/puzzleData";
 import type { RecordId, RoomState } from "../../shared/types";
 import type { Send } from "../lib/roomClient";

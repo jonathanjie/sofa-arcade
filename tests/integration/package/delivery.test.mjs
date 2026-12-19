@@ -175,7 +175,7 @@ test('isolated ZIP runs its host and serves the complete local browser graph wit
     const extracted = path.join(temp, prefix);
     const { startLanServer } = await import(pathToFileURL(path.join(extracted, 'server/lan.mjs')).href);
     server = await startLanServer({ root: extracted, databasePath: ':memory:', host: '127.0.0.1', port: 0 });
-    const pending = ['/'];
+    const pending = ['/', '/?dossier=join'];
     const visited = new Set();
     // Check both reachable graph and intentional lazy entry points.
     pending.push(...BROWSER_FILES.map(file => file.url));

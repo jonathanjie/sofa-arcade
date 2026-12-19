@@ -1,10 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HostAction, RoomState, TrayId } from "../../shared/types";
 import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
-import { dispatchesFor, evidenceFor } from "../../shared/casebook";
+import { dispatchesFor, evidenceFor } from "../lib/evidence";
 import { patrolNodes, patrolSchedule } from "../../shared/patrols";
 import { CipherPress } from "./TwistCipher";
 import { LedgerBoard } from "./LedgerBoard";
+import { holderName, TableMargin, TableRecall } from "./TableBoard";
 import { WatchMark } from "./art/WatchMark";
 import { passes } from "../lib/roads";
 import { Arrival, crossingFor, isArrival, RoadNotes } from "./Crossing";
@@ -205,7 +206,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   };
 
   const kickPlayer = (targetPlayerId: string) => {
-    send({ type: "HOST_KICK_PLAYER", targetPlayerId });
+    send({ type: "HOST_KICK_PLAYER", targetPlayerId, targetJoinedAt: state.players[targetPlayerId].joinedAt });
   };
 
   const toggleMusicMute = () => {
@@ -231,6 +232,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   const isTwist = state.phase === "TWIST_CIPHER";
   const joinUrl = new URL(`/?dossier=join&code=${state.roomCode}`, joinOrigin).href;
   const playerList = Object.values(state.players);
+  const shared = !!state.table;
+  const wideRegister = shared && playerList.length > 6;
+  const needsShared = shared && playerList.some(player => Number(player.id.slice(1)) > 6);
 
   const watch = state.escapeState.watch ?? 0;
   const book = evidenceFor(state);
@@ -253,7 +257,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
       {/* Minimal Folio Header */}
       <header className="relative z-20 mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-6 py-2">
         <div className="flex items-center gap-3">
-          <ArchiveCrestSvg className="h-14 w-14" />
+          <ArchiveCrestSvg className={shared && inGraceTime ? "hidden h-14 w-14 xl:block" : "h-14 w-14"} />
           <div>
             <h1 className="font-display text-xl font-bold tracking-wide text-[#F5E5C5]">
               The Bethlehem Dossier
@@ -275,7 +279,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
           {state.phase !== "LOBBY" && (
             <div className="border-l border-[#D89B2B]/25 pl-5 text-right">
               <div className="font-serif text-sm italic text-[#E3C99B]">
-                {state.paused ? "Status" : "Night Watch"}
+                {state.paused ? "Status" : shared && inGraceTime ? "First light · Keep playing" : "Night Watch"}
               </div>
               <div
                 className={`font-mono text-xl font-bold tabular-nums md:text-2xl ${
@@ -285,6 +289,13 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                 {inGraceTime ? "00:00 GRACE" : clock}
               </div>
             </div>
+          )}
+
+          {shared && inGraceTime && (
+            <button type="button" onClick={() => sendHost("ADJUST_TIMER_PLUS5")}
+              className="brass-btn px-3 font-serif text-base font-semibold">
+              +5 Min
+            </button>
           )}
 
           <div className="tv-tools flex items-center gap-3 border-l border-[#D89B2B]/25 pl-4">
@@ -338,7 +349,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
       </header>
 
       {/* Non-blocking 00:00 Dawn Grace Strip */}
-      {inGraceTime && (
+      {inGraceTime && !shared && (
         <div className="relative z-10 mx-auto mt-2 flex w-full max-w-[1440px] items-center justify-between border-y border-[#A62127] bg-[#6E1217]/80 px-6 py-1.5 text-xs text-[#F3E8CE]">
           <div className="flex items-center gap-3">
             <span className="border border-[#F3E8CE]/40 bg-[#070E1A] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
@@ -373,7 +384,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         ) : (
           <>
             {state.phase === "LOBBY" && (
-              <div className="summons mx-auto w-full max-w-[60rem]">
+              <div className={`summons mx-auto w-full ${wideRegister ? "max-w-[74rem]" : "max-w-[60rem]"}`}>
                 <div className="folio-sheet grid grid-cols-1 md:grid-cols-2">
                   <div className="flex flex-col items-center justify-between px-7 py-5 text-center">
                     <h2 className="font-serif text-[26px] font-semibold text-[#73271B]">Join the night watch</h2>
@@ -384,31 +395,41 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                       <div className="mt-1 font-mono text-5xl font-bold tracking-[0.12em] tabular-nums">{state.roomCode}</div>
                       <div className="mt-3 break-all font-mono text-xs text-[#594532]">{joinUrl}</div>
                     </div>
+                    <button type="button" aria-label="Shared table" aria-pressed={shared}
+                      title={needsShared ? "Seats seven and above need the shared table." : "Allow anyone to pick up an available clue or tool."}
+                      disabled={needsShared} onClick={() => sendHost("TOGGLE_TABLE")}
+                      className="mt-3 flex min-h-11 w-full max-w-80 items-center gap-3 border-y border-[#80532B]/40 font-serif text-xl font-semibold text-[#772B20] enabled:hover:underline">
+                      <span aria-hidden="true" className="size-5 border border-[#772B20] text-xl leading-5">{shared ? "✓" : ""}</span>
+                      Shared table
+                      <span className="ml-auto text-base font-normal italic text-[#704726]">1–16 phones</span>
+                    </button>
                   </div>
 
                   <section className="register relative flex flex-col justify-between px-8 py-5">
                     <div className="mb-2 flex items-baseline justify-between border-b-2 border-[#923521]/70 pb-2">
                       <h2 className="font-serif text-3xl font-semibold text-[#73271B]">Seated clerks</h2>
-                      <span className="text-lg italic tabular-nums text-[#704726]">{playerList.length} of 6</span>
+                      <span className="text-lg italic tabular-nums text-[#704726]">{playerList.length} of {shared ? 16 : 6}</span>
                     </div>
-                    <ol aria-live="polite" className="flex-1">
-                      {Array.from({ length: 6 }, (_, idx) => {
+                    <ol aria-live="polite" className={wideRegister ? "grid flex-1 grid-cols-2 gap-x-5" : "flex-1"}>
+                      {Array.from({ length: wideRegister ? 16 : 6 }, (_, idx) => {
                         const player = playerList[idx];
                         return (
-                          <li key={idx} className="flex min-h-11 items-center gap-3 border-b border-[#6D482B]/25">
+                          <li key={idx} className={`flex min-w-0 items-center border-b border-[#6D482B]/25 ${wideRegister ? "min-h-9 gap-1" : "min-h-11 gap-3"}`}>
                             <span className="w-5 shrink-0 font-mono text-sm tabular-nums text-[#835C36]">{String(idx + 1).padStart(2, "0")}</span>
                             {player ? (
                               <>
-                                <bdi className="min-w-0 flex-1 truncate text-xl font-semibold">{player.name}</bdi>
-                                <span className="shrink-0 text-base italic text-[#78402F]">
-                                  {player.connected ? (assignedSlip(state, player) === "gate" ? "Gate" : "Wax") : "Rejoining…"}
-                                </span>
+                                <bdi title={player.name} className="min-w-0 flex-1 truncate text-xl font-semibold">{player.name}</bdi>
+                                {(!shared || !player.connected) && (
+                                  <span className="shrink-0 text-base italic text-[#78402F]">
+                                    {player.connected ? (assignedSlip(state, player) === "gate" ? "Gate" : "Wax") : wideRegister ? "Away" : "Rejoining…"}
+                                  </span>
+                                )}
                                 <button type="button" onClick={() => kickPlayer(player.id)} title={'Remove ' + player.name}
                                   aria-label={'Remove ' + player.name}
-                                  className="min-h-11 w-9 shrink-0 text-xl text-[#695132] hover:text-[#A62127]">×</button>
+                                  className={`w-9 shrink-0 text-xl text-[#695132] hover:text-[#A62127] ${wideRegister ? "min-h-9" : "min-h-11"}`}>×</button>
                               </>
                             ) : (
-                              <span className="italic text-[#816848]">{idx < 2 ? "Awaiting a clerk" : ""}</span>
+                              <span className="italic text-[#816848]">{idx < (shared ? 1 : 2) ? "Awaiting a clerk" : ""}</span>
                             )}
                           </li>
                         );
@@ -426,7 +447,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                         className="min-h-11 px-1 text-lg font-semibold text-[#842A20] underline underline-offset-4"
                         onClick={() => { sendHost("NEXT_WATCH"); sfx.play("slide"); }}>Next watch →</button>
                     </div>
-                    <button type="button" disabled={playerList.length < 2} onClick={() => sendHost("START_GAME")}
+                    <button type="button" disabled={playerList.length < (shared ? 1 : 2)} onClick={() => sendHost("START_GAME")}
                       className="group mt-1 flex min-h-[72px] items-center justify-end gap-3 px-2 font-serif text-2xl font-semibold italic text-[#862719] disabled:text-[#736049]">
                       <span className="group-hover:underline">Open the dossier</span>
                       <WaxSeal wax="Crimson" glyph="Gate"
@@ -444,7 +465,9 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     The intercepted dispatches
                   </h2>
                   <p className="mt-1 font-serif text-xl italic text-[#EFD6A7]">
-                    Each slip matches two envelopes. File both reports to find the one they share.
+                    {shared
+                      ? "Take a slip on your phone. Match two envelopes per slip, then file both reports."
+                      : "Each slip matches two envelopes. File both reports to find the one they share."}
                   </p>
                 </div>
 
@@ -478,7 +501,8 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                 <div className="mx-auto grid max-w-4xl grid-cols-2 gap-5" aria-live="polite">
                   {(["gate", "wax"] as const).map((report, i) => {
                     const signer = state.reports?.[report];
-                    const assigned = playerList.filter(p => assignedSlip(state, p) === report || playerList.length === 1);
+                    const assigned = shared ? holderName(state, report) ?? "On the table"
+                      : playerList.filter(p => assignedSlip(state, p) === report || playerList.length === 1).map(p => p.name).join(" · ");
                     const label = report === "gate" ? "Gate" : "Wax";
                     return (
                       <div key={report} className="flex min-w-0 items-center justify-center gap-4">
@@ -490,7 +514,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                             {label} report {signer ? "filed" : "· awaiting seal"}
                           </div>
                           <p className="truncate font-serif text-lg text-[#F3E8CE]">
-                            {signer ? state.players[signer]?.name : assigned.map(p => p.name).join(" · ")}
+                            <bdi>{signer ? state.reportAuthors?.[report] ?? state.players[signer]?.name : assigned}</bdi>
                           </p>
                         </div>
                       </div>
@@ -543,13 +567,13 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
                     </h3>
                     <ul className="mt-1.5 space-y-1 font-serif text-base leading-tight">
                       <li className={state.escapeState.magiRerouted ? "font-semibold text-[#D89B2B]" : "text-[#DFCFAF]"}>
-                        {state.escapeState.magiRerouted ? "✓" : "○"} I. Reroute Scholars ({state.escapeState.magiCode ?? "Pending"})
+                        {state.escapeState.magiRerouted ? "✓" : "○"} I. Reroute Scholars ({state.escapeState.magiCode ?? (shared ? holderName(state, "signal") ?? "Signal lamp free" : "Pending")})
                       </li>
                       <li className={state.escapeState.pathLocked ? "font-semibold text-[#D89B2B]" : "text-[#DFCFAF]"}>
-                        {state.escapeState.pathLocked ? "✓" : "○"} II. Night Route ({state.escapeState.pathLocked ? "Locked" : "Pending"})
+                        {state.escapeState.pathLocked ? "✓" : "○"} II. Night Route ({state.escapeState.pathLocked ? "Locked" : shared ? holderName(state, "pencil") ?? "Route pencil free" : "Pending"})
                       </li>
                       <li className={state.escapeState.giftSealLocked ? "font-semibold text-[#D89B2B]" : "text-[#DFCFAF]"}>
-                        {state.escapeState.giftSealLocked ? "✓" : "○"} III. Provision Seal ({state.escapeState.giftSealCode ?? "Pending"})
+                        {state.escapeState.giftSealLocked ? "✓" : "○"} III. Provision Seal ({state.escapeState.giftSealCode ?? (shared ? holderName(state, "provisions") ?? "Scales free" : "Pending")})
                       </li>
                     </ul>
                   </div>
@@ -673,9 +697,15 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
             <p role="status" className="text-lg">
               <strong className="text-[#F6C573]">{pinToast.title}</strong> · {pinToast.subtitle}
             </p>
-          ) : state.phase === "ACT_3_ESCAPE_MAP" ? <RoadNotes state={state} /> : (
+          ) : shared && state.phase === "ACT_2_DOSSIER" ? <TableMargin state={state} />
+            : state.phase === "ACT_3_ESCAPE_MAP" ? <RoadNotes state={state} /> : (
             <p className="mx-auto max-w-[1440px] font-serif text-base italic text-[#EFE3C8] md:text-lg">
-              {state.phase === "LOBBY" ? (playerList.length < 2
+              {shared && lobby ? "Start with one phone. Each clerk can hold one clue and one tool, then pass them on."
+                : shared && state.phase === "ACT_1_ONBOARDING" ? "Work together or file the reports in turn. Only one dispatch matches both slips."
+                : shared && isTwist ? (playerList.length === 1
+                  ? "Open Table on your phone and swap rings. Each ring keeps its setting."
+                  : "Put down a ring to let another clerk turn it. Each ring keeps its setting.")
+                : state.phase === "LOBBY" ? (playerList.length < 2
                 ? "Gather two to six players. Each clerk needs a phone. Allow about an hour."
                 : "Read your notes aloud. The Gate and Wax clerks each hold half the story.") : state.lastCaption}
             </p>
@@ -698,6 +728,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
           <button type="button" disabled={!timerActive} onClick={() => sendHost("TOGGLE_PAUSE")} className="desk-key w-full px-2">
             {state.paused && timerActive ? "Resume watch" : "Pause watch"}
           </button>
+          {shared && <TableRecall state={state} send={send} />}
           <div className="flex gap-2">
             <button type="button" disabled={!timerActive} onClick={() => sendHost("ADJUST_TIMER_MINUS5")} className="desk-key flex-1">
               −5 Min
