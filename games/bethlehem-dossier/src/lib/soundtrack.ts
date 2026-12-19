@@ -1,6 +1,13 @@
 import type { SfxKind } from "../../shared/gameEngine";
+import type { roadStory } from "./roads";
 
-export type MusicCue = "warroom" | "twist" | "escape" | "crossing" | "dawn" | "silent";
+const scenes = {
+  warroom: "Dispatches", ledgers: "Ledgers", twist: "Cipher",
+  escape: "Escape", crossing: "Letters", dawn: "Discussion"
+};
+export type Movement = keyof typeof scenes;
+export type MusicCue = Movement | "silent";
+type Road = ReturnType<typeof roadStory>["road"];
 
 export type ArcadeAudio = {
   setScore(id: string, score: ReturnType<typeof scoreFor>): void;
@@ -8,7 +15,8 @@ export type ArcadeAudio = {
   setMusic(on: boolean): void;
   setEffects(on: boolean): void;
   setVolume(volume: number): void;
-  getSettings(): { music: boolean; effects: boolean; volume: number };
+  getSettings(): { music: boolean; effects: boolean; volume: number; unlocked: boolean };
+  subscribe(listener: () => void): () => void;
   unlock(): Promise<boolean>;
   effect(kind: DeskSound): void;
 };
@@ -210,6 +218,137 @@ function arrange(phrase: Measure[], setting: Setting, volume = 1): Bar[] {
   });
 }
 
+// Ink by Lamplight. The first eight bars descend from the fifth of the
+// opening call, then answer it from below. Two empty half-bars leave space
+// for the higher part that enters when the second finding is logged.
+const margins: Measure[] = [
+  ["dm", [A4, 0, .9], [F4, 1, .39], [D4, 1.5, .95]],
+  ["cE", [E4, .5, .42], [G4, 1, .44], [C4, 1.5, 1.32]],
+  ["bb", [D4, 0, 1.38], [F4, 1.5, .44], [E4, 2, .44], [D4, 2.5, .41]],
+  ["fA", [C4, 0, 1.3]],
+  ["gm", [Bb3, 0, .94], [D4, 1, .46], [G4, 1.5, .89]],
+  ["dmF", [F4, 0, .87], [E4, 1, .45], [D4, 1.5, .96], [A3, 2.5, .44]],
+  ["sus", [D4, 0, .95], [E4, 1, 1.47]],
+  ["a", [Cs4, 0, 1.36]]
+];
+
+const counterfoil: Measure[] = [
+  ["dm", [A3, 0, .44], [D4, .5, .92], [F4, 1.5, 1.33]],
+  ["bb9", [E4, 0, .46], [D4, .5, .88], [C4, 1.5, 1]],
+  ["gm", [Bb3, 0, .9], [A3, 1, .41], [G3, 1.5, .91], [D4, 2.5, .41]],
+  ["c", [E4, 0, 1.89]],
+  ["f", [A4, 0, .86], [G4, 1, .44], [F4, 1.5, .96]],
+  ["cE", [G4, 0, .96], [E4, 1, .42], [C4, 1.5, .97], [E4, 2.5, .45]],
+  ["a7", [E4, 0, .96], [D4, 1, .46], [Cs4, 1.5, 1.32]],
+  ["dm", [D4, 0, 2.42]]
+];
+
+// The middle section stretches the opening intervals into longer
+// phrases over a rising bass. The lute drops an octave on the reprise.
+const balcony: Measure[] = [
+  ["bb", [F4, .5, .94], [Bb4, 1.5, .94], [A4, 2.5, .47]],
+  ["c", [G4, 0, 1.41], [C5, 1.5, 1.31]],
+  ["dm", [A4, 0, 1.93], [G4, 2, .42], [F4, 2.5, .42]],
+  ["fA", [C4, 0, 1.3]],
+  ["bb9", [D4, .5, .92], [C4, 1.5, .97]],
+  ["gm", [Bb3, 0, 1.4], [G3, 1.5, .92], [Bb3, 2.5, .45]],
+  ["sus", [A3, 0, .88], [D4, 1, .49], [E4, 1.5, 1.35]],
+  ["a", [Cs4, 0, 1.44], [A3, 2.5, .45]]
+];
+
+const lantern: Measure[] = [
+  ["dm", [D4, 0, 1.39], [A3, 1.5, .9]],
+  ["cE", [C4, .5, .89], [G3, 1.5, 1.4]],
+  ["f", [A3, 0, 1.44], [C4, 1.5, .94], [F4, 2.5, .44]],
+  ["gm", [D4, 0, 1.38]],
+  ["dmA", [F4, .5, .93], [A4, 1.5, .44], [G4, 2, .89]],
+  ["bb", [F4, 0, 1.39], [D4, 1.5, 1.26]],
+  ["a", [Cs4, 0, .93], [E4, 1, .46], [A3, 1.5, .94]],
+  ["dm", [D4, 0, 2.4]]
+];
+
+type LedgerNote = Note & { after: number };
+function ledgerPhrase(phrase: Measure[], voice: "lute" | "flute" | "low", level = 1) {
+  return phrase.map(([chord, ...line], i) => {
+    const [root, low, high, top] = harmony[chord];
+    const notes: LedgerNote[] = [];
+    const write = (after: number, instrument: Instrument, pitch: number, beat: number, duration: number, gain: number) =>
+      notes.push({ after, instrument, pitch, beat, duration, level: gain * level });
+    const wind = voice === "flute";
+    const rest = i % 4 === 3;
+    const deep = voice === "low";
+    write(0, "viol", root, 0, 2.97, deep ? .031 : .044);
+    write(0, "viol", deep ? high : low, .13, 2.73, .019);
+    if (!deep) write(0, "lute", root + 12, .015, 2.28, .051);
+    else if (i % 2 === 0) write(0, "lute", top, .51, 2.04, .041);
+    for (const [pitch, beat, length] of line) {
+      if (wind) write(0, "flute", pitch, beat, length, length > .6 ? .036 : .029);
+      else write(0, "lute", deep ? pitch - 12 : pitch, beat + .046, length + (deep ? .42 : .91), deep ? .073 : .087);
+    }
+    // The first finding adds a reply on the offbeat. After the second,
+    // the flute answers the lute, trading places when it takes the lead.
+    write(1, "lute", deep ? high : low, .78, 1.52, .054);
+    if (!rest) write(1, "lute", i % 2 ? high : low, 2.27, 1.19, .046);
+    if (wind) write(2, "lute", high + 12, 1.55, 2.05, .032);
+    else if (i % 2 === 0) write(2, "flute", top, .5, 1.86, .032);
+    else {
+      write(2, "flute", rest ? top : high, 1.5, .89, .034);
+      if (rest) write(2, "flute", high, 2.5, .42, .027);
+    }
+    // The penultimate finding anticipates the paired attacks in the cipher.
+    write(3, "frame", D2, 0, .58, .112);
+    if (i % 2 === 0) write(3, "frame", A2, 1.51, .35, .069);
+    else if (!rest) write(3, "frame", A2, 2.51, .34, .053);
+    return notes.sort((a, b) => a.beat - b.beat);
+  });
+}
+
+const ledgerPages = [
+  ...ledgerPhrase(margins, "lute"), ...ledgerPhrase(counterfoil, "lute"),
+  ...ledgerPhrase(balcony, "flute"), ...ledgerPhrase(lantern, "lute", .92),
+  ...ledgerPhrase(margins, "low", .9), ...ledgerPhrase(balcony, "low", .91),
+  ...ledgerPhrase(lamplight, "lute", .87), ...ledgerPhrase(counterfoil, "flute", .9),
+  ...ledgerPhrase(lantern, "flute"), ...ledgerPhrase(balcony, "lute"),
+  ...ledgerPhrase(theme, "low", .87), ...ledgerPhrase(cipher, "lute", .83)
+];
+
+
+// Keep one score identity as the table files evidence. The shared clock
+// reads the new parts when it schedules its next bar, without a restart.
+let findings = 0;
+const ledgers = {
+  ...scoreFor("Ink by Lamplight", ledgerPages),
+  eventsForBar: (index: number) => ledgerPages[index].filter(note => note.after <= findings)
+};
+
+// Each road leaves a different sound at the crossing. Keep the second
+// phrase spare so a reader can speak over it.
+function crossingScore(road: Road) {
+  const first = arrange(brook, road === "wadi" ? "shore" : "hush", .91);
+  const last = arrange(brook, "hush", .78);
+  if (road === "coast") {
+    // A bronze bell has a low hum, a prominent minor third above its
+    // strike note and a short bright rim. Let it ring between plucks.
+    for (const i of [0, 3, 7]) {
+      const pitch = i === 3 ? A4 : D5;
+      first[i].push(
+        { instrument: "bell", pitch, beat: 1, duration: 3.5, level: .041 },
+        { instrument: "sine", pitch: pitch - 12, beat: 1.014, duration: 4.2, level: .027 },
+        { instrument: "sine", pitch: pitch + 3.12, beat: 1, duration: 1.62, level: .009 },
+        { instrument: "sine", pitch: pitch + 12.08, beat: 1, duration: 1.17, level: .012 });
+      first[i].sort((a, b) => a.beat - b.beat);
+    }
+  } else if (road === "well") {
+    for (const [i, pitch] of [[0, D5], [2, G4], [4, B4], [6, A4]]) {
+      first[i].push(
+        { instrument: "lute", pitch, beat: 2, duration: 1.42, level: .059 },
+        { instrument: "lute", pitch: pitch - 12, beat: 2.51, duration: 1.48, level: .044 });
+    }
+  }
+  return scoreFor("Across the Brook", first, last);
+}
+const crossings = { wadi: crossingScore("wadi"), coast: crossingScore("coast"), well: crossingScore("well") };
+
 // The desk uses the arcade's existing voices. Short, inharmonic resonances
 // give each material its own attack, rebound and decay at any score tempo.
 type Strike = [hz: number, onsetMs: number, decayMs: number, level: number, voice?: "bass" | "pizzicato" | "brush"];
@@ -310,15 +449,20 @@ const scores = {
     arrange(lamplight, "plucked", .87), arrange(theme, "hush", .76),
     arrange(terraces, "song", .89), arrange(reply, "plucked", .86),
     arrange(lamplight, "shore", .82), arrange(cipher, "hush", .72)),
+  ledgers,
   twist: scoreFor("The Red Seal",
     arrange(cipher, "lock"), arrange(lamplight, "plucked", .88), arrange(cipher, "song", .86)),
   escape: scoreFor("Beyond the Ridge",
     arrange(flight, "road"), arrange(terraces, "road", .94), arrange(theme, "plucked", .92),
     arrange(flight, "lock", .93), arrange(reply, "song"), arrange(cipher, "plucked", .88)),
-  crossing: scoreFor("Across the Brook", arrange(brook, "shore"), arrange(brook, "hush", .84)),
+  crossing: crossings.wadi,
   dawn: scoreFor("Light on the Hills",
     arrange(dawn, "light"), arrange(garden, "song", .87), arrange(brook, "hush", .77), arrange(dawn, "shore", .88))
-} satisfies Record<Exclude<MusicCue, "silent">, ReturnType<typeof scoreFor>>;
+} satisfies Record<Movement, ReturnType<typeof scoreFor>>;
+
+export const movements = (Object.keys(scenes) as Movement[]).map(cue => ({
+  cue, title: scores[cue].SCORE.title, scene: scenes[cue], bars: scores[cue].SCORE.bars.length
+}));
 
 let audio: ArcadeAudio;
 export const getAudio = () => audio;
@@ -340,7 +484,17 @@ export function bindAudio(arcade: ArcadeAudio, mode: "host" | "join") {
   };
 }
 
-export function setCue(cue: MusicCue) {
-  if (cue !== "silent") audio.setScore("bethlehem-dossier", scores[cue]);
+export function setCue(cue: MusicCue, pins = 0, road?: Road) {
+  findings = pins;
+  if (cue !== "silent") audio.setScore("bethlehem-dossier", cue === "crossing" && road ? crossings[road] : scores[cue]);
   audio.setContext({ view: cue === "silent" ? "waiting" : "game" });
+}
+
+// Previews share the instruments and clock, but have their own playhead.
+// Starting a case after auditioning the opening should start at bar one.
+export function previewMovement(cue: Movement) {
+  findings = 2;
+  const score = scores[cue];
+  audio.setScore("bethlehem-dossier", { ...score, SCORE: { ...score.SCORE } });
+  audio.setContext({ view: "game" });
 }

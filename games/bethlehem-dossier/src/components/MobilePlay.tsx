@@ -19,6 +19,7 @@ import { DeskDialog } from "./DeskDialog";
 import { DossierLocker } from "./DossierLocker";
 import { useWatch } from "../lib/useWatch";
 import { sfx } from "../lib/sfx";
+import { getAudio } from "../lib/soundtrack";
 import {
   ArchiveCrestSvg,
   DeskStandbySvg,
@@ -83,6 +84,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [draftName, setDraftName] = useState(displayName);
   const [sfxMuted, setSfxMuted] = useState(() => sfx.muted);
+  const [volume, setVolume] = useState(() => getAudio().getSettings().volume);
   const [zoomedSlide, setZoomedSlide] = useState<string | null>(null);
   const paused = state.paused && state.phase !== "DEBRIEF_HISTORICITY";
 
@@ -132,7 +134,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
             </button>
 
             {profileOpen && (
-              <div className="desk-plate absolute left-0 top-full z-40 w-64 space-y-2.5 p-3.5 text-xs shadow-2xl">
+              <div className="desk-plate absolute left-0 top-full z-40 max-h-[calc(100dvh-4rem)] w-64 space-y-2.5 overflow-y-auto p-3.5 text-xs shadow-2xl">
                 <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-1.5">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
                     Clerk Seat · {state.roomCode}
@@ -161,15 +163,17 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                   </button>
                 </form>
                 <div className="flex items-center justify-between">
-                  <span className="font-serif text-xs text-[#DFCFAF]">Desk Effects</span>
+                  <span className="font-serif text-base text-[#DFCFAF]">Desk effects</span>
                   <button
+                    aria-label="Desk effects"
+                    aria-pressed={!sfxMuted}
                     type="button"
                     onClick={() => {
                       const next = !sfxMuted;
                       setSfxMuted(next);
                       sfx.setMuted(next);
                     }}
-                    className={`border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    className={`min-h-11 min-w-14 border px-2 font-mono text-xs font-bold ${
                       sfxMuted
                         ? "border-[#EFE3C8]/25 bg-[#0B1628] text-[#DFCFAF]"
                         : "border-[#D89B2B] bg-[#D89B2B] text-[#070E1A]"
@@ -178,6 +182,22 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send }) => {
                     {sfxMuted ? "MUTED" : "ON"}
                   </button>
                 </div>
+                {!sfxMuted && (
+                  <div className="flex items-center gap-3">
+                    <label className="flex min-w-0 flex-col font-serif text-sm">
+                      Volume · {Math.round(volume * 100)}%
+                      <input type="range" aria-label="Effects volume" className="h-8 w-full accent-[#D89B2B]"
+                        min={0} max={100} value={Math.round(volume * 100)}
+                        onChange={event => {
+                          const value = event.target.valueAsNumber / 100;
+                          setVolume(value);
+                          getAudio().setVolume(value);
+                        }} />
+                    </label>
+                    <button type="button" className="min-h-11 shrink-0 font-serif text-base italic text-[#F1BD6D] disabled:opacity-50"
+                      disabled={!volume} onClick={() => sfx.play("stamp")}>Test sound</button>
+                  </div>
+                )}
                 <a href="/?dossier=join" className="block py-2 font-serif text-sm text-[#F3E8CE]">Change case</a>
                 <a href="/#party" className="block py-2 font-serif text-sm text-[#D89B2B]">Back to Sofa Arcade</a>
               </div>

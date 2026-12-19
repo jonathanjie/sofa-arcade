@@ -153,7 +153,7 @@ test('collection scores share one graph and clock, respect host/phone preference
   assert.equal(env.contexts.length, 1, 'relaunch does not play without another gesture');
 });
 
-test('the five Dossier cues share a pulse, play complete loops and keep music off phones', async t => {
+test('the six Dossier cues share a pulse, play complete loops and keep music off phones', async t => {
   const env = audioEnvironment(t);
   t.mock.method(globalThis, 'setInterval', fn => { env.intervals.add(fn); return fn; });
   t.mock.method(globalThis, 'clearInterval', fn => env.intervals.delete(fn));
@@ -161,22 +161,42 @@ test('the five Dossier cues share a pulse, play complete loops and keep music of
   t.after(() => audio.dispose());
   const source = await readFile(new URL('../../games/bethlehem-dossier/src/lib/soundtrack.ts', import.meta.url), 'utf8');
   const { code } = await transform(source, { loader: 'ts', format: 'esm' });
-  const { bindAudio, setCue } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  const { bindAudio, setCue, previewMovement, movements } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
   let current;
-  const api = { ...audio, setScore(id, score) { current = score; audio.setScore(id, score); } };
+  const played = [];
+  const api = { ...audio, setScore(id, score) {
+    current = score;
+    audio.setScore(id, { ...score, eventsForBar(index) {
+      const notes = score.eventsForBar(index);
+      played.push([score.SCORE.title, index, notes.length]);
+      return notes;
+    } });
+  } };
   const leave = bindAudio(api, 'host');
   await audio.unlock();
   assert.equal(env.intervals.size, 0, 'lobby is quiet');
   const [context] = env.contexts;
   const { bpm, beatsPerBar } = current.SCORE;
   const duration = beatsPerBar * 60 / bpm;
+  previewMovement('warroom');
+  const [listen] = env.intervals;
+  for (let i = 0; i < 6; i++) {
+    context.currentTime += duration;
+    listen();
+  }
+  assert.equal(played.at(-1)[1], 6);
+  setCue('silent');
   setCue('warroom');
+  assert.equal(played.at(-1)[1], 0, 'a case never resumes midway through the lobby preview');
   const [tick] = env.intervals;
   const titles = new Set();
-  for (const cue of ['warroom', 'twist', 'escape', 'crossing', 'dawn']) {
+  assert.deepEqual(movements.map(m => m.cue), ['warroom', 'ledgers', 'twist', 'escape', 'crossing', 'dawn']);
+  for (const { cue, title, bars } of movements) {
     setCue(cue);
     const { SCORE, eventsForBar } = current;
     titles.add(SCORE.title);
+    assert.equal(title, SCORE.title);
+    assert.equal(bars, SCORE.bars.length);
     assert.deepEqual([SCORE.bpm, SCORE.beatsPerBar], [bpm, beatsPerBar]);
     assert.deepEqual([...env.intervals], [tick], 'a cue change must preserve the clock');
     for (let i = 0; i < SCORE.bars.length; i++) {
@@ -192,7 +212,40 @@ test('the five Dossier cues share a pulse, play complete loops and keep music of
       assert.ok(context.oscillators.length > before);
     }
   }
-  assert.equal(titles.size, 5);
+  assert.equal(titles.size, 6);
+
+  // More evidence changes the arrangement in place. Each earlier part must
+  // remain in the new bar. No change of score or bar restart is necessary.
+  setCue('ledgers');
+  const ledger = current;
+  for (let count = 0; count < 4; count++) {
+    setCue('ledgers', count);
+    assert.equal(current.SCORE, ledger.SCORE);
+    const notes = ledger.eventsForBar(count);
+    context.currentTime += duration;
+    tick();
+    assert.deepEqual(played.at(-1), ['Ink by Lamplight', count, notes.length]);
+    if (!count) continue;
+    setCue('ledgers', count - 1);
+    const earlier = ledger.eventsForBar(count);
+    assert.ok(earlier.length < notes.length && earlier.every(note => notes.includes(note)));
+  }
+  assert.equal(ledger.SCORE.bars.length, 96);
+  setCue('ledgers', 3);
+  for (let i = 0; i < ledger.SCORE.bars.length; i++) {
+    for (const note of ledger.eventsForBar(i)) {
+      assert.ok(note.beat >= 0 && note.beat < beatsPerBar && note.duration > 0);
+      assert.ok(note.level > 0 && note.level < .3 && note.pitch > 0 && note.pitch < 128);
+    }
+  }
+  const variants = new Set();
+  for (const road of ['wadi', 'coast', 'well']) {
+    setCue('crossing', 4, road);
+    variants.add(JSON.stringify(current.eventsForBar(0)));
+    assert.equal(current.SCORE.title, 'Across the Brook');
+    assert.equal(current.eventsForBar(0).some(n => n.instrument === 'bell'), road === 'coast');
+  }
+  assert.equal(variants.size, 3);
   setCue('silent');
   assert.equal(env.intervals.size, 0);
   leave();
@@ -228,7 +281,8 @@ test('only movements in the same game and suite share the clock and change on th
   const [opening, cue] = context.oscillators;
   const releases = [[...opening.stops], [...cue.stops]];
   audio.setScore('game', score('Skipped', 'suite', 90));
-  audio.setScore('game', score('Finale', 'suite', 60));
+  const finale = score('Finale', 'suite', 60);
+  audio.setScore('game', finale);
   assert.equal(env.intervals.size, 1);
   assert.ok(env.intervals.has(clock), 'the original clock is still running');
   assert.equal(context.oscillators.length, 2, 'no mid-bar restart');
@@ -242,6 +296,12 @@ test('only movements in the same game and suite share the clock and change on th
   clock.fn();
   assert.deepEqual(bars.at(-1), ['Finale', 1]);
   assert.equal(context.oscillators[3].starts[0], downbeat + 4, 'subsequent bars follow the new tempo');
+
+  audio.setScore('game', score('Replay', 'suite'));
+  audio.setScore('game', finale);
+  context.currentTime = downbeat + 8 - .1;
+  clock.fn();
+  assert.deepEqual(bars.at(-1), ['Finale', 2], 'skipping before replay starts preserves the phrase');
 
   const playing = context.oscillators.at(-1);
   audio.setScore('game', score('Reprise', 'suite'));

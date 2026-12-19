@@ -36,6 +36,7 @@ let timer = null;
 let nextBarTime = 0;
 let barCursor = 0;
 let lastScheduledBar = 0;
+let lastScheduledScore = null;
 let phraseMode = 'lobby';
 let unlocked = false;
 let notifying = false;
@@ -393,6 +394,7 @@ function scheduleBar(index, at) {
       note.duration * beatSeconds(), note.level, note.instrument);
   }
   lastScheduledBar = index;
+  lastScheduledScore = soundtrack.score;
 }
 
 function tick() {
@@ -404,6 +406,9 @@ function tick() {
     barCursor = Math.floor(barCursor / 4) * 4;
   }
   if (nextBarTime < context.currentTime + .18) {
+    // Commit a movement change only when its first bar is due. Skipping
+    // a replay before it sounds must leave the original phrase intact.
+    if (soundtrack.score !== lastScheduledScore) barCursor = 0;
     scheduleBar(barCursor, nextBarTime);
     nextBarTime += barSeconds();
     barCursor = (barCursor + 1) % soundtrack.score.bars.length;
@@ -517,10 +522,11 @@ export const audio = Object.freeze({
     if (!continueBar) {
       stopClock();
       stopVoices('effect');
+      lastScheduledScore = null;
+      barCursor = 0;
+      lastScheduledBar = 0;
     }
     soundtrack = next;
-    barCursor = 0;
-    lastScheduledBar = 0;
     scene.scoreScene = 'lobby';
     phraseMode = arrangement();
     sync();

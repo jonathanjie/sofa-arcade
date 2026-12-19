@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HostAction, RoomState, TrayId } from "../../shared/types";
 import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
 import { dispatchesFor, evidenceFor } from "../../shared/casebook";
@@ -17,7 +17,8 @@ import { WaxSeal } from "./art/Packet";
 import { ArchiveCrestSvg, HistoricityMedallion, UiActionIcon } from "./art/PhoneAssets";
 import { useWatch } from "../lib/useWatch";
 import { sfx } from "../lib/sfx";
-import { getAudio, setCue, type MusicCue } from "../lib/soundtrack";
+import { SoundFolio } from "./SoundFolio";
+import { getAudio, previewMovement, setCue, type Movement, type MusicCue } from "../lib/soundtrack";
 
 interface Props {
   state: RoomState;
@@ -53,6 +54,7 @@ const ENVELOPE_TILTS = ["-2deg", "1.3deg", "-0.7deg", "1.8deg", "-1.2deg"];
 
 function cueForPhase(phase: RoomState["phase"]): MusicCue {
   if (phase === "LOBBY") return "silent";
+  if (phase === "ACT_2_DOSSIER") return "ledgers";
   if (phase === "TWIST_CIPHER") return "twist";
   if (phase === "ACT_3_ESCAPE_MAP") return "escape";
   if (phase === "DEBRIEF_HISTORICITY") return "dawn";
@@ -120,30 +122,41 @@ export function hostUpdate(previous: RoomState, next: RoomState): PinToast | und
 
 export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }) => {
   const audio = getAudio();
-  const [panel, setPanel] = useState<"host" | "audio" | null>(null);
+  // A preview belongs to the open lobby folio. Dismissing it or switching
+  // directly to Host controls drops the selection along with the dialog.
+  const [drawer, setDrawer] = useState<"host" | { preview: Movement | null } | null>(null);
+  const panel = drawer && (drawer === "host" ? "host" : "audio");
+  const lobby = state.phase === "LOBBY";
+  const preview = lobby && drawer && drawer !== "host" ? drawer.preview : null;
+  const unlocked = useSyncExternalStore(audio.subscribe, () => audio.getSettings().unlocked);
   const controls = useRef<HTMLDialogElement>(null);
   const [sfxMuted, setSfxMuted] = useState(() => sfx.muted);
   const [musicMuted, setMusicMuted] = useState(() => !audio.getSettings().music);
   const [musicVolume, setMusicVolume] = useState(() => audio.getSettings().volume);
   const { clock, inGraceTime } = useWatch(state);
-  const crossing = isArrival(state) ? crossingFor(state) : null;
+  const ending = state.phase === "DEBRIEF_HISTORICITY" ? crossingFor(state) : null;
+  const crossing = isArrival(state) ? ending : null;
   const cue: MusicCue = state.phase === "DEBRIEF_HISTORICITY" && state.storySlide ? "crossing"
     : state.paused && state.phase !== "DEBRIEF_HISTORICITY" ? "silent" : cueForPhase(state.phase);
+  const findings = Object.keys(state.pinnedFindings).length;
   const lastPhase = useRef(state.phase);
-  // Only an actual pause or unmount should stop the shared music clock.
-  useEffect(() => { setCue(cue); }, [cue]);
+  useEffect(() => {
+    if (preview) previewMovement(preview);
+    else setCue(cue, findings, ending?.road);
+  }, [preview, cue, findings, ending?.road]);
   useEffect(() => () => setCue("silent"), []);
   // Play the punctuation once, without replaying it on a saved-game reload.
   useEffect(() => {
     if (lastPhase.current === state.phase) return;
     lastPhase.current = state.phase;
+    if (cue === "silent") return;
     switch (state.phase) {
       case "DEBRIEF_HISTORICITY": sfx.play("victory"); break;
       case "ACT_1_ONBOARDING": sfx.play("slide"); break;
       case "ACT_2_DOSSIER": sfx.play("stamp"); break;
       case "ACT_3_ESCAPE_MAP": case "TWIST_CIPHER": sfx.play("twist"); break;
     }
-  }, [state.phase]);
+  }, [state.phase, cue]);
 
   useLayoutEffect(() => {
     const dialog = controls.current;
@@ -162,7 +175,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key.toLowerCase() === "h") {
-        if (!e.repeat) setPanel(current => current === "host" ? null : "host");
+        if (!e.repeat) setDrawer(current => current === "host" ? null : "host");
         return;
       }
       if (panel || !(e.target instanceof HTMLElement) || e.target.closest("input,select,textarea,[contenteditable]")) return;
@@ -196,6 +209,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   };
 
   const toggleMusicMute = () => {
+    if (preview) setDrawer({ preview: null });
     const next = !musicMuted;
     setMusicMuted(next);
     audio.setMusic(!next);
@@ -209,7 +223,8 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
   };
 
 
-  const bothMuted = musicMuted && sfxMuted;
+  const bothMuted = (musicMuted && sfxMuted) || !musicVolume;
+  const needsGesture = !unlocked && !lobby && !bothMuted;
 
   const isMidnight = state.phase === "ACT_3_ESCAPE_MAP" || state.phase === "DEBRIEF_HISTORICITY";
   const timerActive = state.phase !== "LOBBY" && state.phase !== "DEBRIEF_HISTORICITY";
@@ -278,17 +293,17 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
               type="button"
               onClick={() => {
                 void audio.unlock();
-                setPanel("audio");
+                setDrawer({ preview: null });
               }}
               className="inline-flex items-center gap-1.5" aria-expanded={panel === "audio"} aria-haspopup="dialog"
               title="Soundtrack & Sound Effects"
             >
               <UiActionIcon name={bothMuted ? "audioOff" : "audioOn"} className="h-3.5 w-3.5 shrink-0" />
-              {bothMuted ? "Muted" : "Audio"}
+              <span>{bothMuted ? "Muted" : needsGesture ? "Enable audio" : "Audio"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setPanel("host")}
+              onClick={() => setDrawer("host")}
               aria-haspopup="dialog"
               aria-expanded={panel === "host"}
             >
@@ -297,74 +312,27 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
           </div>
 
           {panel === "audio" && (
-            <dialog ref={controls} aria-label="Chamber Acoustics" onCancel={() => setPanel(null)}
-              className="desk-plate fixed top-16 right-6 bottom-auto left-auto m-0 w-64 space-y-3 p-4 text-xs">
-              <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-2">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-                  Chamber Acoustics
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPanel(null)}
-                  className="min-h-11 px-2 font-serif text-base text-[#DFCFAF] hover:text-[#F3E8CE]"
-                >
-                  Close
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-serif text-sm text-[#F3E8CE]">Music Score</span>
-                  <button
-                    type="button"
-                    onClick={toggleMusicMute}
-                    aria-label="Music score"
-                    aria-pressed={!musicMuted}
-                    className={`border px-2 py-0.5 font-mono text-[10px] font-bold ${
-                      musicMuted
-                        ? "border-[#EFE3C8]/25 bg-[#060C16] text-[#DFCFAF]"
-                        : "border-[#D89B2B] bg-[#D89B2B] text-[#070E1A]"
-                    }`}
-                  >
-                    {musicMuted ? "MUTED" : "ON"}
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-serif text-sm text-[#F3E8CE]">Desk Effects</span>
-                  <button
-                    type="button"
-                    onClick={toggleSfxMute}
-                    aria-label="Desk effects"
-                    aria-pressed={!sfxMuted}
-                    className={`border px-2 py-0.5 font-mono text-[10px] font-bold ${
-                      sfxMuted
-                        ? "border-[#EFE3C8]/25 bg-[#060C16] text-[#DFCFAF]"
-                        : "border-[#D89B2B] bg-[#D89B2B] text-[#070E1A]"
-                    }`}
-                  >
-                    {sfxMuted ? "MUTED" : "ON"}
-                  </button>
-                </div>
-              </div>
-              <label className="block font-serif text-sm text-[#F3E8CE]">
-                Volume
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(musicVolume * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setMusicVolume(v);
-                    audio.setVolume(v);
-                    void audio.unlock();
-                  }}
-                  aria-label="Audio volume"
-                  className="w-full accent-[#D89B2B]"
-                />
-              </label>
-            </dialog>
+            <SoundFolio
+              controls={controls}
+              close={() => setDrawer(null)}
+              cue={cue}
+              preview={preview}
+              select={lobby ? next => {
+                void audio.unlock();
+                setDrawer({ preview: next });
+              } : undefined}
+              musicMuted={musicMuted}
+              toggleMusicMute={toggleMusicMute}
+              sfxMuted={sfxMuted}
+              toggleSfxMute={toggleSfxMute}
+              volume={musicVolume}
+              setVolume={value => {
+                if (preview && !value) setDrawer({ preview: null });
+                setMusicVolume(value);
+                audio.setVolume(value);
+                void audio.unlock();
+              }}
+            />
           )}
         </div>
       </header>
@@ -717,13 +685,13 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
 
       {/* Discreet Host Control Drawer */}
       {panel === "host" && (
-        <dialog ref={controls} aria-label="Host Controls" onCancel={() => setPanel(null)}
+        <dialog ref={controls} aria-label="Host Controls" onCancel={() => setDrawer(null)}
           className="desk-plate [&_button:disabled]:opacity-40 fixed right-6 top-16 bottom-auto left-auto m-0 max-h-[82vh] w-72 space-y-2 overflow-y-auto p-4 text-xs">
           <div className="flex items-center justify-between border-b border-[#D89B2B]/25 pb-2">
             <span className="text-xl font-semibold text-[#EAB971]">
               Host controls
             </span>
-            <button type="button" onClick={() => setPanel(null)} className="min-h-11 px-2 font-serif text-base text-[#DFCFAF]">
+            <button type="button" onClick={() => setDrawer(null)} className="min-h-11 px-2 font-serif text-base text-[#DFCFAF]">
               Close
             </button>
           </div>
@@ -773,7 +741,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
           <button type="button" onClick={() => {
             if (!window.confirm("Clear all case progress and change the watch? Everyone will keep their seat.")) return;
             sendHost("RESET_ROOM");
-            setPanel(null);
+            setDrawer(null);
           }} className="wax-btn w-full py-2 font-mono text-[11px] font-bold uppercase tracking-wider">
             Reset table
           </button>

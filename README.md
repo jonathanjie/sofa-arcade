@@ -45,7 +45,7 @@ The collection menu welcomes you with **Make Yourself at Home**, an original 32-
 
 Sofa Kingdoms has **Lala’s Little Waltz**, an original 32-bar composition in G major and 3/4 time at 104 BPM. A rounded woodwind melody repeats in an AABA form over a gentle bass-and-pizzicato accompaniment, with a contrasting middle section, held phrase endings, and written breaths. Its game detail screen retains the melody with a quieter accompaniment. The score is in `ui/score.mjs`; Web Audio synthesizes it locally without external audio services.
 
-Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier adds a four-part score. The games share one audio engine and saved controls. Switching games stops the previous score.
+Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier has [six movements](games/bethlehem-dossier/docs/PLAYTEST.md#listening-pass) in **Thread of Light**. Open **Audio** in its TV lobby to listen. As clerks file evidence, new instruments join without restarting the tune. The games share one audio engine and saved controls. Switching games stops the previous score.
 
 Music and effects have separate toggles and a saved volume setting. A direct click, tap, or Enter/Space interaction unlocks menu audio. Music follows the collection, TV/host, or practice screen through one audio engine; phone controllers start quiet, with their own optional effects toggle. Leaving a controller or Join screen keeps that session's menu quiet until explicitly hosting or starting practice. Background tabs pause their soundtrack.
 

@@ -45,17 +45,26 @@ In The Linen Thread, turn the cipher’s first drum three places up and back. Ch
 
 ## Listening pass
 
-The TV plays *Thread of Light* through Sofa Arcade’s shared Web Audio engine. Its 184 bars share a 6/8 pulse at 54 dotted-quarter beats per minute. The game synthesizes the instruments locally. Phones start quiet.
+The TV plays *Thread of Light* through Sofa Arcade’s shared Web Audio engine. Its 280 bars share a 6/8 pulse at 54 dotted-quarter beats per minute. Played once each, the six pieces last about 10 minutes 22 seconds before the last note dies away. In play each piece loops until the table moves on.
+
+Open [Audio in the lobby](music.jpg) and try a few tracks. They switch on a downbeat. Stopping, muting, taking the volume to zero, closing the panel or pressing **H** should end the preview. Listen to at least five bars of the first piece before starting a case. Check that the opening starts at the first bar.
 
 | Cue | Listen for |
 | --- | --- |
-| The Night Watch | A flute call over lute and bowed strings while the clerks read |
+| The Night Watch | A flute call over lute and bowed strings while the clerks compare dispatches |
+| Ink by Lamplight | A second plucked part, a higher answer and a frame drum enter as findings arrive |
 | The Red Seal | Pairs of short plucks around the cipher clicks |
 | Beyond the Ridge | Frame drum and a faster melody on the flight south |
-| Across the Brook | Open fifths as the table reads its letters |
+| Across the Brook | A coastal bell, rippling lute at the well or flute among the reeds |
 | Light on the Hills | The opening tune returns in D major during the discussion |
 
+File the first three ledgers several bars apart. Listen for extra parts over the continuing 96-bar melody. The fourth finding opens the cipher. The lobby preview plays the arrangement for two findings. The road heard in the lobby is the wadi.
+
 Let a note ring while a clerk submits the last finding. The cipher should take over on the next available downbeat without cutting the note short. Repeat with a quick story skip. Pause and resume, mute music and effects separately and check that no second clock starts. Listen for a spike when muting just before an attack. On a phone, enabling effects should leave the music on the TV.
+
+On the TV, replay the ending from the discussion and skip it in under one bar. The discussion melody should carry on from the same place if the replay never sounded. Reload an active case and check the **Enable audio** prompt. Phones start quiet. Set phone volume to zero, then raise it from the clerk menu and test the stamp.
+
+In a two-phone test, the Wax clerk advanced the room while the Gate clerk’s response was delayed. The old confirmation used to play over the new screen. A late reply or a retry after a lost response now stays quiet across chapters and resets. The server still acknowledges the original action. A retry within its resulting chapter keeps its confirmation.
 
 The original TV recording had long gaps and a plucked note beneath nearly every flute attack. The current score keeps a bowed part under the rests. Page turns use a short rustle so they do not compete with the melody. The seven-screen recording takes audio from the TV’s master output. Loudness is adjusted for the recording.
 

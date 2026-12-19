@@ -146,6 +146,10 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
 
   await close();
   resumed = await startFixtureServer({ databasePath });
+  const oldReport = await submit(resumed, live, 'p1', gate);
+  assert.equal(oldReport.status, 200);
+  assert.equal(oldReport.value.revision, claim.revision);
+  assert.equal(oldReport.value.feedback, undefined, 'A late Gate retry cannot announce a dispatch over the ledgers');
   const replay = await submit(resumed, live, 'p2', solve);
   assert.equal(replay.status, 200);
   assert.equal(replay.value.revision, claim.revision);
@@ -156,6 +160,10 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
   const reset = await submit(resumed, live, 'host', packet(replay.value, hostCommand('RESET_ROOM')));
   assert.equal(reset.status, 200);
   assert.notEqual(reset.value.state.matchId, claim.state.matchId);
+  const oldWatch = await submit(resumed, live, 'p2', solve);
+  assert.equal(oldWatch.status, 200);
+  assert.equal(oldWatch.value.revision, reset.value.revision);
+  assert.equal(oldWatch.value.feedback, undefined, 'A retry from the last watch cannot play a result in the lobby');
   const restored = await request(resumed, route, { token: live.tokens.p2 });
   assert.equal(restored.value.state.game.phase, 'LOBBY');
   assert.equal(restored.value.state.game.players.p2.name, 'Grace');

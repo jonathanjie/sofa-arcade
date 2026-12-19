@@ -9,7 +9,7 @@
   "sampleRate": 32000,
   "browser": "157.0.8103.0",
   "sourceSha256": {
-    "ui/audio.js": "1e1e717d80cdc73fb30c5fc2c8bf4f9c99a28747ec6ec52ace5e3093afcdbba6",
+    "ui/audio.js": "c2dae5fbbbe2974460f1666c55b43f5e2156d6aab03245d256b9c257d224fae9",
     "ui/score.mjs": "1323e1867e136e09805a89948227d1b28343542334bde765ffb153fe0468b5b6",
     "ui/media/sofa-menu/score.mjs": "f39da684649ed4bb2b6a99f7b808dd6ef37de4ba46fc92e246771bb1637333a1",
     "ui/media/sofa-menu/effects.mjs": "54e7c91d6e7ee51868309ec8d3fca1e10380eedb1cd16422d32acae2942fc579",
@@ -357,7 +357,7 @@
         "peak": 0.103785627,
         "peakDbFS": -19.677255767,
         "rms": 0.034571129,
-        "rmsDbFS": -29.225728863,
+        "rmsDbFS": -29.225728855,
         "dcOffset": -0.0000031,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -366,8 +366,8 @@
         "peak": 0.170076281,
         "peakDbFS": -15.387124994,
         "rms": 0.056649324,
-        "rmsDbFS": -24.936105382,
-        "dcOffset": -0.000005076,
+        "rmsDbFS": -24.936105375,
+        "dcOffset": -0.000005077,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -733,7 +733,7 @@
         "peak": 0.078220375,
         "peakDbFS": -22.133602139,
         "rms": 0.025747876,
-        "rmsDbFS": -31.78517178,
+        "rmsDbFS": -31.78517176,
         "dcOffset": -0.000002341,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -742,7 +742,7 @@
         "peak": 0.128181815,
         "peakDbFS": -17.843471656,
         "rms": 0.042191231,
-        "rmsDbFS": -27.495556119,
+        "rmsDbFS": -27.495556099,
         "dcOffset": -0.000003835,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1109,7 +1109,7 @@
         "peak": 0.103757821,
         "peakDbFS": -19.679583145,
         "rms": 0.033949867,
-        "rmsDbFS": -29.383238579,
+        "rmsDbFS": -29.383238522,
         "dcOffset": -0.00000331,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1118,7 +1118,7 @@
         "peak": 0.170030713,
         "peakDbFS": -15.389452476,
         "rms": 0.05563124,
-        "rmsDbFS": -25.093625266,
+        "rmsDbFS": -25.093625209,
         "dcOffset": -0.000005421,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1486,7 +1486,7 @@
         "peak": 0.102568097,
         "peakDbFS": -19.779754007,
         "rms": 0.032986797,
-        "rmsDbFS": -29.633197099,
+        "rmsDbFS": -29.633197091,
         "dcOffset": -0.000003479,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1495,8 +1495,8 @@
         "peak": 0.168081075,
         "peakDbFS": -15.489623662,
         "rms": 0.054053056,
-        "rmsDbFS": -25.343594937,
-        "dcOffset": -0.000005696,
+        "rmsDbFS": -25.343594929,
+        "dcOffset": -0.000005697,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -1862,8 +1862,8 @@
         "peak": 0.088303924,
         "peakDbFS": -21.08039998,
         "rms": 0.029335567,
-        "rmsDbFS": -30.652110207,
-        "dcOffset": -0.000002753,
+        "rmsDbFS": -30.652110172,
+        "dcOffset": -0.000002754,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -1871,7 +1871,7 @@
         "peak": 0.144705996,
         "peakDbFS": -16.790269469,
         "rms": 0.048070159,
-        "rmsDbFS": -26.362488899,
+        "rmsDbFS": -26.362488863,
         "dcOffset": -0.000004511,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2239,7 +2239,7 @@
         "peak": 0.033727344,
         "peakDbFS": -29.440357123,
         "rms": 0.010800638,
-        "rmsDbFS": -39.331011503,
+        "rmsDbFS": -39.331011479,
         "dcOffset": -8.89e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2248,7 +2248,7 @@
         "peak": 0.055269901,
         "peakDbFS": -25.150226312,
         "rms": 0.017698208,
-        "rmsDbFS": -35.041414281,
+        "rmsDbFS": -35.041414257,
         "dcOffset": -0.000001458,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2615,7 +2615,7 @@
         "peak": 0.116482764,
         "peakDbFS": -18.674766616,
         "rms": 0.038178817,
-        "rmsDbFS": -28.363550561,
+        "rmsDbFS": -28.363550557,
         "dcOffset": -0.000003785,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2624,7 +2624,7 @@
         "peak": 0.190883413,
         "peakDbFS": -14.38463617,
         "rms": 0.062560942,
-        "rmsDbFS": -24.073934367,
+        "rmsDbFS": -24.073934363,
         "dcOffset": -0.000006198,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2827,7 +2827,7 @@
         "peak": 0.05185717,
         "peakDbFS": -25.703823801,
         "rms": 0.013014069,
-        "rmsDbFS": -37.711738148,
+        "rmsDbFS": -37.711738126,
         "dcOffset": -0.000003594,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2836,7 +2836,7 @@
         "peak": 0.084979728,
         "peakDbFS": -21.41369328,
         "rms": 0.021269747,
-        "rmsDbFS": -33.444753558,
+        "rmsDbFS": -33.444753536,
         "dcOffset": -0.000005793,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3072,7 +3072,7 @@
         "peak": 0.058703955,
         "peakDbFS": -24.626652731,
         "rms": 0.016205987,
-        "rmsDbFS": -35.806490406,
+        "rmsDbFS": -35.806490408,
         "dcOffset": -5.08e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3081,7 +3081,7 @@
         "peak": 0.096199736,
         "peakDbFS": -20.336522396,
         "rms": 0.026544629,
-        "rmsDbFS": -31.520466946,
+        "rmsDbFS": -31.520466948,
         "dcOffset": -8.46e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3149,69 +3149,69 @@
   },
   "previews": {
     "over-the-little-bridge-stage1": {
-      "pcmWavSha256": "565c3bab6b234c1008b2babbcc6b249d751237bd59fff9b2736e5c77fc995bfd",
+      "pcmWavSha256": "7dfd2f7d60c54fb578a4487a2df38cdd0d2cc00acf3a715fcbe7fd00ba12a76d",
       "durationSeconds": 73.89115625,
       "file": "over-the-little-bridge-stage1.mp3",
       "bytes": 739844,
-      "sha256": "ed5a95c25aeb787b8226f276893619ec84859217d4a67c55f103741e5fa3d294",
+      "sha256": "d1cc0a2fb465d066da93a3b0dbe1377d4a5b88826d101a018e3b99b018ae0240",
       "decodedSeconds": 73.89115625,
       "decodedMeasurements": {
         "peak": 0.16148819,
         "peakDbFS": -15.837184647,
-        "rms": 0.052948433,
-        "rmsDbFS": -25.522937816,
-        "dcOffset": -0.000006499,
+        "rms": 0.052948454,
+        "rmsDbFS": -25.52293431,
+        "dcOffset": -0.000006554,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
     },
     "over-the-little-bridge-stage3": {
-      "pcmWavSha256": "2b8d3f568291c1f8e407fa2c47b312dd6a51101d4d446fe5a4a52ea105ce2e27",
+      "pcmWavSha256": "f85903db013216cc066cfaedca93c8add13f9b845602673d113296e6e75db8f4",
       "durationSeconds": 73.89115625,
       "file": "over-the-little-bridge-stage3.mp3",
       "bytes": 739844,
-      "sha256": "ba1d6d4cb8d756171dc7af7217130116618733c85da939854f34cec1195ba77b",
+      "sha256": "e6585fb7193133220d84c4ebf50f59876e484192ed317c905badc1e1e3d37cfa",
       "decodedSeconds": 73.89115625,
       "decodedMeasurements": {
         "peak": 0.137521088,
         "peakDbFS": -17.232614,
-        "rms": 0.045752343,
-        "rmsDbFS": -26.791733222,
-        "dcOffset": -0.000005373,
+        "rms": 0.045753049,
+        "rmsDbFS": -26.791599204,
+        "dcOffset": -0.00000534,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
     },
     "orchard-scene-transitions": {
-      "pcmWavSha256": "28da32790d337c5e1b8279bb93726c1b35b33c6f114ef7239eac93a0071ede4d",
+      "pcmWavSha256": "d4eebfc733174dbb473784c0bd588cefd08cf4839630e40e0aef93969f5e45be",
       "durationSeconds": 73.89115625,
       "file": "orchard-scene-transitions.mp3",
       "bytes": 739844,
-      "sha256": "1f90366b3446651b46500e32e7a9067c4f2161fd829b0269503e1ef5606839d8",
+      "sha256": "9ea9d6ba5760ed351c3db2f9e913fcd1e1fade07032aed2b3cac8e9a8a5cb109",
       "decodedSeconds": 73.89115625,
       "decodedMeasurements": {
         "peak": 0.16455926,
         "peakDbFS": -15.673553485,
-        "rms": 0.048641353,
-        "rmsDbFS": -26.259886977,
-        "dcOffset": -0.000004041,
+        "rms": 0.048641047,
+        "rmsDbFS": -26.259941735,
+        "dcOffset": -0.000004037,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
     },
     "orchard-cues": {
-      "pcmWavSha256": "e07888b38fd8662f571be7b62bb1afc2752bbc41173b066bfedef49583d9dfaa",
+      "pcmWavSha256": "caae9e0a6f1564de8d90f378dad156536d7a6a23d9adefdde761db782dce5889",
       "durationSeconds": 16.35384375,
       "file": "orchard-cues.mp3",
       "bytes": 164564,
-      "sha256": "6e40f09b8341ec0f395a4f01dd56b69b77edf7a4aa79a35b6746614d450fd499",
+      "sha256": "976ac039421571194ae3dfbc96ff20cd1e52fcf0dedbbb082edfc8f9eb91b612",
       "decodedSeconds": 16.35384375,
       "decodedMeasurements": {
         "peak": 0.108307168,
         "peakDbFS": -19.306856007,
-        "rms": 0.016379648,
-        "rmsDbFS": -35.713908647,
-        "dcOffset": 0.000006709,
+        "rms": 0.0163805,
+        "rmsDbFS": -35.713456813,
+        "dcOffset": 0.000006766,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
@@ -3396,8 +3396,8 @@
       "peak": 0.046691019,
       "peakDbFS": -26.615332939,
       "rms": 0.015240379,
-      "rmsDbFS": -36.340084819,
-      "dcOffset": -0.000001848,
+      "rmsDbFS": -36.34008485,
+      "dcOffset": -0.000001847,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
     },
@@ -3405,7 +3405,7 @@
       "peak": 0.076513819,
       "peakDbFS": -22.32520237,
       "rms": 0.02497184,
-      "rmsDbFS": -32.050989099,
+      "rmsDbFS": -32.05098913,
       "dcOffset": -0.000003024,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3597,8 +3597,8 @@
     "preCompressor": {
       "peak": 0.105707392,
       "peakDbFS": -19.51789283,
-      "rms": 0.031113316,
-      "rmsDbFS": -30.141073865,
+      "rms": 0.031113317,
+      "rmsDbFS": -30.141073829,
       "dcOffset": -0.000002569,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3607,8 +3607,8 @@
       "peak": 0.173225522,
       "peakDbFS": -15.227762424,
       "rms": 0.050979025,
-      "rmsDbFS": -25.85216951,
-      "dcOffset": -0.000004204,
+      "rmsDbFS": -25.852169474,
+      "dcOffset": -0.000004203,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
     },
@@ -3940,7 +3940,7 @@
       "peak": 0.134428963,
       "peakDbFS": -17.430143027,
       "rms": 0.038324632,
-      "rmsDbFS": -28.330440203,
+      "rmsDbFS": -28.330440198,
       "dcOffset": -0.000004588,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3949,7 +3949,7 @@
       "peak": 0.220274717,
       "peakDbFS": -13.140706976,
       "rms": 0.062796236,
-      "rmsDbFS": -24.041327751,
+      "rmsDbFS": -24.041327746,
       "dcOffset": -0.000007509,
       "clippedSamples": 0,
       "nonFiniteSamples": 0

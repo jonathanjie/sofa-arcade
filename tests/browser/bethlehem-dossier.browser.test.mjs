@@ -159,6 +159,94 @@ async function correctRoute(navigator, partner, destination, watch) {
   await button(partner, /^I\. Magi/i).tap();
 }
 
+// Tap the signal entering Web Audio's destination. Real playback, scheduling
+// and browser gesture requirements stay intact.
+function observeOutput() {
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (destination, ...args) {
+    const result = connect.call(this, destination, ...args);
+    if (destination === this.context.destination) {
+      const meter = this.context.createAnalyser();
+      connect.call(this, meter);
+      const samples = new Float32Array(meter.fftSize);
+      window.hasOutput = () => {
+        meter.getFloatTimeDomainData(samples);
+        return samples.some(value => Math.abs(value) > .0002);
+      };
+    }
+    return result;
+  };
+}
+
+async function expectAudio(page, expected) {
+  // Read the singleton imported by the arcade shell after React applies the cue.
+  await page.waitForFunction(async values => {
+    const { audio } = await import('/audio.js?v=5');
+    const settings = audio.getSettings();
+    return Object.entries(values).every(([key, value]) => settings[key] === value);
+  }, expected);
+}
+
+async function checkLobbyAudio(tv, phone) {
+  const dialog = tv.getByRole('dialog', { name: 'Chamber Acoustics' });
+  const music = button(dialog, 'Music score');
+  const volume = dialog.getByRole('slider', { name: 'Audio volume' });
+  const play = button(dialog, 'Play Ink by Lamplight');
+  const quiet = async () => {
+    await expectAudio(tv, { canPlayMusic: false });
+    await tv.waitForFunction(() => !window.hasOutput());
+  };
+  await expectAudio(tv, { canPlayMusic: false, music: true });
+  await button(tv, /^Audio$/i).click();
+  await dialog.waitFor();
+  assert.equal(await button(dialog, /^Play /).count(), 6);
+  assert.ok(await dialog.evaluate(d => d.scrollHeight <= d.clientHeight), 'The programme fits a 720p TV');
+  await expectAudio(tv, { canPlayMusic: false });
+  await play.click();
+  await expectAudio(tv, { trackTitle: 'Ink by Lamplight', unlocked: true, canPlayMusic: true });
+  await tv.waitForFunction(() => window.hasOutput());
+  await button(dialog, 'Play The Red Seal').click();
+  await expectAudio(tv, { trackTitle: 'The Red Seal' });
+  await button(dialog, 'Stop The Red Seal').click();
+  await quiet();
+
+  await play.click();
+  await music.click();
+  assert.ok(await play.isDisabled());
+  await expectAudio(tv, { music: false, effects: true });
+  await music.click();
+  await quiet();
+  const level = await volume.inputValue();
+  await volume.press('Home');
+  assert.ok(await play.isDisabled());
+  await button(dialog, 'Close').click();
+  await button(tv, /^Muted$/i).click();
+  await volume.fill(level);
+  for (const exit of ['Close', 'Escape', 'h']) {
+    await play.click();
+    await tv.waitForFunction(() => window.hasOutput());
+    if (exit === 'Close') await button(dialog, 'Close').click();
+    else await tv.keyboard.press(exit);
+    await dialog.waitFor({ state: 'hidden' });
+    await quiet();
+    if (exit !== 'h') await button(tv, /^Audio$/i).click();
+  }
+  await tv.getByRole('dialog', { name: 'Host Controls' }).waitFor();
+  await tv.keyboard.press('Escape');
+
+  await expectAudio(phone, { effects: false, canPlayMusic: false });
+  await phone.getByTitle('Rename, change case or adjust sound').tap();
+  const effects = button(phone, 'Desk effects');
+  await effects.tap();
+  await phone.getByRole('slider', { name: 'Effects volume' }).fill('72');
+  await button(phone, 'Test sound').tap();
+  await expectAudio(phone, { effects: true, canPlayMusic: false, volume: .72, unlocked: true });
+  await effects.tap();
+  await expectAudio(phone, { effects: false, canPlayMusic: false });
+  await button(phone, /^Close$/i).tap();
+  await expectAudio(tv, { music: true, effects: true, volume: Number(level) / 100 });
+}
+
 async function startCase(t, [width, height], seats, watch = firstWatch) {
   const host = await startLanServer({ host: '127.0.0.1', port: 0, databasePath: ':memory:' });
   let browser;
@@ -186,6 +274,7 @@ async function startCase(t, [width, height], seats, watch = firstWatch) {
   }
 
   const tv = await screen('TV', width, height);
+  if (watch === secondWatch) await tv.addInitScript(observeOutput);
   await tv.goto(host.origin + '/#party');
   const card = tv.locator('.game-card[data-game="bethlehem-dossier"]');
   await card.click();
@@ -234,6 +323,7 @@ async function startCase(t, [width, height], seats, watch = firstWatch) {
     await tv.reload();
     for (const page of [tv, ...phones]) await page.getByText(/Watch III\b/i).first().waitFor();
   }
+  if (watch === secondWatch) await checkLobbyAudio(tv, phones[1]);
   await start.click();
   for (const page of [tv, ...phones]) {
     const plate = page.getByAltText('The Eastern Riders');
@@ -268,6 +358,7 @@ async function startCase(t, [width, height], seats, watch = firstWatch) {
     assert.equal(await phone.getByRole('heading', { name: gate ? /wax standard/i : /gate watch/i }).count(), 0);
   }
   if (watch === secondWatch) {
+    await expectAudio(tv, { trackTitle: 'The Night Watch', canPlayMusic: true, unlocked: true });
     await phones[0].getByText(/Sheep Gate.*Hora IV.*9 drachmae/i).waitFor();
     await phones[1].getByText(/cobalt wax.*crescent/i).waitFor();
   } else if (watch === thirdWatch) {
@@ -313,7 +404,10 @@ async function swipeCipher(tv, grace) {
 
 async function finishCase({ tv, phones, leaveCase, watch }) {
   const [ada, grace] = phones;
-  if (watch === secondWatch) await swipeCipher(tv, grace);
+  if (watch === secondWatch) {
+    await expectAudio(tv, { trackTitle: 'The Red Seal', canPlayMusic: true });
+    await swipeCipher(tv, grace);
+  }
   for (const [ring, code] of Object.entries(watch.ledgers)) {
     await ada.getByRole('group', { name: 'Ring ' + ring + ', ledger ' + code }).waitFor();
     const digit = Number(code.at(-1));
@@ -328,6 +422,7 @@ async function finishCase({ tv, phones, leaveCase, watch }) {
   await skipPanel(tv);
   const destination = watch === secondWatch ? 'wadi' : phones.length === 6 ? 'coast' : 'well';
   await correctRoute(grace, ada, destination, watch);
+  if (watch === secondWatch) await expectAudio(tv, { trackTitle: 'Beyond the Ridge', canPlayMusic: true });
   await ada.getByRole('combobox').selectOption(watch.road);
   await button(ada, watch.flame).tap();
   await ada.getByPlaceholder('2 digits').fill(watch.ledgers.D.slice(-2));
@@ -352,6 +447,7 @@ async function finishCase({ tv, phones, leaveCase, watch }) {
     wadi: ['The path through the reeds', 'The reed cutter'],
   }[destination];
   await tv.getByRole('heading', { name: road }).waitFor();
+  if (watch === secondWatch) await expectAudio(tv, { trackTitle: 'Across the Brook', canPlayMusic: true });
   await tv.getByText(/Route by Grace/).waitFor();
   await tv.getByText(destination === 'coast' ? /thanks to Iris/ : /thanks to Grace/).waitFor();
   assert.ok(await tv.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'The full epilogue fits on the TV');
@@ -379,6 +475,7 @@ async function finishCase({ tv, phones, leaveCase, watch }) {
   await ada.keyboard.press('Escape');
   await tv.getByText(/three stores received supplies/i).waitFor();
   if (watch === secondWatch) {
+    await expectAudio(tv, { trackTitle: 'Light on the Hills', canPlayMusic: true });
     await tv.keyboard.press('h');
     const controls = tv.getByRole('dialog', { name: 'Host Controls' });
     await button(controls, /replay story/i).click();
@@ -413,6 +510,13 @@ test('Bethlehem Dossier shares one TV case with two phones from the shelf throug
   await ada.getByText(/with Grace \(reading\)/i).waitFor();
   await Promise.all([tv.reload(), grace.reload()]);
   await tv.getByText('Astrolabe Offset', { exact: true }).waitFor();
+  await expectAudio(tv, { trackTitle: 'Ink by Lamplight', unlocked: false });
+  await button(tv, 'Enable audio').click();
+  const sound = tv.getByRole('dialog', { name: 'Chamber Acoustics' });
+  await sound.getByText('Ink by Lamplight').waitFor();
+  assert.equal(await button(sound, /^Play /).count(), 0, 'Live cues follow the game');
+  await tv.keyboard.press('Escape');
+  await expectAudio(tv, { trackTitle: 'Ink by Lamplight', canPlayMusic: true, unlocked: true });
   await button(grace, /set down/i).tap();
   await button(ada, /take desk/i).waitFor();
 
@@ -428,8 +532,18 @@ test('Bethlehem Dossier shares one TV case with two phones from the shelf throug
   await solveAsPair(room);
 });
 
-test('The second watch changes every puzzle and replays the wadi crossing with the grain carts', { timeout: 100_000 }, async t => {
+test('The second watch previews music, follows all six cues and replays the wadi crossing with the grain carts', { timeout: 100_000 }, async t => {
   const room = await startCase(t, [1280, 720], [['Ada', 375, 812], ['Grace', 360, 780]], secondWatch);
+  const { tv } = room;
+  await expectAudio(tv, { trackTitle: 'Ink by Lamplight', canPlayMusic: true });
+  await tv.keyboard.press('h');
+  await button(tv, 'Pause watch').click();
+  await expectAudio(tv, { canPlayMusic: false });
+  await tv.waitForFunction(() => !window.hasOutput());
+  await button(tv, 'Resume watch').click();
+  await expectAudio(tv, { trackTitle: 'Ink by Lamplight', canPlayMusic: true });
+  await tv.waitForFunction(() => window.hasOutput());
+  await tv.keyboard.press('Escape');
   await solveAsPair(room);
 });
 

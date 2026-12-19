@@ -12,6 +12,12 @@ The TV host can use **H** for controls and **Space** to pause during puzzles. Us
 
 See the [opening book](docs/story.jpg), then the first puzzle on the [TV](docs/tv.jpg) and [one phone](docs/phone.jpg). The [playtest notes](docs/PLAYTEST.md) cover the multiplayer checks and the remaining live-table questions.
 
+## Listen on the TV
+
+In the lobby, open **Audio** to [try the six movements](docs/music.jpg) of *Thread of Light*. Select a title to hear it, then try another while it plays. Close the panel to stop. During play the panel identifies the current piece and lets you adjust music, effects and volume. After a reload, choose **Enable audio** to let the browser play sound again.
+
+The ledger music grows as the table files findings. At the crossing, listen for the sound of the road you took. On a phone, tap your name to turn on **Desk effects**, set the volume and test the stamp. Phones start quiet.
+
 ## At the table
 
 1. Divide the opening dispatches between Gate and Wax clerks. Each slip fits two envelopes. The pair of reports identifies a single packet.

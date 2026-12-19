@@ -472,3 +472,129 @@ svg [class*="anim-"] {
     opacity: 0.6;
   }
 }
+
+/* A record sleeve in the lobby. During play only the current title and mix
+   remain so the host can still see the shared table behind the dialog. */
+.sound-folio {
+  --edge: clamp(1rem, min(3vw, 5dvh), 2.5rem);
+  position: fixed;
+  inset: 4.5rem 1.5rem auto auto;
+  margin: 0;
+  width: 23rem;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 6rem);
+  overscroll-behavior: contain;
+  color: #f6e7c7;
+  background: #102337;
+  box-shadow: 0 12px 44px #020817a6;
+}
+.sound-folio::backdrop { background: #04091178; }
+.sound-album::backdrop { background: #040911c9; }
+.sound-album {
+  inset: 0;
+  margin: auto;
+  width: min(70rem, 94vw, max(46rem, 166dvh));
+  max-height: calc(100dvh - 2rem);
+}
+.sound-album[open] {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+}
+.sound-cover, .sound-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+.sound-cover { text-align: center; }
+.sound-cover h2 {
+  padding: .55em 0 .3em;
+  font-size: clamp(2.25rem, min(5.5vw, 9dvh), 4.5rem);
+  letter-spacing: -.045em;
+  line-height: 1;
+}
+.sound-cover i { color: #ffc365; margin-right: .08em; }
+.sound-cover p {
+  font-size: clamp(1rem, 1.65vw, 1.375rem);
+  font-style: italic;
+  padding: .85em .6em;
+}
+.sound-cover img[data-plate=escape] { transform: scale(1.4); transform-origin: left top; }
+.sound-cover img[data-plate=crossing] { transform: scale(2.6); transform-origin: right top; }
+.sound-cover img[data-plate=dawn] { transform: scale(5); transform-origin: 77% 29%; }
+.sound-page { padding: .75rem 1.5rem 1.25rem; border-radius: 0; box-shadow: none; }
+.sound-album .sound-page { padding-inline: var(--edge); }
+.sound-page ol, .sound-track { flex: 1; }
+.sound-page ol { display: grid; grid-auto-rows: 1fr; }
+.sound-page li { display: flex; }
+.sound-page li + li { border-top: 1px solid #896a456b; }
+.sound-track {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: clamp(.625rem, min(1.4vw, 2.5dvh), 1.375rem);
+  align-items: center;
+  min-height: 44px;
+  text-align: left;
+  font: 500 clamp(1.25rem, min(2.15vw, 3.85dvh), 1.75rem)/1.2 var(--font-serif);
+}
+.sound-track em { font-size: .65em; }
+.sound-track:disabled { color: #766a56; }
+.sound-track:enabled:hover, .sound-track[aria-current=true] { color: #9b291c; }
+.sound-track[aria-current=true] span:nth-child(2) { font-weight: 700; }
+.sound-mix {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: var(--edge);
+  padding: .75rem 1.5rem;
+  font-size: 1.25rem;
+}
+.sound-album .sound-mix {
+  border-top: 1px solid #f5d09570;
+  padding: .875rem var(--edge);
+}
+.sound-mix button, .sound-mix label {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+}
+.sound-mix button::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid #f1d79c;
+}
+.sound-mix button[aria-pressed=true]::before {
+  background: #ffc365;
+  box-shadow: inset 0 0 0 3px #102337;
+}
+.sound-mix label { flex: 1 0 100%; }
+.sound-album .sound-mix label { flex: 0 1 48%; }
+.sound-mix input { accent-color: #ffc365; min-width: 0; width: 100%; min-height: 44px; cursor: pointer; }
+@media (min-width: 48rem) and (max-height: 32rem) {
+  .sound-album { max-height: calc(100dvh - 1rem); }
+  .sound-cover h2 { padding: .3em 0 .1em; }
+  .sound-cover p, .sound-page, .sound-album .sound-mix { padding-block: .25rem; }
+}
+@media (max-width: 47.99rem) {
+  .sound-album { width: 34rem; }
+  .sound-album[open] { grid-template-columns: 1fr; }
+  .sound-cover h2 { padding: .5em 0 .1em; }
+  .sound-cover div { display: none; }
+  .sound-cover p { padding: .25em .5em .7em; }
+  .sound-album .sound-mix label { flex: 1 0 100%; }
+}
+@media (max-width: 47.99rem) and (min-height: 46rem) {
+  .sound-cover div { display: block; max-height: calc(100dvh - 39rem); }
+  .sound-cover p { padding-block: .625em; }
+}
+@media (max-width: 26rem) {
+  .sound-folio { inset: 0; margin: auto; max-height: calc(100dvh - 1rem); }
+  .sound-track em { display: none; }
+  .sound-track { grid-template-columns: auto 1fr auto; }
+  .sound-page, .sound-album .sound-mix { padding-block: .35rem; }
+  .sound-mix { padding-inline: 1rem; font-size: 1.125rem; }
+}
