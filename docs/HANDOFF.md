@@ -2,7 +2,7 @@
 
 Use the [collection table](../README.md#the-collection) for availability in this source tree. Use the [GitHub and Sites workflow](GITHUB_WORKFLOW.md) for the public URL, project ID, Worker/D1 binding and publication procedure. Source merge dates below do not establish what is live.
 
-[The Bethlehem Dossier](../games/bethlehem-dossier/README.md) uses the local room API and the Party shelf. The persistent case offers classic mode for 2–6 phones and the Shared table beta for 1–16. Physical large-group testing is still open. Desktop v0.3.6 predates this integration.
+[The Bethlehem Dossier](../games/bethlehem-dossier/README.md) uses the local room API and the Party shelf. The persistent case offers classic mode for 2–6 phones and the Shared table beta for 1–16. Physical large-group testing is still open. Desktop v0.3.7 is the first Mac release with this game.
 
 ## Open verification
 
