@@ -103,7 +103,7 @@ async function table(t, { limit = 16, databasePath = ':memory:' } = {}) {
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       t.after(() => reader.cancel().catch(() => {}));
       let buffer = '';
-      return async () => {
+      return async function nextRoom() {
         while (!buffer.includes('\n\n')) {
           const { done, value } = await reader.read();
           assert.equal(done, false);
@@ -112,6 +112,7 @@ async function table(t, { limit = 16, databasePath = ':memory:' } = {}) {
         const next = buffer.indexOf('\n\n');
         const event = buffer.slice(0, next);
         buffer = buffer.slice(next + 2);
+        if (event.startsWith(':') && !event.includes('\n')) return nextRoom();
         assert.match(event, /^event: room\ndata: /);
         return JSON.parse(event.split('\ndata: ')[1]);
       };

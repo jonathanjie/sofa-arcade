@@ -693,7 +693,10 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
           }
         }
       }
-      actions.push({ playerId: actor, actionId: body.actionId, revision: body.revision, actionKey, ...(feedback && { feedback }) });
+      // A departing controller gets a receipt without a private snapshot.
+      // Never retain its action ID or presence for the next occupant.
+      const departed = group && auth.playerId && !nextData.seats[auth.playerId];
+      if (!departed) actions.push({ playerId: actor, actionId: body.actionId, revision: body.revision, actionKey, ...(feedback && { feedback }) });
       nextData.recentActions = retainRecentActions(actions, group ? ['host', ...engine.playerIds] : PLAYER_IDS);
       // A deterministic projector failure must not commit an otherwise invisible
       // move. Transport loss after a successful commit is recovered by its ID.
@@ -701,6 +704,7 @@ export function createRoomApi({ resolveGame = getGame, resolveEngine = getGameEn
       // State, ownership, phase, and retry identity commit in one CAS.
       const committed = await commit(db, room, nextData, auth.playerId);
       if (committed) {
+        if (departed) return json({ ...envelope(committed, auth), state: { matchId, phaseId: nextState.phaseId, departed: true } });
         if (group && auth.playerId) markPresent(nextData.seats[auth.playerId]);
         return json({ ...envelope(committed, auth), ...(feedback && { feedback }) });
       }

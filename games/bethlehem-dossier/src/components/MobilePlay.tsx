@@ -260,6 +260,11 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                       disabled={!volume} onClick={() => sfx.play("stamp")}>Test sound</button>
                   </div>
                 )}
+                <button type="button" className="block min-h-11 text-left text-[#F1BD6D]"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    send({ type: "LEAVE_CASE" });
+                  }}>Leave case &amp; free my seat</button>
                 <a href="/?dossier=join" className="block min-h-11 border-t border-[#D89B2B]/25 pt-3 text-[#F3E8CE]">Change case</a>
                 <a href="/#party" className="block min-h-11 py-2 text-[#F1BD6D]">Back to Sofa Arcade</a>
               </DeskDialog>

@@ -55,6 +55,8 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Leave the TV in c
 
 On a phone, use **Practice** while everyone joins. Tap a page name or swipe across the paper. Tap your name for sound and player settings.
 
+During play, hover over **Join case** on the TV to show the QR code. Click the code to pin it and press Escape to hide it. A new phone on the same Wi-Fi can scan in while a seat is free. To leave, tap your name on the phone and choose **Leave case & free my seat**. Held items return to the table. To take a short break, keep the tab open instead. The host can free abandoned seats under **Host → Seated clerks**.
+
 **Shared table.** Each phone can hold one clue and one tool. Picking something up opens **My desk**. Each object has one holder. Tap **Table** to swap a held item for a free one or **Return** to set it down. Ask a holder for an occupied item, or offer yours to a player with a free hand. The other person has 20 seconds to accept. The Gate and Wax readers can tap **Packets** to compare and mark matches while others restore missing entries or investigate the copied seal.
 
 At the ledgers, use the page and tool together or split them between two phones. The operator can sign a reading and the reader can file it later. Pin the loose references for everyone. With three or more players, guided mode suggests a question for each free phone. Tap **Leads** to find investigations anyone can take on. **Notes** keeps the evidence together. On a ledger, choose **File**, review the entry and tap **Log**.

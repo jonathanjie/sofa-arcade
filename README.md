@@ -37,7 +37,7 @@ Open a Mac app build from this source or run `start-sofa.command` from the porta
 
 ### The Bethlehem Dossier
 
-Use [Sofa Arcade for Mac](https://github.com/jonathanjie/sofa-arcade/releases/latest) v0.3.7 or newer, or the [portable ZIP](public/downloads/sofa-arcade-local.zip). Choose **Party → The Bethlehem Dossier → Host on the TV**. Keep classic mode for 2–6 phones or select **Shared table** in the TV lobby for 1–16 phones. On each phone, scan the QR code, enter a clerk name and tap **Sit Down**. Select **Open the Dossier** on the TV. Allow 45–60 minutes for the case. See [host controls and reconnects](docs/LAN.md#the-bethlehem-dossier).
+Use [Sofa Arcade for Mac](https://github.com/jonathanjie/sofa-arcade/releases/latest) v0.3.7 or newer, or the [portable ZIP](public/downloads/sofa-arcade-local.zip). Choose **Party → The Bethlehem Dossier → Host on the TV**. Click or press a key on the TV to start the lobby music. Keep classic mode for 2–6 phones or select **Shared table** in the TV lobby for 1–16 phones. On each phone, scan the QR code, enter a clerk name and tap **Sit Down**. Select **Open the Dossier** on the TV. Allow 45–60 minutes for the case. See [host controls and reconnects](docs/LAN.md#the-bethlehem-dossier).
 
 ## Sound and motion
 

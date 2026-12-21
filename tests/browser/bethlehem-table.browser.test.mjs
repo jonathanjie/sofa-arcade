@@ -1403,3 +1403,36 @@ test('A rejected hint can be retried on the same step without changing the repor
   await button(note, 'Close').tap();
   assert.equal(await button(clerk, 'DISP-53').getAttribute('aria-pressed'), 'true');
 });
+
+test('room code reveals a mid-case QR and a departing clerk frees their seat and clue', { timeout: 60_000 }, async t => {
+  const { tv, phones: [first] } = await openTable(t, 1);
+  const code = button(tv, /Join case .* by QR code/);
+  const link = tv.getByRole('link', { name: 'Open phone link' });
+  await code.hover();
+  await link.locator('svg').waitFor();
+  await tv.mouse.move(0, 0);
+  await link.waitFor({ state: 'hidden' });
+  await code.focus();
+  await link.waitFor();
+  await tv.keyboard.press('Escape');
+  await link.waitFor({ state: 'hidden' });
+  await code.click();
+  await tv.mouse.move(0, 0);
+  await link.waitFor();
+  const url = new URL(await link.getAttribute('href'));
+  const late = await tv.context().browser().newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  late.setDefaultTimeout(8000);
+  await late.goto(new URL(tv.url()).origin + url.pathname + url.search);
+  const name = late.getByLabel('Clerk Name');
+  await name.fill('Ruth');
+  await button(late, /^Sit down$/i).tap();
+  await take(late, 'gate');
+  await late.getByTitle('Rename, change case or adjust sound').tap();
+  await button(late, /Leave case/).tap();
+  await name.waitFor();
+  await take(first, 'gate');
+  await name.fill('Ruth');
+  await button(late, /^Sit down$/i).tap();
+  await take(late, 'wax');
+  await checkLayout(tv, [first, late]);
+});

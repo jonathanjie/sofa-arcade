@@ -219,30 +219,30 @@ async function checkLobbyAudio(tv, phone) {
   const music = button(dialog, 'Music score');
   const volume = dialog.getByRole('slider', { name: 'Audio volume' });
   const play = button(dialog, 'Play Ink by Lamplight');
-  const quiet = async () => {
-    await expectAudio(tv, { canPlayMusic: false });
-    await tv.waitForFunction(() => !window.hasOutput());
+  const lobby = async () => {
+    await expectAudio(tv, { trackTitle: 'Before the Watch', canPlayMusic: true, music: true });
+    await tv.waitForFunction(() => window.hasOutput());
   };
-  await expectAudio(tv, { canPlayMusic: false, music: true });
+  await lobby();
   await button(tv, /^Audio$/i).click();
   await dialog.waitFor();
   assert.equal(await button(dialog, /^Play /).count(), 6);
   assert.ok(await dialog.evaluate(d => d.scrollHeight <= d.clientHeight), 'The programme fits a 720p TV');
-  await expectAudio(tv, { canPlayMusic: false });
+  await lobby();
   await play.click();
   await expectAudio(tv, { trackTitle: 'Ink by Lamplight', unlocked: true, canPlayMusic: true });
   await tv.waitForFunction(() => window.hasOutput());
   await button(dialog, 'Play The Red Seal').click();
   await expectAudio(tv, { trackTitle: 'The Red Seal' });
   await button(dialog, 'Stop The Red Seal').click();
-  await quiet();
+  await lobby();
 
   await play.click();
   await music.click();
   assert.ok(await play.isDisabled());
   await expectAudio(tv, { music: false, effects: true });
   await music.click();
-  await quiet();
+  await lobby();
   const level = await volume.inputValue();
   await volume.press('Home');
   assert.ok(await play.isDisabled());
@@ -255,7 +255,7 @@ async function checkLobbyAudio(tv, phone) {
     if (exit === 'Close') await button(dialog, 'Close').click();
     else await tv.keyboard.press(exit);
     await dialog.waitFor({ state: 'hidden' });
-    await quiet();
+    await lobby();
     if (exit !== 'h') await button(tv, /^Audio$/i).click();
   }
   await tv.getByRole('dialog', { name: 'Host Controls' }).waitFor();

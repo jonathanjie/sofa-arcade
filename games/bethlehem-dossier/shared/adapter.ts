@@ -124,6 +124,7 @@ function normalizeAction(raw: Record<string, unknown>): Action {
       check(typeof raw.targetPlayerId === "string" && playerIds.includes(raw.targetPlayerId));
       return finish({ type, targetPlayerId: raw.targetPlayerId,
         ...(raw.targetJoinedAt !== undefined && { targetJoinedAt: integer(raw.targetJoinedAt, 0, Number.MAX_SAFE_INTEGER) }) });
+    case "LEAVE_CASE": return finish({ type });
     case "RENAME_PLAYER":
       return finish({ type, name: nameOf(raw.name) });
     case "CLAIM_TRAY":
@@ -294,6 +295,7 @@ function authorize(state: State, actor: string, action: Action): Command {
     return action;
   }
   check(hasPlayer(state, actor));
+  if (action.type === "LEAVE_CASE") return { type: "HOST_KICK_PLAYER", targetPlayerId: actor };
   check(hasHands(game, actor, action));
   if (action.type !== "RENAME_PLAYER") check(!game.paused && !game.storySlide);
   if (isDispatch(action) || action.type === "ROAD_PIN") {
@@ -367,6 +369,7 @@ function authorize(state: State, actor: string, action: Action): Command {
 
 function canRebaseAction(state: State, actor: string, action: Action) {
   if (action.matchId !== state.matchId || action.phaseId !== state.phaseId || !hasPlayer(state, actor)) return false;
+  if (action.type === "LEAVE_CASE") return true;
   if (state.game.table) {
     // Check the item and both hands on a draft. Only apply uses the authoritative clock.
     if (isTableAction(action)) {

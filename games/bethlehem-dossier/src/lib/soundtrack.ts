@@ -6,7 +6,7 @@ const scenes = {
   escape: "Escape", crossing: "Letters", dawn: "Discussion"
 };
 export type Movement = keyof typeof scenes;
-export type MusicCue = Movement | "silent";
+export type MusicCue = Movement | "lobby" | "silent";
 type Road = ReturnType<typeof roadStory>["road"];
 
 export type ArcadeAudio = {
@@ -454,6 +454,10 @@ function scoreFor(title: string, ...phrases: Bar[][]) {
 
 // Keep the question and answer together, then give the table a few
 // quieter phrases to read over before bringing back the wind solo.
+const lobbyScore = scoreFor("Before the Watch",
+  arrange(theme, "hush", .72), arrange(reply, "plucked", .66),
+  arrange(lamplight, "shore", .68), arrange(terraces, "hush", .70));
+
 const scores = {
   warroom: scoreFor("The Night Watch",
     arrange(theme, "song"), arrange(reply, "song", .93),
@@ -516,7 +520,7 @@ export function setCue(cue: MusicCue, pins = 0, road?: Road, released?: boolean)
   if (cue !== "ledgers" || !released) answerPending = false;
   else if (appealOpen) answerPending = musicAudible();
   appealOpen = cue === "ledgers" && released === false;
-  if (cue !== "silent") audio.setScore("bethlehem-dossier", cue === "crossing" && road ? crossings[road] : scores[cue]);
+  if (cue !== "silent") audio.setScore("bethlehem-dossier", cue === "lobby" ? lobbyScore : cue === "crossing" && road ? crossings[road] : scores[cue]);
   audio.setContext({ view: cue === "silent" ? "waiting" : "game" });
 }
 

@@ -140,6 +140,7 @@ export function connectCase(platform: Platform, route: Request, events: {
   let actor = "";
   let stop: (() => void) | undefined;
   let closed = false;
+  let leaving = false;
   function close() {
     closed = true;
     clearTimeout(timer);
@@ -159,6 +160,7 @@ export function connectCase(platform: Platform, route: Request, events: {
     const commands = platform.createRoomClient({
       code, token, playerId, groupGameId: GAME, initialRoom: room,
       onRoom(next) {
+        if (leaving && !next.state.game) return;
         // Presence can change between game revisions. Only the shared room
         // envelope is refreshed in that case. This projection is a private copy.
         for (const player of Object.values(next.state.game.players)) {
@@ -235,7 +237,7 @@ export function connectCase(platform: Platform, route: Request, events: {
         if (status.state === "error") {
           close();
           forgetSession(active);
-          events.onClose("This session ended. Check the case code and rejoin from the TV.");
+          events.onClose(leaving ? undefined : "This session ended. Check the case code and rejoin from the TV.");
         } else if (status.state !== "connecting") {
           if (playerId !== "host" && projection.game.table && (recovering || document.hidden)) return;
           events.onOffline(status.state !== "connected");
@@ -254,9 +256,17 @@ export function connectCase(platform: Platform, route: Request, events: {
         // Bind at the gesture, before an unrelated room update can advance
         // the queue. A late event must never edit a newly acquired tool.
         const { matchId, phaseId } = projection;
+        if (leaving) return;
+        leaving = action.type === "LEAVE_CASE";
         await client?.submit({ ...withHands(projection, actor, action), matchId, phaseId });
+        if (leaving && !closed) {
+          close();
+          forgetSession(route);
+          events.onClose();
+        }
       } catch (error) {
         if (closed) return;
+        leaving = false;
         if ((error as {code?: string}).code === "unconfirmed_action") {
           try { await client?.reconnect(); return; } catch { /* Keep the original message. */ }
         }

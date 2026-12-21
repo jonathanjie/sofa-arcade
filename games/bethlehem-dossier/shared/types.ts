@@ -142,6 +142,7 @@ export type ClientMessage =
   | DispatchAction
   | RoadAction
   | { type: "JOIN_ROOM"; playerId: string; name: string; role: "host" | "player" }
+  | { type: "LEAVE_CASE" }
   | { type: "RENAME_PLAYER"; playerId: string; name: string }
   | { type: "HOST_KICK_PLAYER"; targetPlayerId: string; targetJoinedAt?: number }
   | { type: "CLAIM_TRAY"; playerId: string; tray: TrayId }

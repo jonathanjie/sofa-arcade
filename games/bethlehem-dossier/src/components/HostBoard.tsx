@@ -43,8 +43,47 @@ function PhoneLink({ url }: { url: string }) {
   }, [url]);
   return (
     <a aria-label="Open phone link" href={url} target="_blank" rel="noopener" className="my-3 block max-w-full border border-[#0B1628]/25 bg-white p-1">
-      {svg ? <div className="w-[208px] max-w-full" dangerouslySetInnerHTML={{__html: svg}} /> : "Open phone link"}
+      {svg ? <div className="mx-auto w-[208px] max-w-full" dangerouslySetInnerHTML={{__html: svg}} /> : "Open phone link"}
     </a>
+  );
+}
+
+function JoinCode({ code, url }: { code: string; url: string }) {
+  const [open, setOpen] = useState<"preview" | "pinned" | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(null);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className="relative" onPointerEnter={e => {
+      if (e.pointerType === "mouse") setOpen(value => value ?? "preview");
+    }} onPointerLeave={() => setOpen(value => value === "preview" && !root.current?.matches(":focus-within") ? null : value)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(null); }}>
+      <button type="button" className="block text-right" aria-expanded={!!open}
+        aria-label={"Join case " + code + " by QR code"}
+        onFocus={() => setOpen(value => value ?? "preview")}
+        onClick={() => setOpen(value => value === "pinned" ? null : "pinned")}>
+        <span className="block font-serif text-sm italic text-[#E3C99B] underline underline-offset-2">Join case</span>
+        <span className="block font-mono text-xl font-bold tracking-[0.12em] text-[#F3E8CE]">{code}</span>
+      </button>
+      {open && <div className="desk-plate absolute left-1/2 top-full z-50 w-64 -translate-x-1/2 p-4 text-center text-[#F3E8CE]">
+        <p className="font-serif text-lg">Scan to take a seat</p>
+        <PhoneLink url={url} />
+        <p className="text-sm">Use the same Wi-Fi as the TV.</p>
+      </div>}
+    </div>
   );
 }
 
@@ -57,7 +96,7 @@ const WAX_TEXT: Record<string, string> = {
 const ENVELOPE_TILTS = ["-2deg", "1.3deg", "-0.7deg", "1.8deg", "-1.2deg"];
 
 function cueForPhase(phase: RoomState["phase"]): MusicCue {
-  if (phase === "LOBBY") return "silent";
+  if (phase === "LOBBY") return "lobby";
   if (phase === "ACT_2_DOSSIER") return "ledgers";
   if (phase === "TWIST_CIPHER") return "twist";
   if (phase === "ACT_3_ESCAPE_MAP") return "escape";
@@ -285,12 +324,12 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
         </div>
 
         <div className="relative flex flex-wrap items-center gap-3">
-          <div className="text-right">
+          {!lobby ? <JoinCode code={state.roomCode} url={joinUrl} /> : <div className="text-right">
             <div className="font-serif text-sm italic text-[#E3C99B]">Case</div>
             <div className="font-mono text-xl font-bold tracking-[0.12em] text-[#F3E8CE] tabular-nums">
               {state.roomCode}
             </div>
-          </div>
+          </div>}
 
           {state.phase !== "LOBBY" && (
             <div className="border-l border-[#D89B2B]/25 pl-5 text-right">

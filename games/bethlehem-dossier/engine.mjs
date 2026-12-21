@@ -2499,6 +2499,8 @@ function normalizeAction(raw) {
         targetPlayerId: raw.targetPlayerId,
         ...raw.targetJoinedAt !== void 0 && { targetJoinedAt: integer(raw.targetJoinedAt, 0, Number.MAX_SAFE_INTEGER) }
       });
+    case "LEAVE_CASE":
+      return finish({ type });
     case "RENAME_PLAYER":
       return finish({ type, name: nameOf(raw.name) });
     case "CLAIM_TRAY":
@@ -2668,6 +2670,7 @@ function authorize(state, actor, action) {
     return action;
   }
   check3(hasPlayer(state, actor));
+  if (action.type === "LEAVE_CASE") return { type: "HOST_KICK_PLAYER", targetPlayerId: actor };
   check3(hasHands(game, actor, action));
   if (action.type !== "RENAME_PLAYER") check3(!game.paused && !game.storySlide);
   if (isDispatch(action) || action.type === "ROAD_PIN") {
@@ -2737,6 +2740,7 @@ function authorize(state, actor, action) {
 }
 function canRebaseAction(state, actor, action) {
   if (action.matchId !== state.matchId || action.phaseId !== state.phaseId || !hasPlayer(state, actor)) return false;
+  if (action.type === "LEAVE_CASE") return true;
   if (state.game.table) {
     if (isTableAction(action)) {
       try {
