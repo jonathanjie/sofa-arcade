@@ -301,7 +301,15 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
   const pushed = await phone(answer.value.revision);
   assert.equal(pushed.phase, 'ACT_2_DOSSIER');
   assert.equal(pushed.act1PinnedBy, 'Ada & Grace');
-  const claim = await act('p2', answer.value, { type: 'CLAIM_TRAY', tray: 'B' });
+  assert.equal(pushed.storySlide.deckId, 'LEDGERS');
+  const duringStory = await submit(host, live, 'p2', solve);
+  assert.equal(duringStory.status, 200);
+  assert.equal(duringStory.value.revision, answer.value.revision);
+  assert.deepEqual(duringStory.value.feedback, answer.value.feedback);
+  const pages = await act('host', answer.value, hostCommand('STORY_DISMISS'));
+  assert.equal(pages.revision, answer.value.revision + 1);
+  assert.equal((await phone(pages.revision)).storySlide, null);
+  const claim = await act('p2', pages, { type: 'CLAIM_TRAY', tray: 'B' });
   const delayed = packet(claim, { type: 'RELEASE_TRAY', tray: 'B' });
 
   await close();
@@ -314,7 +322,7 @@ test('Dossier pushes shared progress and keeps retry feedback private across a r
   assert.equal(replay.status, 200);
   assert.equal(replay.value.revision, claim.revision);
   assert.equal(replay.value.state.game.trayOwners.B, 'p2');
-  assert.deepEqual(replay.value.feedback, answer.value.feedback);
+  assert.equal(replay.value.feedback, undefined, 'A report retry cannot repeat its feedback after the host closes the ledger story');
   const changed = await submit(resumed, live, 'p2', { ...solve, action: { ...solve.action, dispatchIds: ['DISP-14', 'DISP-41'] } });
   assert.equal(changed.value.code, 'action_id_reused');
   const reset = await submit(resumed, live, 'host', packet(replay.value, hostCommand('RESET_ROOM')));
@@ -341,7 +349,10 @@ async function openLedgers(t, databasePath) {
     desk.act('p1', packets, { type: 'SUBMIT_ACT1', slip: 'gate', dispatchIds: ['DISP-53', 'DISP-68'] }),
     desk.act('p2', packets, { type: 'SUBMIT_ACT1', slip: 'wax', dispatchIds: ['DISP-41', 'DISP-53'] }),
   ]);
-  const ledgers = reports.find(room => room.revision === packets.revision + 2);
+  const story = reports.find(room => room.revision === packets.revision + 2);
+  assert.equal(story.state.game.storySlide.deckId, 'LEDGERS');
+  const ledgers = await desk.act('host', story, hostCommand('STORY_DISMISS'));
+  assert.equal(ledgers.revision, packets.revision + 3);
   assert.equal(ledgers.state.game.phase, 'ACT_2_DOSSIER');
   assert.deepEqual(ledgers.state.game.reports, { gate: 'p1', wax: 'p2' });
   return { ...desk, ledgers };

@@ -238,6 +238,8 @@ async function openLedgers({ tv, phones }, restore = false) {
   if (wax === gate) await take(wax, 'wax');
   for (const id of ['DISP-41', 'DISP-53']) await button(wax, id).tap();
   await button(wax, 'File Wax Report').tap();
+  await tv.getByAltText('The Locked Room').waitFor();
+  await skip(tv);
   await tv.getByRole('heading', { name: 'The four ledgers' }).waitFor();
   for (const phone of phones) await item(phone, 'take', 'log').waitFor();
   if (restore && phones.length === 16) {
@@ -1447,8 +1449,11 @@ test('Story so far stays on one screen, remembers the watch, and keeps later sce
   const history = page => page.getByRole('dialog', { name: 'Story so far' });
   await button(tv, 'Story so far').click();
   const album = history(tv);
-  await album.getByAltText('The Chancery Desk').waitFor();
+  await album.getByAltText('Five Packets').waitFor();
+  await album.getByText('3 / 3', { exact: true }).waitFor();
   assert.ok(await button(album, 'Next').isDisabled());
+  await button(album, 'Previous').click();
+  await album.getByAltText('The Chancery Desk').waitFor();
   await button(album, 'Previous').click();
   await album.getByAltText('The Eastern Riders').waitFor();
   assert.ok(await button(album, 'Previous').isDisabled());
@@ -1459,6 +1464,9 @@ test('Story so far stays on one screen, remembers the watch, and keeps later sce
   await phone.getByTitle('Rename, change case or adjust sound').tap();
   await button(phone, 'Story so far').tap();
   const copy = history(phone);
+  await copy.getByAltText('Five Packets').waitFor();
+  await button(copy, 'Previous').tap();
+  await copy.getByAltText('The Chancery Desk').waitFor();
   await button(copy, 'Previous').tap();
   await copy.getByAltText('The Eastern Riders').waitFor();
   await button(copy, 'Close').tap();
@@ -1467,7 +1475,7 @@ test('Story so far stays on one screen, remembers the watch, and keeps later sce
   await take(phone, 'gate');
   await tv.reload();
   await button(tv, 'Story so far').click();
-  await album.getByAltText('The Chancery Desk').waitFor();
+  await album.getByAltText('Five Packets').waitFor();
   assert.ok(await button(album, 'Next').isDisabled());
 });
 
@@ -1490,12 +1498,12 @@ test('Story so far grows with the case without announcing the beacon or the endi
     await button(controls, 'Close').click();
     await skip(tv);
   };
-  await checkLast('The Chancery Desk', 2);
+  await checkLast('The Locked Room', 4);
   await advance();
-  await checkLast('A Stall in Zone S', 3);
+  await checkLast('A Stall in Zone S', 5);
   await advance();
-  await checkLast('Defection Before Sunrise', 5);
+  await checkLast('Defection Before Sunrise', 7);
   await advance();
   // Skipping the final task does not earn the beacon scene.
-  await checkLast('Crossing into Egypt', 7);
+  await checkLast('Crossing into Egypt', 9);
 });

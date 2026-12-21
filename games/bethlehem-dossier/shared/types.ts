@@ -21,6 +21,7 @@ export type RoomPhase =
 
 export type StoryDeckId =
   | "INTRO"
+  | "LEDGERS"
   | "ACT2_DISCOVERY"
   | "TWIST_REVEAL"
   | "MAGI_SAVED"

@@ -11,6 +11,7 @@ function historyFor(state: RoomState) {
   const decks: StoryDeckId[] = ["INTRO"];
   const end = state.phase === "DEBRIEF_HISTORICITY";
   const escape = end || state.phase === "ACT_3_ESCAPE_MAP";
+  if (state.phase !== "ACT_1_ONBOARDING") decks.push("LEDGERS");
   if (escape || state.phase === "TWIST_CIPHER") decks.push("ACT2_DISCOVERY");
   if (escape) decks.push("TWIST_REVEAL");
   if (escape && state.escapeState.magiRerouted) decks.push("MAGI_SAVED");

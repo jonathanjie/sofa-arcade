@@ -20,6 +20,20 @@ var STORY_DECKS = {
       location: "HEROD'S PALACE, JERUSALEM \xB7 4 BC",
       image: "/assets/bethlehem-dossier/comic-02-herods-desk.webp",
       caption: "Herod summons his junior clerks to verify the border dispatch, trace the census roll, and identify the child\u2019s household before the morning watch."
+    },
+    {
+      title: "Five Packets",
+      location: "THE CHANCERY \xB7 FIRST WATCH",
+      image: "/assets/bethlehem-dossier/comic-09-five-packets.webp",
+      caption: "\u201CI carried one letter,\u201D the courier says. Five packets fall from his bag. \u201CThe sentry wrote down what I paid. The keeper stamped the wax himself. Ask them both.\u201D"
+    }
+  ],
+  LEDGERS: [
+    {
+      title: "The Locked Room",
+      location: "THE WEST ARCHIVE \xB7 JERUSALEM",
+      image: "/assets/bethlehem-dossier/comic-10-locked-room.webp",
+      caption: "A little bronze key slips from the letter. Behind the cedar door, four ledgers lie tied shut. A fresh curl of brass glitters on the table. Above them, a brass wheel is still turning."
     }
   ],
   ACT2_DISCOVERY: [
@@ -1588,7 +1602,8 @@ function createInitialState(roomCode) {
   };
 }
 function getDeckForPhase(phase) {
-  if (phase === "ACT_1_ONBOARDING" || phase === "ACT_2_DOSSIER") return "INTRO";
+  if (phase === "ACT_1_ONBOARDING") return "INTRO";
+  if (phase === "ACT_2_DOSSIER") return "LEDGERS";
   if (phase === "TWIST_CIPHER") return "ACT2_DISCOVERY";
   if (phase === "ACT_3_ESCAPE_MAP") return "TWIST_REVEAL";
   if (phase === "DEBRIEF_HISTORICITY") return "ESCAPE_VICTORY";
@@ -1788,6 +1803,7 @@ function reduceRoomMessage(state, msg, now = Date.now()) {
         act1Solved: true,
         act1PinnedBy: signers.join(" & "),
         phase: "ACT_2_DOSSIER",
+        storySlide: { deckId: "LEDGERS", index: 0, resumePhase: "ACT_2_DOSSIER" },
         lastCaption: state.table ? `Both reports identify ${result.genuine}. Share a reading or open a ledger to investigate.` : `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
       },
       feedback: { ...feedback, message: `${result.genuine} matches both reports. The ledgers are open.` },

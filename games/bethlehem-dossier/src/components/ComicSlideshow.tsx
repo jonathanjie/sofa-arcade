@@ -77,29 +77,27 @@ export const ComicSlideshow: React.FC<Props> = ({ slideState, book, onPrev, onNe
           <div aria-live="polite" aria-atomic="true" className="flex flex-1 flex-col justify-center">
             <div key={current.image} className="anim-caption-rise">
               <div className="hidden lg:block"><ChapterMark /></div>
-              <p className="mt-1 text-center text-[13px] leading-tight font-semibold tracking-[0.08em] text-balance text-[#833028] lg:mt-3 xl:text-sm">
-                {current.location}
-              </p>
               <h2 className="mt-2 text-center text-[clamp(1.75rem,2.65vw,2.5rem)] leading-none font-bold text-balance">
                 {current.title}
               </h2>
               <p className="mx-auto mt-4 max-w-[48ch] text-[clamp(1.2rem,1.76vw,1.625rem)] leading-[1.28] text-pretty first-letter:float-left first-letter:mt-[0.07em] first-letter:mr-1 first-letter:text-[2.9em] first-letter:leading-[0.8] first-letter:font-bold first-letter:text-[#8C281F]">
                 {current.caption}
               </p>
+              <p className="mt-3 text-right text-sm italic text-[#833028]">{current.location}</p>
             </div>
           </div>
 
           <nav aria-label="Turn the page" className="mt-3">
-            <div className="flex items-center justify-center gap-3 text-base text-[#704425] italic">
+            {slides.length > 1 && <div className="flex items-center justify-center gap-3 text-base text-[#704425] italic">
               <span className="h-px flex-1 bg-[#906339]/50" />
               Plate {slideState.index + 1} of {slides.length}
               <span className="h-px flex-1 bg-[#906339]/50" />
-            </div>
+            </div>}
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 font-semibold">
-              <button type="button" onClick={onPrev} disabled={slideState.index === 0}
+              {slides.length > 1 && <button type="button" onClick={onPrev} disabled={slideState.index === 0}
                 className="min-h-11 text-lg enabled:hover:underline disabled:text-[#82735F]">
                 ← Previous
-              </button>
+              </button>}
               <button type="button" onClick={onDismiss}
                 className="min-h-11 min-w-11 text-lg font-normal text-[#603E2D] italic hover:underline">
                 Skip

@@ -33,6 +33,22 @@ export const STORY_DECKS: Record<StoryDeckId, StorySlide[]> = {
       image: "/assets/bethlehem-dossier/comic-02-herods-desk.webp",
       caption:
         "Herod summons his junior clerks to verify the border dispatch, trace the census roll, and identify the child’s household before the morning watch."
+    },
+    {
+      title: "Five Packets",
+      location: "THE CHANCERY · FIRST WATCH",
+      image: "/assets/bethlehem-dossier/comic-09-five-packets.webp",
+      caption:
+        "“I carried one letter,” the courier says. Five packets fall from his bag. “The sentry wrote down what I paid. The keeper stamped the wax himself. Ask them both.”"
+    }
+  ],
+  LEDGERS: [
+    {
+      title: "The Locked Room",
+      location: "THE WEST ARCHIVE · JERUSALEM",
+      image: "/assets/bethlehem-dossier/comic-10-locked-room.webp",
+      caption:
+        "A little bronze key slips from the letter. Behind the cedar door, four ledgers lie tied shut. A fresh curl of brass glitters on the table. Above them, a brass wheel is still turning."
     }
   ],
   ACT2_DISCOVERY: [

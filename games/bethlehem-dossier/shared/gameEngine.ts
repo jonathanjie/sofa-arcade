@@ -73,7 +73,8 @@ export function createInitialState(roomCode: string): RoomState {
 }
 
 function getDeckForPhase(phase: RoomPhase): StoryDeckId | null {
-  if (phase === "ACT_1_ONBOARDING" || phase === "ACT_2_DOSSIER") return "INTRO";
+  if (phase === "ACT_1_ONBOARDING") return "INTRO";
+  if (phase === "ACT_2_DOSSIER") return "LEDGERS";
   if (phase === "TWIST_CIPHER") return "ACT2_DISCOVERY";
   if (phase === "ACT_3_ESCAPE_MAP") return "TWIST_REVEAL";
   if (phase === "DEBRIEF_HISTORICITY") return "ESCAPE_VICTORY";
@@ -307,6 +308,7 @@ export function reduceRoomMessage(state: RoomState, msg: ClientMessage & { hands
         act1Solved: true,
         act1PinnedBy: signers.join(" & "),
         phase: "ACT_2_DOSSIER",
+        storySlide: { deckId: "LEDGERS", index: 0, resumePhase: "ACT_2_DOSSIER" },
         lastCaption: state.table ? `Both reports identify ${result.genuine}. Share a reading or open a ledger to investigate.` : `Both reports identify ${result.genuine}. Take a ledger or restore a lost record in the Archive.`
       },
       feedback: { ...feedback, message: `${result.genuine} matches both reports. The ledgers are open.` },

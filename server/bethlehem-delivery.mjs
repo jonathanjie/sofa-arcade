@@ -14,6 +14,8 @@ export const DOSSIER_ASSET_FILES = Object.freeze([
   'cover-560.webp',
   'comic-01-eastern-riders.webp',
   'comic-02-herods-desk.webp',
+  'comic-09-five-packets.webp',
+  'comic-10-locked-room.webp',
   'comic-03-kataluma-night.webp',
   'comic-04-twist-red-seal.webp',
   'comic-05-defection.webp',

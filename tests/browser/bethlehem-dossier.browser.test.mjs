@@ -368,6 +368,10 @@ async function startCase(t, [width, height], seats, watch = firstWatch) {
     await plate.waitFor();
     await button(tv, /Next Plate/i).click();
     await tv.getByAltText('The Chancery Desk').waitFor();
+    await button(tv, /Next Plate/i).click();
+    for (const page of [tv, ...phones]) await page.getByAltText('Five Packets').waitFor();
+    await tv.keyboard.press('ArrowLeft');
+    await tv.getByAltText('The Chancery Desk').waitFor();
     await tv.keyboard.press('ArrowLeft');
     await plate.waitFor();
 
@@ -395,6 +399,8 @@ async function startCase(t, [width, height], seats, watch = firstWatch) {
   await fileReport(phones[0], watch.gate, /file gate report/i);
   for (const page of [tv, ...phones]) await page.getByText(/gate report filed/i).first().waitFor();
   await fileReport(phones[1], watch.wax, /file wax report/i);
+  for (const page of [tv, ...phones]) await page.getByAltText('The Locked Room').waitFor();
+  await button(tv, /^Continue/i).click();
   await tv.getByRole('heading', { name: 'The four ledgers' }).waitFor();
   await Promise.all(phones.map(phone => button(phone, /take desk/i).waitFor()));
   async function leaveCase() {

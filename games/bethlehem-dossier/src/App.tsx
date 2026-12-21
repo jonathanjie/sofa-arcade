@@ -10,6 +10,7 @@ import { sfx } from "./lib/sfx";
 // same image at once. Only keep the next illustrations decoded for each act.
 const upcoming: Partial<Record<RoomPhase, StoryDeckId[]>> = {
   LOBBY: ["INTRO"],
+  ACT_1_ONBOARDING: ["LEDGERS"],
   ACT_2_DOSSIER: ["ACT2_DISCOVERY"],
   TWIST_CIPHER: ["TWIST_REVEAL"],
   ACT_3_ESCAPE_MAP: ["MAGI_SAVED", "ESCAPE_VICTORY"]

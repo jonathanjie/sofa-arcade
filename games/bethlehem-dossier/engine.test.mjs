@@ -39,6 +39,12 @@ function resume(state) {
   };
 }
 
+function dismissLedgers(t) {
+  assert.deepEqual(t.state.game.storySlide, { deckId: 'LEDGERS', index: 0, resumePhase: 'ACT_2_DOSSIER' });
+  t.host('STORY_DISMISS');
+  assert.equal(t.state.game.storySlide, null);
+}
+
 const dispatch = { type: 'SUBMIT_ACT1', slip: 'gate', dispatchIds: ['DISP-53', 'DISP-68'] };
 const wax = { type: 'SUBMIT_ACT1', slip: 'wax', dispatchIds: ['DISP-41', 'DISP-53'] };
 function turnDials(t, steps) {
@@ -130,6 +136,7 @@ test('Dossier rematches rotate the two reports, cipher and patrols together, the
     t.send('p1', { ...dispatch, dispatchIds: gate[0] });
     const result = t.send('p2', { ...wax, dispatchIds: seal[0] });
     assert.ok(result.message.includes(expected.genuine));
+    dismissLedgers(t);
 
     t.host('COURIER_BURST_IN');
     for (const [tray, [code]] of Object.entries(expected.ledgers)) {
@@ -166,6 +173,7 @@ function openMap(t) {
   t.open();
   t.send('p1', { ...dispatch, dispatchIds: gate });
   t.send('p2', { ...wax, dispatchIds: seal });
+  dismissLedgers(t);
   t.host('COURIER_BURST_IN');
   t.host('STORY_DISMISS');
   t.host('ADVANCE_PHASE');
@@ -260,6 +268,8 @@ function fileReports(t, rota) {
   assert.equal(t.send('p2', seal).ok, true);
   assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
   assert.equal(t.state.game.act1PinnedBy, 'Clerk p1 & Clerk p2');
+  assert.throws(() => t.send('p1', claim('A')), { code: 'invalid_action' });
+  dismissLedgers(t);
 }
 
 function solveDesks(t, expected) {
@@ -380,7 +390,11 @@ for (const [watch, rota] of rotas.entries()) {
     assert.equal(t.state.game.storySlide.deckId, 'INTRO');
     t.host('STORY_NEXT');
     assert.equal(t.state.game.storySlide.index, 1);
+    t.host('STORY_NEXT');
+    assert.equal(t.state.game.storySlide.deckId, 'INTRO');
+    assert.equal(t.state.game.storySlide.index, 2);
     t.host('STORY_PREV');
+    assert.equal(t.state.game.storySlide.index, 1);
     t.host('STORY_DISMISS');
     assert.equal(t.state.game.escapeState.watch, watch);
     fileReports(t, rota);
@@ -427,6 +441,7 @@ test('Dossier binds host controls and seats to the authenticated actor, with pha
   assert.throws(() => t.host('TOGGLE_FOG'));
   t.send('p1', dispatch);
   t.send('p2', wax);
+  dismissLedgers(t);
   t.host('COURIER_BURST_IN');
   assert.equal(Object.keys(t.state.game.pinnedFindings).length, 4);
   assert.equal(t.state.game.phase, 'TWIST_CIPHER');
@@ -449,6 +464,7 @@ test('Dossier counts active time through overtime and timer adjustments for solv
 
     t.send('p1', dispatch);
     t.send('p2', wax);
+    dismissLedgers(t);
     t.host('COURIER_BURST_IN');
     t.host('STORY_DISMISS');
     t.host('ADVANCE_PHASE');
@@ -481,6 +497,7 @@ test('Dossier charges each hint tier once per ledger across clerks and clears it
   t.open();
   t.send('p1', dispatch);
   t.send('p2', wax);
+  dismissLedgers(t);
   for (const [stage, tier] of [['TRAY_C', 1], ['TRAY_C', 2], ['TRAY_C', 3], ['TRAY_A', 1]]) {
     const hint = { type: 'LOG_HINT_USED', stage, tier };
     t.send('p1', hint);
@@ -522,11 +539,24 @@ test('Renumbering seats cannot give both reports to a single signer while a part
   }
 });
 
+test('Skipping the dispatches and replaying the ledger story both show one plate', () => {
+  const t = table();
+  t.open();
+  t.host('ADVANCE_PHASE');
+  dismissLedgers(t);
+  t.host('REPLAY_STORY');
+  assert.equal(t.state.game.storySlide.deckId, 'LEDGERS');
+  t.host('STORY_NEXT');
+  assert.equal(t.state.game.storySlide, null);
+  assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
+});
+
 test('Five fast astrolabe taps accumulate, and a logged reading stays fixed for all clerks', () => {
   const t = table();
   t.open();
   t.send('p1', dispatch);
   t.send('p2', wax);
+  dismissLedgers(t);
   t.send('p2', claim('B'));
   const clockwise = t.command({ type: 'STEP_ASTROLABE', step: 1 });
   assert.throws(() => t.send('p1', clockwise));
@@ -547,6 +577,7 @@ test('Dossier takeovers, independent claims and seat removal keep the clue split
   t.open();
   t.send('p1', dispatch);
   t.send('p2', wax);
+  dismissLedgers(t);
   const a = t.command(claim('A')), b = t.command(claim('B'));
   t.send('p1', a);
   assert.equal(engine.canRebaseAction(t.state, 'p2', a), false);
@@ -639,6 +670,7 @@ test('Shared table lets a single phone investigate all three watches, read the a
       assert.equal(actWith({ type: 'SUBMIT_ACT1', slip, dispatchIds: expected[slip] }, slip).ok, true);
     }
     assert.equal(t.state.game.phase, 'ACT_2_DOSSIER');
+    dismissLedgers(t);
     assert.throws(() => t.send('p1', claim('B')));
     for (const slip of ['survey', 'tariff', 'hours', 'witness']) {
       take(slip, 'clue');
@@ -805,6 +837,7 @@ test('All three casebooks can be completed from the private worked answers throu
       assert.deepEqual(dispatchIds, expected[slip]);
       assert.ok(t.send(actor, { type: 'SUBMIT_ACT1', slip, dispatchIds }).ok);
     }
+    dismissLedgers(t);
     const shelter = rescue('SHELTER').match(/Palm|Reed|Jar|Dove/g).map(name => name[0]).join('');
     assert.ok(t.send('p1', restore('shelter', shelter)).ok);
     const cache = [...rescue('CACHE').matchAll(/(\d) & (\d)/g)].map(m => m[1] + m[2]).join('');
@@ -868,6 +901,7 @@ test('The visible evidence leaves one solution per ledger and Archive case on ea
       assert.ok(t.send(slip === 'gate' ? 'p1' : 'p2', { type: 'SUBMIT_ACT1', slip, dispatchIds: matches.map(p => p.id) }).ok);
     }
 
+    dismissLedgers(t);
     const { rate, survey, census, gates, chests } = forSeat('p1');
     const { A, B, C, D } = expected.ledgers;
     const families = census.filter(c => c.origin === 'Nazareth' && c.trade === 'Carpenter');

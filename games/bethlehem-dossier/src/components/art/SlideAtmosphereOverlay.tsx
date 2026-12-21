@@ -176,6 +176,13 @@ export const SlideAtmosphereOverlay: React.FC<Props> = ({ imagePath }) => {
         </linearGradient>
       </defs>
 
+      {slide === 9 && <Glow x={890} y={145} rx={96} gradient="sa-gold" motion="anim-torch" />}
+      {slide === 10 && <>
+        <StarRays x={210} y={147} size={42} />
+        <Glow x={757} y={400} rx={132} gradient="sa-gold" />
+        <Glow x={757} y={400} rx={42} gradient="sa-cream" motion="anim-torch" />
+      </>}
+
       {/* 01 · Eastern riders: guiding star rays, gate torches, warm archway */}
       {slide === 1 && (
         <>

@@ -291,7 +291,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
             </div>
           ) : (
             <span className="clerk-act font-serif text-lg italic text-[#E3D3B1]">
-              {arrival ? "First light" : activeSlide ? "From the archive" : state.phase === "ACT_1_ONBOARDING" ? "The dispatches"
+              {arrival ? "First light" : activeSlide ? "" : state.phase === "ACT_1_ONBOARDING" ? "The dispatches"
                 : state.phase === "DEBRIEF_HISTORICITY" ? "Story & history" : "The Bethlehem Dossier"}
             </span>
           )}
@@ -334,9 +334,6 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
           !state.table && <SealedLetter crossing={crossing} state={state} seat={seat} name={displayName} open={openLetter} />
         ) : activeSlide ? (
           <div className="clerk-briefing space-y-3 text-center">
-            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#D89B2B]">
-              Shared briefing
-            </div>
             <SlidePreview
               key={activeSlide.image}
               src={activeSlide.image}
@@ -346,13 +343,8 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
             <h2 className="font-serif text-2xl font-bold text-[#F3E8CE]">
               {activeSlide.title}
             </h2>
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D89B2B]">
-              {activeSlide.location}
-            </p>
             <p className="font-serif text-lg leading-snug text-[#DFCFAF]">{activeSlide.caption}</p>
-            <p className="font-serif text-xs italic text-[#DFCFAF]/65">
-              The host turns the page.
-            </p>
+            <p className="font-serif text-sm italic text-[#E3C99B]">{activeSlide.location}</p>
           </div>
         ) : null}
         {state.phase === "LOBBY" && <ClerkLobby state={state} playerId={playerId} />}
