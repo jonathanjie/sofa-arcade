@@ -1,3 +1,4 @@
+import { StoryBook } from "./StoryBook";
 import React, { Activity, useEffect, useState } from "react";
 import type { RoomState, RecordId, TrayId } from "../../shared/types";
 import { Notebook } from "./trays/Notebook";
@@ -260,6 +261,7 @@ export const MobilePlay: React.FC<Props> = ({ state, playerId, send, failure }) 
                       disabled={!volume} onClick={() => sfx.play("stamp")}>Test sound</button>
                   </div>
                 )}
+                {!activeSlide && state.phase !== "LOBBY" && <StoryBook key={state.phase} state={state} />}
                 <button type="button" className="block min-h-11 text-left text-[#F1BD6D]"
                   onClick={() => {
                     setProfileOpen(false);

@@ -395,7 +395,7 @@ async function startCase(t, [width, height], seats, watch = firstWatch) {
   await fileReport(phones[0], watch.gate, /file gate report/i);
   for (const page of [tv, ...phones]) await page.getByText(/gate report filed/i).first().waitFor();
   await fileReport(phones[1], watch.wax, /file wax report/i);
-  await tv.getByText('Astrolabe Offset', { exact: true }).waitFor();
+  await tv.getByRole('heading', { name: 'The four ledgers' }).waitFor();
   await Promise.all(phones.map(phone => button(phone, /take desk/i).waitFor()));
   async function leaveCase() {
     assert.equal(writes.filter(path => path === '/api/rooms').length, 1);
@@ -542,7 +542,7 @@ test('Bethlehem Dossier shares one TV case with two phones from the shelf throug
   await button(grace, /take desk/i).tap();
   await ada.getByText(/with Grace \(reading\)/i).waitFor();
   await Promise.all([tv.reload(), grace.reload()]);
-  await tv.getByText('Astrolabe Offset', { exact: true }).waitFor();
+  await tv.getByRole('heading', { name: 'The four ledgers' }).waitFor();
   await expectAudio(tv, { trackTitle: 'Ink by Lamplight', unlocked: false });
   await button(tv, 'Enable audio').click();
   const sound = tv.getByRole('dialog', { name: 'Chamber Acoustics' });

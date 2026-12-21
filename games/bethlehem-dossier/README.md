@@ -33,7 +33,7 @@ In classic mode, choose a ledger by its letter and tap **Take desk** to operate 
 
 ## Listen on the TV
 
-In the lobby, open **Audio** to [try the six movements](docs/music.jpg) of *Thread of Light*. Select a title to hear it, then try another while it plays. Close the panel to stop. During play the panel identifies the current piece and lets you adjust music, effects and volume. After a reload, choose **Enable audio** to let the browser play sound again.
+Click or press a key in the TV lobby to start *Before the Watch*. Open **Audio** to [try the six movements](docs/music.jpg) of *Thread of Light*. Select a title to hear it, then try another while it plays. Close the panel to return to the lobby music. During play the panel identifies the current piece and lets you adjust music, effects and volume. After a reload, choose **Enable audio** to let the browser play sound again.
 
 The ledger music grows as the table files findings. At the crossing, listen for the sound of the road you took. On a phone, tap your name to turn on **Desk effects**, set the volume and test the stamp. Phones start quiet.
 

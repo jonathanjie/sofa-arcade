@@ -99,7 +99,7 @@ In The Linen Thread, turn the cipher’s first drum three places up and back. Ch
 
 The TV plays *Thread of Light* through Sofa Arcade’s shared Web Audio engine. Its 280 bars share a 6/8 pulse at 54 dotted-quarter beats per minute. Played once each, the six pieces last about 10 minutes 22 seconds before the last note dies away. In play each piece loops until the table moves on.
 
-Open [Audio in the lobby](music.jpg) and try a few tracks. They switch on a downbeat. Stopping, muting, taking the volume to zero, closing the panel or pressing **H** should end the preview. Listen to at least five bars of the first piece before starting a case. Check that the opening starts at the first bar.
+Click the TV lobby and listen for *Before the Watch*. Open [Audio in the lobby](music.jpg) and try a few tracks. They switch on a downbeat. Stopping, muting, taking the volume to zero, closing the panel or pressing **H** should end the preview. When sound is enabled, closing the panel brings back the lobby theme. Listen to at least five bars of the first piece before starting a case. Check that the opening starts at the first bar.
 
 | Cue | Listen for |
 | --- | --- |

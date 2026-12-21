@@ -1,3 +1,4 @@
+import { StoryBook } from "./StoryBook";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HostAction, RoomState, TrayId } from "../../shared/types";
 import { assignedSlip, HISTORICITY_CARDS } from "../../shared/puzzleData";
@@ -354,6 +355,7 @@ export const HostBoard: React.FC<Props> = ({ state, send, joinOrigin, pinToast }
           )}
 
           <div className="tv-tools flex items-center gap-3 border-l border-[#D89B2B]/25 pl-4">
+            {!lobby && !state.storySlide && <StoryBook key={state.phase} state={state} />}
             <a href="/#party" aria-label="Back to Sofa Arcade" className="py-2 pr-1 font-serif text-base italic text-[#E6C594]">← Arcade</a>
             <button
               type="button"

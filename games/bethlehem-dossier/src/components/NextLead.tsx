@@ -72,14 +72,15 @@ export function NextLead({ state, playerId, send, openArchive }: {
     else if (lead.target === "shelter" || lead.target === "cache") openArchive(lead.target === "cache");
     else show(lead.target);
   };
-  const label = "item" in lead ? TABLE_ITEMS[lead.item].title : lead.title;
-  const question = !guided(state) && "item" in lead ? (TABLE_ITEMS[lead.item].slot === "clue" ? "Available on the table" : "Free at the bench")
+  const label = "item" in lead ? TABLE_ITEMS[lead.item].title : !guided(state) && lead.target === "shelter" ? "The spare key"
+    : !guided(state) && lead.target === "cache" ? "The bread cache" : lead.title;
+  const question = !guided(state) ? null
     : "item" in lead && lead.item === "manifest" && state.pinnedFindings.D
     ? "Which weighings can you pin for the porters?" : lead.question;
   return (
     <aside className="table-lead" aria-label="A lead to follow">
       <button key={label} type="button" onClick={choose} data-follow={"item" in lead ? lead.item : lead.target}>
-        <strong>{"item" in lead ? "Take" : "Open"} {label} →</strong><span>{question}</span>
+        <strong>{"item" in lead ? "Take" : "Open"} {label} →</strong>{question && <span>{question}</span>}
       </button>
       {open.length > 1 && <button type="button" onClick={() => setOffset(leads.indexOf(open[1]) + leads.length - seat)}>
         Another lead

@@ -37,7 +37,7 @@ const questions = {
 function LooseSlips({ state }: { state: RoomState }) {
   return (
     <section className="ledger-references" aria-label="Loose slips">
-      <h3>Loose slips</h3>
+      {guided(state) && <h3>Loose slips</h3>}
       {(["survey", "tariff", "hours", "witness"] as const).map(id => {
         const holder = holderName(state, id);
         const shared = state.tableWork?.notes[id];
@@ -45,7 +45,7 @@ function LooseSlips({ state }: { state: RoomState }) {
           <div key={id}>
             <strong>{TABLE_ITEMS[id].title}</strong>
             {shared && <span title={`Shared by ${shared.by}`}>✓<span className="sr-only"> Shared</span></span>}
-            <bdi title={holder}>{holder ?? "Free"}</bdi>
+            <bdi title={holder}>{holder ?? (guided(state) ? "Free" : "")}</bdi>
           </div>
         );
       })}
@@ -57,7 +57,7 @@ function TableLeaf({ state, justPinned, tools }: Props & { tools?: boolean }) {
   // Keep the same row order as the index on the phones.
   const rows: TrayId[] = tools && !guided(state) ? TOOL_ORDER : ["A", "B", "C", "D"];
   return (
-    <section className="ledger-leaf" aria-label={tools ? "Tools" : "Clues"}>
+    <section className={tools && !guided(state) ? "ledger-leaf ledger-instruments" : "ledger-leaf"} aria-label={tools ? "Tools" : "Clues"}>
       {rows.map(tray => {
         const id = PAIRS[tray][tools ? 1 : 0];
         const holder = holderName(state, id);
@@ -71,9 +71,9 @@ function TableLeaf({ state, justPinned, tools }: Props & { tools?: boolean }) {
               <h3>{TABLE_ITEMS[id].title}</h3>
               {!tools && (pin
                 ? <p className="truncate" title={pin.label}><strong>{pin.code}</strong> · <bdi>{pin.pinnedBy}</bdi></p>
-                : <p className="italic">{questions[tray]}</p>)}
+                : guided(state) && <p className="italic">{questions[tray]}</p>)}
             </div>
-            <bdi className="ledger-holder" title={holder}>{holder ?? "Free"}</bdi>
+            <bdi className="ledger-holder" title={holder}>{holder ?? (guided(state) ? "Free" : "")}</bdi>
           </article>
         );
       })}
@@ -97,6 +97,7 @@ function AppealMargin({ work, justCleared, showLinks }: { work: TableWork; justC
   const rule = notes.customs;
   // Show the two most recent public slips in posting order, never a hint
   // about a matching pair. Freeze the evidence cited in the accepted appeal.
+  if (!showLinks && !appeal && !rule && !Object.keys(weighings).length) return null;
   const pair = appeal ? [weighings[appeal.release], weighings[appeal.detain]]
     : Object.values(weighings).slice(-2);
   return (
@@ -112,8 +113,8 @@ function AppealMargin({ work, justCleared, showLinks }: { work: TableWork; justC
         </div>
       ) : (
         <div>
-          <h3>The Porter’s Appeal <em>Optional</em></h3>
-          <p>“Our empty chests weighed the same. Can you clear one of us?”</p>
+          <h3>The Porter’s Appeal {showLinks && <em>Optional</em>}</h3>
+          <p>“Our empty chests balanced perfectly. Why am I the one in irons?”</p>
         </div>
       )}
       {rule ? (
@@ -121,11 +122,11 @@ function AppealMargin({ work, justCleared, showLinks }: { work: TableWork; justC
           <h4>Customs rule <bdi title={rule.by}>{rule.by}</bdi></h4>
           <p>{rule.text}</p>
         </div>
-      ) : <p className="ledger-blank">{showLinks ? "Pin the customs passage from the gate log." : "Customs rule missing"}</p>}
+      ) : showLinks ? <p className="ledger-blank">Pin the customs passage from the gate log.</p> : <div />}
       {pair.length ? <>
         <Receipt slip={pair[0]} />
-        <Receipt slip={pair[1]} />
-      </> : <p className="ledger-blank ledger-await">{showLinks ? "Share two weighings from the manifest." : "Two signed weighings needed."}<br />Anyone can make the case on a phone.</p>}
+        {(showLinks || pair[1]) && <Receipt slip={pair[1]} />}
+      </> : showLinks && <p className="ledger-blank ledger-await">Share two weighings from the manifest.<br />Anyone can make the case on a phone.</p>}
     </section>
   );
 }
@@ -152,7 +153,7 @@ function Entry({ tray, state, justPinned }: Props & { tray: TrayId }) {
         ) : (
           <>
             <p className="ledger-hand">{holder ? `With ${holder.name}` : "Open"}</p>
-            <p>{guided(state) ? entries[tray].cue : questions[tray]}</p>
+            {guided(state) && <p>{entries[tray].cue}</p>}
           </>
         )}
       </div>
@@ -171,14 +172,14 @@ export function LedgerBoard({ state, justPinned, justCleared }: Props) {
       <div className="ledger-heading">
         <div>
           <h2>The four ledgers</h2>
-          <p>{state.table ? `${sealed} of 4 sealed. Share a reading or file it.` : sealed
+          {!guided(state) ? <p>“By dawn I want the name of the house that took them in.” — Herod</p> : <p>{state.table ? `${sealed} of 4 sealed. Share a reading or file it.` : sealed
             ? `${sealed} of 4 sealed. Read your clues aloud before you change desks.`
-            : "Take a desk on your phone. Read your clues aloud."}</p>
+            : "Take a desk on your phone. Read your clues aloud."}</p>}
         </div>
-        <div className="ledger-archive" aria-live="polite">
+        {(guided(state) || records.length > 0) && <div className="ledger-archive" aria-live="polite">
           <strong>Archive · {records.length}/2</strong>
           <p>{records.length ? records.join(" · ") : "Optional records on any phone"}</p>
-        </div>
+        </div>}
       </div>
       {state.table && <LooseSlips state={state} />}
       <div className="ledger-binding">
@@ -186,12 +187,14 @@ export function LedgerBoard({ state, justPinned, justCleared }: Props) {
           {state.table ? <TableLeaf state={state} justPinned={justPinned} />
             : <Entry tray="A" state={state} justPinned={justPinned} />}
           <div className="ledger-hinge">
+            {(guided(state) || state.astrolabeRotationDeg !== 0 || sighting !== null || state.table?.items.astrolabe.owner) && <>
             <BrassAstrolabe offset={state.astrolabeRotationDeg} sighting={sighting} />
             <div className="ledger-engraving">
-              <p>Astrolabe Offset</p>
+              {guided(state) && <p>Astrolabe Offset</p>}
               <strong>{state.astrolabeRotationDeg}°</strong>
               {sighting !== null && <p className="ledger-sighting">Sighting: {sighting}°</p>}
             </div>
+            </>}
           </div>
           {state.table ? <TableLeaf state={state} tools /> : <>
             <Entry tray="B" state={state} justPinned={justPinned} />
@@ -246,6 +249,7 @@ const styles = `
   line-height: 1.15;
   text-shadow: 0 1px 4px #070e1a;
 }
+@container (min-width: 881px) { .ledger-references:not(:has(h3)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .ledger-references h3 { margin-right: .9cqw; color: var(--gilt); font-style: italic; }
 .ledger-references > div {
   display: flex;
@@ -487,6 +491,23 @@ const styles = `
   .shared-ledger .ledger-pages { min-height: min(31cqw, 43vh); }
   .shared-ledger .ledger-line .ledger-figure { flex-basis: 15%; }
   .shared-ledger .ledger-dial { width: 98%; }
+}
+@container (min-width: 881px) {
+  .ledger-instruments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, 1fr);
+  }
+  .ledger-instruments .ledger-line {
+    flex-direction: column;
+    justify-content: center;
+    border: 0;
+    gap: .25cqw;
+    text-align: center;
+  }
+  .ledger-instruments .ledger-line .ledger-figure { width: 5cqw; flex: none; }
+  .ledger-instruments .ledger-line .flex-1 { flex: none; }
+  .ledger-instruments .ledger-holder { max-width: 95%; font-size: .9em; }
+  .ledger-instruments .ledger-holder:empty { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ledger-seal.fresh { animation: ledger-press .45s cubic-bezier(.28,.85,.24,1.19) both; }

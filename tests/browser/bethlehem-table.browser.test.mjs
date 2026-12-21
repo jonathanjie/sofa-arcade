@@ -238,7 +238,7 @@ async function openLedgers({ tv, phones }, restore = false) {
   if (wax === gate) await take(wax, 'wax');
   for (const id of ['DISP-41', 'DISP-53']) await button(wax, id).tap();
   await button(wax, 'File Wax Report').tap();
-  await tv.getByText('Astrolabe Offset', { exact: true }).waitFor();
+  await tv.getByRole('heading', { name: 'The four ledgers' }).waitFor();
   for (const phone of phones) await item(phone, 'take', 'log').waitFor();
   if (restore && phones.length === 16) {
     const invitations = await Promise.all(phones.map(phone => phone.locator('[data-follow]').innerText()));
@@ -1228,6 +1228,7 @@ test('Escape Room hints are private, deliberate and follow a live hand without d
   await recall(tv, 'Gate watch');
   await note.waitFor({ state: 'detached' });
   await openLedgers(room);
+  assert.doesNotMatch(await tv.locator(".chancery-ledger").innerText(), /Which household|Share a reading|Astrolabe Offset|Two signed weighings|Optional records/);
   await clerk.locator('[data-notice]').waitFor({ state: 'hidden' });
   await clerk.setViewportSize({ width: 320, height: 488 });
   await fitsPhone(clerk, 'escape shelves');
@@ -1435,4 +1436,66 @@ test('room code reveals a mid-case QR and a departing clerk frees their seat and
   await button(late, /^Sit down$/i).tap();
   await take(late, 'wax');
   await checkLayout(tv, [first, late]);
+});
+
+test('Story so far stays on one screen, remembers the watch, and keeps later scenes sealed', { timeout: 60_000 }, async t => {
+  const { tv, phones: [phone] } = await openTable(t, 1);
+  const writes = [];
+  for (const page of [tv, phone]) {
+    page.on('request', r => { if (r.url().endsWith('/action')) writes.push(r.method()); });
+  }
+  const history = page => page.getByRole('dialog', { name: 'Story so far' });
+  await button(tv, 'Story so far').click();
+  const album = history(tv);
+  await album.getByAltText('The Chancery Desk').waitFor();
+  assert.ok(await button(album, 'Next').isDisabled());
+  await button(album, 'Previous').click();
+  await album.getByAltText('The Eastern Riders').waitFor();
+  assert.ok(await button(album, 'Previous').isDisabled());
+  await tv.keyboard.press('ArrowRight');
+  await album.getByAltText('The Chancery Desk').waitFor();
+  await tv.keyboard.press('Escape');
+  await album.waitFor({ state: 'hidden' });
+  await phone.getByTitle('Rename, change case or adjust sound').tap();
+  await button(phone, 'Story so far').tap();
+  const copy = history(phone);
+  await button(copy, 'Previous').tap();
+  await copy.getByAltText('The Eastern Riders').waitFor();
+  await button(copy, 'Close').tap();
+  await button(phone, 'Close').tap();
+  assert.deepEqual(writes, []);
+  await take(phone, 'gate');
+  await tv.reload();
+  await button(tv, 'Story so far').click();
+  await album.getByAltText('The Chancery Desk').waitFor();
+  assert.ok(await button(album, 'Next').isDisabled());
+});
+
+test('Story so far grows with the case without announcing the beacon or the ending early', { timeout: 60_000 }, async t => {
+  const room = await openTable(t, 1);
+  const { tv } = room;
+  await openLedgers(room);
+  const album = tv.getByRole('dialog', { name: 'Story so far' });
+  const checkLast = async (title, count) => {
+    await button(tv, 'Story so far').click();
+    await album.getByAltText(title, { exact: true }).waitFor();
+    await album.getByText(count + ' / ' + count, { exact: true }).waitFor();
+    assert.ok(await button(album, 'Next').isDisabled());
+    await button(album, 'Close').click();
+  };
+  const advance = async () => {
+    await tv.keyboard.press('h');
+    const controls = tv.getByRole('dialog', { name: 'Host Controls' });
+    await button(controls, /Skip this chapter/).click();
+    await button(controls, 'Close').click();
+    await skip(tv);
+  };
+  await checkLast('The Chancery Desk', 2);
+  await advance();
+  await checkLast('A Stall in Zone S', 3);
+  await advance();
+  await checkLast('Defection Before Sunrise', 5);
+  await advance();
+  // Skipping the final task does not earn the beacon scene.
+  await checkLast('Crossing into Egypt', 7);
 });

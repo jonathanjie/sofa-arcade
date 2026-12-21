@@ -212,8 +212,8 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
               : <span className="object-art"><ItemArt id={id} /></span>}
             <span className="object-name">
               <strong>{title}</strong>
-              {opening && <span>{!guidedMode ? (id === "gate" ? "The sentry’s record" : "The envoy’s seal") : id === "gate" ? "Gate, hour & weight" : "Colour & impression"}</span>}
-              {references && ledgers && slips.some(note => note === id) &&
+              {opening && guidedMode && <span>{id === "gate" ? "Gate, hour & weight" : "Colour & impression"}</span>}
+              {guidedMode && references && ledgers && slips.some(note => note === id) &&
                 <span>{slipTasks[id as keyof typeof slipTasks]}</span>}
               <em>{verb}{!mine && owner && !asked && <> {by}</>}{saved && " · Pinned"}{!owner && " →"}</em>
             </span>
@@ -286,23 +286,28 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
                 ))}
               </div>
             )}
-            {!suggest && !pending.length && <p className="table-guide">{held.length
+            {guidedMode && !suggest && !pending.length && <p className="table-guide">{held.length
               ? "Swap returns the item in that hand."
               : multiple ? "Take a ledger to file a finding, a tool to share a reading, or both."
-              : guidedMode ? "Take a ledger, then its tool. Open Loose slips for clues." : "One page, one tool. Swap them as you investigate."}</p>}
+              : "Take a ledger, then its tool. Open Loose slips for clues."}</p>}
           </>
         ) : (
           <>
-            <p className="table-guide">{opening ? guidedMode ? "Take a slip. Find the two packets that match it on the TV or in Packets."
-              : "Take a slip and file a report. The packets are here and on the TV."
-              : cipher ? "Take a ring to turn it. Check the roads while others work the press."
-              : "Choose a job. Check the case file for evidence."}</p>
+            {guidedMode ? (
+              <p className="table-guide">{opening ? "Take a slip. Find the two packets that match it on the TV or in Packets."
+                : cipher ? "Take a ring to turn it. Check the roads while others work the press."
+                : "Choose a job. Check the case file for evidence."}</p>
+            ) : state.guidance === "ESCAPE_ROOM" && (
+              <p className="table-guide italic">{opening ? "The riders swear they sent just one packet."
+                : cipher ? "Ink from the ledgers still clings to the brass."
+                : "At sunrise, Malchus marches on Bethlehem."}</p>
+            )}
             <div className={cipher ? "pick-rings" : "pick-stack mission-stack"}>
               {ids.map(id => <div key={id} className="folio-sheet">{entry(id)}</div>)}
             </div>
             {opening && <DispatchDesk {...desk} feedback={failure?.source?.startsWith("DISPATCH_") ? failure.message : undefined} />}
             {opening && (state.reports?.gate || state.reports?.wax) &&
-              <p className="report-done" role="status">{state.reports.gate ? "Gate" : "Wax"} report filed. Check the other slip.</p>}
+              <p className="report-done" role="status">{state.reports.gate ? "Gate" : "Wax"} report filed.{guidedMode && " Check the other slip."}</p>}
             {showRoads && <button type="button" className="desk-door" onClick={() => open("leads")}>
               <DeskMark name="road" />{cipher ? "The night post" : "The Last Dispatches"} <span>Explore →</span>
             </button>}
@@ -333,14 +338,19 @@ function TablePlay({ state, table, playerId, send, guidedMode = true, view, open
         {children}
         {comparing && !active && (
           <button type="button" className="desk-door" onClick={() => open("table")}>
-            <DeskMark name="table" /> Take a slip to seal packets <span>Table →</span>
+            <DeskMark name="table" />{guidedMode && " Take a slip to seal packets"}<span>Table →</span>
           </button>
         )}
       </section>
       <section className="tray-screen inquiry-screen" aria-label="Other investigations" hidden={screen !== "leads" || !showLeads}>
         <h2 className="desk-heading">{ledgers ? "Open leads" : "The couriers"}</h2>
-        <p className="table-guide">{ledgers ? "Anyone can follow a lead. Keep what’s in your hands."
-          : "Compare the three roads. Check a stop, a recipient, a patrol or an escort."}</p>
+        {guidedMode ? (
+          <p className="table-guide">{ledgers ? "Anyone can follow a lead. Keep what’s in your hands."
+            : "Compare the three roads. Check a stop, a recipient, a patrol or an escort."}</p>
+        ) : showRoads && state.guidance === "ESCAPE_ROOM" && (
+          <p className="table-guide italic">{cipher ? "All three runners left at the same hour."
+            : "There’s room in Joseph’s pack for one letter."}</p>
+        )}
         {ledgers && <>
           <StarDesk {...desk} feedback={failure?.message} feedbackType={failure?.source} />
           <WitnessDesk state={state} send={send} error={failure?.source === "TABLE_FLASH" ? failure.message : undefined} />

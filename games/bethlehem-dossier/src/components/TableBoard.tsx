@@ -63,7 +63,7 @@ export function TableMargin({ state }: { state: RoomState }) {
   // The customs passage already has a permanent place under the ledger.
   const last = ids.find(id => id !== "customs");
   const note = last && notes[last];
-  if (!ids.length && !slips.length && !pages.length) return <p className="text-lg italic">Pin a passage on your phone to share it here.</p>;
+  if (!ids.length && !slips.length && !pages.length) return state.guidance === "GUIDED" ? <p className="text-lg italic">Pin a passage on your phone to share it here.</p> : null;
   return (
     <details className="relative mx-auto w-full max-w-[1390px] text-left text-lg leading-tight">
       <summary className="flex cursor-pointer items-center justify-between gap-5 py-1 font-serif">
