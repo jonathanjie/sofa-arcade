@@ -11,7 +11,7 @@ import { getGame } from '../games/catalog.mjs';
 import { createGravityOrchardHost } from './gravity-orchard-host.mjs';
 import { GRAVITY_BROWSER_FILES, GRAVITY_ASSET_FILES } from './gravity-orchard-delivery.mjs';
 import { createRequestPolicy } from './runtime/gravity-orchard-dependencies.mjs';
-import { DOSSIER_ASSET_FILES, DOSSIER_BROWSER_FILES } from './bethlehem-delivery.mjs';
+import { DOSSIER_ASSET_FILES, DOSSIER_BROWSER_FILES, DOSSIER_PHONE_HTML } from './bethlehem-delivery.mjs';
 import { PARTY_BROWSER_FILES } from './party-delivery.mjs';
 import { PARTY_ROOMS_PATH, handlePartyRequest } from './party/http.mjs';
 import { PARTY_ROOM_LIMITS } from './party/rooms.mjs';
@@ -50,17 +50,22 @@ function socketAdmission(limit, loopbackReserve, perPeerLimit) {
   let remoteCount = 0;
   return {
     sockets,
-    admit(socket) {
+    admit(socket, reclaimIdle) {
       const address = peerAddress(socket);
       const local = isLoopback(address);
-      if (sockets.size >= limit || (!local && remoteCount >= limit - loopbackReserve)) return false;
+      if (sockets.size >= limit || (!local && remoteCount >= limit - loopbackReserve)) {
+        const idle = reclaimIdle?.(local);
+        if (!idle || !sockets.delete(idle)) return false;
+        if (!isLoopback(peerAddress(idle))) remoteCount--;
+        idle.destroy();
+      }
       const used = counts && !local ? counts.get(address) ?? 0 : null;
       if (used !== null && used >= perPeerLimit) return false;
       if (used !== null) counts.set(address, used + 1);
       sockets.add(socket);
       if (!local) remoteCount++;
       socket.once('close', () => {
-        sockets.delete(socket);
+        if (!sockets.delete(socket)) return;
         if (!local) remoteCount--;
         if (used !== null) {
           const remaining = counts.get(address) - 1;
@@ -400,6 +405,7 @@ export async function startLanServer({
   host = '0.0.0.0',
   port = 4177,
   heartbeatMs = 10_000,
+  leaseNow,
   activeRoomLimit = ACTIVE_ROOM_LIMIT,
   roomCreateBudget = ROOM_CREATE_BUDGET,
   roomCreateWindowMs = ROOM_CREATE_WINDOW_MS,
@@ -525,12 +531,13 @@ export async function startLanServer({
     requestPolicy = policy;
     return structuredClone(secureStatus);
   }
-  const orchard = createGravityOrchardHost({ sqlite, DB, enabled: enableGravityOrchard,
+  const notifyRoom = code => {
+    if (!closed) for (const client of streams.get(code) || []) void push(client);
+  };
+  const orchard = createGravityOrchardHost({ sqlite, DB, enabled: enableGravityOrchard, leaseNow,
     clock: observeRealtimeClock(realtimeClock, onRuntimeTiming), seed: realtimeSeed, onRuntimeTiming, roomLimit: orchardRoomLimit,
     validateUpgrade: request => !closed && requestPolicy?.validateUpgrade(request) === true,
-    onLifecycle: ({ roomCode }) => {
-      if (!closed) for (const client of streams.get(roomCode) || []) void push(client);
-    },
+    onLifecycle: ({ roomCode }) => notifyRoom(roomCode),
   });
   const effectiveRoomApi = roomApi || orchard.authority;
   const partySockets = socketAdmission(PARTY_LIMITS.sockets, PARTY_LIMITS.localSocketReserve, PARTY_LIMITS.socketsPerPeer);
@@ -541,12 +548,13 @@ export async function startLanServer({
 
   // The exact same injected authority handles HTTP and every subscriber's GET.
   // Neither this adapter nor a broadcast cache ever sees a full engine state.
-  const callApi = (request, onRoomRead) => {
-    const pending = Promise.resolve().then(() => effectiveRoomApi(request, { DB, onRoomRead }));
+  const trackApi = pending => {
     pendingApi.add(pending);
     pending.finally(() => pendingApi.delete(pending)).catch(() => {});
     return pending;
   };
+  const callApi = (request, onRoomRead) => trackApi(Promise.resolve().then(() =>
+    effectiveRoomApi(request, { DB, onRoomRead, onRoomChange: notifyRoom })));
   const roomRead = (code, authorization, origin, onRoomRead) => callApi(new Request(`${origin}/api/rooms/${code}`, {
     headers: { Authorization: authorization },
   }), onRoomRead);
@@ -632,16 +640,36 @@ export async function startLanServer({
     void push(client);
   }
 
+  // A simultaneous QR scan can make 16 browsers open six connections each
+  // before the first module finishes. Admit four join pages immediately,
+  // then spread further batches over the next second. Other pages, player
+  // actions and active streams never wait behind this startup traffic.
+  const nextJoinPage = [0, 0, 0, 0];
   async function staticFile(request, response, url) {
     if (!['GET', 'HEAD'].includes(request.method)) return respondJson(response, 405, { error: 'Use GET to open the game.' });
     let filename;
     if (url.pathname === '/') {
+      const dossierPhone = url.searchParams.get('dossier') === 'join';
+      if (request.method === 'GET' && dossierPhone) {
+        const now = performance.now();
+        const start = Math.min(now + 1000, Math.max(now, nextJoinPage.shift()));
+        nextJoinPage.push(start + 250);
+        if (start > now) {
+          await new Promise(resolve => {
+            const timer = setTimeout(resolve, start - now);
+            timer.unref();
+            response.once('close', () => { clearTimeout(timer); resolve(); });
+          });
+          if (response.destroyed || closed) return response.end();
+        }
+      }
       const currentHost = url.hostname;
       const joinHost = ['localhost', '127.0.0.1', '[::1]'].includes(currentHost) ? (addresses[0] || currentHost) : currentHost;
       const joinOrigin = url.protocol === 'https:' ? url.origin : `http://${joinHost}:${actualPort}`;
       const meta = `<meta name="sofa-transport" content="lan"><meta name="sofa-party" content="enabled"><meta name="sofa-join-origin" content="${escapeAttribute(joinOrigin)}">`
         + (enableGravityOrchard ? '<meta name="sofa-gravity-orchard" content="candidate">' : '');
-      const html = (await readFile(path.join(root, 'ui/index.html'), 'utf8')).replace('</head>', meta + '</head>');
+      const shell = dossierPhone ? DOSSIER_PHONE_HTML : await readFile(path.join(root, 'ui/index.html'), 'utf8');
+      const html = shell.replace('</head>', meta + '</head>');
       const webSocketOrigin = `${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}`;
       const csp = [
         "default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "form-action 'none'",
@@ -730,7 +758,7 @@ export async function startLanServer({
           ? new RegExp(`^/api/rooms/(${ROOM_CODE})/(join|start|rematch|action)$`, 'i').exec(url.pathname)?.[1]?.toUpperCase() : null;
         try { await respondWeb(response, result); }
         finally {
-          if (changedRoom) for (const client of streams.get(changedRoom) || []) void push(client);
+          if (changedRoom) notifyRoom(changedRoom);
         }
         return;
       }
@@ -740,11 +768,47 @@ export async function startLanServer({
       else if (!response.destroyed) response.end();
     }
   };
-  const server = createServer(requestHandler);
+  // Up to six parallel asset connections per browser can linger for seconds.
+  // At capacity, recycle only the oldest completed HTTP asset keep-alive.
+  // Never displace a request, a stream, an upgrade or the loopback reserve.
+  const idleAssets = new Map();
+  const lastAsset = new WeakMap();
+  function forgetAsset(socket) {
+    idleAssets.delete(socket);
+    lastAsset.delete(socket);
+  }
+  function reclaimIdle(local) {
+    for (const [socket, bytesRead] of idleAssets) {
+      if (socket.destroyed || socket.bytesRead !== bytesRead) {
+        idleAssets.delete(socket);
+        continue;
+      }
+      if (socket.readableLength || socket.writableLength || (!local && isLoopback(peerAddress(socket)))) continue;
+      idleAssets.delete(socket);
+      return socket;
+    }
+  }
+  const server = createServer((request, response) => {
+    const { socket } = request;
+    forgetAsset(socket);
+    if (request.method === 'GET' && !request.url.startsWith('/api/')) {
+      // The latest response check covers pipelining. The byte count covers
+      // partial headers that have not yet emitted a new request.
+      const { bytesRead } = socket;
+      lastAsset.set(socket, response);
+      response.once('finish', () => {
+        if (lastAsset.get(socket) !== response) return;
+        lastAsset.delete(socket);
+        if (response.shouldKeepAlive && request.complete && !socket.destroyed) idleAssets.set(socket, bytesRead);
+      });
+    }
+    return requestHandler(request, response);
+  });
   const { sockets, admit } = socketAdmission(httpSocketLimit, loopbackSocketReserve);
   let ready = false;
   server.on('connection', socket => {
-    if (!ready || closed || !admit(socket)) socket.destroy();
+    if (!ready || closed || !admit(socket, reclaimIdle)) socket.destroy();
+    else socket.once('close', () => forgetAsset(socket));
   });
 
   async function closeHttp() {
@@ -761,7 +825,10 @@ export async function startLanServer({
   const handleUpgrade = (request, socket, head) => request.url?.split('?', 1)[0] === PARTY_ENDPOINT
     ? party.handleUpgrade(request, socket, head)
     : orchard.handleUpgrade(request, socket, head);
-  server.on('upgrade', handleUpgrade);
+  server.on('upgrade', (request, socket, head) => {
+    forgetAsset(socket);
+    handleUpgrade(request, socket, head);
+  });
   server.requestTimeout = 15_000;
   server.headersTimeout = 15_000;
   try {
@@ -781,6 +848,19 @@ export async function startLanServer({
     sqlite.close(); throw error;
   }
 
+  // The room authority only reads SQLite for rooms with due foreground
+  // leases. Expiry uses the same projected fanout as a controller command.
+  let leaseSweep;
+  let sweeping = false;
+  if (typeof effectiveRoomApi.sweepLeases === 'function') {
+    leaseSweep = setInterval(() => {
+      if (closed || sweeping) return;
+      sweeping = true;
+      trackApi(Promise.resolve().then(() => effectiveRoomApi.sweepLeases({ DB, onRoomChange: notifyRoom }))
+        .finally(() => { sweeping = false; }));
+    }, 1000);
+    leaseSweep.unref();
+  }
   const api = {
     port: actualPort,
     origin: `http://127.0.0.1:${actualPort}`,
@@ -789,6 +869,7 @@ export async function startLanServer({
     close() {
       if (closing) return closing;
       closed = true;
+      clearInterval(leaseSweep);
       party.close();
       for (const clients of streams.values()) for (const client of [...clients]) { removeClient(client); client.response.end(); }
       closing = (async () => {

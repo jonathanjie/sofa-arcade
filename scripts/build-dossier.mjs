@@ -52,7 +52,7 @@ async function bundle(entry, outfile, platform) {
   });
   if (browser) {
     for (const input of Object.keys(result.metafile.inputs)) {
-      if (input.startsWith(`${source}/shared/`) && input !== `${source}/shared/puzzleData.ts`) {
+      if (input.startsWith(`${source}/shared/`) && ![`${source}/shared/guidance.ts`, `${source}/shared/puzzleData.ts`, `${source}/shared/patrols.ts`, `${source}/shared/tableTypes.ts`, `${source}/shared/tableWork.ts`, `${source}/shared/roadRoster.ts`].includes(input)) {
         throw new Error(`The browser must not import private game logic from ${input}`);
       }
     }
@@ -102,5 +102,6 @@ for (const file of DOSSIER_ASSET_FILES) {
 }
 
 await bundle('shared/adapter.ts', `${source}/engine.mjs`, 'neutral');
+await emit(`${ui}/phone.mjs`, await read(`${source}/src/phone.mjs`));
 await bundle('src/main.tsx', `${ui}/index.mjs`, 'browser');
 console.log(`${check ? 'Verified' : 'Built'} The Bethlehem Dossier engine, UI and ${DOSSIER_ASSET_FILES.length} offline assets.`);

@@ -1,0 +1,154 @@
+/* A handwritten choice on the register and a folded note on a single phone. */
+.guidance-choice {
+  width: min(100%, 20rem);
+  margin-top: .5rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: .45rem;
+  font: 500 1rem/1.1 var(--font-serif);
+  color: #562e1e;
+  text-align: left;
+}
+.guidance-choice select {
+  cursor: pointer;
+  min-height: 2.625rem;
+  font: 700 1.175rem/1.1 var(--font-serif);
+  color: #792a21;
+  border-bottom: 1px dashed currentColor;
+}
+.guidance-choice small {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 1rem;
+  font-style: italic;
+  margin: .35rem 0;
+}
+button.margin-hint {
+  font: italic 600 1rem/1.1 var(--font-serif);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  color: inherit;
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding-inline: .25rem;
+  flex: none;
+}
+dialog.private-note {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-width: none;
+  width: min(25rem, 94vw);
+  max-height: calc(100dvh - 2rem);
+  padding: .5rem clamp(.875rem,5vw,1.5rem) 1.125rem;
+  font: 500 1.125rem/1.36 var(--font-serif);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: #39241c;
+  border: 0;
+}
+.private-note::backdrop { background: #030915ba; }
+.private-note header, .private-note footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  border-bottom: 1px solid #8c522f73;
+}
+.private-note header { font-size: 1.0625rem; font-style: italic; }
+.private-note button { min-height: 2.75rem; min-width: 2.75rem; touch-action: manipulation; }
+.private-note h2 {
+  font: 700 1.65rem/1.1 var(--font-serif);
+  color: #78251d;
+  margin: 1rem 0 .375rem;
+}
+.private-note h2::first-letter, .private-note .hint-topic::first-letter { text-transform: uppercase; }
+.private-note h3 { font-size: 1.0625rem; font-style: italic; color: #774229; }
+.private-note p { margin: .7rem 0; text-wrap: pretty; }
+.private-note footer { border: 0; border-top: 1px solid #8c522f73; padding-top: .625rem; margin-top: 1rem; }
+.private-note .wax-btn { padding: .5rem .8rem; }
+.private-note .next-hint, .private-note .hint-topic {
+  font-weight: 700;
+  margin-inline-start: auto;
+  color: #872719;
+}
+.private-note .next-hint:disabled { opacity: .5; }
+.private-note .hint-topic { display: block; width: 100%; text-align: left; border-bottom: 1px solid #8c522f73; }
+@media (max-height: 440px) and (orientation: landscape) {
+  dialog.private-note { width: min(35rem,94vw); padding-block: .25rem .875rem; font-size: 1.0625rem; }
+  .private-note h2 { margin-top: .625rem; font-size: 1.4rem; }
+  .private-note footer { margin-top: .75rem; padding-top: .375rem; }
+  .private-note p { margin: .375rem 0; }
+}
+
+/* Two independent shelves. The gaps and baselines do not connect a page
+   to an arbitrary instrument, and every object is one large target. */
+.object-shelves {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.05fr);
+  gap: clamp(.5rem,2.3vw,.875rem);
+  flex: 1 0 auto;
+}
+.object-shelves section {
+  display: grid;
+  grid-template-rows: auto repeat(4,minmax(min-content,1fr));
+  padding: 0 .5rem .25rem;
+}
+.object-shelves h3 {
+  font: 600 clamp(1.1rem,5vw,1.3rem)/1 var(--font-serif);
+  padding-block: .8rem .55rem;
+  margin-inline: .125rem;
+  border-bottom: 2px solid currentColor;
+}
+.object-shelves .folio-sheet h3 { color: var(--stamp); }
+.object-shelves .tool-shelf {
+  background: linear-gradient(90deg,#231c19,#372921 5%,#251f1b 84%,#1b1816);
+  box-shadow: inset 0 0 0 2px #624e35, inset 0 0 14px #08080a;
+  color: #fff2d8;
+}
+.object-shelves .tool-shelf h3 { color: #efc083; }
+.object-shelves .pick-object { padding-inline: 0; gap: min(1.5vw,.5rem); min-height: 3.5rem; }
+.object-shelves .pick-object + .pick-object { border-top: 1px solid #86603966; }
+.object-shelves .object-art { color: #ecc486; width: clamp(2.4rem,11.5vw,3.75rem); }
+.object-shelves .object-name strong { font-size: clamp(1.0625rem,4.7vw,1.35rem); }
+.object-shelves .tool-shelf .pick-object + .pick-object { border-top: 2px groove #896640; }
+.object-shelves .tool-shelf .pick-object em { color: #ffce8e; }
+.object-shelves .tool-shelf .pick-object:disabled { color: #dfd3c0; }
+.object-shelves .tool-shelf [data-action=view] { box-shadow: inset 0 -3px #8aae85; background: #7cb97719; }
+.object-shelves .tool-shelf [data-action=view] em { color: #b2e1ac; }
+@media (max-width: 360px), (max-height: 620px) {
+  .object-shelves { gap: .375rem; }
+  .object-shelves section { padding: 0 .3125rem; }
+  .object-shelves h3 { padding-block: .5rem .25rem; font-size: 1rem; }
+  .object-shelves .pick-object { gap: .25rem; min-height: 2.75rem; padding-block: .25rem; }
+  .object-shelves .object-name strong, .object-shelves .object-name em { font-size: 1rem; }
+  .object-shelves .object-art { max-width: 2.125rem; }
+  .object-shelves .folio-letter { width: 1.65rem; min-height: 2.25rem; font-size: 1.2rem; }
+}
+
+@media (min-width: 768px) and (max-height: 810px) {
+  .summons .folio-sheet > div:first-child { padding-block: .75rem; }
+  .summons a[aria-label="Open phone link"] { margin-block: .45rem; }
+  .summons a[aria-label="Open phone link"] > div { width: clamp(9.5rem,26dvh,13rem); }
+  .guidance-choice { margin-top: .25rem; }
+}
+
+@media (max-height: 550px) {
+  .pick-screen:has(.in-hand) .object-shelves h3 { display: none; }
+  .object-shelves section { grid-template-rows: auto repeat(4,minmax(44px,auto)); }
+  .pick-screen:has(.in-hand) .object-shelves section { grid-template-rows: repeat(4,minmax(44px,auto)); }
+  .object-shelves .pick-object { line-height: 1; padding-block: .15rem; }
+  .object-shelves .object-name { gap: .12rem; }
+  .object-shelves .object-name em { font-size: .95rem; }
+}
+
+.case-mark, .faded-marks { display: flex; align-items: center; gap: .6rem; color: #813425; margin-block: .375rem; }
+.case-mark { border-top: 1px solid #99432a55; padding-top: .45rem; font: italic 500 1rem/1.12 var(--font-serif); }
+.case-mark svg, .marginal-sign svg { width: 2.125rem; height: 1.875rem; flex: none; transform: rotate(-6deg); }
+.marginal-sign { float: left; margin-inline-end: .375rem; color: #ffcc83; }
+.faded-marks { opacity: .72; }
+@media (max-height:560px) {
+  .case-mark { padding-top: .125rem; margin-block: .125rem; }
+}

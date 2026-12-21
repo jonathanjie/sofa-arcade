@@ -8,6 +8,7 @@
     {"path": "server/bethlehem-delivery.mjs"},
     {"path": "games/bethlehem-dossier/engine.mjs"},
     {"path": "ui/games/bethlehem-dossier/index.mjs"},
+    {"path": "ui/games/bethlehem-dossier/phone.mjs"},
     {"path": "ui/games/bethlehem-dossier/style.css"},
     {"path": "public/assets/bethlehem-dossier/cover.webp"},
     {"path": "public/assets/bethlehem-dossier/cover-560.webp"},

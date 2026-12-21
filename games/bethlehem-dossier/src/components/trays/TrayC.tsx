@@ -1,16 +1,32 @@
+import { Folio, Leaf, Register, TurnTo } from "../Folio";
+import { GateEtching } from "../art/Packet";
 import React, { useRef, useState } from "react";
-import { GATE_LOG_ROWS } from "../../../shared/puzzleData";
+import type { Casebook } from "../../../shared/casebook";
+import type { PinnedFinding } from "../../../shared/types";
+import { PinNote, type LedgerDesk } from "../SharedTableNotes";
+import { usePencilMarks } from "./Notebook";
+import { LedgerEntry, Receipt } from "./LedgerEntry";
+import { HourDial, HORAE } from "./HourDial";
+import { LampFold, FoldMark } from "./LampFold";
+import { ShareReading, SignedReadings } from "./SignedReadings";
 import { sfx } from "../../lib/sfx";
 import { AnimatedFlameBadge, StallAnimalIcon, StallBeddingIcon, StallLampIcon } from "../art/RisoIcons";
 
 interface Props {
+  desk?: LedgerDesk;
+  book: Casebook;
   readOnly: boolean;
   solved: boolean;
+  finding?: PinnedFinding;
   guidedMode: boolean;
-  onPin: (code: string) => void;
+  onPin: (code: string, evidence: number) => void;
 }
 
-const HORAE = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const FLASH_TIMES = [
+  "Exactly two hours past the start of our watch",
+  "Exactly one hour past the start of our watch",
+  "Right at the start of our watch"
+] as const;
 
 /**
  * Stone arch over each cave-stall card: limestone voussoirs around a dark
@@ -69,13 +85,42 @@ const StallArch: React.FC = () => {
   );
 };
 
-export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) => {
+export function WitnessAccount({ book, desk }: Pick<Props, "book" | "desk">) {
+  return (
+    <>
+      <h3 className="text-xl font-bold leading-tight text-[#812d25]">
+        Shepherd Amos’s testimony
+      </h3>
+      <p className="mt-2 text-base italic leading-snug">
+        &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>.{" "}
+        <strong>{FLASH_TIMES[book.edition]}</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
+        arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
+        with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>.&quot;
+      </p>
+
+      <PinNote desk={desk} note="witness" />
+    </>
+  );
+}
+
+export const TrayC: React.FC<Props> = ({ desk, book, readOnly, solved, finding, guidedMode, onPin }) => {
   const [lampPinned, setLampPinned] = useState(false);
   const [lampPos, setLampPos] = useState<{ x: number; y: number } | null>(null);
-  const [crossed, setCrossed] = useState<Record<string, boolean>>({});
-  const [markedHora, setMarkedHora] = useState<string | null>(null);
-  const [selected, setSelected] = useState("");
+  const { selected, crossed, strike, choose } = usePencilMarks("C");
+  const [markedHora, setMarkedHora] = useState<number | null>(desk?.work?.hour ?? null);
   const marginRef = useRef<HTMLDivElement | null>(null);
+  const editable = !readOnly && !solved;
+  const hasLog = !desk || desk.hasPage;
+  const hasLamp = !desk || desk.hasTool;
+  const flash = desk?.work?.flash;
+  const [signed, setSigned] = useState<number | null>(null);
+  // The log can cite a published reading after the lamp changes hands.
+  // A private mark can only travel with a submission from a paired desk.
+  const evidence = signed ?? (!desk || (desk.paired && desk.work?.hour === markedHora) ? markedHora : null);
+  const recorded = book.gates.find(row => row.id === finding?.code);
+  const selectedHour = finding?.evidence ?? (recorded
+    ? HORAE.findIndex(h => recorded.hour === `Hora ${h}`) + 1
+    : editable ? signed ?? markedHora : null);
 
   const handleLampMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lampPinned || !marginRef.current) return;
@@ -87,230 +132,233 @@ export const TrayC: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
   };
 
   return (
-    <div className="space-y-4">
-      <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
-        <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
-          <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Shepherd Amos&apos;s Testimony
-          </h3>
-          {guidedMode && (
-            <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
-              Check Ledger B (Watch 2)
-            </span>
-          )}
-        </div>
-        <p className="mt-2 font-serif text-sm italic leading-relaxed">
-          &quot;We kept watch on the east ridge during the <strong>Middle Watch (Watch 2)</strong>. Exactly{" "}
-          <strong>two hours past the start of our watch</strong>, a flash lit the ridge over Zone S. We hurried to the South Gate,
-          arriving <strong>one Roman hour later</strong>, and followed the <strong>olive-oil lantern</strong> carrier to the stall
-          with <strong>barley straw</strong> and an <strong>unbranded grey donkey</strong>.&quot;
-        </p>
-
-        {/* Night-Watch Timeline Strip */}
-        <div className="mt-3 border border-[#0B1628]/35 bg-[#E3D1AB] p-2.5">
-          <div className="flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-[#121B2B]">
-            <span>Night-Watch Time Strip</span>
-            {markedHora && <span className="text-[#A62127]">Marked: Hora {markedHora}</span>}
-          </div>
-          <div className="mt-1.5 grid grid-cols-6 gap-1">
-            {HORAE.map((h) => {
-              const active = markedHora === h;
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  onClick={() => {
-                    sfx.play("click");
-                    setMarkedHora(active ? null : h);
-                  }}
-                  className={`py-1 font-mono text-[11px] font-bold transition ${
-                    active ? "bg-[#A62127] text-[#F3E8CE]" : "bg-[#0B1628] text-[#F3E8CE] hover:bg-[#12213A]"
-                  }`}
-                >
-                  {h}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* South Gate & Lower Terrace Stalls */}
-      <div className="folio-sheet p-3.5 text-[#121B2B]">
-        <div className="mb-2 flex items-center justify-between border-b border-[#0B1628]/20 pb-1.5">
-          <p className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            South Gate &amp; Lower Terrace Stalls
-          </p>
-          <span className="font-serif text-xs italic text-[#121B2B]/70">Tap to strike out</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {GATE_LOG_ROWS.map((row) => {
-            const isOut = Boolean(crossed[row.id]);
-            const isOil = row.lamp.includes("Olive-Oil");
-            const isBarley = row.bedding.includes("Barley");
-            const isDonkey = row.animal.includes("Grey Donkey");
-            return (
+    <Folio name="South gate" hand={desk?.active} start={desk?.active === "lamp" ? "fold" : "witness"}>
+      <Leaf id="witness" title={desk ? "Clue" : "Amos"}>
+        <article className="folio-sheet gate-witness">
+          <GateEtching />
+          {desk ? (
+            <>
+              <h3 className="text-xl font-bold leading-tight text-[#812d25]">{hasLog ? "South Gate register" : "The lamp keeper’s tally"}</h3>
+              <p className="mt-2 text-base leading-snug">
+                {hasLog ? "Find the stall the shepherds visited after the flash. Record when they reached the gate."
+                  : guidedMode ? "The shepherds hurried to the gate after the flash. Send their arrival hour to the clerk with the gate log."
+                  : "Our tally records the arrival, though the flame was seen earlier."}
+                {!solved && guidedMode && <em className="text-[#693929]"> Read Amos’s account and Night watches in Loose slips.</em>}
+              </p>
+              {flash && <p className="mt-2 border-l-2 border-[#812d25] pl-2 text-base leading-snug [overflow-wrap:anywhere]">
+                <strong>Flash · Hora {HORAE[flash.hour - 1]}</strong> · <bdi>{flash.by}</bdi><br />
+                Amos walked another hour to the gate.
+              </p>}
+            </>
+          ) : <WitnessAccount book={book} />}
+          <TurnTo page={hasLamp ? "hour" : "stalls"}>{hasLamp ? "Mark the arrival" : "Compare the stalls"}</TurnTo>
+        </article>
+      </Leaf>
+      <Leaf id="fold" title={hasLamp ? "Lamp" : "Marks"}>
+        {desk ? <LampFold desk={desk} guidedMode={guidedMode} /> : (
+          <div className="desk-plate p-3.5 text-[#EFE3C8]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xl font-bold leading-tight">
+                <AnimatedFlameBadge />
+                Faded ink
+              </h3>
               <button
-                key={row.id}
                 type="button"
                 onClick={() => {
-                  if (readOnly) return;
                   sfx.play("click");
-                  setCrossed((p) => ({ ...p, [row.id]: !p[row.id] }));
+                  setLampPos(null);
+                  setLampPinned((v) => !v);
                 }}
-                className={`border p-2.5 text-left text-xs transition ${
-                  isOut
-                    ? "border-[#0B1628]/20 bg-[#DFCFAF]/60 text-[#121B2B]/40 opacity-60 line-through"
-                    : "border-[#0B1628]/40 bg-[#F8F0DC]/80 hover:border-[#A62127]"
-                }`}
+                aria-pressed={lampPinned}
+                aria-label={lampPinned ? "Dim Lamp" : "Pin Lamp Open"}
+                className="brass-btn min-h-11 px-2.5 py-1"
               >
-                <StallArch />
-                <div className="flex items-center justify-between border-b border-[#0B1628]/15 pb-1">
-                  <span className="font-mono font-bold text-[#A62127]">{row.id}</span>
-                  <span className="bg-[#0B1628] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
-                    {row.hour}
-                  </span>
-                </div>
-                <div className="mt-1.5 space-y-1 font-serif text-xs text-[#121B2B]">
-                  <div className="flex items-center gap-1.5">
-                    <StallLampIcon isOil={isOil} />
-                    <span>{row.lamp}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <StallBeddingIcon isBarley={isBarley} />
-                    <span>{row.bedding}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <StallAnimalIcon isGreyDonkey={isDonkey} />
-                    <span>{row.animal}</span>
-                  </div>
-                </div>
+                {lampPinned ? "Dim lamp" : "Pin lamp open"}
               </button>
-            );
-          })}
-        </div>
-      </div>
+            </div>
 
-      {/* Oil-Lamp Marginalia */}
-      <div className="desk-plate p-3.5 text-[#EFE3C8]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#D89B2B]">
-            <AnimatedFlameBadge />
-            <span>
-              {guidedMode ? "Marginalia · Notes for Ledgers A & D" : "Faint Iron-Gall Marginalia"}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              sfx.play("click");
-              setLampPinned((v) => !v);
-            }}
-            className="brass-btn px-2.5 py-1 font-mono text-[10px] font-bold uppercase"
-          >
-            {lampPinned ? "Dim Lamp" : "Pin Lamp Open"}
-          </button>
-        </div>
-
-        <div
-          ref={marginRef}
-          onPointerDown={handleLampMove}
-          onPointerMove={handleLampMove}
-          onPointerLeave={() => !lampPinned && setLampPos(null)}
-          className="relative mt-2 touch-none select-none overflow-hidden border border-[#D89B2B]/35 bg-[#060C16] p-3"
-        >
-          <div
-            className="space-y-2 font-serif text-sm text-[#F3E8CE] transition-opacity duration-150"
-            style={
-              lampPinned
-                ? { opacity: 1 }
-                : lampPos
-                ? {
-                    WebkitMaskImage: `radial-gradient(circle 85px at ${lampPos.x}px ${lampPos.y}px, rgba(0,0,0,1) 35%, rgba(0,0,0,0.08) 100%)`,
-                    maskImage: `radial-gradient(circle 85px at ${lampPos.x}px ${lampPos.y}px, rgba(0,0,0,1) 35%, rgba(0,0,0,0.08) 100%)`
-                  }
-                : { opacity: 0.08 }
-            }
-          >
-            <p>
-              <strong>Overflow Rule{guidedMode ? " (for Ledger A)" : ""}:</strong> Upper Inn (Zone N) filled at Sunset; all post-sunset
-              Galilean census arrivals were sent down to <strong>Zone S (Lower Terrace)</strong>.
-            </p>
-            <p>
-              <strong>Customs Tare Rule{guidedMode ? " (for Ledger D)" : ""}:</strong> Empty Eastern cedar travel-chests weigh{" "}
-              <strong>4 minas</strong>, except iron-banded <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
-              Any chest whose Gross − Net exceeds standard tare holds a false bottom.
-            </p>
-          </div>
-
-          {!lampPinned && lampPos && (
             <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background: `radial-gradient(circle 95px at ${lampPos.x}px ${lampPos.y}px, rgba(242,195,95,0.2), rgba(216,155,43,0.06) 55%, rgba(216,155,43,0) 100%)`
+              ref={marginRef}
+              onPointerDown={handleLampMove}
+              onPointerMove={handleLampMove}
+              onPointerLeave={event => {
+                if (event.pointerType === "mouse") setLampPos(null);
               }}
+              onPointerCancel={() => setLampPos(null)}
+              data-lamp className="relative mt-2 touch-pan-y overflow-hidden py-2 select-none"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="absolute h-6 w-6"
-                style={{ left: lampPos.x - 12, top: lampPos.y + 10 }}
-                aria-hidden="true"
+              <div
+                className="space-y-3 font-serif text-base leading-snug text-[#F3E8CE] transition-opacity duration-150"
+                style={
+                  lampPinned
+                    ? { opacity: 1 }
+                    : lampPos
+                    ? {
+                        WebkitMaskImage: `radial-gradient(circle 85px at ${lampPos.x}px ${lampPos.y}px, rgba(0,0,0,1) 35%, rgba(0,0,0,0.08) 100%)`,
+                        maskImage: `radial-gradient(circle 85px at ${lampPos.x}px ${lampPos.y}px, rgba(0,0,0,1) 35%, rgba(0,0,0,0.08) 100%)`
+                      }
+                    : { opacity: 0.08 }
+                }
               >
-                <path d="M 2.5 15 Q 3 10.5 9 10.5 L 16 12 L 21 12.4 L 21 14.6 L 16 15 Q 13 19 8 19 Q 3 19 2.5 15 Z" fill="#D89B2B" stroke="#060D18" strokeWidth="1.2" />
-                <g transform="translate(20.6, 12)">
-                  <g className="anim-torch">
-                    <path d="M 0 0 Q -1.6 -3.6 0 -7 Q 1.8 -3.6 0.8 0 Z" fill="#F2C35F" />
-                  </g>
-                </g>
-              </svg>
-            </div>
-          )}
+                <p>
+                  {!guidedMode && <span className="marginal-sign"><FoldMark mark="lodging" label="Door mark" /></span>}
+                  <strong>Overflow rule{guidedMode && " for Ledger A"}. </strong>The upper inn (Zone N) filled at sunset. Clerks sent all later
+                  Galilean census arrivals to <strong>Zone S (Lower Terrace)</strong>.
+                </p>
+                <p>
+                  {!guidedMode && <span className="marginal-sign"><FoldMark mark="customs" label="Knot mark" /></span>}
+                  <strong>Customs tare{guidedMode && " for Ledger D"}. </strong>Empty Eastern cedar chests weigh{" "}
+                  <strong>4 minas</strong>, except <strong>Gold chests</strong>, which weigh <strong>6 minas</strong> empty.
+                  {guidedMode && "If gross minus net exceeds the standard tare, the chest has a false bottom."}
+                </p>
+              </div>
 
-          {!lampPinned && !lampPos && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center font-serif text-xs italic text-[#D89B2B]/85">
-              <svg viewBox="0 0 48 24" className="h-6 w-12" aria-hidden="true">
-                <path d="M 6 15 Q 7 10 16 10 L 30 12.5 L 40 13 L 40 15.5 L 30 16 Q 25 21 16 21 Q 7 21 6 15 Z" fill="#D89B2B" opacity="0.85" />
-                <g transform="translate(39, 12.5)">
-                  <g className="anim-torch">
-                    <path d="M 0 0 Q -2.4 -5 0 -10 Q 2.6 -5 1.2 0 Z" fill="#F2C35F" />
-                  </g>
-                </g>
-              </svg>
-              Sweep lamp warmth over the page (or tap Pin Lamp Open)
-            </div>
-          )}
-        </div>
-      </div>
+              {!lampPinned && lampPos && (
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `radial-gradient(circle 95px at ${lampPos.x}px ${lampPos.y}px, rgba(242,195,95,0.2), rgba(216,155,43,0.06) 55%, rgba(216,155,43,0) 100%)`
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="absolute h-6 w-6"
+                    style={{ left: lampPos.x - 12, top: lampPos.y + 10 }}
+                    aria-hidden="true"
+                  >
+                    <path d="M 2.5 15 Q 3 10.5 9 10.5 L 16 12 L 21 12.4 L 21 14.6 L 16 15 Q 13 19 8 19 Q 3 19 2.5 15 Z" fill="#D89B2B" stroke="#060D18" strokeWidth="1.2" />
+                    <g transform="translate(20.6, 12)">
+                      <g className="anim-torch">
+                        <path d="M 0 0 Q -1.6 -3.6 0 -7 Q 1.8 -3.6 0.8 0 Z" fill="#F2C35F" />
+                      </g>
+                    </g>
+                  </svg>
+                </div>
+              )}
 
-      {!solved && !readOnly && (
-        <div className="desk-plate p-3.5">
-          <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-            Log Verified Cave-Stall
-          </label>
-          <div className="mt-2 flex gap-2">
-            <select
-              value={selected}
-              onChange={(e) => setSelected(e.target.value)}
-              className="min-w-0 flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
-            >
-              <option value="">-- Select Cave-Stall --</option>
-              {GATE_LOG_ROWS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.id} ({r.hour})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!selected}
-              onClick={() => onPin(selected)}
-              className="wax-btn px-5 py-2 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-            >
-              Log
-            </button>
+              {!lampPinned && !lampPos && (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 px-4 text-center font-serif text-base italic leading-snug text-[#edca88]">
+                  <svg viewBox="0 0 48 24" className="h-6 w-12" aria-hidden="true">
+                    <path d="M 6 15 Q 7 10 16 10 L 30 12.5 L 40 13 L 40 15.5 L 30 16 Q 25 21 16 21 Q 7 21 6 15 Z" fill="#D89B2B" opacity="0.85" />
+                    <g transform="translate(39, 12.5)">
+                      <g className="anim-torch">
+                        <path d="M 0 0 Q -2.4 -5 0 -10 Q 2.6 -5 1.2 0 Z" fill="#F2C35F" />
+                      </g>
+                    </g>
+                  </svg>
+                  Tap the page to move the lamp or pin it open to read both notes.
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
+      </Leaf>
+      {hasLamp && (
+        <Leaf id="hour" title="Hour">
+          <div className="hour-tally">
+            <header>
+              <h3>{hasLog ? "Night-watch tally" : "Arrival at the gate"}</h3>
+              <p>
+                {solved ? finding?.label : "Tap or drag to mark the arrival hour."}
+                {!desk && !solved && guidedMode && <em> Check Watch 2 on the back of Ledger B’s astrolabe.</em>}
+              </p>
+              {flash && <p className="flash-annotation">
+                <strong>Flash · Hora {HORAE[flash.hour - 1]}</strong> · <bdi>{flash.by}</bdi><br />
+                One more hour to the gate.
+              </p>}
+            </header>
+            <HourDial value={selectedHour} editable={editable} mark={hour => {
+              sfx.play("click");
+              setSigned(null);
+              setMarkedHora(!desk && selectedHour === hour ? null : hour);
+              if (desk?.paired) desk.send({ type: "TABLE_HOUR", hour });
+            }}>
+              {desk && editable && selectedHour !== null ? (
+                <ShareReading desk={desk} tray="C" evidence={selectedHour} />
+              ) : (
+                <p aria-live="polite">{selectedHour ? "Hora " + HORAE[selectedHour - 1]
+                  : editable ? "No hour marked" : "With the lamp keeper"}</p>
+              )}
+            </HourDial>
+          </div>
+        </Leaf>
       )}
-    </div>
+      {hasLog && (
+        <Leaf id="stalls" title="Stalls">
+          <div className="folio-sheet register-page">
+            <h3 className="text-xl font-bold leading-tight text-[#812d25]">South Gate stalls</h3>
+            {editable && (
+              <p className="mt-1 text-[15px] italic leading-snug">Tap a stall to strike it out. Tap again to restore it.</p>
+            )}
+            <Register size={2} label="stalls" className="stall-pair">
+              {book.gates.map((row) => {
+                const isOut = editable && Boolean(crossed[row.id]);
+                const isOil = row.lamp.includes("Olive-Oil");
+                const isBarley = row.bedding.includes("Barley");
+                const isDonkey = row.animal.includes("Grey Donkey");
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    aria-pressed={isOut}
+                    disabled={!editable}
+                    onClick={() => {
+                      sfx.play("click");
+                      strike(row.id);
+                    }}
+                    className={`flex touch-manipulation flex-col text-left text-[15px] leading-tight transition ${
+                      isOut ? "opacity-55 line-through decoration-[#812d25]" : "hover:bg-[#795631]/5"
+                    }`}
+                  >
+                    <StallArch />
+                    <div className="flex w-full flex-col items-center border-b border-[#795631]/35 pb-1">
+                      <span className="text-base font-bold text-[#812d25]">{row.id}</span>
+                      <span className="italic text-[#59361f]">
+                        {row.hour}
+                      </span>
+                    </div>
+                    <div className="mt-2 space-y-1.5 text-sm leading-tight">
+                      <div className="flex items-center gap-1.5">
+                        <StallLampIcon isOil={isOil} />
+                        <span>{row.lamp}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <StallBeddingIcon isBarley={isBarley} />
+                        <span>{row.bedding}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <StallAnimalIcon isGreyDonkey={isDonkey} />
+                        <span>{row.animal}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </Register>
+            <PinNote desk={desk} note="tallow" />
+          </div>
+        </Leaf>
+      )}
+      {hasLog && (finding || !readOnly) && (
+        <Leaf id="file" title={finding ? "Filed" : "File"} alert={desk?.work?.readings?.some(r => r.tray === "C") && signed === null}>
+          {finding ? <Receipt finding={finding} /> : (
+            <>
+              {desk && <SignedReadings desk={desk} tray="C" choice={signed} onChoose={setSigned} />}
+              <LedgerEntry
+                label="Cave stall"
+                code={selected}
+                onSelect={choose}
+                evidence={evidence}
+                reading={evidence !== null ? `${signed ? "Signed" : "Marked"} · Hora ${HORAE[evidence - 1]}`
+                  : hasLamp ? "Mark the gate arrival on the dial." : desk?.work?.readings?.some(r => r.tray === "C")
+                    ? "Choose a signed arrival time above." : "An arrival hour is missing."}
+                candidates={book.gates.map(r => ({ code: r.id, detail: r.hour, crossed: crossed[r.id] }))}
+                onPin={onPin}
+              />
+            </>
+          )}
+        </Leaf>
+      )}
+    </Folio>
   );
 };

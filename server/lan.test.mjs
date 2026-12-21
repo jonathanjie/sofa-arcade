@@ -343,6 +343,35 @@ test('HTTP socket ceiling reserves a connection for loopback and closes stalled 
   await Promise.race([Promise.all([host.close(), stalledClosed]), once(deadline, 'abort').then(() => assert.fail('HTTP shutdown timed out'))]);
 });
 
+test('a new phone can reuse capacity from an idle asset socket without displacing the TV or an in-flight request', async t => {
+  const host = await startLanServer({ port: 0, databasePath: ':memory:', httpSocketLimit: 3, loopbackSocketReserve: 1 });
+  t.after(() => host.close());
+  const remote = new URL(host.urls[0]);
+  const signal = AbortSignal.timeout(3000);
+  async function asset(address) {
+    const socket = connect({ host: address.hostname, port: host.port });
+    t.after(() => socket.destroy());
+    const first = once(socket, 'data', { signal });
+    socket.write(`GET /transport.mjs HTTP/1.1\r\nHost: ${address.host}\r\nConnection: keep-alive\r\n\r\n`);
+    assert.match((await first)[0].toString(), /^HTTP\/1\.1 200/);
+    return socket;
+  }
+
+  const tv = await asset(new URL(host.origin));
+  const loading = await asset(remote);
+  // A partial next request makes this connection busy before Node emits
+  // another request event. Only the third connection is eligible to leave.
+  loading.write('GET /transport.mjs HTTP/1.1\r\nHost: ');
+  const idle = await asset(remote);
+  const retired = once(idle, 'close', { signal });
+  await asset(remote);
+  await retired;
+  assert.equal(tv.destroyed, false);
+  const next = once(loading, 'data', { signal });
+  loading.write(`${remote.host}\r\nConnection: close\r\n\r\n`);
+  assert.match((await next)[0].toString(), /^HTTP\/1\.1 200/);
+});
+
 test('SSE caps simultaneous subscriptions per seat and host-wide, and releases them on shutdown', async t => {
   const host = await startLanServer({ port: 0, host: '127.0.0.1', databasePath: ':memory:',
     seatStreamLimit: 1, totalStreamLimit: 2, shutdownGraceMs: 25 });

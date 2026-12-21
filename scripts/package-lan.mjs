@@ -14,7 +14,7 @@ const runtime = await runtimeFiles(root);
 
 const readme = `SOFA ARCADE — LOCAL PLAY
 
-One Mac and one TV. Party games support up to sixteen phones. The Bethlehem Dossier uses two to six. Keep the devices on the same home Wi-Fi.
+One Mac and one TV. Party games support up to sixteen phones. The Bethlehem Dossier uses two to six phones in classic mode. Enable Shared table in the TV lobby for one to sixteen phones. Keep the devices on the same home Wi-Fi.
 
 1. Install Node.js 22.13 or newer if needed: https://nodejs.org/
 2. Open start-sofa.command, or open Terminal in this folder and run:

@@ -1,9 +1,44 @@
-import { useEffect, useRef, useState } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import { HostBoard, hostUpdate, type PinToast } from "./components/HostBoard";
 import { MobilePlay } from "./components/MobilePlay";
-import { ArchiveCrestSvg } from "./components/art/PhoneAssets";
 import { connectCase, validCode, type Feedback, type Platform, type Projection, type Request, type Send } from "./lib/roomClient";
+import { STORY_DECKS } from "../shared/puzzleData";
+import type { RoomPhase, StoryDeckId } from "../shared/types";
 import { sfx } from "./lib/sfx";
+
+// Phones can otherwise show a blank plate while every device requests the
+// same image at once. Only keep the next illustrations decoded for each act.
+const upcoming: Partial<Record<RoomPhase, StoryDeckId[]>> = {
+  LOBBY: ["INTRO"],
+  ACT_2_DOSSIER: ["ACT2_DISCOVERY"],
+  TWIST_CIPHER: ["TWIST_REVEAL"],
+  ACT_3_ESCAPE_MAP: ["MAGI_SAVED", "ESCAPE_VICTORY"]
+};
+
+function useNextPlates(phase?: RoomPhase, playerId?: string) {
+  useEffect(() => {
+    if (!phase) return;
+    const plates = upcoming[phase]?.flatMap(deck => STORY_DECKS[deck]);
+    if (!plates?.length) return;
+    // Give commands and streams priority when a roomful of phones scan
+    // together. Keep one image request per device in flight at a time.
+    const images: HTMLImageElement[] = [];
+    let cancelled = false;
+    const preload = async () => {
+      for (const plate of plates) {
+        if (cancelled) return;
+        const image = new Image();
+        images.push(image);
+        image.fetchPriority = "low";
+        image.src = plate.image;
+        try { await image.decode(); } catch { /* The visible plate can retry. */ }
+      }
+    };
+    const delay = playerId && playerId !== "host" ? Number(playerId.slice(1)) * 120 : 0;
+    const timer = setTimeout(preload, delay);
+    return () => { cancelled = true; clearTimeout(timer); images.length = 0; };
+  }, [phase, playerId]);
+}
 
 export function App({ platform }: { platform: Request & Platform }) {
   const [request, setRequest] = useState<Request | null>(platform);
@@ -14,6 +49,7 @@ export function App({ platform }: { platform: Request & Platform }) {
   const [offline, setOffline] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const client = useRef<ReturnType<typeof connectCase> | null>(null);
+  useNextPlates(seat?.state.game.phase, seat?.state.game.table ? seat.playerId : undefined);
 
   useEffect(() => {
     if (!pinToast) return;
@@ -24,7 +60,7 @@ export function App({ platform }: { platform: Request & Platform }) {
   const seated = Boolean(seat);
   useEffect(() => {
     if (!feedback || !seated) return;
-    const timer = setTimeout(() => setFeedback(null), 5100);
+    const timer = setTimeout(() => setFeedback(null), feedback.ok ? 2500 : 5100);
     return () => clearTimeout(timer);
   }, [feedback, seated]);
 
@@ -33,10 +69,11 @@ export function App({ platform }: { platform: Request & Platform }) {
     let previous: Projection | undefined;
     const connection = connectCase(platform, request, {
       onRoom(state, playerId) {
-        if (previous && previous.matchId !== state.matchId) {
+        if (previous && (previous.matchId !== state.matchId || previous.phaseId !== state.phaseId)) {
           setFeedback(null);
           setPinToast(null);
-        } else if (playerId === "host" && previous) {
+        }
+        if (playerId === "host" && previous && previous.matchId === state.matchId) {
           const toast = hostUpdate(previous.game, state.game);
           if (toast) setPinToast(toast);
         }
@@ -44,7 +81,7 @@ export function App({ platform }: { platform: Request & Platform }) {
         setSeat({ state, playerId });
       },
       onFeedback: value => {
-        setFeedback(value);
+        if (!value.ok || !previous?.game.storySlide) setFeedback(value);
         sfx.play(value.ok ? "pin" : "error");
       },
       onOffline: setOffline,
@@ -62,13 +99,13 @@ export function App({ platform }: { platform: Request & Platform }) {
   if (!seat) {
     const host = platform.mode === "host";
     return (
-      <main className="flex min-h-screen flex-col justify-center bg-[#070E1A] p-6 text-[#EFE3C8]">
-        <div className="desk-plate reg-corners mx-auto w-full max-w-sm space-y-4 p-6">
-          <ArchiveCrestSvg className="mx-auto h-20 w-20" />
-          <div className="text-center">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-[#D89B2B]">Jerusalem Chancery · 4 BC</p>
-            <h1 className="mt-1 font-display text-xl font-bold uppercase tracking-[0.08em] text-[#F3E8CE]">
-              {host ? "The Bethlehem Dossier" : "Take a Seat at the Desk"}
+      <main className="clerk-desk clerk-entry items-center px-5 py-6">
+        <div className="folio-sheet w-full max-w-sm px-5 pb-4">
+          <img className="-mx-5 mb-5 block aspect-[2.4] w-[calc(100%+2.5rem)] max-w-none object-cover" src="/assets/bethlehem-dossier/cover-560.webp" alt="" />
+          <div className="mb-4 text-center">
+            <p className="font-display text-xs font-bold tracking-widest text-[#883122]">The Bethlehem Dossier</p>
+            <h1 className="mt-1 font-serif text-3xl font-semibold">
+              {host ? "Open a case" : "Take a seat"}
             </h1>
           </div>
           {feedback && <p role="alert" className="border-l-2 border-[#D89B2B] bg-[#060C16] px-3 py-2 font-serif text-sm text-[#D89B2B]">{feedback.message}</p>}
@@ -81,24 +118,24 @@ export function App({ platform }: { platform: Request & Platform }) {
               setFeedback(null);
               setRequest({ mode: "join", code, name: name.trim() });
             }}>
-              <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
+              <label className="block text-base font-semibold">
                 Case Code
                 <input required maxLength={6} value={code} autoCapitalize="characters" autoComplete="off"
                   onChange={e => setCode(e.target.value.trim().toUpperCase())}
-                  className="mt-1 w-full border border-[#D89B2B]/45 bg-[#060C16] p-3 font-mono text-xl font-bold tracking-[0.24em] text-[#F3E8CE] tabular-nums" />
+                  className="mt-1 w-full border-b border-[#573215]/60 bg-[#faf2dc] p-2.5 font-mono text-xl font-bold tracking-[0.24em] text-[#182434] tabular-nums" />
               </label>
-              <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
+              <label className="block text-base font-semibold">
                 Clerk Name
                 <input required maxLength={24} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sarah"
-                  className="mt-1 w-full border border-[#D89B2B]/45 bg-[#060C16] p-3 font-serif text-base font-normal text-[#F3E8CE]" />
+                  className="mt-1 w-full border-b border-[#573215]/60 bg-[#faf2dc] p-2.5 font-serif text-lg font-normal text-[#182434]" />
               </label>
               <button type="submit" disabled={!validCode(code) || !name.trim()}
-                className="wax-btn w-full py-3 font-display text-sm font-bold uppercase tracking-[0.16em] disabled:opacity-40">
-                Sit Down
+                className="wax-btn w-full py-3">
+                Sit down
               </button>
             </form>
           )}
-          <a href="/#party" className="block py-2 text-center text-sm text-[#D89B2B]">Back to Sofa Arcade</a>
+          <a href="/#party" className="mt-2 block py-2 text-center text-base italic text-[#7E2B23]">Back to Sofa Arcade</a>
         </div>
       </main>
     );
@@ -108,17 +145,22 @@ export function App({ platform }: { platform: Request & Platform }) {
     setFeedback(null);
     void client.current?.submit(seat.state, action);
   };
+  // Suspending the whole phone closes native dialogs (including portals)
+  // while its projection is stale. React keeps local pages and drafts.
+  const hideDesk = offline && !!seat.state.game.table;
   return (
     <>
       {(feedback || offline) && (
-        <div role="status" className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md items-center justify-between gap-2 border border-[#D89B2B] bg-[#060C16] p-3 text-[#F3E8CE] shadow-2xl">
-          <span className="font-serif text-sm">{offline ? "Disconnected. Reconnecting to the TV…" : feedback?.message}</span>
-          {!offline && <button type="button" onClick={() => setFeedback(null)} aria-label="Dismiss message" className="px-2 text-xl">×</button>}
+        <div role="status" data-notice={platform.mode} className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-md border-l-4 border-[#F3C775] bg-[#1C2D3F] py-1 pl-3 text-[#FFF1D5] shadow-2xl">
+          <span className="font-serif text-base leading-snug">{offline ? "Disconnected. Reconnecting to the TV…" : feedback?.message}</span>
+          {!offline && <button type="button" onClick={() => setFeedback(null)} aria-label="Dismiss message" className="min-h-11 min-w-11 text-2xl">×</button>}
         </div>
       )}
       {platform.mode === "host"
         ? <HostBoard key={seat.state.matchId} state={seat.state.game} send={send} joinOrigin={platform.joinOrigin} pinToast={pinToast} />
-        : <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} />}
+        : <Activity mode={hideDesk ? "hidden" : "visible"}>
+            <MobilePlay key={seat.state.matchId} state={seat.state.game} send={send} playerId={seat.playerId} failure={feedback?.ok === false ? feedback : undefined} />
+          </Activity>}
     </>
   );
 }

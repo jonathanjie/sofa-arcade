@@ -13,7 +13,7 @@ const PUBLIC = Object.freeze({ role: 'public', playerId: null });
 const fail = code => Object.assign(new Error('The local harvest is unavailable.'), { code, status: 503 });
 
 /** All storage calls use the host's existing SQLite connection, never a second DB. */
-export function createGravityOrchardHost({ sqlite, DB, validateUpgrade, onLifecycle, clock, seed, enabled = false, roomLimit = ORCHARD_ROOM_LIMIT, onRuntimeTiming }) {
+export function createGravityOrchardHost({ sqlite, DB, validateUpgrade, onLifecycle, clock, leaseNow, seed, enabled = false, roomLimit = ORCHARD_ROOM_LIMIT, onRuntimeTiming }) {
   sqlite.exec(`CREATE TABLE IF NOT EXISTS sofa_gravity_checkpoints (
     code TEXT PRIMARY KEY NOT NULL REFERENCES sofa_rooms(code) ON DELETE CASCADE,
     checkpoint TEXT NOT NULL, updated_at INTEGER NOT NULL
@@ -118,7 +118,7 @@ export function createGravityOrchardHost({ sqlite, DB, validateUpgrade, onLifecy
   }
 
   authority = createRoomApi({
-    local: true,
+    local: true, leaseNow,
     resolveGame: id => id === GAME_ID && enabled ? { ...getGame(id), status: 'playable' } : getGame(id),
     resolveEngine: id => id === GAME_ID ? (enabled ? gravityOrchardRoomEngine : null) : getGameEngine(id),
     realtime: {

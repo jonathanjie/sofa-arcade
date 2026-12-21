@@ -1,22 +1,36 @@
+import { guided } from "../../shared/guidance";
 import React, { useState } from "react";
-import type { RoomState } from "../../shared/types";
-import { ESCAPE_NODES, MAGI_ROADS, PATROL_SCHEDULE } from "../../shared/puzzleData";
+import { Folio, Leaf } from "./Folio";
+import { DeskDialog } from "./DeskDialog";
+import { RoadEtching } from "./art/RoadEtching";
+import type { RecordId, RoomState } from "../../shared/types";
+import { ESCAPE_NODES } from "../../shared/puzzleData";
+import { POST, roadAt, type RoadId } from "../../shared/roadRoster";
+import { addressed, dispatches } from "./RoadDesk";
+import { heldItem } from "../../shared/tableTypes";
+import { evidenceFor } from "../lib/evidence";
+import { provisionNote, sealGift } from "../lib/watchNotes";
+import { escortFor, hora, patrolNodes, patrolSchedule } from "../../shared/patrols";
+import { passes } from "../lib/roads";
 import { sfx } from "../lib/sfx";
-import { GiftChestIcon, MidnightTrailSvg, RidgeBeaconSvg, UiActionIcon, type TrailHop, type UiActionName } from "./art/PhoneAssets";
+import { EscortPass, RoadPasses } from "./DossierLocker";
+import { BorderSeal, ReturnRoad } from "./BorderSeal";
+import { RidgeBeaconSvg, UiActionIcon, type UiActionName } from "./art/PhoneAssets";
 
 interface Props {
   state: RoomState;
-  onOpenLocker: () => void;
+  playerId: string;
+  seat: number;
   onPreviewPath: (nodes: string[]) => void;
   onSubmitMagi: (road: string, signal: string) => void;
-  onSubmitPath: (nodes: string[]) => void;
+  onSubmitPath: (nodes: string[], escort?: RecordId, letter?: RoadId) => void;
   onSubmitGiftSeal: (gold: number, frankincense: number, myrrh: number) => void;
 }
 
 const FLAME_OPTIONS = [
-  { flame: "WHITE", gift: "Gold", swatch: "#F3E8CE" },
-  { flame: "AMBER", gift: "Frankincense", swatch: "#D89B2B" },
-  { flame: "VIOLET", gift: "Myrrh", swatch: "#A78BFA" }
+  { flame: "WHITE", name: "White", gift: "Gold", swatch: "#FFF1D6" },
+  { flame: "AMBER", name: "Amber", gift: "Frankincense", swatch: "#FFB943" },
+  { flame: "VIOLET", name: "Violet", gift: "Myrrh", swatch: "#CDA8FF" }
 ] as const;
 
 const TAB_ICONS: Record<"MAGI" | "PATH" | "SEAL", UiActionName> = {
@@ -25,20 +39,54 @@ const TAB_ICONS: Record<"MAGI" | "PATH" | "SEAL", UiActionName> = {
   SEAL: "giftChests"
 };
 
-const TRAIL_LAYERS = [0, 1, 2, 3, 4];
+const TRAIL_LAYERS = Array.from(new Set(ESCAPE_NODES.map(node => node.layer)));
 const FINAL_LAYER = TRAIL_LAYERS[TRAIL_LAYERS.length - 1];
-const LAYER_HORAS = TRAIL_LAYERS.map((layer) => ESCAPE_NODES.find((n) => n.layer === layer)!.hora.replace("Hora ", ""));
 const FINAL_NODE_ID = ESCAPE_NODES.find((n) => n.layer === FINAL_LAYER)!.id;
 
-function trailHops(pathNodes: string[]): TrailHop[] {
-  return TRAIL_LAYERS.map((layer) => {
-    const reachedId = pathNodes[layer];
-    return {
-      label: reachedId ?? (layer === FINAL_LAYER ? FINAL_NODE_ID : "?"),
-      hora: LAYER_HORAS[layer],
-      reached: Boolean(reachedId)
-    };
-  });
+function Trail({ nodes, departure }: { nodes: string[]; departure: number }) {
+  return (
+    <ol className="grid grid-cols-5" aria-label="Night route">
+      {TRAIL_LAYERS.map(layer => {
+        const reached = Boolean(nodes[layer]);
+        return (
+          <li key={layer} className="relative grid justify-items-center gap-1">
+            {layer > 0 && (
+              <span aria-hidden="true" className={`absolute top-5 right-1/2 w-full border-t-2 ${reached ? "border-[#E5AC53]" : "border-dashed border-[#938167]"}`} />
+            )}
+            <span className={`relative z-[1] grid size-10 place-items-center rounded-full border-2 font-bold ${reached
+              ? "border-[#FFDD90] bg-[#DEA951] text-[#191622] shadow-[inset_0_0_0_3px_#BA8138]"
+              : "border-[#938167] bg-[#0B1628] text-[#EFE3C8]"}`}>
+              {nodes[layer] ?? (layer === FINAL_LAYER ? FINAL_NODE_ID : "?")}
+            </span>
+            <span className="text-[#E9D4AD]">{hora(departure + layer).slice(5)}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function SignalLamp({ colour, selected }: { colour: string; selected: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 80 84" className="mx-auto w-[72px]" fill="none">
+      {selected && <g stroke={colour} strokeWidth="2.4" strokeLinecap="round">
+        <path d="M40 2v6M11 22l6 5m46 0 6-5M5 41h8m54 0h8M9 62l7-4m48 0 7 4" />
+      </g>}
+      <path d="M35 17a7 7 0 1 1 10 0M24 30c-10 8-10 25 2 32m30-32c10 8 10 25-2 32"
+        stroke="#D3A261" strokeWidth="3" />
+      <path d="M27 28h26c0 12 13 28-1 37H28c-14-9-1-25-1-37Z" fill={colour}
+        fillOpacity={selected ? .75 : .2} stroke={colour} strokeWidth="1.4" />
+      <path d="M30 35q-9 23-1 24" stroke="#FFF5DF" strokeOpacity=".65" strokeWidth="2" strokeLinecap="round" />
+      <path d="M21 29q2-10 14-12v-4h10v4q12 2 14 12Z" fill="#C18C42" stroke="#FFE29E" />
+      <path d="M41 17q9 4 9 11h8q-2-8-17-11M22 65h36v6H22Z" fill="#865127" />
+      <path d="M22 64h36l4 11H18Z" fill="#BD7F39" stroke="#FFE29E" />
+      <path d="M18 75h44v4H18Z" fill="#6D391B" />
+      <path d="M23 28h34M22 69h36M18 76h44" stroke="#FFDE99" strokeWidth="2.5" />
+      <path d="M34 61h12" stroke="#422515" strokeWidth="4" />
+      <path d="M40 60c-17-2-5-16 0-27 4 11 17 24 0 27Z" fill={colour} />
+      {selected && <path d="M40 60q-8-2 0-15 8 13 0 15Z" fill="#FFF8E4" />}
+    </svg>
+  );
 }
 
 function parseMagiSignal(magiCode: string | null) {
@@ -47,41 +95,62 @@ function parseMagiSignal(magiCode: string | null) {
   return { flame, pulse };
 }
 
-function stepAmount(value: string, delta: number) {
-  const current = Number(value) || 0;
-  return String(Math.max(0, current + delta));
-}
-
 const PROVISION_FIELDS = [
-  { key: "gold", label: "Gold (Net)", category: "Gold" },
-  { key: "frankincense", label: "Frankincense", category: "Frankincense" },
-  { key: "myrrh", label: "Myrrh (Net)", category: "Myrrh" }
+  { key: "gold", category: "Gold" },
+  { key: "frankincense", category: "Frankincense" },
+  { key: "myrrh", category: "Myrrh" }
 ] as const;
 
 export const Act3Mobile: React.FC<Props> = ({
   state,
-  onOpenLocker,
+  playerId,
+  seat,
   onPreviewPath,
   onSubmitMagi,
   onSubmitPath,
   onSubmitGiftSeal
 }) => {
-  const [tab, setTab] = useState<"MAGI" | "PATH" | "SEAL">("MAGI");
+  const [selectedTab, setTab] = useState<keyof typeof TAB_ICONS>(() => {
+    const { magiRerouted, pathLocked, giftSealLocked } = state.escapeState;
+    const completed = { MAGI: magiRerouted, PATH: pathLocked, SEAL: giftSealLocked };
+    const open = (["MAGI", "PATH", "SEAL"] as const).filter(id => !completed[id]);
+    return open[seat % open.length] ?? "MAGI";
+  });
+  // At the shared table the instrument chooses the work. Empty-handed
+  // clerks can follow the route and look ahead at patrols on their phone.
+  const held = state.table && heldItem(state.table, playerId, "tool");
+  const mayDraw = !state.table || held === "pencil";
+  const tab = !state.table ? selectedTab
+    : held === "signal" ? "MAGI" : held === "provisions" ? "SEAL" : "PATH";
   const [road, setRoad] = useState("");
+  const [letter, setLetter] = useState<RoadId>();
   const [flame, setFlame] = useState("");
   const [pulse, setPulse] = useState("");
 
-  const [pathNodes, setPathNodes] = useState<string[]>(["N0"]);
   const [showPatrolIntel, setShowPatrolIntel] = useState(false);
 
   const [gold, setGold] = useState("");
   const [frankincense, setFrankincense] = useState("");
   const [myrrh, setMyrrh] = useState("");
 
-  const currentNode = ESCAPE_NODES.find((n) => n.id === pathNodes[pathNodes.length - 1])!;
-
-  const trailNodes = state.escapeState.pathLocked ? state.escapeState.pathNodes : pathNodes;
-  const trailEnd = ESCAPE_NODES.find((n) => n.id === trailNodes[trailNodes.length - 1]) ?? currentNode;
+  // Every phone follows the same TV trail. Rejoining, undoing or receiving
+  // another clerk's edit must never leave a private, stale path to submit.
+  const { pathLocked, previewPathNodes, fogActive, watch = 0, navigator, escort } = state.escapeState;
+  const book = evidenceFor(state);
+  const nodes = patrolNodes(watch, book.arrival);
+  const stamped = sealGift(state);
+  const trailNodes = pathLocked ? state.escapeState.pathNodes : previewPathNodes ?? ["N0"];
+  const trailEnd = nodes.find(n => n.id === trailNodes[trailNodes.length - 1])!;
+  const atBorder = trailEnd.id === FINAL_NODE_ID;
+  const post = state.table && atBorder && !pathLocked ? roadAt(trailNodes) : undefined;
+  const draft = post && state.roadWork?.drafts?.[post];
+  // A carried letter belongs to this exact choice of route and pencil.
+  // It becomes public only when the route is accepted.
+  const sendRoute = (pass?: RecordId) =>
+    onSubmitPath(trailNodes, pass, post === letter && addressed(draft) ? letter : undefined);
+  const matchingPass = atBorder && !pathLocked ? escortFor(trailNodes, watch) : undefined;
+  const availablePasses = (["shelter", "cache"] as const).filter(record => state.archive?.[record]);
+  const hasPass = matchingPass && availablePasses.includes(matchingPass);
 
   const beaconLit = state.escapeState.magiRerouted;
   const beaconSignal = beaconLit ? parseMagiSignal(state.escapeState.magiCode) : { flame, pulse };
@@ -89,328 +158,219 @@ export const Act3Mobile: React.FC<Props> = ({
   const provisions = { gold, frankincense, myrrh };
   const setProvision = { gold: setGold, frankincense: setFrankincense, myrrh: setMyrrh };
 
-  const pushNode = (nid: string) => {
+  const editRoute = (next: string[]) => {
+    setLetter(undefined);
     sfx.play("click");
-    const next = [...pathNodes, nid];
-    setPathNodes(next);
     onPreviewPath(next);
   };
 
-  const resetPath = () => {
-    sfx.play("click");
-    setPathNodes(["N0"]);
-    onPreviewPath(["N0"]);
-  };
-
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 border-b border-[#D89B2B]/40">
-        {(
-          [
-            ["MAGI", "I. Magi", state.escapeState.magiRerouted],
-            ["PATH", "II. Route", state.escapeState.pathLocked],
+    <section className="escape-desk" data-task={tab} data-border={atBorder && tab === "PATH" || undefined}>
+      {!state.table && (
+        <div className="escape-index grid grid-cols-3 gap-1.5" role="group" aria-label="Escape tasks">
+          {([
+            ["MAGI", "I. Magi", beaconLit],
+            ["PATH", "II. Route", pathLocked],
             ["SEAL", "III. Seal", state.escapeState.giftSealLocked]
-          ] as const
-        ).map(([id, label, done]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`flex flex-col items-center gap-0.5 border-x border-t py-2 font-mono text-[11px] font-bold transition ${
-              tab === id
-                ? "-mb-px border-[#D89B2B] border-b-[#070E1A] bg-[#0B1628] text-[#D89B2B]"
-                : "border-transparent bg-[#060C16] text-[#DFCFAF]/80 hover:text-[#F3E8CE]"
-            }`}
-          >
-            <UiActionIcon name={TAB_ICONS[id]} className="h-4 w-4 shrink-0" />
-            <span>
-              {done ? "✓ " : ""}
-              {label}
-            </span>
-          </button>
-        ))}
-      </div>
-
+          ] as const).map(([id, label, done]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={`${tab === id ? "brass-btn" : "desk-key"} flex min-h-14 flex-col items-center justify-center py-1 font-bold`}
+            >
+              <UiActionIcon name={done ? "verifiedStamp" : TAB_ICONS[id]} className="h-6 w-6" />
+              {label}{done && <span className="sr-only"> complete</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {tab === "MAGI" && (
-        <div className="desk-plate space-y-3 p-3.5 text-xs">
-          <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-2">
-            <h3 className="font-display text-sm font-bold uppercase tracking-[0.06em] text-[#D89B2B]">
-              Reroute the Scholars
-            </h3>
+        beaconLit ? (
+          <div role="status" className="space-y-3 text-center">
+            <RidgeBeaconSvg flame={beaconSignal.flame} pulse={beaconSignal.pulse} lit />
+            <h3 className="text-xl font-bold text-[#F6D797]">{state.escapeState.magiCode}</h3>
+            <p>The scholars saw your signal and turned away from Jerusalem.</p>
+          </div>
+        ) : (
+          <>
+            <p>{guided(state) ? "Find a clear road for Ledger B’s beacon. Match the flame and digits to Ledger D’s seal."
+              : state.guidance === "MASTER_DETECTIVE" ? "Follow the star. Burn what was seized. Beat out its mark."
+              : "“Follow our beacon. Burn the colour of the seized gift. Beat out its mark.”"}</p>
+            <ReturnRoad roads={book.roads} code={road} choose={setRoad} />
+            <div role="group" aria-label="Flame colour" className="grid grid-cols-[1fr_1.2fr_1fr] gap-1.5">
+              {FLAME_OPTIONS.map(option => {
+                const selected = flame === option.flame;
+                return (
+                  <button
+                    key={option.flame}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      sfx.play("click");
+                      setFlame(selected ? "" : option.flame);
+                    }}
+                    className={`min-w-0 border-b-2 pb-2 pt-1 active:translate-y-0.5 ${selected
+                      ? "border-[#F7C65E] bg-[#283452]" : "border-[#655236] bg-[#101B2F]"}`}
+                  >
+                    <SignalLamp colour={option.swatch} selected={selected} />
+                    <span className="block text-lg font-bold" style={{ color: option.swatch }}>{option.name}</span>
+                    <span className="block text-[15px] italic text-[#F5E5CB]">{option.gift}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <BorderSeal guided={guided(state)} name={guided(state) ? "Seal digits" : "Pulse"} value={pulse} onMark={setPulse} />
             <button
               type="button"
-              onClick={onOpenLocker}
-              className="border border-[#D89B2B]/50 bg-[#060C16] px-2.5 py-1 font-mono text-[10px] font-bold uppercase text-[#D89B2B]"
+              disabled={!road || !flame || pulse.length !== 2}
+              onClick={() => onSubmitMagi(road, `${flame}-${pulse}`)}
+              className="wax-btn min-h-12 w-full py-3 text-lg font-bold disabled:opacity-60"
             >
-              Case File
+              Light ridge beacon
             </button>
-          </div>
-          <p className="font-serif text-sm text-[#DFCFAF]">
-            Choose the clear eastern pass matching Ledger B, select the flame colour for Ledger D&apos;s tampered gift
-            (Gold = WHITE, Frankincense = AMBER, Myrrh = VIOLET), and enter its 2 seal digits.
-          </p>
-          <div className="overflow-hidden border border-[#D89B2B]/35 bg-[#060C16]">
-            <RidgeBeaconSvg flame={beaconSignal.flame} pulse={beaconSignal.pulse} lit={beaconLit} />
-          </div>
-          {beaconLit ? (
-            <div className="border border-[#D89B2B]/60 border-l-4 border-l-[#D89B2B] bg-[#060C16] p-3 text-center">
-              <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-                Caravan Diverted ✓
-              </div>
-              <div className="mt-1 font-mono text-base font-bold text-[#F3E8CE] tabular-nums">
-                {state.escapeState.magiCode ?? "Signal Lit"}
-              </div>
-              <p className="mt-1 font-serif text-xs italic text-[#DFCFAF]">
-                Eastern caravan turned onto the ridge road away from Jerusalem.
-              </p>
-            </div>
-          ) : (
-            <>
-              <select
-                value={road}
-                onChange={(e) => setRoad(e.target.value)}
-                className="w-full border border-[#D89B2B]/40 bg-[#060C16] p-2 font-mono text-[#F3E8CE]"
-              >
-                <option value="">-- Select Return Road --</option>
-                {MAGI_ROADS.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.code} · {r.name} ({r.bearing}, {r.beacon}) — {r.status}
-                  </option>
-                ))}
-              </select>
-              <div role="group" aria-label="Flame colour" className="grid grid-cols-3 gap-2">
-                {FLAME_OPTIONS.map((option) => {
-                  const selected = flame === option.flame;
-                  return (
-                    <button
-                      key={option.flame}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => {
-                        sfx.play("click");
-                        setFlame(selected ? "" : option.flame);
-                      }}
-                      className={`flex flex-col items-center border px-1 pb-1.5 pt-1 transition ${
-                        selected
-                          ? "border-[#D89B2B] bg-[#060C16] ring-1 ring-[#A62127]"
-                          : "border-[#EFE3C8]/20 bg-[#0B1628] hover:border-[#D89B2B]/60"
-                      }`}
-                    >
-                      <GiftChestIcon category={option.gift} className="h-9 w-9" />
-                      <span className="flex items-center gap-1 font-mono text-[11px] font-bold text-[#F3E8CE]">
-                        <span
-                          className="inline-block h-2 w-2 rotate-45 border border-[#060C16]"
-                          style={{ backgroundColor: option.swatch }}
-                        />
-                        {option.flame}
-                      </span>
-                      <span className="font-serif text-[11px] italic text-[#DFCFAF]">{option.gift}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="flex items-center justify-between gap-2 border border-[#D89B2B]/30 bg-[#060C16] px-2.5 py-1.5">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#D89B2B]">
-                  Seal Digits
-                </span>
-                <input
-                  value={pulse}
-                  inputMode="numeric"
-                  onChange={(e) => setPulse(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
-                  placeholder="2 digits"
-                  className="w-24 border border-[#D89B2B]/40 bg-[#0B1628] p-2 text-center font-mono text-[#F3E8CE] tabular-nums"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={!road || !flame || !pulse}
-                onClick={() => onSubmitMagi(road, `${flame}-${pulse}`)}
-                className="brass-btn w-full py-2.5 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-              >
-                Light Ridge Beacon
-              </button>
-            </>
-          )}
-        </div>
+          </>
+        )
       )}
 
       {tab === "PATH" && (
-        <div className="desk-plate space-y-3 p-3.5 text-xs">
-          <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-2">
-            <h3 className="font-display text-sm font-bold uppercase tracking-[0.06em] text-[#D89B2B]">
-              Plot Route (N0 → N9)
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowPatrolIntel((v) => !v)}
-              className="border border-[#A62127] bg-[#060C16] px-2.5 py-1 font-mono text-[10px] font-bold uppercase text-[#F3E8CE]"
-            >
-              {showPatrolIntel ? "Hide Patrols" : "Patrol Schedule"}
+        <>
+          <div className="trail-heading">
+            <h2>{pathLocked ? "Route locked" : atBorder ? "Border gate" : `Leg ${trailEnd.layer + 1} of ${FINAL_LAYER}`}</h2>
+            <button type="button" aria-haspopup="dialog" onClick={() => setShowPatrolIntel(true)}>
+              Patrol schedule
+              <UiActionIcon name="escapeTrail" className="size-5" />
             </button>
           </div>
-          <p className="font-serif text-sm text-[#DFCFAF]">
-            Leave <code>N0</code> at your logged watch (Ledger C). Each stage adds one hour. Match your Folio Band
-            (Ledger A) and cross outside garrison patrol hours.
-          </p>
-
-          {showPatrolIntel && (
-            <div className="border border-[#D89B2B]/40 bg-[#060C16] p-2.5 text-[11px]">
-              <div className="mb-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#D89B2B]">
-                Garrison Patrol Schedule
-              </div>
-              <div className="space-y-1.5">
-                {PATROL_SCHEDULE.map((p) => (
-                  <div key={p.nodeId} className="border-b border-[#12213A] pb-1.5 last:border-b-0 last:pb-0">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-mono font-semibold text-[#F3E8CE]">
-                        {p.nodeId} · {p.location}
-                      </span>
-                      <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-red-300 tabular-nums">
-                        {p.patrolHours}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 font-serif text-xs italic text-[#DFCFAF]">{p.note}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="border border-[#D89B2B]/30 bg-[#060C16] px-2 pb-1.5 pt-2">
-            <MidnightTrailSvg hops={trailHops(trailNodes)} />
-            <p className="mt-1 text-center font-mono text-[10px] text-[#D89B2B] tabular-nums">
-              Plotted: {trailNodes.join(" → ")} ({trailEnd.hora})
+          <div className="trail-strip">
+            <Trail nodes={trailNodes} departure={book.arrival} />
+            <p aria-live="polite" className="sr-only">
+              Plotted: {trailNodes.join(" → ")} <span>({trailEnd.hora})</span>
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {currentNode.next.map((nid) => {
-              const target = ESCAPE_NODES.find((x) => x.id === nid)!;
-              return (
-                <button
-                  key={nid}
-                  type="button"
-                  disabled={state.escapeState.pathLocked}
-                  onClick={() => pushNode(nid)}
-                  className="border border-[#D89B2B]/50 bg-[#0B1628] px-3 py-2 text-left text-xs text-[#F3E8CE] hover:border-[#D89B2B]"
-                >
-                  <div className="font-mono font-bold text-[#D89B2B] tabular-nums">
-                    {target.id} ({target.hora})
-                  </div>
-                  <div className="font-serif text-xs text-[#DFCFAF]">{target.name}</div>
+          {showPatrolIntel && !state.paused && !state.storySlide && (
+            <DeskDialog label="Patrol schedule" onClose={() => setShowPatrolIntel(false)}
+              className="folio-sheet patrol-schedule">
+              <header>
+                <h2>Patrols · Rota {watch + 1}</h2>
+                <button type="button" onClick={() => setShowPatrolIntel(false)}>Close</button>
+              </header>
+              <Folio name="Night watch">
+                <Leaf id="posts" title="Patrols">
+                  <p>{guided(state) ? "Leave N0 at Ledger C’s hour. Each stop takes an hour. Avoid the patrol times below or use an escort."
+                    : "The family leaves as the stall is recorded. One hour per leg. Guards work only the hours listed."}</p>
+                  <dl className="mt-2 divide-y divide-[#433220]/25">
+                    {patrolSchedule(watch, book.arrival).map(p => (
+                      <div key={p.nodeId} className="flex items-baseline justify-between gap-2 py-1.5">
+                        <dt><strong>{p.nodeId}</strong> {p.location}</dt>
+                        <dd className="shrink-0 font-semibold text-[#89202B]">{p.patrolHours}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Leaf>
+                <Leaf id="passes" title={"Passes " + availablePasses.length + "/2"}>
+                  <RoadPasses state={state} />
+                </Leaf>
+              </Folio>
+            </DeskDialog>
+          )}
+          {!pathLocked && !atBorder && <p className="route-brief">
+            {!mayDraw ? "Follow the pencil on the table. Compare each stop with its patrol time."
+              : trailEnd.layer === 0 ? guided(state) ? "Match Ledger A’s folio to a gate. Check each stop against the patrol schedule."
+                : state.guidance === "MASTER_DETECTIVE" ? "One hour per leg. The gatekeeper checks your papers."
+                : "“Papers at the gate. One hour between posts. Keep clear of the watch.”"
+              : "Choose the next stop. Each leg takes one hour."}
+          </p>}
+          {fogActive && !pathLocked && !hasPass && (
+            <p role="status" className="text-[#F6D797]">Mist hides you from one patrol. The gate still checks your folio.</p>
+          )}
+          {pathLocked && navigator && (
+            <p className="text-center italic text-[#F6D797] [overflow-wrap:anywhere]">
+              {navigator} {escort === "shelter" ? "called the couriers." : escort === "cache" ? "joined the grain carts." : "charted the crossing."}
+            </p>
+          )}
+          {!pathLocked && mayDraw && (
+            <>
+              {!atBorder && (
+                <div key={trailEnd.id} className="road-fork" role="group" aria-label="Choose your next stop">
+                  {trailEnd.next.map(nid => {
+                    const target = nodes.find(n => n.id === nid)!;
+                    return (
+                      <button key={nid} type="button" onClick={() => editRoute([...trailNodes, nid])}
+                        className="folio-sheet">
+                        <span className="waypoint">{target.id}</span>
+                        <RoadEtching id={nid} />
+                        <strong>{target.name}</strong>
+                        {target.band && <span className="gate-band">{target.band}</span>}
+                        <em>{target.hora} →</em>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="plot-tools">
+                <button type="button" disabled={trailNodes.length < 2} onClick={() => editRoute(trailNodes.slice(0, -1))}>
+                  ↶ Undo
                 </button>
-              );
-            })}
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={resetPath}
-              className="border border-[#EFE3C8]/30 px-3 py-2 font-mono text-[11px] uppercase text-[#DFCFAF]"
-            >
-              Reset
-            </button>
-            <button
-              type="button"
-              disabled={state.escapeState.pathLocked || pathNodes[pathNodes.length - 1] !== "N9"}
-              onClick={() => onSubmitPath(pathNodes)}
-              className="brass-btn flex-1 py-2 font-display text-xs font-bold uppercase tracking-[0.12em] disabled:opacity-40"
-            >
-              {state.escapeState.pathLocked ? "Route Locked ✓" : "Send Escape Route"}
-            </button>
-          </div>
-        </div>
+                <button type="button" disabled={trailNodes.length < 2} onClick={() => editRoute(trailNodes.slice(0, 1))}>
+                  Reset
+                </button>
+              </div>
+              {post && (addressed(draft) ? (
+                <label className="folio-sheet route-letter">
+                  <input type="checkbox" data-carry={post} checked={letter === post} className="size-6 shrink-0 accent-[#165044]"
+                    onChange={event => setLetter(event.target.checked ? post : undefined)} />
+                  <span>
+                    <strong>Carry a letter to {draft.recipient.value}</strong>
+                    {dispatches[post].request}
+                  </span>
+                </label>
+              ) : (
+                <p className="italic text-[#F6D797]">
+                  Optional · Check the stops and recipient for {POST[post].name} in Roads to carry a letter.
+                </p>
+              ))}
+              {matchingPass && (hasPass ?
+                <EscortPass record={matchingPass} watch={watch} onSubmit={() => sendRoute(matchingPass)} />
+                : <p className="text-[#F6D797]">
+                  Restore “{passes[matchingPass].source}” in the Archive for an escort, or travel alone.
+                </p>
+              )}
+            </>
+          )}
+          {mayDraw && atBorder && <button type="button" disabled={pathLocked} onClick={() => sendRoute()}
+            className={`${pathLocked ? "brass-btn" : "wax-btn"} min-h-12 w-full py-3 text-lg font-bold`}>
+            {pathLocked ? "Route locked ✓" : hasPass ? "Send escape route alone" : "Send escape route"}
+          </button>}
+        </>
       )}
 
       {tab === "SEAL" && (
-        <div className="desk-plate space-y-3 p-3.5 text-xs">
-          <div className="flex items-center justify-between border-b border-[#D89B2B]/20 pb-2">
-            <h3 className="font-display text-sm font-bold uppercase tracking-[0.06em] text-[#D89B2B]">
-              Border Provision Seal
-            </h3>
-            <button
-              type="button"
-              onClick={onOpenLocker}
-              className="border border-[#D89B2B]/50 bg-[#060C16] px-2.5 py-1 font-mono text-[10px] font-bold uppercase text-[#D89B2B]"
-            >
-              Case File
-            </button>
+        state.escapeState.giftSealLocked ? (
+          <div role="status" className="folio-sheet space-y-2 p-4 text-center">
+            <h3 className="text-2xl font-bold text-[#80262B]">Provisions cleared</h3>
+            <p className="text-xl tabular-nums">{state.escapeState.giftSealCode}</p>
+            <p>The family may carry the gifts across the border into Egypt.</p>
           </div>
-          <p className="font-serif text-sm text-[#DFCFAF]">
-            Compute the three border figures from Ledger D&apos;s manifest: <strong>Gold</strong> = Total Net Gold minas;{" "}
-            <strong>Frankincense</strong> = Tampered Chest Seal digits; <strong>Myrrh</strong> = Total Net Myrrh minas.
-          </p>
-          {state.escapeState.giftSealLocked ? (
-            <div className="border border-[#D89B2B]/60 border-l-4 border-l-[#D89B2B] bg-[#060C16] p-3 text-center">
-              <div className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#D89B2B]">
-                Provision Seal Cleared ✓
-              </div>
-              <div className="mt-1 font-mono text-base font-bold text-[#F3E8CE] tabular-nums">
-                {state.escapeState.giftSealCode ?? "Verified"}
-              </div>
-              <p className="mt-1 font-serif text-xs italic text-[#DFCFAF]">
-                Exile provisions reconciled for the border crossing into Egypt.
-              </p>
+        ) : (
+          <>
+            <p>{guided(state) ? "Check the File. " : "“"}{provisionNote(state)}{!guided(state) && "”"}</p>
+            <div className="provisions folio-sheet">
+              {PROVISION_FIELDS.map(({ key, category }) => (
+                <BorderSeal key={key} gift={category} guided={guided(state)}
+                  name={!guided(state) ? "Declaration" : category === stamped ? "Seal digits" : "Net minas"}
+                  value={provisions[key]} onMark={setProvision[key]} />
+              ))}
             </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-3 gap-2">
-                {PROVISION_FIELDS.map((field) => {
-                  const value = provisions[field.key];
-                  const setValue = setProvision[field.key];
-                  const step = (delta: number) => {
-                    sfx.play("click");
-                    setValue(stepAmount(value, delta));
-                  };
-                  return (
-                    <div key={field.key} className="flex min-w-0 flex-col items-center border border-[#D89B2B]/30 bg-[#0B1628] p-1.5">
-                      <GiftChestIcon category={field.category} className="h-9 w-9" />
-                      <label htmlFor={`seal-${field.key}`} className="font-serif text-[11px] font-semibold text-[#D89B2B]">
-                        {field.label}
-                      </label>
-                      <div className="mt-1 grid w-full grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] items-stretch gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${field.label}`}
-                          onClick={() => step(-1)}
-                          className="border border-[#D89B2B]/45 bg-[#12213A] font-mono text-sm font-bold text-[#F3E8CE] active:bg-[#D89B2B] active:text-[#070E1A]"
-                        >
-                          −
-                        </button>
-                        <input
-                          id={`seal-${field.key}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          value={value}
-                          placeholder="?"
-                          onChange={(e) => setValue(e.target.value)}
-                          className="w-full min-w-0 border border-[#D89B2B]/40 bg-[#060C16] px-0 py-2 text-center font-mono text-base text-[#F3E8CE] tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Increase ${field.label}`}
-                          onClick={() => step(1)}
-                          className="border border-[#D89B2B]/45 bg-[#12213A] font-mono text-sm font-bold text-[#F3E8CE] active:bg-[#D89B2B] active:text-[#070E1A]"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                disabled={!gold || !frankincense || !myrrh}
-                onClick={() => onSubmitGiftSeal(Number(gold), Number(frankincense), Number(myrrh))}
-                className="brass-btn w-full py-2.5 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-              >
-                Open Border Crossing
-              </button>
-            </>
-          )}
-        </div>
+            <button type="button" disabled={!gold || !frankincense || !myrrh}
+              onClick={() => onSubmitGiftSeal(Number(gold), Number(frankincense), Number(myrrh))}
+              className="wax-btn min-h-12 w-full py-3 text-lg font-bold disabled:opacity-60">
+              Open border crossing
+            </button>
+          </>
+        )
       )}
-    </div>
+    </section>
   );
 };

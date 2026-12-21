@@ -302,7 +302,7 @@ test('group phone refreshes presence and receives only its own submission feedba
   let revision = 1;
   const c = client(t, {
     initialRoom: group(1), playerId: 'p1', groupGameId,
-    onRoom: room => updates.push(room), onFeedback: value => messages.push(value),
+    onRoom: room => updates.push(room), onFeedback: (value, source) => messages.push({ value, source }),
     fetcher: async () => json({ ...group(++revision), feedback: {playerId: revision === 2 ? 'p1' : 'p2', ok: false, message: 'Try again.'} }),
   });
   c.receive(group(1, false));
@@ -311,6 +311,31 @@ test('group phone refreshes presence and receives only its own submission feedba
   const action = { type: 'SUBMIT_ACT1', matchId: 'match-one', phaseId: 'council-one' };
   await c.submit(action);
   await c.submit(action);
-  assert.deepEqual(messages, [{ ok: false, message: 'Try again.' }]);
+  assert.deepEqual(messages, [{ value: { ok: false, message: 'Try again.' }, source: 'SUBMIT_ACT1' }]);
   assert.ok(updates.every(room => !('feedback' in room)));
+});
+
+test('group feedback follows the resulting phase even when a room update beats the reply', async t => {
+  const groupGameId = 'bethlehem-dossier';
+  const room = (revision, phaseId) => fresh(revision, { phaseId },
+    { gameId: groupGameId, players: { p1: { joined: true } } });
+  for (const [replyPhase, livePhase, expected] of [
+    ['dispatch', 'ledgers', false], // A second clerk opened the ledgers before our reply arrived.
+    ['dispatch', 'dispatch', true], // A more recent revision still belongs to this puzzle.
+    ['ledgers', 'ledgers', true],   // Our own submission opened the ledgers.
+  ]) {
+    const reply = deferred();
+    const messages = [];
+    const c = client(t, {
+      initialRoom: room(1, 'dispatch'), playerId: 'p1', groupGameId,
+      onFeedback: message => messages.push(message), fetcher: () => reply.promise,
+    });
+    const sent = c.submit({ type: 'SUBMIT_ACT1', matchId: 'match-one', phaseId: 'dispatch' });
+    await tick();
+    assert.equal(c.receive(room(3, livePhase)), true);
+    const feedback = { ok: true, message: 'Gate report filed.' };
+    reply.resolve(json({ ...room(2, replyPhase), feedback: { playerId: 'p1', ...feedback } }));
+    assert.equal((await sent).revision, 3);
+    assert.deepEqual(messages, expected ? [feedback] : []);
+  }
 });

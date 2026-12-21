@@ -9,10 +9,10 @@
   "sampleRate": 32000,
   "browser": "157.0.8103.0",
   "sourceSha256": {
-    "ui/audio.js": "c000359a146cdc1306d896b3e8c6f5c9f56154dd1aa415d2abbe4882306a01f5",
+    "ui/audio.js": "c2dae5fbbbe2974460f1666c55b43f5e2156d6aab03245d256b9c257d224fae9",
     "ui/score.mjs": "1323e1867e136e09805a89948227d1b28343542334bde765ffb153fe0468b5b6",
-    "ui/media/sofa-menu/score.mjs": "1b7cab86dc7be5fb77d8511ca97e53d2a7488a4ad999909ff5b4eebe9b72a6ea",
-    "ui/media/sofa-menu/effects.mjs": "226973566e897ad8a6f505fa46963f772ceb85782e155f43bc0241a21df7e101",
+    "ui/media/sofa-menu/score.mjs": "f39da684649ed4bb2b6a99f7b808dd6ef37de4ba46fc92e246771bb1637333a1",
+    "ui/media/sofa-menu/effects.mjs": "54e7c91d6e7ee51868309ec8d3fca1e10380eedb1cd16422d32acae2942fc579",
     "ui/media/gravity-orchard/score.mjs": "0da5c26f5e4bbbdeccbea304d41ec81c447aaf2d330e96137ba6db750687dbe6",
     "ui/media/gravity-orchard/events.mjs": "3438a0e8240f1d5ac864b0f886afa1a43ff4c30dec4fc04b7b129a4007b793a6",
     "ui/media/gravity-orchard/sources/audio/render-harness.mjs": "fd83ed20096decc35b1a8502acd0b876ba8b11cdba8e9b06f9d98e3786b6d7b0",
@@ -21,7 +21,7 @@
   },
   "scenes": {
     "menu": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -357,8 +357,8 @@
         "peak": 0.103785627,
         "peakDbFS": -19.677255767,
         "rms": 0.034571129,
-        "rmsDbFS": -29.225728865,
-        "dcOffset": -0.000003099,
+        "rmsDbFS": -29.225728855,
+        "dcOffset": -0.0000031,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -366,8 +366,8 @@
         "peak": 0.170076281,
         "peakDbFS": -15.387124994,
         "rms": 0.056649324,
-        "rmsDbFS": -24.936105384,
-        "dcOffset": -0.000005076,
+        "rmsDbFS": -24.936105375,
+        "dcOffset": -0.000005077,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -397,7 +397,7 @@
       }
     },
     "practice": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -733,7 +733,7 @@
         "peak": 0.078220375,
         "peakDbFS": -22.133602139,
         "rms": 0.025747876,
-        "rmsDbFS": -31.785171786,
+        "rmsDbFS": -31.78517176,
         "dcOffset": -0.000002341,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -742,7 +742,7 @@
         "peak": 0.128181815,
         "peakDbFS": -17.843471656,
         "rms": 0.042191231,
-        "rmsDbFS": -27.495556125,
+        "rmsDbFS": -27.495556099,
         "dcOffset": -0.000003835,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -773,7 +773,7 @@
       }
     },
     "stage1": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -1109,7 +1109,7 @@
         "peak": 0.103757821,
         "peakDbFS": -19.679583145,
         "rms": 0.033949867,
-        "rmsDbFS": -29.383238576,
+        "rmsDbFS": -29.383238522,
         "dcOffset": -0.00000331,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1118,7 +1118,7 @@
         "peak": 0.170030713,
         "peakDbFS": -15.389452476,
         "rms": 0.05563124,
-        "rmsDbFS": -25.093625262,
+        "rmsDbFS": -25.093625209,
         "dcOffset": -0.000005421,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1150,7 +1150,7 @@
       "captureSeconds": 73.89115625
     },
     "stage2": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -1486,8 +1486,8 @@
         "peak": 0.102568097,
         "peakDbFS": -19.779754007,
         "rms": 0.032986797,
-        "rmsDbFS": -29.633197116,
-        "dcOffset": -0.000003478,
+        "rmsDbFS": -29.633197091,
+        "dcOffset": -0.000003479,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -1495,8 +1495,8 @@
         "peak": 0.168081075,
         "peakDbFS": -15.489623662,
         "rms": 0.054053056,
-        "rmsDbFS": -25.343594954,
-        "dcOffset": -0.000005696,
+        "rmsDbFS": -25.343594929,
+        "dcOffset": -0.000005697,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       },
@@ -1526,7 +1526,7 @@
       }
     },
     "stage3": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -1862,7 +1862,7 @@
         "peak": 0.088303924,
         "peakDbFS": -21.08039998,
         "rms": 0.029335567,
-        "rmsDbFS": -30.652110169,
+        "rmsDbFS": -30.652110172,
         "dcOffset": -0.000002754,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1871,7 +1871,7 @@
         "peak": 0.144705996,
         "peakDbFS": -16.790269469,
         "rms": 0.048070159,
-        "rmsDbFS": -26.36248886,
+        "rmsDbFS": -26.362488863,
         "dcOffset": -0.000004511,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -1903,7 +1903,7 @@
       "captureSeconds": 73.89115625
     },
     "paused": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -2239,7 +2239,7 @@
         "peak": 0.033727344,
         "peakDbFS": -29.440357123,
         "rms": 0.010800638,
-        "rmsDbFS": -39.331011463,
+        "rmsDbFS": -39.331011479,
         "dcOffset": -8.89e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2248,7 +2248,7 @@
         "peak": 0.055269901,
         "peakDbFS": -25.150226312,
         "rms": 0.017698208,
-        "rmsDbFS": -35.041414242,
+        "rmsDbFS": -35.041414257,
         "dcOffset": -0.000001458,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2279,7 +2279,7 @@
       }
     },
     "celebrate": {
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 148.3873125,
       "contextsBeforeUnlock": 0,
@@ -2615,7 +2615,7 @@
         "peak": 0.116482764,
         "peakDbFS": -18.674766616,
         "rms": 0.038178817,
-        "rmsDbFS": -28.363550585,
+        "rmsDbFS": -28.363550557,
         "dcOffset": -0.000003785,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2624,7 +2624,7 @@
         "peak": 0.190883413,
         "peakDbFS": -14.38463617,
         "rms": 0.062560942,
-        "rmsDbFS": -24.073934391,
+        "rmsDbFS": -24.073934363,
         "dcOffset": -0.000006198,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2659,7 +2659,7 @@
     "catch": {
       "atSecondsInPreview": 0.51,
       "cueSeconds": 0.2423076923076923,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.0423125,
       "contextsBeforeUnlock": 0,
@@ -2680,7 +2680,7 @@
         "peak": 0.027800862,
         "peakDbFS": -31.11883484,
         "rms": 0.002470731,
-        "rmsDbFS": -52.143492133,
+        "rmsDbFS": -52.143492128,
         "dcOffset": -5.93e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2689,7 +2689,7 @@
         "peak": 0.043261241,
         "peakDbFS": -27.278020496,
         "rms": 0.003949536,
-        "rmsDbFS": -48.069079254,
+        "rmsDbFS": -48.069079252,
         "dcOffset": -9.3e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2708,7 +2708,7 @@
     "reject": {
       "atSecondsInPreview": 1.7523076923076923,
       "cueSeconds": 0.2826923076923077,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.08271875,
       "contextsBeforeUnlock": 0,
@@ -2757,7 +2757,7 @@
     "compost": {
       "atSecondsInPreview": 3.0349999999999997,
       "cueSeconds": 0.2596153846153846,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.059625,
       "contextsBeforeUnlock": 0,
@@ -2806,7 +2806,7 @@
     "order": {
       "atSecondsInPreview": 4.294615384615384,
       "cueSeconds": 0.6807692307692307,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.48078125,
       "contextsBeforeUnlock": 0,
@@ -2827,7 +2827,7 @@
         "peak": 0.05185717,
         "peakDbFS": -25.703823801,
         "rms": 0.013014069,
-        "rmsDbFS": -37.71173815,
+        "rmsDbFS": -37.711738126,
         "dcOffset": -0.000003594,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2836,7 +2836,7 @@
         "peak": 0.084979728,
         "peakDbFS": -21.41369328,
         "rms": 0.021269747,
-        "rmsDbFS": -33.444753559,
+        "rmsDbFS": -33.444753536,
         "dcOffset": -0.000005793,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -2855,7 +2855,7 @@
     "forecast": {
       "atSecondsInPreview": 5.975384615384614,
       "cueSeconds": 0.5769230769230769,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.3769375,
       "contextsBeforeUnlock": 0,
@@ -2904,7 +2904,7 @@
     "gate-warning": {
       "atSecondsInPreview": 7.552307692307691,
       "cueSeconds": 0.41538461538461535,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.21540625,
       "contextsBeforeUnlock": 0,
@@ -2953,7 +2953,7 @@
     "gust": {
       "atSecondsInPreview": 8.967692307692307,
       "cueSeconds": 0.41538461538461535,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.21540625,
       "contextsBeforeUnlock": 0,
@@ -3002,7 +3002,7 @@
     "countdown": {
       "atSecondsInPreview": 10.383076923076922,
       "cueSeconds": 0.15576923076923077,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 0.95578125,
       "contextsBeforeUnlock": 0,
@@ -3023,7 +3023,7 @@
         "peak": 0.035851464,
         "peakDbFS": -28.909862182,
         "rms": 0.002385351,
-        "rmsDbFS": -52.448954188,
+        "rmsDbFS": -52.448954182,
         "dcOffset": -0.000001232,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3032,7 +3032,7 @@
         "peak": 0.05584519,
         "peakDbFS": -25.060284568,
         "rms": 0.003764015,
-        "rmsDbFS": -48.486973894,
+        "rmsDbFS": -48.486973889,
         "dcOffset": -0.000001944,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3051,7 +3051,7 @@
     "stage-result": {
       "atSecondsInPreview": 11.538846153846153,
       "cueSeconds": 1.0673076923076923,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 1.8673125,
       "contextsBeforeUnlock": 0,
@@ -3072,7 +3072,7 @@
         "peak": 0.058703955,
         "peakDbFS": -24.626652731,
         "rms": 0.016205987,
-        "rmsDbFS": -35.806490345,
+        "rmsDbFS": -35.806490408,
         "dcOffset": -5.08e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3081,7 +3081,7 @@
         "peak": 0.096199736,
         "peakDbFS": -20.336522396,
         "rms": 0.026544629,
-        "rmsDbFS": -31.520466884,
+        "rmsDbFS": -31.520466948,
         "dcOffset": -8.46e-7,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3100,7 +3100,7 @@
     "finish": {
       "atSecondsInPreview": 13.606153846153846,
       "cueSeconds": 1.5576923076923077,
-      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
       "sampleRate": 32000,
       "durationSeconds": 2.35771875,
       "contextsBeforeUnlock": 0,
@@ -3130,7 +3130,7 @@
         "peak": 0.114355125,
         "peakDbFS": -18.834887376,
         "rms": 0.033356351,
-        "rmsDbFS": -29.536429329,
+        "rmsDbFS": -29.53642933,
         "dcOffset": 0.000013994,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
@@ -3149,69 +3149,69 @@
   },
   "previews": {
     "over-the-little-bridge-stage1": {
-      "pcmWavSha256": "29fdb68c03cf6542895c88df8e7f46493e7672aef585a42002ac19ecdb48345e",
+      "pcmWavSha256": "7dfd2f7d60c54fb578a4487a2df38cdd0d2cc00acf3a715fcbe7fd00ba12a76d",
       "durationSeconds": 73.89115625,
       "file": "over-the-little-bridge-stage1.mp3",
       "bytes": 739844,
-      "sha256": "62b413a4a1f2b1623744fa64b1e937d4b95c2cc8dd88923459e3ca335f2c444b",
+      "sha256": "d1cc0a2fb465d066da93a3b0dbe1377d4a5b88826d101a018e3b99b018ae0240",
       "decodedSeconds": 73.89115625,
       "decodedMeasurements": {
         "peak": 0.16148819,
         "peakDbFS": -15.837184647,
-        "rms": 0.052948697,
-        "rmsDbFS": -25.522894471,
-        "dcOffset": -0.000006452,
+        "rms": 0.052948454,
+        "rmsDbFS": -25.52293431,
+        "dcOffset": -0.000006554,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
     },
     "over-the-little-bridge-stage3": {
-      "pcmWavSha256": "408dfde8d90b7a5334c91f706d6e1b149dfd7958b1a2d2fb257ba3517663ed8c",
+      "pcmWavSha256": "f85903db013216cc066cfaedca93c8add13f9b845602673d113296e6e75db8f4",
       "durationSeconds": 73.89115625,
       "file": "over-the-little-bridge-stage3.mp3",
       "bytes": 739844,
-      "sha256": "2edb5639e61bbd21e206b04c036895d05e6b58bb1d1cf7fcece453e9a49baf73",
+      "sha256": "e6585fb7193133220d84c4ebf50f59876e484192ed317c905badc1e1e3d37cfa",
       "decodedSeconds": 73.89115625,
       "decodedMeasurements": {
-        "peak": 0.137453482,
-        "peakDbFS": -17.236885109,
-        "rms": 0.0457538,
-        "rmsDbFS": -26.791456618,
-        "dcOffset": -0.000005436,
+        "peak": 0.137521088,
+        "peakDbFS": -17.232614,
+        "rms": 0.045753049,
+        "rmsDbFS": -26.791599204,
+        "dcOffset": -0.00000534,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
     },
     "orchard-scene-transitions": {
-      "pcmWavSha256": "ab17a76b08fcc4a8f0e44a511c3caf8e8e53964e4b5520b5fe8449ba71ac302b",
+      "pcmWavSha256": "d4eebfc733174dbb473784c0bd588cefd08cf4839630e40e0aef93969f5e45be",
       "durationSeconds": 73.89115625,
       "file": "orchard-scene-transitions.mp3",
       "bytes": 739844,
-      "sha256": "5bd75e779475de4cf14e76d40aa666c77c1310b3c7a155b15fe28aa1187f63dc",
+      "sha256": "9ea9d6ba5760ed351c3db2f9e913fcd1e1fade07032aed2b3cac8e9a8a5cb109",
       "decodedSeconds": 73.89115625,
       "decodedMeasurements": {
         "peak": 0.16455926,
         "peakDbFS": -15.673553485,
-        "rms": 0.048641763,
-        "rmsDbFS": -26.259813799,
-        "dcOffset": -0.00000401,
+        "rms": 0.048641047,
+        "rmsDbFS": -26.259941735,
+        "dcOffset": -0.000004037,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
     },
     "orchard-cues": {
-      "pcmWavSha256": "e07888b38fd8662f571be7b62bb1afc2752bbc41173b066bfedef49583d9dfaa",
+      "pcmWavSha256": "caae9e0a6f1564de8d90f378dad156536d7a6a23d9adefdde761db782dce5889",
       "durationSeconds": 16.35384375,
       "file": "orchard-cues.mp3",
       "bytes": 164564,
-      "sha256": "d6c399f1f10d003dd9b27d03c22c6103af72b4bd6a7bc9266cf041085b41a01c",
+      "sha256": "976ac039421571194ae3dfbc96ff20cd1e52fcf0dedbbb082edfc8f9eb91b612",
       "decodedSeconds": 16.35384375,
       "decodedMeasurements": {
         "peak": 0.108307168,
         "peakDbFS": -19.306856007,
-        "rms": 0.01638163,
-        "rmsDbFS": -35.712857689,
-        "dcOffset": 0.000006592,
+        "rms": 0.0163805,
+        "rmsDbFS": -35.713456813,
+        "dcOffset": 0.000006766,
         "clippedSamples": 0,
         "nonFiniteSamples": 0
       }
@@ -3220,7 +3220,7 @@
   "methodology": "Chromium OfflineAudioContext runs the unchanged ui/audio.js scheduler and synthesis graph through an authoring-only clock facade. One channel captures final output, one taps the master before the existing compressor. Two complete loops per scene, actual phrase-boundary scene requests, every cue, overlap stress and quiet phone defaults are rendered. No loudness normalization or additional runtime audio engine.",
   "auditoryEvaluation": "No human audition or physical-speaker listening was performed. Offline Web Audio rendering, finite-signal measurements, MP3 decoding and preview interaction are structural checks.",
   "defaultVolumeStage1": {
-    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
     "sampleRate": 32000,
     "durationSeconds": 74.54115625,
     "contextsBeforeUnlock": 0,
@@ -3396,7 +3396,7 @@
       "peak": 0.046691019,
       "peakDbFS": -26.615332939,
       "rms": 0.015240379,
-      "rmsDbFS": -36.340084896,
+      "rmsDbFS": -36.34008485,
       "dcOffset": -0.000001847,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3405,7 +3405,7 @@
       "peak": 0.076513819,
       "peakDbFS": -22.32520237,
       "rms": 0.02497184,
-      "rmsDbFS": -32.050989177,
+      "rmsDbFS": -32.05098913,
       "dcOffset": -0.000003024,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3422,7 +3422,7 @@
     }
   },
   "sceneTransitions": {
-    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
     "sampleRate": 32000,
     "durationSeconds": 74.54115625,
     "contextsBeforeUnlock": 0,
@@ -3597,8 +3597,8 @@
     "preCompressor": {
       "peak": 0.105707392,
       "peakDbFS": -19.51789283,
-      "rms": 0.031113316,
-      "rmsDbFS": -30.141073895,
+      "rms": 0.031113317,
+      "rmsDbFS": -30.141073829,
       "dcOffset": -0.000002569,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3607,7 +3607,7 @@
       "peak": 0.173225522,
       "peakDbFS": -15.227762424,
       "rms": 0.050979025,
-      "rmsDbFS": -25.85216954,
+      "rmsDbFS": -25.852169474,
       "dcOffset": -0.000004203,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3625,7 +3625,7 @@
     "captureSeconds": 73.89115625
   },
   "cueReel": {
-    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
     "sampleRate": 32000,
     "durationSeconds": 16.353875,
     "contextsBeforeUnlock": 0,
@@ -3718,7 +3718,7 @@
     "captureSeconds": 16.35384375
   },
   "musicAndCueOverlap": {
-    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
     "sampleRate": 32000,
     "durationSeconds": 74.54115625,
     "contextsBeforeUnlock": 0,
@@ -3940,7 +3940,7 @@
       "peak": 0.134428963,
       "peakDbFS": -17.430143027,
       "rms": 0.038324632,
-      "rmsDbFS": -28.330440217,
+      "rmsDbFS": -28.330440198,
       "dcOffset": -0.000004588,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3949,7 +3949,7 @@
       "peak": 0.220274717,
       "peakDbFS": -13.140706976,
       "rms": 0.062796236,
-      "rmsDbFS": -24.041327764,
+      "rmsDbFS": -24.041327746,
       "dcOffset": -0.000007509,
       "clippedSamples": 0,
       "nonFiniteSamples": 0
@@ -3966,7 +3966,7 @@
     }
   },
   "phoneDefaults": {
-    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.0 Safari/537.36",
     "sampleRate": 32000,
     "durationSeconds": 2,
     "contextsBeforeUnlock": 0,

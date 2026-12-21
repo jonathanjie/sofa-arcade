@@ -279,9 +279,14 @@ export function createRoomClient({ code, token, playerId, initialRoom,
           const valid = copyRoom(value, code, groupGameId);
           if (!valid || valid.gameId !== room?.gameId || valid.revision <= item.revision) throw new RoomClientError('unavailable');
           receive(value);
+          // A stream update can overtake this reply. Keep feedback for the
+          // resulting phase, including when this action advanced the game.
           if (groupGameId && value.feedback?.playerId === playerId && typeof value.feedback.ok === 'boolean'
-              && typeof value.feedback.message === 'string' && value.state.matchId === room.state.matchId) {
-            notify(onFeedback, { ok: value.feedback.ok, message: value.feedback.message });
+              && typeof value.feedback.message === 'string' && value.state.matchId === room.state.matchId
+              && value.state.phaseId === room.state.phaseId) {
+            // A table may have several forms open. Identify the originating
+            // action locally, including when its receipt is replayed.
+            notify(receipt => onFeedback(receipt, item.action.type), { ok: value.feedback.ok, message: value.feedback.message });
           }
           uncertain = null;
           status('connected');

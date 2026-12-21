@@ -1,13 +1,25 @@
-import React, { useState } from "react";
-import { CARAVAN_CHESTS } from "../../../shared/puzzleData";
+import { FoldMark } from "./LampFold";
+import { Folio, Leaf, TurnTo } from "../Folio";
+import React, { useRef, useState } from "react";
+import type { Casebook } from "../../../shared/casebook";
+import type { PinnedFinding } from "../../../shared/types";
+import { PinNote, type LedgerDesk } from "../SharedTableNotes";
+import { usePencilMarks } from "./Notebook";
+import { LedgerEntry, Receipt } from "./LedgerEntry";
 import { sfx } from "../../lib/sfx";
-import { GiftChestIcon } from "../art/PhoneAssets";
+import { porterFor } from "../../lib/porters";
+import { UiActionIcon, GiftChestIcon } from "../art/PhoneAssets";
 
 interface Props {
+  desk?: LedgerDesk;
+  book: Casebook;
+  scales?: { id: string; gross: number }[];
   readOnly: boolean;
   solved: boolean;
+  finding?: PinnedFinding;
   guidedMode: boolean;
-  onPin: (code: string) => void;
+  showMargins: boolean;
+  onPin: (code: string, evidence: number) => void;
 }
 
 /* ── 3-tap fracturing wax seal ───────────────────────────────────────────
@@ -72,7 +84,7 @@ const SPRING_EASE = "cubic-bezier(0.34, 1.56, 0.64, 1)";
 const SCALE_MOTION = `transform 420ms ${SPRING_EASE}`;
 
 /** Counterweight steps in minas. Players add and remove weights until the beam levels. */
-const COUNTERWEIGHT_STEPS = [-5, -1, 1, 2, 5, 10];
+const COUNTERWEIGHT_STEPS = [1, 2, 5, 10, -1, -2, -5, -10];
 
 const INDEX_TICKS = [-30, -20, -10, 0, 10, 20, 30].map((deg) => {
   const rad = ((deg - 90) * Math.PI) / 180;
@@ -201,144 +213,180 @@ const BalanceScale: React.FC<{
   );
 };
 
-export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) => {
+export function SilverTariff({ book, guidedMode, desk }: Pick<Props, "book" | "guidedMode" | "desk">) {
+  return (
+    <div className="desk-plate p-4 font-serif">
+      <h3 className="text-xl font-bold leading-tight">Official tariff <span className="text-base font-normal italic text-[#d6b474]"> · 4 BC</span></h3>
+      <p className="mt-2 text-base leading-snug text-[#f3e8ce]">
+        <strong>1 Tyrian shekel = {book.rate} Roman denarii.</strong>
+      </p>
+      {guidedMode && <p className="mt-1 text-[15px] italic text-[#dec59c]">Pass the tariff to Ledger A.</p>}
+      <PinNote desk={desk} note="tariff" />
+    </div>
+  );
+}
+
+function ShareWeight({ desk, chest, small }: { desk: LedgerDesk; chest: Casebook["chests"][number]; small?: boolean }) {
+  const recorded = desk.work?.measured[chest.id];
+  if (recorded === undefined) return null;
+  const saved = desk.work?.weighings?.[chest.id];
+  return (
+    <button type="button" className="table-pin pb-1 text-[#edca88]"
+      data-share-weight={chest.id} disabled={!!saved}
+      aria-label={small ? (saved ? "Pinned " + chest.seal + " by " + saved.by : "Pin weighing for " + chest.seal) : undefined}
+      onClick={() => desk.send({ type: "TABLE_SHARE_WEIGHT", chest: chest.id })}>
+      <UiActionIcon name={saved ? "verifiedStamp" : "pinTack"} className="size-5 shrink-0" />
+      <span>{small ? (saved ? "Pinned" : "Pin") : saved ? <>{chest.seal} · {recorded}m pinned by <bdi>{saved.by}</bdi></>
+        : <>Pin weighing · {chest.seal} · {recorded}m</>}</span>
+    </button>
+  );
+}
+
+export const TrayD: React.FC<Props> = ({ desk, book, scales, readOnly, solved, finding, guidedMode, showMargins, onPin }) => {
   const [peelStage, setPeelStage] = useState(0);
   const [weighedId, setWeighedId] = useState<string | null>(null);
-  const [counterWeight, setCounterWeight] = useState(0);
-  const [measuredGross, setMeasuredGross] = useState<Record<string, number>>({});
-  const [selectedSeal, setSelectedSeal] = useState("");
+  const [weights, setCounterWeight] = useState(0);
+  const [localMeasurements, setLocalMeasurements] = useState<Record<string, number>>({});
+  // Shared readings only enter the manifest when the host has accepted
+  // the balance. Rebalancing after a failed request must send it again.
+  const hasManifest = !desk || desk.hasPage;
+  const operator = !!desk && !desk.hasPage;
+  // A paired clerk can pin a complete weighing without first sending a
+  // separate reading. Keep those chests checked when the scales move.
+  const sent = new Map<string, { evidence: number; by: string; fromManifest?: boolean }>();
+  for (const slip of Object.values(desk?.work?.weighings ?? {})) {
+    sent.set(slip.id, { evidence: slip.gross, by: slip.by, fromManifest: true });
+  }
+  for (const reading of desk?.work?.readings ?? []) {
+    if (reading.tray === "D" && reading.chest) sent.set(reading.chest, reading);
+  }
+  const measuredGross = (id: string) => operator ? sent.get(id)?.evidence
+    : desk ? desk.work?.measured[id] : localMeasurements[id];
+  const { selected: selectedSeal, choose } = usePencilMarks("D");
 
-  const activeChest = CARAVAN_CHESTS.find((c) => c.id === weighedId) ?? null;
+  const pans = useRef<HTMLDivElement>(null);
+  const chestButtons = useRef(new Map<string, HTMLButtonElement>());
+  const editable = !readOnly && !solved && hasManifest;
+  // Filing D settles the escort seal. A clerk may still gather evidence
+  // for the separate appeal while the other ledgers are open.
+  const canWeigh = desk ? desk.hasTool && !readOnly : editable;
+  const recordedChest = book.chests.find(c => c.seal === finding?.code);
+  const recordedGross = finding?.evidence ?? recordedChest?.gross;
+  // A separate instrument receives the balance for each chest, never the
+  // escort seals or the intercepted memo from a colleague's manifest.
+  const activeChest = canWeigh ? book.chests.find(c => c.id === weighedId) : recordedChest;
+  const expectedWeight = operator ? scales?.find(c => c.id === weighedId)?.gross : activeChest?.gross;
+  const signed = activeChest && sent.get(activeChest.id);
+  const counterWeight = canWeigh ? weights : recordedGross ?? weights;
+
+  const selectedChest = book.chests.find(c => c.seal === selectedSeal);
+  const selectedGross = selectedChest && (!desk || desk.paired || sent.has(selectedChest.id))
+    ? measuredGross(selectedChest.id) ?? null : null;
 
   const selectChest = (id: string) => {
-    sfx.play("click");
+    sfx.play("chest");
     setWeighedId(id);
-    setCounterWeight(measuredGross[id] ?? 0);
+    setCounterWeight(measuredGross(id) ?? 0);
+    requestAnimationFrame(() => pans.current?.focus({ preventScroll: true }));
   };
-
+  function closeScale() {
+    if (!weighedId) return;
+    setWeighedId(null);
+    requestAnimationFrame(() => chestButtons.current.get(weighedId)?.focus({ preventScroll: true }));
+  }
   const applyCounter = (nextWeight: number) => {
     if (!activeChest) return;
-    const clamped = Math.max(0, Math.min(40, nextWeight));
-    setCounterWeight(clamped);
-    if (clamped === activeChest.gross) {
-      sfx.play("pin");
-      setMeasuredGross((prev) => ({ ...prev, [activeChest.id]: activeChest.gross }));
+    setCounterWeight(nextWeight);
+    if (nextWeight === expectedWeight) {
+      sfx.play("balance");
+      if (!desk) setLocalMeasurements(prev => ({ ...prev, [activeChest.id]: nextWeight }));
+      else if (desk.paired && measuredGross(activeChest.id) !== nextWeight) {
+        desk.send({ type: "TABLE_WEIGH", chest: activeChest.id, weight: nextWeight });
+      }
     } else {
-      sfx.play("click");
+      sfx.play("weight");
     }
   };
 
-  const isBalanced = activeChest ? counterWeight === activeChest.gross : false;
-  const diff = activeChest ? activeChest.gross - counterWeight : 0;
+  const isBalanced = expectedWeight === counterWeight;
+  const diff = expectedWeight === undefined ? 0 : expectedWeight - counterWeight;
   const beamAngle = activeChest ? Math.max(-14, Math.min(14, -diff * 1.4)) : 0;
   const weightBlocks = Math.min(6, Math.max(0, Math.ceil(counterWeight / 4)));
 
   return (
-    <div className="space-y-4">
-      {/* 3-Tap Crimson Wax Seal */}
-      <div className="folio-sheet p-3.5 text-xs text-[#121B2B]">
-        <div className="flex items-center justify-between gap-2 border-b border-[#0B1628]/20 pb-2">
-          <h3 className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[#A62127]">
-            Intercepted Palace Memo
-          </h3>
-          {guidedMode && (
-            <span className="border border-[#0B1628]/30 bg-[#0B1628] px-2 py-0.5 font-mono text-[10px] font-bold text-[#D89B2B]">
-              Check Ledger C (Tare Rule)
-            </span>
-          )}
-        </div>
-        {peelStage < 3 ? (
-          <div className="mt-2 flex flex-col items-center border border-dashed border-[#A62127]/50 bg-[#E3D1AB]/70 p-3 text-center">
-            <WaxSeal stage={peelStage} />
-            <p className="mt-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#7E191E] tabular-nums">
-              Quartermaster Wax · {peelStage}/3 Fractures
-            </p>
-            <button
-              type="button"
-              disabled={readOnly}
-              onClick={() => {
-                sfx.play("wax");
-                setPeelStage((s) => Math.min(3, s + 1));
-              }}
-              className="wax-btn mt-2 px-4 py-1.5 font-display text-xs font-bold uppercase tracking-wider"
-            >
-              Crack Wax Seal
-            </button>
-          </div>
-        ) : (
-          <p className="mt-2 font-serif text-sm italic leading-relaxed">
-            &quot;Agent&apos;s Note: Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
-            <strong>one non-Gold chest</strong>. Weigh chests on the balance scale against Gate Customs empty chest weights{" "}
-            {guidedMode ? "(check Ledger C)" : ""} and log its <strong>Escort Seal</strong>.&quot;
-          </p>
-        )}
-      </div>
-
-      {/* Caravan Chests + Brass Balance Scale */}
-      <div className="desk-plate p-3.5">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-          Quartermaster&apos;s Balance · Tap Chest to Weigh
-        </p>
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          {CARAVAN_CHESTS.map((c) => {
-            const knownGross = measuredGross[c.id];
-            const tare = knownGross !== undefined ? knownGross - c.net : null;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => selectChest(c.id)}
-                className={`border p-2 text-left text-xs transition ${
-                  weighedId === c.id
-                    ? "border-[#D89B2B] bg-[#060C16] text-[#F3E8CE]"
-                    : "border-[#EFE3C8]/20 bg-[#0B1628] text-[#DFCFAF]"
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <GiftChestIcon category={c.category} className="h-8 w-8 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between font-mono font-bold">
-                      <span>{c.id}</span>
-                      <span className="text-[#D89B2B]">{c.seal}</span>
-                    </div>
-                    <div className="truncate font-serif text-xs text-[#F3E8CE]">{c.gift}</div>
-                  </div>
-                </div>
-                <div className="mt-1.5 space-y-0.5 font-mono text-[10px] tabular-nums">
-                  <div>Net: {c.net}m</div>
-                  {knownGross !== undefined ? (
-                    <div className="font-bold text-[#D89B2B]">
-                      Gross: {knownGross}m · Tare {tare}m
-                    </div>
-                  ) : (
-                    <div className="text-[#F87171]">Gross: Unweighed</div>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Two-Pan Brass Balance Scale */}
-        {activeChest && (
-          <div className="mt-3 border border-[#D89B2B]/40 bg-[#060C16] p-3">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-mono font-bold text-[#D89B2B]">
-                {activeChest.id} · {activeChest.gift}
-              </span>
-              <span
-                className={`px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                  isBalanced ? "bg-[#D89B2B] text-[#070E1A]" : "border border-[#D89B2B]/30 bg-[#0A1322] text-[#F3E8CE]"
-                }`}
+    <Folio name="Caravan" hand={desk?.active} start={desk?.active === "scales" ? "chests" : "memo"}>
+      {hasManifest && (
+        <Leaf id="memo" title="Memo">
+          <article className="folio-sheet palace-memo">
+            <h3 className="text-xl font-bold leading-tight text-[#812d25]">Intercepted palace memo</h3>
+            {peelStage < 3 && !solved ? (
+              <div className="mt-3 text-center">
+                <button
+                  type="button"
+                  aria-label="Crack Wax Seal"
+                  disabled={readOnly && !desk}
+                  onClick={() => {
+                    sfx.play("crack");
+                    setPeelStage((s) => Math.min(3, s + 1));
+                  }}
+                  className="flex w-full touch-manipulation items-center justify-center gap-3 text-left text-[#812d25] transition-transform enabled:active:scale-95"
+                >
+                  <WaxSeal stage={peelStage} />
+                  <span>
+                    <span className="block text-lg font-bold leading-tight">Crack wax seal</span>
+                    <span className="block text-[15px] italic tabular-nums">{peelStage} of 3 fractures</span>
+                  </span>
+                </button>
+                {guidedMode && <p className="mt-2 text-[15px] italic text-[#693929]">Ledger C holds the customs tare rule.</p>}
+              </div>
+            ) : !guidedMode ? (
+              <>
+                <p className="mt-2 text-base italic leading-snug">
+                  “I hid a lead plate under the floor of one chest. Two minas of lead, and the gold went untouched.
+                  Bring me the escort seal before the porters leave.”
+                </p>
+                {showMargins && (
+                  <p className="case-mark"><FoldMark mark="customs" label="Knot mark" />“Customs knows the weight of cedar.”</p>
+                )}
+              </>
+            ) : (
+              <p className="mt-2 text-base italic leading-snug">
+                &quot;Our informant slipped a <strong>2-mina lead tracking plate</strong> into the false bottom of{" "}
+                <strong>one non-Gold chest</strong>. Subtract the listed net weight from the gross. Compare that difference with the
+                customs tare in Ledger C and log the suspect chest’s <strong>escort seal</strong>.&quot;
+              </p>
+            )}
+            <TurnTo page="chests">Inspect the chests</TurnTo>
+          </article>
+        </Leaf>
+      )}
+      <Leaf id="chests" title={activeChest && canWeigh ? "Scales" : "Chests"}>
+        {activeChest && canWeigh ? (
+          <div ref={pans} role="group" aria-label={`Balance for ${activeChest.id}`} tabIndex={-1} className="scale-pans">
+            <div className="chest-switch">
+              {book.chests.map((chest, i) => (
+                <button key={chest.id} type="button" aria-pressed={chest.id === activeChest.id}
+                  aria-label={"Weigh " + chest.id} onClick={() => selectChest(chest.id)}>
+                  <GiftChestIcon category={chest.category} className="size-6" />{i + 1}
+                </button>
+              ))}
+            </div>
+            <div className="balance-head">
+              <button type="button" onClick={closeScale} aria-label="All chests">← List</button>
+              <div>
+                <h3>{activeChest.gift}</h3>
+              <p
+                role="status"
+                className={`text-base tabular-nums ${isBalanced ? "font-bold text-[#edca88]" : "italic text-[#dfcfb2]"}`}
               >
                 {isBalanced
-                  ? `BALANCED · Gross ${activeChest.gross}m (Tare ${activeChest.gross - activeChest.net}m)`
-                  : diff > 0
-                  ? `Left Heavy (Add weights)`
-                  : `Right Heavy (Too much counterweight)`}
-              </span>
+                  ? `Balanced · ${counterWeight}m` + (operator ? "" : ` · Tare ${counterWeight - activeChest.net}m`)
+                  : `${counterWeight}m · ${diff > 0 ? "Add weight" : "Remove weight"}`}
+              </p>
+              </div>
+              <button type="button" disabled={counterWeight === 0} onClick={() => applyCounter(0)}
+                aria-label="Reset weights">Reset</button>
             </div>
-
             <BalanceScale
               chestLabel={activeChest.id.replace("CHEST-", "C-")}
               counterWeight={counterWeight}
@@ -346,76 +394,93 @@ export const TrayD: React.FC<Props> = ({ readOnly, solved, guidedMode, onPin }) 
               weightBlocks={weightBlocks}
               isBalanced={isBalanced}
             />
-
-            {!readOnly && (
-              <div className="mt-1 flex flex-wrap justify-center gap-1.5">
-                {COUNTERWEIGHT_STEPS.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    disabled={w < 0 && counterWeight === 0}
-                    onClick={() => applyCounter(counterWeight + w)}
-                    className={`border px-2.5 py-1 font-mono text-xs font-bold hover:border-[#D89B2B] disabled:opacity-40 ${
-                      w < 0
-                        ? "border-[#A62127]/70 bg-[#0B1628] text-[#DFCFAF]"
-                        : "border-[#D89B2B]/45 bg-[#12213A] text-[#F3E8CE]"
-                    }`}
-                  >
-                    {w < 0 ? `−${Math.abs(w)}m` : `+${w}m`}
-                  </button>
-                ))}
+            <div className="weight-buttons">
+              {COUNTERWEIGHT_STEPS.map((w) => (
                 <button
+                  key={w}
                   type="button"
-                  onClick={() => applyCounter(0)}
-                  className="border border-[#EFE3C8]/25 bg-[#0B1628] px-2.5 py-1 font-mono text-xs text-[#DFCFAF]"
+                  disabled={counterWeight + w < 0 || counterWeight + w > 40}
+                  onClick={() => applyCounter(counterWeight + w)}
+                  className={w < 0 ? "desk-key tabular-nums" : "brass-btn tabular-nums"}
                 >
-                  Clear
+                  {w < 0 ? `−${Math.abs(w)}m` : `+${w}m`}
                 </button>
+              ))}
+            </div>
+            {desk && (
+              <div className="balance-action">
+                {operator ? (
+                  <button type="button" className="table-pin text-[#edca88]" data-send-weight={activeChest.id}
+                    disabled={!isBalanced || !!signed}
+                    onClick={() => desk.send({ type: "TABLE_READING", tray: "D", chest: activeChest.id, evidence: counterWeight })}>
+                    <UiActionIcon name={signed ? "verifiedStamp" : "pinTack"} className="size-5 shrink-0" />
+                    {signed ? <span>{signed.evidence}m sent by <bdi>{signed.by}</bdi></span>
+                      : isBalanced ? `Send ${counterWeight}m to the table` : "Level the pans to send a weight"}
+                  </button>
+                ) : measuredGross(activeChest.id) !== undefined ? <ShareWeight desk={desk} chest={activeChest} />
+                  : <p>Level the pans to record the weight.</p>}
               </div>
             )}
           </div>
+        ) : (
+          <section className="chest-room">
+            <h3>{canWeigh ? "Choose a chest to weigh" : "Caravan chests"}</h3>
+            <div className="chest-grid">
+              {book.chests.map(c => {
+                const known = c.id === recordedChest?.id ? recordedGross : readOnly && !desk ? undefined : measuredGross(c.id);
+                return (
+                  <div key={c.id} className="load-slip">
+                    <button type="button" className="load-pick" disabled={!canWeigh}
+                      ref={button => { if (button) chestButtons.current.set(c.id, button); else chestButtons.current.delete(c.id); }}
+                      aria-label={canWeigh ? "Weigh " + c.id : c.id} aria-describedby={"manifest-" + c.id}
+                      onClick={() => selectChest(c.id)}>
+                      <span className="chest-number">
+                        <GiftChestIcon category={c.category} className="shrink-0" />
+                        {c.id.replace("CHEST-", "")}
+                      </span>
+                      <span id={"manifest-" + c.id} className="chest-caption">
+                        <strong>{c.gift}{desk && <em> · {porterFor(c.id)}</em>}</strong>
+                        {hasManifest && <span>{c.seal} · Net {c.net}m{known !== undefined && " · Gross " + known + "m"}</span>}
+                        {!hasManifest && known !== undefined && <span>Gross {known}m</span>}
+                      </span>
+                      {canWeigh && <i aria-hidden="true">›</i>}
+                    </button>
+                    {desk?.hasPage && !canWeigh && <ShareWeight desk={desk} chest={c} small />}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="chest-advice">{!guidedMode
+              ? operator ? "Level both pans. Pin a weight to share it." : "Net · goods alone. Gross · full chest."
+              : operator
+              ? "Send the weights to the manifest reader."
+              : !canWeigh && desk ? "Compare net and gross weights."
+              : desk && !desk.work?.appeal ? "Pin two weights for the porter."
+              : "Tare = gross weight − net weight."}</p>
+          </section>
         )}
-      </div>
-
-      {/* Tyrian Silver Coin Tariff Stamp */}
-      <div className="desk-plate p-3.5 text-[#EFE3C8]">
-        <div className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-          {guidedMode ? "Share with Ledger A (Census)" : "4 BC Exchange Tariff Stamp"}
-        </div>
-        <p className="mt-1 font-serif text-sm text-[#DFCFAF]">
-          <strong>4 BC Official Tariff:</strong> <strong className="text-[#F3E8CE]">1 Tyrian Shekel = 4 Roman Denarii</strong>.
-        </p>
-      </div>
-
-      {!solved && !readOnly && (
-        <div className="desk-plate p-3.5">
-          <label className="block font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#D89B2B]">
-            Log Compromised Chest Escort Seal
-          </label>
-          <div className="mt-2 flex gap-2">
-            <select
-              value={selectedSeal}
-              onChange={(e) => setSelectedSeal(e.target.value)}
-              className="min-w-0 flex-1 border border-[#D89B2B]/45 bg-[#060C16] px-3 py-2 font-mono text-sm text-[#F3E8CE]"
-            >
-              <option value="">-- Select Escort Seal --</option>
-              {CARAVAN_CHESTS.map((c) => (
-                <option key={c.seal} value={c.seal}>
-                  {c.seal} — {c.id} ({c.gift})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={!selectedSeal}
-              onClick={() => onPin(selectedSeal)}
-              className="wax-btn px-5 py-2 font-display text-xs font-bold uppercase tracking-[0.14em] disabled:opacity-40"
-            >
-              Log
-            </button>
-          </div>
-        </div>
+      </Leaf>
+      {!desk && <Leaf id="tariff" title="Tariff"><SilverTariff book={book} guidedMode={guidedMode} /></Leaf>}
+      {hasManifest && (finding || !readOnly) && (
+        <Leaf id="file" title={finding ? "Filed" : "File"} alert={desk?.work?.readings?.some(r => r.tray === "D") && !selectedSeal}>
+          {finding ? <Receipt finding={finding} /> : (
+            <>
+              <LedgerEntry
+                label="Escort seal"
+                code={selectedSeal}
+                onSelect={choose}
+                evidence={selectedGross}
+                reading={selectedGross !== null ? `Recorded gross · ${selectedGross} minas`
+                  : desk && !desk.hasTool ? guidedMode ? "Use a signed weight or pin a saved weighing in Chests." : "A recorded gross weight is missing."
+                  : selectedChest ? `Balance ${selectedChest.id} to record its gross weight.`
+                  : "Choose the seal of a chest you have balanced."}
+                candidates={book.chests.map(c => ({ code: c.seal, detail: c.id }))}
+                onPin={onPin}
+              />
+            </>
+          )}
+        </Leaf>
       )}
-    </div>
+    </Folio>
   );
 };
