@@ -563,6 +563,7 @@ export async function startLanServer({
     if (client.closed) return;
     client.closed = true;
     clearInterval(client.keepAlive);
+    clearTimeout(client.flushTimer);
     const clients = streams.get(client.code);
     if (clients?.delete(client)) streamCount--;
     if (!clients?.size) streams.delete(client.code);
@@ -577,6 +578,15 @@ export async function startLanServer({
       return;
     }
     client.response.write(`event: ${type}\ndata: ${JSON.stringify(value)}\n\n`);
+    // WebKit can hold the last fetch chunk until the next heartbeat. Follow
+    // each burst with one SSE comment so the snapshot reaches the screen now.
+    clearTimeout(client.flushTimer);
+    client.flushTimer = setTimeout(() => {
+      if (!client.closed && !client.response.destroyed && !client.response.writableNeedDrain) {
+        client.response.write(': flush\n\n');
+      }
+    }, 80);
+    client.flushTimer.unref();
   }
 
   async function push(client) {

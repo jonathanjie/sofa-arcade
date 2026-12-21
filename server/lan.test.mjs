@@ -74,6 +74,25 @@ async function listen(host, code, token) {
   };
 }
 
+test('a room update is followed by a separate SSE comment before the heartbeat for WebKit', async t => {
+  const host = await startLanServer({ port: 0, host: '127.0.0.1', databasePath: ':memory:', heartbeatMs: 30_000 });
+  t.after(() => host.close());
+  const { code, hostToken } = await room(host);
+  const response = await fetch(host.origin + '/api/rooms/' + code + '/events', {
+    headers: { Authorization: 'Bearer ' + hostToken }, signal: AbortSignal.timeout(5000),
+  });
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  try {
+    let body = '';
+    while (!body.includes(': flush\n\n')) {
+      const { done, value } = await reader.read();
+      assert.equal(done, false);
+      body += value;
+    }
+    assert.match(body, /^event: room[\s\S]*\n\n: flush\n\n$/);
+  } finally { await reader.cancel(); }
+});
+
 test('real HTTP host uses both phone seats and pushes authoritative actions without polling or token leaks', async t => {
   const host = await startLanServer({ port: 0, host: '127.0.0.1', databasePath: ':memory:' });
   t.after(() => host.close());
