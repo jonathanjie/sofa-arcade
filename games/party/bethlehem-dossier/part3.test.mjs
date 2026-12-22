@@ -385,7 +385,7 @@ const walkTo = (state, x, z, speed = 0.4) => {
 const spotOf = ({ p3: { family } }) => [family.x, family.z];
 
 test('the family follows the lantern’s own path, and waits when it is put down or too far ahead', () => {
-  let s = walkTo(standing(7, 9.6), 8.6, 9.6);
+  let s = walkTo(put(standing(7, 9.6), 7, 9.6), 8.6, 9.6);
   s = idle(put(s, 10, 9.6), 2_000);
   assert.deepEqual(spotOf(s)[1], 9.6);
   s = idle(put(standing(7, 9.6), 11, 9.6), 2_000);
