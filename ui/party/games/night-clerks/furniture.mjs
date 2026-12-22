@@ -7,7 +7,7 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { smooth } from './kit.mjs';
-import { DESKS, DESK_SEATS, HALL_HEIGHT as TOP, deskSeat, heightAt } from './world.mjs';
+import { DESKS, DESK_SEATS, HALL_HEIGHT as TOP, STUDY_HEIGHT, deskSeat, heightAt } from './world.mjs';
 
 const { PI } = Math;
 /** Where the fixed camera and the moon are. Triangles that face neither can be left out. */
@@ -286,7 +286,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Like the kit's builder, but with smooth normals, atlas surfaces, dust, a movable origin and light baked in from the flames. */
 function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
   /** Enough sides that a curve of this radius never shows a corner at the size it is seen. */
-  const sided = radius => Math.max(6, Math.min(40, Math.round(5.5 + (20 + 45 * detail) * radius * base.getMaxScaleOnAxis())));
+  const sided = radius => Math.max(detail < 0.5 ? 5 : 6, Math.min(40, Math.round(5.5 + (20 + 45 * detail) * radius * base.getMaxScaleOnAxis())));
   // Plain typed arrays that double when full: pushing hundreds of thousands of numbers is what takes time.
   let count = 0;
   let position = new Float32Array(room * 3);
@@ -294,7 +294,8 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
   let colour = new Float32Array(room * 3);
   let uv = new Float32Array(room * 2);
   const grow = from => { const more = new Float32Array(from.length * 2); more.set(from); return more; };
-  const index = [];
+  let index = new Uint32Array(room * 3);
+  let corners = 0;
   const base = new THREE.Matrix4();
   const local = new THREE.Matrix4();
   const turning = new THREE.Matrix3();
@@ -376,15 +377,20 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
       colour[to * 3 + 2] = (paint.b + (dust.b - paint.b) * settled) * shade;
     }
     const order = geometry.index?.array ?? Array.from({ length: p.count }, (_, i) => i);
+    if (corners + order.length > index.length) { const more = new Uint32Array((corners + order.length) * 2); more.set(index); index = more; }
     for (let i = 0; i < order.length; i += 3) {
-      const [a, b, c] = [first + order[i], first + order[i + 1], first + order[i + 2]];
+      const a = first + order[i];
+      const b = first + order[i + 1];
+      const c = first + order[i + 2];
       if (cull) {
         v.fromArray(position, a * 3);
         w.fromArray(position, b * 3).sub(v);
         u.fromArray(position, c * 3).sub(v);
         if (w.cross(u).dot(VIEW) <= 0 && (cull === 'shown' || w.dot(MOON) <= 0)) continue;
       }
-      index.push(a, b, c);
+      index[corners++] = a;
+      index[corners++] = b;
+      index[corners++] = c;
     }
     geometry.dispose();
   }
@@ -415,7 +421,7 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
       add(lathe(profile, sided(widest), crisp || widest * base.getMaxScaleOnAxis() < 0.075), tint, at, turn, band, scale, foot);
     },
     ball: (tint, radius, at, scale, band = 'plain', turn) => add(wrapped(new THREE.SphereGeometry(radius, ballSides(radius, scale), Math.ceil(ballSides(radius, scale) * 0.55)), PI * 2 * radius, PI * radius), tint, at, turn, band, scale),
-    ring: (tint, radius, thick, at, turn, arc = PI * 2) => add(wrapped(new THREE.TorusGeometry(radius, thick, 6, Math.ceil(sided(radius) * 1.3 * arc / PI / 2), arc), PI * 2 * thick, arc * radius, true), tint, at, turn),
+    ring: (tint, radius, thick, at, turn, arc = PI * 2) => add(wrapped(new THREE.TorusGeometry(radius, thick, detail < 0.5 ? 4 : 5, Math.ceil(sided(radius) * 1.3 * arc / PI / 2), arc), PI * 2 * thick, arc * radius, true), tint, at, turn),
     rod(tint, from, to, radius) {
       const a = new THREE.Vector3(...from);
       const along = new THREE.Vector3(...to).sub(a);
@@ -442,10 +448,11 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
     /** A hanging cloth from its top middle, in folds, with a ragged hem. */
     cloth(tint, wide, long, at, turn, { folds = 4, seed = 1, deep = 0.03, ragged = 0.12 } = {}) {
       const tear = dice(seed);
-      const hem = Array.from({ length: 41 }, () => tear(0, ragged));
-      const geometry = sculpt(new THREE.PlaneGeometry(wide, long, 40, long > 0.1 ? 6 : 1), point => {
+      const across = detail < 0.5 ? 24 : 40;
+      const hem = Array.from({ length: across + 1 }, () => tear(0, ragged));
+      const geometry = sculpt(new THREE.PlaneGeometry(wide, long, across, long > 0.1 ? 5 : 1), point => {
         const [s, t] = [point.x / wide + 0.5, 0.5 - point.y / long];
-        point.y = -t * long * (1 - hem[Math.round(s * 40)] * t * t);
+        point.y = -t * long * (1 - hem[Math.round(s * across)] * t * t);
         point.z = Math.sin(s * folds * PI * 2 + Math.sin(s * 9 + seed)) * deep * (0.25 + t) + t * deep;
       });
       add(geometry, tint, at, turn, 'weave');
@@ -456,16 +463,17 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
     geometry(flames = [], warmth = 0) {
       // Points that only hidden triangles used are left behind.
       const renamed = new Int32Array(count).fill(-1);
-      const kept = [];
-      const order = new Uint32Array(index.length);
-      for (let i = 0; i < index.length; i++) {
+      const kept = new Uint32Array(count);
+      let used = 0;
+      const order = new Uint32Array(corners);
+      for (let i = 0; i < corners; i++) {
         const old = index[i];
-        if (renamed[old] < 0) { renamed[old] = kept.length; kept.push(old); }
+        if (renamed[old] < 0) { renamed[old] = used; kept[used++] = old; }
         order[i] = renamed[old];
       }
       const pick = (from, width) => {
-        const out = new Float32Array(kept.length * width);
-        for (let i = 0; i < kept.length; i++) for (let k = 0; k < width; k++) out[i * width + k] = from[kept[i] * width + k];
+        const out = new Float32Array(used * width);
+        for (let i = 0; i < used; i++) for (let k = 0; k < width; k++) out[i * width + k] = from[kept[i] * width + k];
         return out;
       };
       const [points, normals] = [pick(position, 3), pick(normal, 3)];
@@ -473,8 +481,8 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
       for (const [name, values, width] of [['position', points, 3], ['normal', normals, 3], ['color', pick(colour, 3), 3], ['uv', pick(uv, 2), 2]]) geometry.setAttribute(name, new THREE.BufferAttribute(values, width));
       geometry.setIndex(new THREE.BufferAttribute(order, 1));
       if (!flames.length && !warmth) return geometry;
-      const ember = new Float32Array(kept.length * 2).fill(warmth);
-      for (const { at, reach, power, store } of flames) for (let i = 0; i < kept.length; i++) {
+      const ember = new Float32Array(used * 2).fill(warmth);
+      for (const { at, reach, power, store } of flames) for (let i = 0; i < used; i++) {
         const p = i * 3;
         const x = at.x - points[p];
         const y = at.y - points[p + 1];
@@ -493,34 +501,6 @@ function carver({ cull = false, raw = false, detail = 0.8, room = 4096 } = {}) {
 
 const outline = points => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
 const round = (n, radius, from = 0, sweep = PI * 2) => Array.from({ length: n + 1 }, (_, i) => [Math.cos(from + sweep * i / n) * radius, Math.sin(from + sweep * i / n) * radius]);
-
-/** The four signs on the racks' tiles, the same four the phones show, drawn to fit a unit circle. */
-const SIGNS = {
-  sun: () => [outline(round(24, 0.5)), ...Array.from({ length: 8 }, (_, i) => {
-    const a = i * PI / 4;
-    return outline([[Math.cos(a - 0.26) * 0.62, Math.sin(a - 0.26) * 0.62], [Math.cos(a), Math.sin(a)], [Math.cos(a + 0.26) * 0.62, Math.sin(a + 0.26) * 0.62]]);
-  })],
-  moon: () => [outline([...round(28, 0.95, 0.75, PI * 2 - 1.5), ...round(22, 0.71, PI * 2 - 1.12, -(PI * 2 - 2.24)).map(([x, y]) => [x + 0.38, y])])],
-  fish: () => [outline(new THREE.SplineCurve([[-1, 0], [-0.6, 0.38], [-0.1, 0.52], [0.35, 0.3], [0.6, 0.08]].map(p => new THREE.Vector2(...p))).getPoints(14).map(p => [p.x, p.y])
-    .concat([[1, 0.52], [0.86, 0], [1, -0.52]], new THREE.SplineCurve([[0.6, -0.08], [0.35, -0.3], [-0.1, -0.52], [-0.6, -0.38], [-1, 0]].map(p => new THREE.Vector2(...p))).getPoints(14).map(p => [p.x, p.y])))],
-  jar: () => [outline([[-0.3, -1], [0.3, -1], [0.55, -0.6], [0.64, -0.2], [0.55, 0.2], [0.26, 0.5], [0.26, 0.78], [0.42, 1], [-0.42, 1], [-0.26, 0.78], [-0.26, 0.5], [-0.55, 0.2], [-0.64, -0.2], [-0.55, -0.6]]),
-    ...[-1, 1].map(s => outline([[s * 0.3, 0.82], [s * 0.72, 0.8], [s * 0.88, 0.55], [s * 0.76, 0.05], [s * 0.6, 0.12], [s * 0.7, 0.5], [s * 0.6, 0.64], [s * 0.3, 0.66]]))],
-};
-
-/** A toothed wheel lying in the xy plane. Its spokes leave it open, so its turning shows. */
-function gear(bevelEnabled, teeth = 14) {
-  const rim = [];
-  for (let i = 0; i < teeth; i++) for (const [t, r] of [[0, 0.83], [0.17, 0.96], [0.25, 0.99], [0.45, 0.99], [0.53, 0.96], [0.7, 0.83]]) {
-    const a = (i + t) / teeth * PI * 2;
-    rim.push([Math.cos(a) * r, Math.sin(a) * r]);
-  }
-  const shape = outline(rim);
-  for (let i = 0; i < 4; i++) {
-    const from = i * PI / 2 + 0.24;
-    shape.holes.push(new THREE.Path([...round(7, 0.62, from, PI / 2 - 0.48), ...round(4, 0.3, from + PI / 2 - 0.56, -(PI / 2 - 0.64))].map(([x, y]) => new THREE.Vector2(x, y))));
-  }
-  return new THREE.ExtrudeGeometry(shape, { depth: 0.13, bevelEnabled, bevelThickness: 0.035, bevelSize: 0.03, bevelOffset: -0.015, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -0.065);
-}
 
 /** A carved head looking along +z, about one unit from the middle to the crown. Each mark is x, y, width, height and depth. */
 const FEATURES = {
@@ -548,7 +528,7 @@ function bust(part, tint, at, turn, scale) {
     part.turned(tint, [[0.3, -2.3], [0.42, -2.2], [1.05, -1.75], [1.12, -1.45], [0.75, -1.12], [0.36, -0.95], [0.34, -0.6]], [0, 0, -0.05], { scale: [1.15, 1, 0.72] });
     part.nest([0, 0, 0], [-0.25, 0, 0], 1, () => {
       part.add(visage('king', 26, part.detail), tint);
-      for (let row = 0; row < 4; row++) for (let n = 0; n < 11 - row * 2; n++) {
+      if (part.detail > 0.5) for (let row = 0; row < 4; row++) for (let n = 0; n < 11 - row * 2; n++) {
         const a = (n + 0.5) / (11 - row * 2) * PI * 1.5 - PI * 0.25;
         const lift = 0.36 + row * 0.2;
         const r = Math.sqrt(Math.max(0.05, 1 - lift * lift)) * 0.84;
@@ -572,7 +552,8 @@ function lion(part, tint, at, [tilt, facing], scale, detail = 22) {
       part.ball(T.ink, 0.17, [0, -0.12, 1.34], [1.3, 0.75, 0.7]);
       part.ball(tint, 0.2, [0, -0.66, 0.74], [1.1, 0.7, 0.9]);
     }
-    const tufts = detail > 18 ? 13 : 8;
+    const tufts = detail > 18 && part.detail > 0.5 ? 12 : 8;
+    if (tufts < 12) part.ball(tint, 1.12, [0, 0, -0.15], [1, 1, 0.45]);
     for (let ring = 0; ring < 2; ring++) for (let n = 0; n < tufts; n++) {
       const a = (n + ring / 2) / tufts * PI * 2;
       const r = 0.86 + ring * 0.2;
@@ -609,14 +590,14 @@ function eagle(part, tint, at, turn, scale) {
  * watching eyes, `webs` the cobwebs, and `flames` and `glows` lists of places to animate.
  */
 function workshop(close) {
-  const detail = close ? 0.36 : 0.76;
-  const shop = { detail, big: carver({ cull: close && 'moonlit', detail, room: 65536 }), fine: carver({ cull: 'shown', detail, room: 65536 }), signs: carver({ cull: 'shown', raw: true }), webs: carver({ raw: true }), flames: [], glows: [] };
+  const detail = close ? 0.3 : 0.76;
+  const shop = { detail, big: carver({ cull: close && 'moonlit', detail, room: close ? 65536 : 196608 }), fine: carver({ cull: 'shown', detail, room: close ? 65536 : 131072 }), signs: carver({ cull: 'shown', raw: true }), webs: carver({ raw: true }), flames: [], glows: [] };
   shop.frame = (...where) => { for (const part of [shop.big, shop.fine, shop.signs, shop.webs]) part.frame(...where); };
-  /** `store` flames wait until somebody has lit the storeroom. */
-  shop.flame = (x, y, z, size, { store = false, glow = size * 7, station = -1, reach = 1.5, power = 0.7 } = {}) => {
-    const at = shop.big.point(x, y, z);
-    shop.flames.push({ at, size, store, station, reach, power });
-    shop.glows.push({ at: at.clone().addScaledVector(VIEW, 0.12).add(new THREE.Vector3(0, size, 0)), size: glow, store, station });
+  /** `store` flames wait until somebody has lit the storeroom, and `study` ones until somebody creeps in. */
+  shop.flame = (x, y, z, size, { store = false, study = false, glow = size * 7, station = -1, reach = 1.5, power = 0.7 } = {}) => {
+    const at = (study ? new THREE.Vector3(x, y, z).add(COUCH) : shop.big.point(x, y, z));
+    shop.flames.push({ at, size, store, study, station, reach, power });
+    shop.glows.push({ at: at.clone().addScaledVector(VIEW, 0.12).add(new THREE.Vector3(0, size, 0)), size: glow, store, study, station });
   };
   return shop;
 }
@@ -626,12 +607,13 @@ const web = (shop, size, at, turn) => shop.webs.add(new THREE.PlaneGeometry(size
 function candle(shop, [x, y, z], r, h, { lit = true, seed = 1, ...options } = {}) {
   const { fine } = shop;
   const roll = dice(seed * 31);
-  fine.turned(T.wax, [[0, 0], [r * 2, 0], [r * 1.7, r * 0.3], [r * 1.05, r * 0.6], [r, h * 0.6], [r * 1.08, h], [r * 0.8, h * 1.02], [0, h - r * 0.4]], [x, y, z], { foot: 0.75, crisp: true });
+  const melted = fine.detail > 0.5 ? [[0, 0], [r * 2, 0], [r * 1.7, r * 0.3], [r * 1.05, r * 0.6], [r, h * 0.6], [r * 1.08, h], [r * 0.8, h * 1.02], [0, h - r * 0.4]] : [[r * 2, 0], [r * 1.05, r * 0.6], [r * 1.05, h], [0, h - r * 0.4]];
+  fine.turned(T.wax, melted, [x, y, z], { foot: 0.75, crisp: true });
   for (let n = 0; n < 5; n++) {
     const a = n * 1.26 + roll(0, 0.5);
     const long = h * roll(0.25, 0.8);
+    if (fine.detail < 0.5 && n > 1) break;
     fine.ball(T.wax, 1, [x + Math.cos(a) * r, y + h - long / 2, z + Math.sin(a) * r], [r * 0.25, long / 2, r * 0.25]);
-    fine.ball(T.wax, r * 0.34, [x + Math.cos(a) * r * 1.04, y + h - long, z + Math.sin(a) * r * 1.04], [1, 1.3, 1]);
   }
   if (lit) shop.flame(x, y + h * 0.98, z, r * 1.7, options);
   else fine.tube(T.ink, 0.006, 0.006, 0.05, [x, y + h, z]);
@@ -653,9 +635,11 @@ function scroll(part, at, turn, { r = 0.09, length = 0.7, tint = T.papyrus, ribb
   const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn));
   const shift = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(matrix).add(new THREE.Vector3(...at)).toArray();
   // In a niche nobody sees the far end.
+  const near = part.detail < 0.5 ? [[r, length / 2], [r * 0.5, length / 2 - 0.02], [0, length / 2 - 0.02]] : [[r, length / 2 - 0.02], [r * 0.95, length / 2], [r * 0.62, length / 2], [r * 0.5, length / 2 - 0.03]];
   const far = ends.length > 1 ? [[r * 0.5, 0.03 - length / 2], [r * 0.62, -length / 2], [r * 0.95, -length / 2], [r, 0.02 - length / 2]] : [[r, -length / 2]];
-  part.turned(tint, [...far, [r, length / 2 - 0.02], [r * 0.95, length / 2], [r * 0.62, length / 2], [r * 0.5, length / 2 - 0.03]], at, { turn, foot: 0.8, crisp: true });
+  part.turned(tint, [...far, ...near], at, { turn, foot: 0.8, crisp: true });
   for (const end of ends) {
+    if (part.detail < 0.5) { part.tube(rod, r * 0.34, r * 0.34, 0.12, shift(0, end * (length / 2 + 0.03), 0), turn); continue; }
     part.tube(T.papyrusOld, r * 0.52, r * 0.52, 0.01, shift(0, end * (length / 2 - 0.015), 0), turn);
     part.tube(rod, r * 0.22, r * 0.22, 0.09, shift(0, end * (length / 2 + 0.03), 0), turn);
     part.ball(rod, r * 0.36, shift(0, end * (length / 2 + 0.075), 0));
@@ -666,16 +650,18 @@ function scroll(part, at, turn, { r = 0.09, length = 0.7, tint = T.papyrus, ribb
 
 const JAR = [[0.0, 0], [0.4, 0], [0.62, 0.12], [1, 0.75], [1, 1.25], [0.78, 1.6], [0.5, 1.76], [0.48, 1.86], [0.62, 1.95], [0.58, 2], [0.4, 2], [0.38, 1.8]];
 const AMPHORA = [[0, 0], [0.16, 0.05], [0.3, 0.35], [0.8, 1.25], [1, 2.1], [0.94, 2.7], [0.5, 3.15], [0.32, 3.4], [0.32, 3.95], [0.46, 4.05], [0.44, 4.2], [0.26, 4.2], [0.24, 4]];
+/** Phones make do with every other point of a pot. */
+const thrown = (part, profile) => part.detail < 0.5 ? profile.filter((_, i) => i % 2 === 0) : profile;
 const sized = (profile, r, h = r) => profile.map(([a, b]) => [a * r, b * h]);
 
 function jar(part, tint, r, at, { lid, band } = {}) {
-  part.turned(tint, sized(JAR, r), at, { crisp: true });
+  part.turned(tint, sized(thrown(part, JAR), r), at, { crisp: true });
   if (band) part.turned(band, [[r * 1.015, r * 0.8], [r * 1.03, r], [r * 1.015, r * 1.2]], at, { band: 'clay', crisp: true });
   if (lid) part.turned(lid, [[r * 0.68, r * 1.98], [r * 0.66, r * 2.1], [r * 0.2, r * 2.2], [r * 0.2, r * 2.36], [0, r * 2.42]], at);
 }
 
 function amphora(part, tint, r, at, turn = [0, 0, 0], band) {
-  part.turned(tint, sized(AMPHORA, r), at, { turn, crisp: true });
+  part.turned(tint, sized(thrown(part, AMPHORA), r), at, { turn, crisp: true });
   const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn));
   const shift = (x, y) => new THREE.Vector3(x, y, 0).applyMatrix4(matrix).add(new THREE.Vector3(...at)).toArray();
   for (const s of [-1, 1]) part.ring(tint, r * 0.42, r * 0.09, shift(s * r * 0.4, r * 3.3), turn, PI * 2);
@@ -683,8 +669,8 @@ function amphora(part, tint, r, at, turn = [0, 0, 0], band) {
 }
 
 /** Cloth that sags over what is inside it. */
-function slump(profile, sides, seed, amount = 0.05) {
-  const geometry = lathe(profile, sides);
+function slump(part, profile, seed, amount = 0.05) {
+  const geometry = lathe(profile, part.detail < 0.5 ? 11 : 17, part.detail < 0.5);
   const { around, tall } = geometry.userData;
   return wrapped(sculpt(geometry, p => {
     const a = Math.atan2(p.z, p.x);
@@ -697,11 +683,11 @@ function sack(part, tint, r, at, { open, flat = 0.62, tie = T.rope } = {}) {
   const scale = [1, 1, flat];
   const seed = at[0] * 7 + at[1];
   if (open) {
-    part.add(slump(sized([[0, 0], [0.8, 0], [1, 0.3], [0.95, 0.95], [0.8, 1.35], [0.95, 1.5], [0.9, 1.6], [0.74, 1.45]], r), 17, seed), tint, at, undefined, 'weave', scale);
+    part.add(slump(part, sized([[0, 0], [0.8, 0], [1, 0.3], [0.95, 0.95], [0.8, 1.35], [0.95, 1.5], [0.9, 1.6], [0.74, 1.45]], r), seed), tint, at, undefined, 'weave', scale);
     part.turned(open, sized([[0.78, 1.38], [0.5, 1.6], [0, 1.72]], r), at, { scale, foot: 0.9 });
     return;
   }
-  part.add(slump(sized([[0, 0], [0.8, 0], [1, 0.3], [0.96, 0.95], [0.6, 1.45], [0.24, 1.62], [0.24, 1.7], [0.46, 1.95], [0, 1.85]], r), 17, seed), tint, at, undefined, 'weave', scale);
+  part.add(slump(part, sized([[0, 0], [0.8, 0], [1, 0.3], [0.96, 0.95], [0.6, 1.45], [0.24, 1.62], [0.24, 1.7], [0.46, 1.95], [0, 1.85]], r), seed), tint, at, undefined, 'weave', scale);
   part.turned(tie, sized([[0.27, 1.58], [0.34, 1.66], [0.27, 1.74]], r), at, { scale });
 }
 
@@ -779,7 +765,7 @@ function archive(shop) {
     const middle = 0.08 + (i + 0.5) * bay;
     const half = bay / 2 - 0.08;
     big.add(new THREE.ExtrudeGeometry(outline([[-half, 0], [-half, 0.36], [half, 0.36], [half, 0], ...round(20, half - 0.01, 0, PI).map(([x, y]) => [x, y * 0.56])]), { depth: 0.07, bevelEnabled: false }), T.cedar, [middle, 2.07, front - 0.08], undefined, 'wood');
-    fine.add(wrapped(new THREE.TorusGeometry(half - 0.02, 0.022, 7, 24, PI), 0.15, 1.5, true), T.gold, [middle, 2.07, front], undefined, 'plain', [1, 0.56, 1]);
+    fine.add(wrapped(new THREE.TorusGeometry(half - 0.02, 0.022, 5, fine.detail < 0.5 ? 12 : 20, PI), 0.15, 1.5, true), T.gold, [middle, 2.07, front], undefined, 'plain', [1, 0.56, 1]);
   }
   const RIBBON = [T.crimson, T.blue, T.crimson, null, null, null, T.grain];
   const RODS = [T.cedar, T.silver, T.cedarLight, T.gold];
@@ -788,7 +774,9 @@ function archive(shop) {
     scroll(fine, [x, y + r, front - 0.03 - length / 2 - roll(0, 0.12)], [PI / 2, 0, roll(-0.05, 0.05)], { r, length, ends: [1], tint: roll() < 0.4 ? T.papyrusOld : T.papyrus, ribbon: RIBBON[Math.floor(roll(0, 7))], rod: RODS[Math.floor(roll(0, 4))], ...options });
   };
   const fill = {
+    // Phones get fewer, fatter scrolls.
     heap(x, y, r = 0.118, base = 4, rows = 3) {
+      if (shop.detail < 0.5) [r, base, rows] = [r * 1.33, 3, 2];
       for (let row = 0; row < rows; row++) for (let n = 0; n < base - row; n++) lying(x + (n - (base - row - 1) / 2) * r * 2.04, y + row * r * 1.76, r * roll(0.93, 1));
     },
     mixed(x, y) {
@@ -911,61 +899,236 @@ function greatLamp(shop) {
   web(shop, 0.5, [-0.6, 0.6, 0.5], [0, 0, 0]);
 }
 
-const RACKS = [{ x: 23.35, y: TOP, z: 4.4, turn: -PI / 2 }, { x: 17.5, y: 0, z: 8.5, turn: 0 }];
+/** A gilded boss with a hollow ring round its middle, which still reads when it is too small for a face. `turn` points it away from +y. */
+const boss = (part, at, turn, r) => part.turned(T.gold, sized([[1, 0], [1, 0.2], [0.76, 0.3], [0.68, 0.12], [0.36, 0.14], [0.32, 0.42], [0, 0.55]], r), at, { turn, crisp: true });
 
-/** A tile rack, front towards +z: an old machine under a lion's eye, four tiles on chains, and a pull handle at the +x end. */
-function rack(shop, { x, y, z, turn }) {
-  const { big, fine, signs } = shop;
-  shop.frame(x, y, z, turn);
-  big.slab(T.walnutDark, -1, 0, -0.42, 0.94, 0.12, 0.42, 'wood', 0.04);
-  big.slab(T.walnut, -0.95, 0.12, -0.36, 0.88, 0.62, 0.36);
-  // Iron bands, studs, and a lion on every face to guard the works.
-  for (const side of [-1, 1]) {
-    for (const x_ of [-0.86, -0.34, 0.27, 0.79]) {
-      fine.slab(T.iron, x_ - 0.045, 0.12, side * 0.375 - 0.012, x_ + 0.045, 0.62, side * 0.375 + 0.012, 'plain', 0.01);
-      for (const h of [0.2, 0.37, 0.54]) fine.ball(T.brass, 0.026, [x_, h, side * 0.39]);
-    }
-    lion(big, T.gold, [-0.035, 0.38, side * 0.36], [0, side > 0 ? 0 : PI], 0.15);
-    for (const s of [-0.6, 0.53]) {
-      fine.ring(T.brass, 0.075, 0.016, [s, 0.34, side * 0.4], [0.2 * side, 0, 0]);
-      fine.ball(T.brass, 0.032, [s, 0.42, side * 0.38]);
+/** The star dial stands on ibex horns against the side wall, its face towards the room. Tilt and middle are shared with the ring that turns on it. */
+const DIAL = { at: [0.55, TOP, 2.9], turn: PI / 2, middle: [0, 1.52, 0.12], tilt: -0.24, marks: 12 };
+function starDial(shop) {
+  const { big, fine } = shop;
+  shop.frame(...DIAL.at, DIAL.turn);
+  big.slab(T.walnutDark, -0.68, 0, -0.42, 0.68, 0.13, 0.6, 'wood', 0.04);
+  big.slab(T.walnut, -0.58, 0.13, -0.36, 0.58, 0.26, 0.5, 'wood', 0.04);
+  fine.slab(T.gold, -0.6, 0.18, -0.37, 0.6, 0.21, 0.515, 'plain', 0.01);
+  big.turned(T.bronze, [[0.34, 0], [0.34, 0.05], [0.2, 0.1], [0.12, 0.22], [0.17, 0.3], [0.12, 0.38], [0.14, 0.46], [0.09, 0.52]], [0, 0.26, 0.05]);
+  lion(big, T.gold, [0, 0.55, 0.24], [-0.15, 0], 0.14);
+  // The horns of some great beast carry the disc.
+  for (const s of [-1, 1]) {
+    const horn = [[s * 0.05, 0.66, 0.02], [s * 0.42, 0.72, 0], [s * 0.76, 1.02, -0.02], [s * 0.89, 1.45, -0.06], [s * 0.84, 1.86, -0.14], [s * 0.93, 2.16, -0.24]];
+    big.limb(T.bronze, horn, t => 0.092 * (1 - t) ** 0.7 + 0.006, { rings: 40 });
+    const curve = new THREE.CatmullRomCurve3(horn.map(p => new THREE.Vector3(...p)));
+    for (let n = 0; n < 9; n++) {
+      const t = 0.14 + n * 0.07;
+      const along = curve.getTangentAt(t);
+      fine.ring(T.brass, 0.095 * (1 - t) ** 0.7 + 0.008, 0.013, curve.getPointAt(t).toArray(), [PI / 2, Math.atan2(along.x, along.y), 0]);
     }
   }
-  big.slab(T.cedar, -1, 0.62, -0.42, 0.94, 0.72, 0.42, 'wood', 0.035);
-  fine.slab(T.gold, -1.01, 0.65, -0.43, 0.95, 0.685, 0.43, 'plain', 0.012);
-  // The frame, horned at both ends.
-  for (const s of [-0.97, 0.89]) {
-    big.turned(T.cedar, [[0.08, 0], [0.09, 0.05], [0.05, 0.12], [0.06, 0.35], [0.05, 0.58], [0.08, 0.66], [0.08, 0.7]], [s, 0.72, 0], { band: 'wood' });
-    const out = Math.sign(s);
-    big.limb(T.gold, [[s, 1.5, 0], [s + out * 0.06, 1.62, 0], [s + out * 0.03, 1.74, 0], [s - out * 0.05, 1.82, 0]], t => 0.05 * (1 - t) + 0.004, { rings: 14 });
-  }
-  big.slab(T.cedar, -1.05, 1.4, -0.12, 0.98, 1.5, 0.12, 'wood', 0.03);
-  fine.slab(T.gold, -1.07, 1.5, -0.13, 1, 1.53, 0.13, 'plain', 0.012);
-  fine.slab(T.brass, -0.92, 0.72, -0.14, 0.84, 0.76, 0.14, 'plain', 0.012);
-  // Whichever way the rack stands, its lion has turned to look at the room.
-  big.turned(T.gold, [[0.17, 0], [0.17, 0.03], [0.1, 0.07], [0.09, 0.14]], [-0.035, 1.53, 0]);
-  lion(big, T.gold, [-0.035, 1.79, 0], [-0.35, PI / 4 - turn], 0.2, 42);
-  const tiles = [['sun', '#7d1620', '#ffbe3c'], ['moon', '#1a315f', '#f7ecd0'], ['fish', '#14595c', '#f7ecd0'], ['jar', '#d9c39a', '#a5281c']];
-  tiles.forEach(([sign, body, mark], n) => {
-    const middle = -0.7 + n * 0.445;
-    big.block(body, 0.41, 0.54, 0.17, [middle, 1.045, 0], undefined, 'stone', 0.04);
-    for (const side of [1, -1]) {
-      for (const shape of SIGNS[sign]()) signs.flat(mark, shape, [middle, 1.045, side * 0.092], [0, side > 0 ? 0 : PI, 0], [0.165, 0.185, 1]);
-      if (sign === 'fish') signs.flat(body, outline(round(12, 0.11)), [middle - side * 0.085, 1.075, side * 0.096], [0, side > 0 ? 0 : PI, 0], [0.165, 0.185, 1]);
-    }
-    chain(fine, T.brass, [middle, 1.32, 0], [middle, 1.42, 0], 0.036);
+  big.nest(DIAL.middle, [DIAL.tilt, 0, 0], 1, () => {
+    big.turned(T.bronze, [[0.7, -0.07], [0.77, -0.05], [0.77, 0.05], [0.73, 0.065], [0.6, 0.055], [0.59, 0]], [0, 0, 0], { turn: [PI / 2, 0, 0], foot: 0.85, crisp: true });
+    // A plate of night blue, so the gold ring stands out as it turns.
+    big.turned('#1b3a94', [[0.6, 0.02], [0, 0.021]], [0, 0, 0], { turn: [PI / 2, 0, 0], foot: 1, crisp: true });
+    big.ring(T.gold, 0.755, 0.034, [0, 0, 0.05]);
+    big.ring(T.gold, 0.6, 0.014, [0, 0, 0.062]);
+    // The kursi, the little throne every astrolabe hangs from.
+    big.turned(T.gold, [[0.2, 0], [0.17, 0.05], [0.07, 0.1], [0.09, 0.14], [0.03, 0.18]], [0, 0.76, 0], { scale: [1, 1, 0.45] });
+    big.ring(T.brass, 0.085, 0.02, [0, 1.0, 0]);
   });
-  // A counterweight on the far side, and candles nobody trims.
-  chain(fine, T.iron, [-1.03, 1.4, 0.06], [-1.03, 0.66, 0.06], 0.045);
-  big.turned(T.iron, [[0, 0], [0.07, 0.02], [0.08, 0.12], [0.03, 0.2], [0.02, 0.24]], [-1.03, 0.42, 0.06]);
-  candle(shop, [-0.84, 0.72, -0.28], 0.045, 0.2, { store: !y, station: 2, seed: 31 + y, glow: 0.9 });
-  candle(shop, [-0.72, 0.72, 0.3], 0.04, 0.12, { store: !y, station: 2, seed: 32 + y, glow: 0.7 });
-  candle(shop, [0.7, 0.72, 0.29], 0.045, 0.16, { store: !y, station: 2, seed: 33 + y, glow: 0.9 });
-  web(shop, 0.34, [-0.92, 1.4, 0.1], [0, 0, 0]);
+  fine.nest(DIAL.middle, [DIAL.tilt, 0, 0], 1, () => {
+    // Twelve landmarks round the rim, with smaller studs for the hours between them.
+    for (let n = 0; n < DIAL.marks * 3; n += fine.detail < 0.5 ? 3 : 1) {
+      const a = n * PI * 2 / DIAL.marks / 3;
+      const [x, y] = [Math.sin(a) * 0.675, Math.cos(a) * 0.675];
+      if (n % 3) fine.ball(T.gold, 0.013, [x, y, 0.062]);
+      else fine.block(T.silver, 0.1, 0.085, 0.03, [x, y, 0.066], [0, 0, -a], 'plain', 0.018);
+    }
+    // Lines of the heavens on the plate behind the ring.
+    for (const [y, r] of [[0, 0.2], [0, 0.36], [-0.16, 0.36], [-0.3, 0.24]]) fine.ring(T.brass, r, 0.007, [0, y, 0.026]);
+  });
+  candle(shop, [-0.5, 0.26, 0.36], 0.05, 0.24, { seed: 31, glow: 1.1, reach: 2.4, power: 1.2 });
+  candle(shop, [-0.4, 0.26, 0.44], 0.038, 0.12, { seed: 32, glow: 0.6, power: 0.4 });
+  candle(shop, [0.5, 0.26, 0.38], 0.05, 0.17, { seed: 33, glow: 1.1, reach: 2.4, power: 1.2 });
+}
+/** The pierced ring of stars. One large sun on it shows how far it has turned. */
+function starRing(part) {
+  const band = outline(round(48, 0.575));
+  band.holes.push(new THREE.Path(round(48, 0.475).map(([x, y]) => new THREE.Vector2(x, y))));
+  part.add(new THREE.ExtrudeGeometry(band, { depth: 0.03, bevelEnabled: false }), T.gold);
+  part.ring(T.bright, 0.575, 0.012, [0, 0, 0.03]);
+  part.ring(T.bright, 0.475, 0.01, [0, 0, 0.03]);
+  part.ring(T.gold, 0.225, 0.02, [0, 0.25, 0.02]);
+  part.slab(T.gold, -0.48, -0.022, 0, 0.48, 0.022, 0.034, 'plain', 0.01);
+  part.slab(T.gold, -0.02, -0.48, 0, 0.02, 0.48, 0.034, 'plain', 0.01);
+  for (let n = 1; n < DIAL.marks; n++) {
+    const a = n * PI * 2 / DIAL.marks;
+    part.turned(T.crimson, [[0.036, 0], [0.034, 0.02], [0, 0.034]], [Math.sin(a) * 0.525, Math.cos(a) * 0.525, 0.028], { turn: [PI / 2, 0, 0] });
+  }
+  // Star pointers curl off the band like flames.
+  for (const a of [1.05, 1.9, 2.6, 3.65, 4.35, 5.2]) {
+    const at = (r, turn) => [Math.sin(a + turn) * r, Math.cos(a + turn) * r, 0.022];
+    part.limb(T.bright, [at(0.48, 0), at(0.4, 0.05), at(0.34, 0.24), at(0.25, 0.2)], t => 0.022 * (1 - t) + 0.003, { rings: 10 });
+  }
+  part.turned(T.bright, [[0.075, 0], [0.07, 0.035], [0.03, 0.055], [0, 0.058]], [0, 0.525, 0.025], { turn: [PI / 2, 0, 0] });
+  for (let n = 0; n < 10; n++) part.limb(T.bright, [[Math.sin(n * PI / 5) * 0.06, 0.525 + Math.cos(n * PI / 5) * 0.06, 0.04], [Math.sin(n * PI / 5) * 0.125, 0.525 + Math.cos(n * PI / 5) * 0.125, 0.04]], t => 0.017 * (1 - t) + 0.002, { rings: 3 });
+  part.turned(T.bright, [[0.075, 0], [0.08, 0.03], [0.05, 0.06], [0.055, 0.08], [0, 0.1]], [0, 0, 0.02], { turn: [PI / 2, 0, 0] });
 }
 
-/** What moves on both racks: x, y, z, radius and rate, in rack space. */
-const GEARS = [[0.98, 0.42, 0, 0.36, 1], [0.98, 0.94, 0.11, 0.2, -1.8], [1.02, 1.28, -0.12, 0.17, 1.8]];
+/** The abacus. Clerks stand on its far side, so it is open and its beads read from both. Rods hold nine beads, under a spear, a torch and a horse. */
+const ABACUS = { at: [23.35, TOP, 4.4], turn: -PI / 2, gap: 0.56, foot: 0.5, head: 1.8, beads: 9, tall: 0.098 };
+function abacus(shop) {
+  const { big, fine } = shop;
+  shop.frame(...ABACUS.at, ABACUS.turn);
+  big.slab(T.walnutDark, -1, 0, -0.42, 1, 0.12, 0.42, 'wood', 0.04);
+  big.slab(T.walnut, -0.93, 0.12, -0.33, 0.93, 0.4, 0.33);
+  big.slab(T.cedar, -0.98, 0.4, -0.38, 0.98, 0.5, 0.38, 'wood', 0.035);
+  fine.slab(T.gold, -0.99, 0.43, -0.39, 0.99, 0.46, 0.39, 'plain', 0.012);
+  for (const side of [-1, 1]) for (let n = -1; n < 2; n++) {
+    boss(fine, [n * ABACUS.gap, 0.27, side * 0.33], [side * PI / 2, 0, 0], 0.11);
+    for (const s of [-0.19, 0.19]) fine.ball(T.brass, 0.024, [n * ABACUS.gap + s, 0.27, side * 0.335]);
+  }
+  lion(big, T.gold, [0.94, 0.27, 0], [0, PI / 2], 0.12);
+  for (const s of [-1, 1]) {
+    big.turned(T.cedar, [[0.085, 0], [0.1, 0.05], [0.055, 0.13], [0.07, 0.4], [0.075, 0.65], [0.07, 0.9], [0.055, 1.17], [0.1, 1.25], [0.085, 1.3]], [s * 0.88, 0.5, 0], { band: 'wood' });
+    for (const y of [0.66, 1.66]) fine.ring(T.gold, 0.068, 0.018, [s * 0.88, y, 0], [PI / 2, 0, 0]);
+    // A serpent climbs each post to see the sums.
+    const coil = Array.from({ length: 17 }, (_, n) => [s * 0.88 + Math.cos(n * 0.9) * 0.095, 0.56 + n * 0.066, Math.sin(n * 0.9) * 0.095]);
+    big.limb(T.bronze, [...coil, [s * 0.84, 1.68, 0.16], [s * 0.76, 1.66, 0.2]], t => 0.012 + Math.sin(Math.min(1, t * 1.1) * PI) ** 0.5 * 0.022, { rings: 52 });
+    big.limb(T.gold, [[s * 0.9, 1.9, 0], [s * 1.0, 1.98, 0], [s * 1.0, 2.12, 0], [s * 0.9, 2.2, 0]], t => 0.055 * (1 - t) + 0.004, { rings: 14 });
+  }
+  big.slab(T.cedar, -1, 1.8, -0.13, 1, 1.92, 0.13, 'wood', 0.035);
+  fine.slab(T.gold, -1.01, 1.845, -0.14, 1.01, 1.875, 0.14, 'plain', 0.012);
+  for (let n = -1; n < 2; n++) {
+    big.tube(T.iron, 0.028, 0.028, 1.3, [n * ABACUS.gap, 1.15, 0]);
+    for (const y of [0.5, 1.77]) fine.turned(T.gold, [[0.07, 0], [0.07, 0.015], [0.04, 0.03]], [n * ABACUS.gap, y, 0]);
+    big.turned(T.gold, [[0.11, 0], [0.11, 0.03], [0.05, 0.06], [0.05, 0.09]], [n * ABACUS.gap, 1.92, 0]);
+  }
+  big.turned(T.silver, [[0.03, 0], [0.028, 0.05], [0.105, 0.13], [0.075, 0.25], [0, 0.4]], [-ABACUS.gap, 1.99, 0], { scale: [1, 1, 0.35], crisp: true });
+  big.turned(T.walnut, [[0.035, 0], [0.05, 0.12], [0.08, 0.17], [0.08, 0.2], [0, 0.19]], [0, 1.98, 0], { band: 'wood' });
+  shop.flame(0, 2.15, 0, 0.13, { glow: 1.3, reach: 2.4, power: 1.2 });
+  big.nest([ABACUS.gap, 1.98, 0], [0, 0, 0], 1, () => {
+    big.limb(T.brass, [[0.07, 0, 0], [0.05, 0.12, 0], [0, 0.24, 0], [-0.08, 0.28, 0], [-0.17, 0.2, 0], [-0.2, 0.15, 0]], t => 0.075 - t * 0.035 + Math.exp(-(((t - 0.62) / 0.13) ** 2)) * 0.02, { rings: 24 });
+    for (const s of [-1, 1]) big.limb(T.brass, [[-0.02, 0.29, s * 0.03], [0, 0.36, s * 0.04]], t => 0.022 * (1 - t) + 0.002, { rings: 4 });
+    for (let n = 0; n < 5; n++) big.ball(T.gold, 0.04, [0.12 - n * 0.022, 0.05 + n * 0.055, 0], [1, 1.1, 0.5]);
+  });
+  candle(shop, [-0.84, 0.5, -0.26], 0.045, 0.2, { seed: 34, glow: 0.9, reach: 2, power: 0.8 });
+  candle(shop, [0.8, 0.5, -0.28], 0.045, 0.13, { seed: 35, glow: 0.9, reach: 2, power: 0.8 });
+  candle(shop, [0.84, 0.5, 0.26], 0.045, 0.17, { seed: 36, glow: 0.9, reach: 2, power: 0.8 });
+  web(shop, 0.3, [0.8, 1.8, -0.12], [0, PI, 0]);
+}
+
+/** Herod's cipher press: serpents on iron columns, a screw to crush the page, and four rings on one axle. */
+const PRESS = { at: [14.9, 0, 8.5], axle: [0, 1.02, 0.06], gap: 0.305, marks: 10, facing: 0.6 };
+function press(shop) {
+  const { big, fine } = shop;
+  shop.frame(...PRESS.at);
+  big.slab(T.walnutDark, -1, 0, -0.48, 1, 0.16, 0.5, 'wood', 0.045);
+  big.slab(T.walnut, -0.94, 0.16, -0.44, 0.94, 0.4, 0.44, 'wood', 0.03);
+  big.slab(T.iron, -0.98, 0.4, -0.47, 0.98, 0.48, 0.48, 'plain', 0.03);
+  for (const x of [-0.9, -0.46, 0.46, 0.9]) {
+    fine.slab(T.iron, x - 0.05, 0.16, 0.42, x + 0.05, 0.42, 0.46, 'plain', 0.012);
+    for (const y of [0.22, 0.34]) fine.ball(T.brass, 0.026, [x, y, 0.465]);
+  }
+  for (const z of [-0.22, 0.22]) boss(fine, [0.94, 0.28, z], [0, 0, -PI / 2], 0.11);
+  for (const s of [-1, 1]) {
+    big.turned(T.iron, [[0.16, 0], [0.17, 0.06], [0.1, 0.13], [0.085, 0.3], [0.095, 0.8], [0.085, 1.25], [0.1, 1.42], [0.16, 1.5], [0.15, 1.58]], [s * 0.82, 0.48, 0]);
+    for (const y of [0.68, 1.72, 1.86]) fine.ring(T.gold, 0.1, 0.022, [s * 0.82, y, 0], [PI / 2, 0, 0]);
+    big.turned(T.brass, [[0.15, -0.1], [0.17, -0.06], [0.17, 0.06], [0.15, 0.1]], [s * 0.82, PRESS.axle[1], PRESS.axle[2]], { turn: [0, 0, PI / 2] });
+    const coil = Array.from({ length: 15 }, (_, n) => [s * (0.82 + Math.cos(n * 0.95) * 0.15), 0.56 + n * 0.09, Math.sin(n * 0.95) * 0.15]);
+    big.limb(T.bronze, [...coil, [s * 0.78, 1.93, 0.24], [s * 0.7, 1.97, 0.36], [s * 0.66, 1.92, 0.44]], t => 0.014 + Math.min(1, t * 4) * 0.032 + Math.exp(-(((t - 0.96) / 0.035) ** 2)) * 0.02 - step(0.97, 1, t) * 0.03, { rings: 62 });
+    // The beam ends in horns, like an altar's.
+    big.limb(T.iron, [[s * 0.92, 2.2, 0], [s * 1.06, 2.26, 0], [s * 1.08, 2.42, 0], [s * 0.98, 2.54, 0]], t => 0.085 * (1 - t) + 0.005, { rings: 16 });
+  }
+  big.slab(T.iron, -0.98, 2.06, -0.2, 0.98, 2.3, 0.2, 'plain', 0.045);
+  fine.slab(T.gold, -0.99, 2.08, -0.21, 0.99, 2.11, 0.21, 'plain', 0.012);
+  fine.slab(T.gold, -0.99, 2.25, -0.21, 0.99, 2.28, 0.21, 'plain', 0.012);
+  for (let n = 0; n < 6; n++) if (n !== 2 && n !== 3) fine.ball(T.brass, 0.032, [-0.8 + n * 0.32, 2.18, 0.2]);
+  lion(big, T.gold, [0, 2.17, 0.24], [-0.15, 0.5], 0.17, 30);
+  // The screw, its capstan, and the plate it drives.
+  big.tube(T.iron, 0.075, 0.075, 1.1, [0, 2.1, 0]);
+  for (const [from, turns] of [[1.68, 6], [2.36, 5]]) big.limb(T.silver, Array.from({ length: turns * 6 + 1 }, (_, n) => [Math.cos(n * PI / 3) * 0.08, from + n * 0.0095, Math.sin(n * PI / 3) * 0.08]), () => 0.017, { rings: turns * 14 });
+  big.turned(T.brass, [[0.09, 0], [0.14, 0.03], [0.14, 0.11], [0.09, 0.15], [0.05, 0.2], [0.06, 0.24], [0, 0.29]], [0, 2.62, 0]);
+  for (let n = 0; n < 2; n++) {
+    const [x, z] = [Math.cos(0.35 + n * PI / 2) * 0.46, Math.sin(0.35 + n * PI / 2) * 0.46];
+    big.rod(T.iron, [-x, 2.69, -z], [x, 2.69, z], 0.03);
+    for (const s of [-1, 1]) big.ball(T.gold, 0.06, [s * x, 2.69, s * z]);
+  }
+  big.slab(T.iron, -0.64, 1.53, -0.3, 0.64, 1.66, 0.34, 'plain', 0.035);
+  fine.slab(T.gold, -0.65, 1.56, -0.31, 0.65, 1.59, 0.35, 'plain', 0.012);
+  big.tube(T.ink, 0.16, 0.16, 1.4, PRESS.axle, [0, 0, PI / 2]);
+  // A ruby tooth over each ring marks where it is read.
+  for (let n = 0; n < 4; n++) fine.turned(T.crimson, [[0, 0], [0.045, 0.07], [0.035, 0.1]], [(n - 1.5) * PRESS.gap, 1.44, 0.36], { crisp: true });
+  // The page waits beneath, one end already through.
+  fine.slab(T.papyrus, -0.44, 0.48, -0.1, 0.44, 0.495, 0.5, 'papyrus', 0.004);
+  fine.cloth(T.papyrus, 0.88, 0.24, [0, 0.494, 0.5], undefined, { folds: 0.6, seed: 8, deep: 0.015, ragged: 0.2 });
+  candle(shop, [-0.74, 0.48, 0.36], 0.05, 0.2, { store: true, seed: 37, glow: 1.2, reach: 2.6, power: 1.5 });
+  candle(shop, [-0.6, 0.48, 0.4], 0.035, 0.1, { store: true, seed: 38, glow: 0.5, power: 0.4 });
+  candle(shop, [0.74, 0.48, 0.36], 0.05, 0.14, { store: true, seed: 39, glow: 1.2, reach: 2.6, power: 1.5 });
+  candle(shop, [0.62, 2.3, 0.06], 0.045, 0.16, { store: true, seed: 40, glow: 0.9, reach: 2, power: 0.9 });
+  web(shop, 0.4, [-0.72, 2.06, 0.12], [0, 0, 0]);
+}
+/** One heavy ring on the x axis, ten plates round it. The red one is its first, at the reading mark when the ring stands at zero. */
+function cipherRing(part) {
+  part.turned(T.brass, [[0.1, -0.1], [0.375, -0.1], [0.4, -0.085], [0.4, 0.085], [0.375, 0.1], [0.1, 0.1]], [0, 0, 0], { turn: [0, 0, -PI / 2], foot: 1, crisp: true });
+  for (let n = 0; n < PRESS.marks; n++) {
+    const a = PRESS.facing + n * PI * 2 / PRESS.marks;
+    const out = r => [Math.sin(a) * r, Math.cos(a) * r];
+    part.block(n ? T.gold : T.crimson, 0.15, 0.18, 0.06, [0, ...out(0.412)], [-a, 0, 0], 'plain', 0.02);
+    if (!n || part.detail > 0.5) part.tube(n ? T.ink : T.bright, 0.035, 0.05, 0.03, [0, ...out(0.44)], [PI / 2 - a, 0, 0]);
+  }
+}
+/** What keeps the press shut until the clerks have found its keys. */
+function shackles(part) {
+  part.frame(...PRESS.at);
+  for (const s of [-1, 1]) {
+    chain(part, T.iron, [s * 0.86, 1.8, 0.2], [s * -0.86, 0.56, 0.52], 0.085, 0.04);
+    part.ring(T.iron, 0.09, 0.028, [s * 0.86, 1.82, 0.16], [0, 0.4, 0]);
+  }
+  part.nest([0, 1.08, 0.6], [-0.12, 0, 0], 1, () => {
+    part.limb(T.silver, [[-0.13, 0.12, 0], [-0.13, 0.28, 0], [0, 0.4, 0], [0.13, 0.28, 0], [0.13, 0.12, 0]], () => 0.036, { rings: 18 });
+    part.block(T.iron, 0.44, 0.42, 0.14, [0, -0.04, 0], undefined, 'bronze', 0.05);
+    part.block(T.gold, 0.32, 0.3, 0.03, [0, -0.04, 0.075], undefined, 'plain', 0.03);
+    part.ball(T.ink, 0.05, [0, 0, 0.088], [1, 1, 0.3]);
+    part.block(T.ink, 0.045, 0.14, 0.02, [0, -0.08, 0.088]);
+    for (const x of [-0.17, 0.17]) for (const y of [-0.2, 0.12]) part.ball(T.brass, 0.026, [x, y, 0.07]);
+  });
+}
+
+const COUCH = new THREE.Vector3(22.3, STUDY_HEIGHT, -5);
+/** Herod's couch, seen only by those who creep into the study. Its mattress is left bare, because he brings himself. */
+function couch(shop) {
+  const { big: part } = shop;
+  part.frame(...COUCH);
+  const bed = 0.75;
+  for (const x of [-1.12, 1.12]) for (const z of [-0.62, 0.64]) {
+    part.limb(T.gold, [[x, 0.42, z], [x * 1.04, 0.3, z + 0.05], [x * 0.98, 0.16, z - 0.02], [x, 0.06, z + 0.03]], t => 0.115 - Math.sin(t * PI) * 0.045, { rings: 14 });
+    for (const toe of [-0.055, 0, 0.055]) part.ball(T.brass, 0.05, [x + toe, 0.045, z + 0.09], [0.8, 0.9, 1.5]);
+  }
+  part.slab(T.walnutDark, -1.28, 0.34, -0.78, 1.28, 0.54, 0.76, 'wood', 0.045);
+  part.slab(T.gold, -1.29, 0.48, -0.79, 1.29, 0.515, 0.775, 'plain', 0.012);
+  part.slab('#4f0f1a', -1.16, 0.52, -0.62, 1.16, bed, 0.74, 'weave', 0.09);
+  part.cloth('#6e1420', 2.2, 0.36, [0, 0.56, 0.76], undefined, { folds: 9, seed: 12, ragged: 0.45, deep: 0.025 });
+  part.cloth(T.gold, 2.21, 0.045, [0, 0.565, 0.775], undefined, { folds: 9, seed: 12, ragged: 0, deep: 0.006 });
+  // Its near end is carved with ribs and a guarding lion.
+  for (let n = 0; n < 7; n++) part.tube(T.cedar, 0.03, 0.03, 0.2, [1.28, 0.65, -0.6 + n * 0.19], undefined, 'wood');
+    for (const x of [-0.75, 0, 0.75]) boss(part, [x, 0.42, 0.76], [PI / 2, 0, 0], 0.07);
+  // Both ends roll outwards. The one beneath his head is low, so his crown lies over it.
+  for (const [s, high] of [[-1, 0.98], [1, 0.76]]) {
+    part.slab(T.walnutDark, s > 0 ? 1.16 : -1.28, 0.5, -0.76, s > 0 ? 1.28 : -1.16, high, 0.72, 'wood', 0.04);
+    part.tube(T.walnutDark, 0.11, 0.11, 1.48, [s * 1.25, high, -0.02], [PI / 2, 0, 0], 'wood');
+    for (const [r, z] of [[0.115, 0.73], [0.07, 0.745]]) part.ring(T.gold, r, 0.018, [s * 1.25, high, z]);
+    part.ball(T.bright, 0.04, [s * 1.25, high, 0.74]);
+  }
+  // The back rises like a tomb front, and his eagle spreads its wings over the sleeper.
+  const edge = [[-1.2, 0.5], [1.2, 0.5], [1.2, 1.35], ...round(20, 1.0, 0.2, PI - 0.4).map(([x, y]) => [x * 1.05, 1.2 + y * 0.72]), [-1.2, 1.35]];
+  part.add(new THREE.ExtrudeGeometry(outline(edge), { depth: 0.09, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 6 }), T.walnutDark, [0, 0, -0.76], undefined, 'wood');
+  part.limb(T.gold, round(16, 1.0, 0.2, PI - 0.4).map(([x, y]) => [x * 1.05, 1.21 + y * 0.72, -0.62]), () => 0.03, { rings: 40 });
+  eagle(part, T.bronze, [0, 1.42, -0.52], [0.1, 0, 0], 0.8);
+  for (const s of [-1, 1]) {
+    part.turned(T.bronze, [[0.08, 0], [0.1, 0.06], [0.05, 0.14], [0.055, 0.7], [0.1, 0.78], [0.11, 0.84], [0, 0.82]], [s * 1.2, 0.9, -0.68]);
+    part.cloth('#3f0d18', 0.42, 1.12, [s * 1.0, 1.72, -0.56], undefined, { folds: 2.5, seed: 14 + s, ragged: 0.2, deep: 0.03 });
+    part.ball(T.gold, 0.055, [s * 1.0, 1.73, -0.56]);
+    candle(shop, [s * 1.2, 1.72, -0.68], 0.05, s > 0 ? 0.16 : 0.24, { study: true, seed: 44 + s, glow: 1.3, reach: 3.2, power: 1 });
+  }
+}
 
 /** The scales: Herod's eagle watches everything weighed. Nine gold bags in two rows, and the taxes underneath. */
 function scales(shop) {
@@ -989,7 +1152,7 @@ function scales(shop) {
   for (let n = 0; n < 9; n++) {
     const row = n < 5 ? 0 : 1;
     const [x, z] = [row ? (n - 6.5) * 0.37 : (n - 2) * 0.37, row ? 0.13 : 0.35];
-    big.add(slump(sized([[0, 0], [0.75, 0], [1, 0.35], [0.92, 0.85], [0.5, 1.25], [0.28, 1.36], [0.28, 1.42], [0.6, 1.72], [0, 1.6]], 0.145), 17, n * 3, 0.045), '#f0a01e', [x, 0.8, z], [0, n, 0], 'plain');
+    big.add(slump(big, sized([[0, 0], [0.75, 0], [1, 0.35], [0.92, 0.85], [0.5, 1.25], [0.28, 1.36], [0.28, 1.42], [0.6, 1.72], [0, 1.6]], 0.145), n * 3, 0.045), '#f0a01e', [x, 0.8, z], [0, n, 0], 'plain');
     fine.turned(ties[n % 3], sized([[0.3, 1.3], [0.42, 1.39], [0.3, 1.48]], 0.145), [x, 0.8, z]);
     fine.turned(T.bright, [[0, -0.01], [0.045, -0.01], [0.05, 0], [0.045, 0.01], [0, 0.008]], [x + 0.05, 0.875, z + 0.135], { turn: [PI / 2 - 0.2, 0, -0.2] });
   }
@@ -1199,17 +1362,18 @@ function stores(shop) {
   sack(big, T.papyrusOld, 0.27, [5.4, 0, 0.01], { open: T.grain, flat: 0.6 });
   sack(big, T.linen, 0.26, [5.92, 0, 0], { flat: 0.6, tie: T.crimson });
   sack(big, T.papyrusOld, 0.23, [5.12, 0.47, -0.02], { flat: 0.6, tie: T.blue });
-  // Folded cloth, baskets and oil jars on open shelves.
-  shelf(6.45, 8.45, [0.08, 0.68, 1.24]);
-  [T.crimson, T.blue, T.grain, T.linen, T.teal, T.crimson].forEach((tint, n) => big.block(tint, 0.44, 0.075, 0.25, [6.8 + Math.floor(n / 3) * 0.5, 0.72 + (n % 3) * 0.078, 0], undefined, 'weave', 0.03));
-  jar(big, T.teal, 0.12, [7.75, 0.68, 0], { lid: T.clay });
-  jar(big, T.clay, 0.13, [8.1, 0.68, 0], { band: T.papyrus });
-  basket(big, T.rope, 0.24, 0.32, [6.85, 0.08, 0], [1, 1, 0.55]);
-  basket(big, T.grain, 0.24, 0.34, [7.45, 0.08, 0], [1, 1, 0.55]);
-  for (let n = 0; n < 5; n++) fine.ball(['#a33a2a', '#7d8f3a'][n % 2], 0.06, [7.31 + n * 0.07, 0.42, 0.02 + (n % 2) * 0.03]);
-  sack(big, T.linen, 0.19, [8.05, 0.08, 0], { flat: 0.7 });
-  for (let n = 0; n < 3; n++) jar(big, [T.clay, T.clayPale, T.clayDark][n], 0.125, [6.75 + n * 0.32, 1.24, 0], { lid: n % 2 ? T.clayDark : undefined, band: n ? undefined : T.crimson });
-  scroll(fine, [8.0, 1.31, 0], [0, 0, PI / 2], { r: 0.07, length: 0.6, ribbon: T.crimson });
+  // Folded cloth, baskets and oil jars on open shelves, beyond the press.
+  const jars = 10.05;
+  shelf(jars + 6.45, jars + 8.45, [0.08, 0.68, 1.24]);
+  [T.crimson, T.blue, T.grain, T.linen, T.teal, T.crimson].forEach((tint, n) => big.block(tint, 0.44, 0.075, 0.25, [jars + 6.8 + Math.floor(n / 3) * 0.5, 0.72 + (n % 3) * 0.078, 0], undefined, 'weave', 0.03));
+  jar(big, T.teal, 0.12, [jars + 7.75, 0.68, 0], { lid: T.clay });
+  jar(big, T.clay, 0.13, [jars + 8.1, 0.68, 0], { band: T.papyrus });
+  basket(big, T.rope, 0.24, 0.32, [jars + 6.85, 0.08, 0], [1, 1, 0.55]);
+  basket(big, T.grain, 0.24, 0.34, [jars + 7.45, 0.08, 0], [1, 1, 0.55]);
+  for (let n = 0; n < 5; n++) fine.ball(['#a33a2a', '#7d8f3a'][n % 2], 0.06, [jars + 7.31 + n * 0.07, 0.42, 0.02 + (n % 2) * 0.03]);
+  sack(big, T.linen, 0.19, [jars + 8.05, 0.08, 0], { flat: 0.7 });
+  for (let n = 0; n < 3; n++) jar(big, [T.clay, T.clayPale, T.clayDark][n], 0.125, [jars + 6.75 + n * 0.32, 1.24, 0], { lid: n % 2 ? T.clayDark : undefined, band: n ? undefined : T.crimson });
+  scroll(fine, [jars + 8.0, 1.31, 0], [0, 0, PI / 2], { r: 0.07, length: 0.6, ribbon: T.crimson });
   // Something the height of a man stands under a sheet. Nobody has asked.
   const sheet = lathe([[0.3, 0], [0.27, 0.35], [0.24, 0.8], [0.25, 1.08], [0.2, 1.24], [0.1, 1.33], [0.115, 1.45], [0.1, 1.58], [0, 1.64]], 48);
   big.add(wrapped(sculpt(sheet, p => {
@@ -1219,22 +1383,20 @@ function stores(shop) {
     p.z *= fold * 0.6;
   }), 1.8, 1.6), T.shroud, [9.2, 0, 0.02], [0.03, 0, 0.03], 'weave');
   chain(fine, T.iron, [9.0, 1.05, 0.17], [9.42, 0.98, 0.17], 0.045, 0.1);
-  for (const [x, y, s] of [[2.2, 1.7, 0.6], [6.5, 1.75, 0.5], [13.4, 1.5, 0.6]]) web(shop, s, [x, y, 0.16], [0, 0, 0]);
-  // Crates, a coil of rope on its peg and a coffer, on the far side of the stair.
+  for (const [x, y, s] of [[2.2, 1.7, 0.6], [16.5, 1.75, 0.5]]) web(shop, s, [x, y, 0.16], [0, 0, 0]);
+  // Crates, a coil of rope on its peg and a coffer. The wall between here and the shrouded figure is kept clear for the gate.
   const crate = (x, y, w, h, tint) => {
     big.slab(tint, x - w / 2 + 0.02, y, -0.14, x + w / 2 - 0.02, y + h, 0.13);
     for (const h_ of [0.04, h - 0.1]) fine.slab(T.cedarLight, x - w / 2, y + h_, -0.15, x + w / 2, y + h_ + 0.07, 0.155, 'wood', 0.01);
     fine.block(T.cedarLight, Math.hypot(w, h) * 0.8, 0.055, 0.03, [x, y + h / 2, 0.135], [0, 0, Math.atan2(h, w) * 0.8]);
   };
-  crate(13.75, 0, 0.8, 0.55, T.walnut);
-  crate(14.52, 0, 0.62, 0.42, T.olive);
-  crate(13.95, 0.55, 0.58, 0.42, T.olive);
-  for (let n = 0; n < 4; n++) fine.ring(n % 2 ? T.rope : T.olive, 0.21 - n * 0.012, 0.03, [14.75, 1.15 - n * 0.012, -0.08 + n * 0.045], undefined, PI * 2);
-  fine.rod(T.brass, [14.75, 1.34, -0.18], [14.75, 1.37, 0.12], 0.025);
-  chest(shop, [15.3, 0, 0], 0.72, 0.36, 0.28, true);
-  amphora(big, T.clayPale, 0.15, [15.9, 0.02, 0], [0, 0, 0.07], T.crimson);
-  amphora(big, T.clay, 0.15, [16.23, 0.02, 0], [0, 0, 0.05]);
-  sack(big, T.linen, 0.23, [18.9, 0, 0], { flat: 0.6 });
+  crate(6.6, 0, 0.7, 0.5, T.walnut);
+  crate(6.52, 0.5, 0.52, 0.4, T.olive);
+  for (let n = 0; n < 4; n++) fine.ring(n % 2 ? T.rope : T.olive, 0.21 - n * 0.012, 0.03, [6.5, 1.35 - n * 0.012, -0.08 + n * 0.045], undefined, PI * 2);
+  fine.rod(T.brass, [6.5, 1.54, -0.18], [6.5, 1.57, 0.12], 0.025);
+  amphora(big, T.clayPale, 0.15, [13.42, 0.02, 0], [0, 0, 0.07], T.crimson);
+  amphora(big, T.clay, 0.15, [16.18, 0.02, 0], [0, 0, 0.05]);
+  sack(big, T.linen, 0.2, [18.86, 0, 0], { flat: 0.6 });
   basket(big, T.rope, 0.23, 0.42, [19.45, 0, 0], [1, 1, 0.6]);
   for (let n = 0; n < 3; n++) fine.ring(T.rope, 0.14, 0.03, [19.45, 0.43 + n * 0.03, 0], [PI / 2, 0, 0], PI * 2);
 }
@@ -1252,14 +1414,21 @@ function flameGeometry(sides) {
 
 function carve(close) {
   const shop = workshop(close);
+  const { detail, flames, glows } = shop;
   archive(shop);
   greatLamp(shop);
-  RACKS.forEach(place => rack(shop, place));
+  starDial(shop);
+  abacus(shop);
+  press(shop);
   scales(shop);
   DESKS.forEach((place, index) => desk(shop, place, index));
   stores(shop);
-  const { detail, flames, glows } = shop;
-  return { detail, flames, glows, big: shop.big.geometry(flames), fine: shop.fine.geometry(flames), signs: shop.signs.geometry(), webs: shop.webs.geometry() };
+  // Two pieces come and go, so they are not joined to the rest.
+  const kingly = carver({ cull: close && 'moonlit', detail, room: 32768 });
+  const locks = carver({ cull: 'shown', detail });
+  couch({ ...shop, big: kingly, fine: kingly });
+  shackles(locks);
+  return { detail, flames, glows, couch: kingly.geometry(flames), locks: locks.geometry(flames), big: shop.big.geometry(flames), fine: shop.fine.geometry(flames), signs: shop.signs.geometry(), webs: shop.webs.geometry() };
 }
 
 export function createFurniture({ close = false } = {}) {
@@ -1293,16 +1462,20 @@ export function createFurniture({ close = false } = {}) {
     return mesh;
   };
   const moving = { detail: shop.detail };
-  const wheel = carver(moving);
-  wheel.add(gear(!close), T.gold, undefined, undefined, undefined, undefined, 0.9);
-  wheel.turned(T.bright, [[0.26, -0.16], [0.26, 0.1], [0.2, 0.17], [0.08, 0.2], [0, 0.2]], [0, 0, 0], { turn: [PI / 2, 0, 0] });
-  const wheels = many(wheel.geometry([], 0.25), worn, RACKS.length * GEARS.length, true);
-  const lever = carver(moving);
-  lever.limb(T.brass, [[0, 0, 0], [0.03, 0.25, 0], [0, 0.5, 0], [0, 0.78, 0]], t => 0.045 - t * 0.012);
-  lever.turned('#c8202c', [[0.04, 0], [0.062, 0.05], [0.05, 0.12], [0.065, 0.2], [0.045, 0.26]], [0, 0.73, 0]);
-  lever.ball(T.bright, 0.075, [0, 1.03, 0]);
-  lever.turned(T.gold, [[0, -0.05], [0.09, -0.05], [0.09, 0.05], [0, 0.07]], [0, 0, 0], { turn: [0, 0, -PI / 2] });
-  const levers = many(lever.geometry([], 0.25), worn, RACKS.length, true);
+  const heavens = carver(moving);
+  starRing(heavens);
+  const ring = show(new THREE.Mesh(heavens.geometry([], 0.4), worn), !close);
+  const bead = carver(moving);
+  const [half, wide] = [ABACUS.tall / 2, 0.2];
+  bead.add(lathe([[0.03, -half], ...round(close ? 3 : 4, half, -PI / 2, PI).map(([x, y]) => [wide - half + x, y]), [0.03, half]], close ? 14 : 22, true), '#a3202a', undefined, undefined, 'plain', undefined, 0.8);
+  const beads = many(bead.geometry([], 0.16), worn, ABACUS.beads * 3, true);
+  const drum = carver(moving);
+  cipherRing(drum);
+  const drums = many(drum.geometry([], 0.3), worn, 4, true);
+  // Every other ring is darker, so four can be told apart from across the room.
+  for (let n = 0; n < 4; n++) drums.setColorAt(n, new THREE.Color().setScalar(n % 2 ? 0.45 : 1));
+  const locks = show(new THREE.Mesh(shop.locks, worn), !close);
+  const kingly = show(new THREE.Mesh(shop.couch, worn), true);
   const beam = carver(moving);
   beam.turned(T.gold, [[0.02, -0.84], [0.045, -0.7], [0.03, -0.35], [0.065, 0], [0.03, 0.35], [0.045, 0.7], [0.02, 0.84]], [0, 0, 0], { turn: [0, 0, PI / 2] });
   for (const s of [-1, 1]) {
@@ -1313,7 +1486,7 @@ export function createFurniture({ close = false } = {}) {
   arm.position.set(5, 1.98, 10.34);
   const pan = carver(moving);
   pan.turned(T.gold, [[0, -0.66], [0.16, -0.65], [0.29, -0.6], [0.34, -0.53], [0.31, -0.53], [0.26, -0.58], [0, -0.62]], [0, 0, 0]);
-  for (let n = 0; n < 3; n++) chain(pan, T.brass, [0, 0, 0], [Math.cos(n * 2.1 + 0.5) * 0.31, -0.55, Math.sin(n * 2.1 + 0.5) * 0.31], 0.042);
+  for (let n = 0; n < 3; n++) chain(pan, T.brass, [0, 0, 0], [Math.cos(n * 2.1 + 0.5) * 0.31, -0.55, Math.sin(n * 2.1 + 0.5) * 0.31], close ? 0.06 : 0.042);
   for (let n = 0; n < 7; n++) pan.tube(n % 2 ? T.bright : T.gold, 0.065, 0.065, 0.025, [Math.cos(n * 2.4) * 0.1, -0.6 + n * 0.012, Math.sin(n * 2.4) * 0.1], [0.1, 0, n % 3 * 0.1]);
   const pans = many(pan.geometry([], 0.25), worn, 2, true);
   // Three scrolls slide out of their niches in turn, as if something behind were pushing them.
@@ -1322,27 +1495,36 @@ export function createFurniture({ close = false } = {}) {
   const SLIDING = [[4.37, TOP + 1.3, 0.42], [6.12, TOP + 0.78, 0.42], [7.42, TOP + 1.45, 0.42]];
   const sliding = many(loose.geometry(), worn, SLIDING.length);
 
-  const flames = many(flameGeometry(close ? 9 : 13), new THREE.MeshBasicMaterial({ vertexColors: true }), shop.flames.length);
+  const flames = many(flameGeometry(close ? 7 : 12), new THREE.MeshBasicMaterial({ vertexColors: true }), shop.flames.length);
   const glows = many(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: once('halo', halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), shop.glows.length);
 
   const matrix = new THREE.Matrix4();
-  const inner = new THREE.Matrix4();
   const spot = new THREE.Vector3();
   const spin = new THREE.Quaternion();
   const euler = new THREE.Euler();
   const size = new THREE.Vector3();
-  const places = RACKS.map(({ x, y, z, turn }) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z));
+  const tone = new THREE.Color();
   const lay = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) => matrix.compose(spot.set(x, y, z), spin.setFromEuler(euler.set(rx, ry, rz)), size.set(sx, sy, sz));
-  /** How far each station has calmed down since its lock opened, and how lit the storeroom is. */
-  const calm = [0, 0, 0];
+  /** Where each instrument stands, for the parts that move on it. */
+  const [dialPlace, abacusPlace, pressPlace] = [DIAL, ABACUS, PRESS].map(({ at, turn = 0 }) => new THREE.Matrix4().makeRotationY(turn).setPosition(...at));
+  dialPlace.multiply(lay(...DIAL.middle, DIAL.tilt, 0, 0, 1));
+  ring.matrixAutoUpdate = false;
+  /** How far the scales and the archive have calmed down since their locks opened, and how lit the storeroom is. */
+  const calm = [0, 0];
   let lit = 0;
-  let turning = 0;
+  /** What is drawn now. Each value eases towards the view's. */
+  let notch = 0;
+  let freed = 0;
+  const counted = Array.from({ length: ABACUS.beads * 3 }, () => 0);
+  const dialled = [0, 0, 0, 0];
+  /** Go from one place on a wheel to another by the shorter way round. */
+  const roll = (from, to, marks, ease) => from + (((to - from) % marks + marks * 1.5) % marks - marks / 2) * ease;
   return {
     group,
     /** Called every frame with the shared view, seconds since the last frame, the clock and reduced motion. */
     update(view, seconds, clock, still) {
       const ease = still ? 1 : smooth(3, seconds);
-      for (let n = 0; n < 3; n++) calm[n] += (Number(Boolean(view.locks[n])) - calm[n]) * ease;
+      for (let n = 0; n < calm.length; n++) calm[n] += (Number(Boolean(view.locks?.[n])) - calm[n]) * ease;
       lit += (Number(Boolean(view.lit)) - lit) * ease;
       const time = still ? 0 : clock;
       const waver = still ? 1 : 1 + Math.sin(clock * 9) * 0.05 + Math.sin(clock * 23) * 0.03;
@@ -1357,20 +1539,32 @@ export function createFurniture({ close = false } = {}) {
       }
       pans.instanceMatrix.needsUpdate = true;
 
-      // The gears tick on tooth by tooth.
-      const beat = time * 0.8;
-      if (!still) turning += (Math.floor(beat) + Math.min(1, (beat % 1) * 4) - turning) * (1 - calm[2]);
-      places.forEach((place, r) => {
-        GEARS.forEach(([x, y, z, radius, rate], n) => {
-          inner.copy(lay(x, y, z, 0, PI / 2, 0, radius)).multiply(matrix.makeRotationZ(turning * rate * PI / 7));
-          wheels.setMatrixAt(r * GEARS.length + n, inner.premultiply(place));
-        });
-        // The handle leans towards the clerks and dips now and then. It lies down once the racks are done.
-        inner.copy(lay(1.1, 0.42, 0, 0.35 + Math.max(0, Math.sin(time * 0.8 + r)) * 0.12 * (1 - calm[2]) + calm[2] * 0.6, 0, 0, 1));
-        levers.setMatrixAt(r, inner.premultiply(place));
-      });
-      wheels.instanceMatrix.needsUpdate = levers.instanceMatrix.needsUpdate = true;
-      paint.color.setScalar(1 + (still ? 0 : Math.sin(clock * 2) * 0.12 * (1 - calm[2])));
+      const quick = still ? 1 : smooth(9, seconds);
+      notch = roll(notch, view.dial ?? 0, DIAL.marks, quick);
+      ring.matrix.copy(lay(0, 0, 0.045, 0, 0, -notch * PI * 2 / DIAL.marks, 1)).premultiply(dialPlace);
+      ring.matrixWorldNeedsUpdate = true;
+
+      // Counted beads are held up at the top of their rod, and the rest lie dull at its foot.
+      for (let n = 0; n < counted.length; n++) {
+        const [rod, bead_] = [Math.floor(n / ABACUS.beads), n % ABACUS.beads];
+        counted[n] += (Number(bead_ < (view.rods?.[rod] ?? 0)) - counted[n]) * quick;
+        const [low, high] = [ABACUS.foot + 0.02 + (ABACUS.beads - bead_ - 0.5) * ABACUS.tall, ABACUS.head - 0.02 - (bead_ + 0.5) * ABACUS.tall];
+        beads.setMatrixAt(n, lay((rod - 1) * ABACUS.gap, low + (high - low) * counted[n], 0, 0, n * 2.4, 0, 1).premultiply(abacusPlace));
+        beads.setColorAt(n, tone.setScalar(0.4 + counted[n] * 0.6));
+      }
+      beads.instanceMatrix.needsUpdate = beads.instanceColor.needsUpdate = true;
+
+      for (let n = 0; n < 4; n++) {
+        dialled[n] = roll(dialled[n], view.rings?.[n] ?? 0, PRESS.marks, quick);
+        const [x, y, z] = PRESS.axle;
+        drums.setMatrixAt(n, lay(x + (n - 1.5) * PRESS.gap, y, z, dialled[n] * PI * 2 / PRESS.marks, 0, 0, 1).premultiply(pressPlace));
+      }
+      drums.instanceMatrix.needsUpdate = true;
+      // The chains slither off once the last key has turned.
+      freed += (Number(Boolean(view.press)) - freed) * ease;
+      locks.position.y = -freed * 1.5;
+      locks.visible = freed < 0.95;
+      kingly.visible = Boolean(view.study);
 
       SLIDING.forEach(([x, y, z], n) => {
         const out = Math.max(0, Math.sin(time * 0.7 - n * 2.1)) ** 2 * (1 - calm[1]);
@@ -1378,7 +1572,7 @@ export function createFurniture({ close = false } = {}) {
       });
       sliding.instanceMatrix.needsUpdate = true;
 
-      const burning = ({ store, station }) => (store ? lit : 1) * (station < 0 ? 1 : 1 - calm[station] * 0.4);
+      const burning = ({ store, study, station }) => (store ? lit : study ? Number(kingly.visible) : 1) * (station < 0 ? 1 : 1 - calm[station] * 0.4);
       shop.flames.forEach((flame, n) => {
         const flicker = still ? 1 : 1 + Math.sin(clock * 9 + n * 1.7) * 0.1 + Math.sin(clock * 23 + n) * 0.05;
         const wide = Math.max(0.001, flame.size * burning(flame));

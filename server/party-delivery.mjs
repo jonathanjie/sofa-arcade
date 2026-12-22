@@ -54,6 +54,10 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/night-clerks/wardrobe.mjs',
   'games/night-clerks/activities.css',
   'games/night-clerks/bench.mjs',
+  'games/night-clerks/instruments.css',
+  'games/night-clerks/instruments.mjs',
+  'games/night-clerks/together.css',
+  'games/night-clerks/together.mjs',
   'games/night-clerks/lobby.mjs',
   'games/night-clerks/portraits.mjs',
   'games/night-clerks/turn.mjs',
@@ -88,6 +92,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
     url: `/assets/party/${game}/${file}`,
     source: `ui/media/party/covers/${game}/${file}`,
   }))),
+  ['caesar-dressing.woff2', 'fondamento.woff2', 'LICENSES.txt'].map(file => Object.freeze({ url: `/assets/party/fonts/${file}`, source: `ui/media/party/fonts/${file}` })),
 ));
 
 export const PARTY_HOST_FILES = Object.freeze([

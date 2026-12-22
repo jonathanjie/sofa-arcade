@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DOOR, SOLIDS, STATIONS, HALL_SPOTS, STORE_SPOTS, CLERK_RADIUS, deskSeat, DESKS, DESK_SEATS, heightAt, moveClerk } from '../../../ui/party/games/night-clerks/world.mjs';
-import { ORDERS, createArchive, createRack } from './puzzles.mjs';
-import { CAUGHT_COST_MS, NIGHT_MS, nightClerks as game } from './rules.mjs';
+import { DOOR, SOLIDS, STATIONS, GREAT_KEYS, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, CLERK_RADIUS, deskSeat, DESKS, DESK_SEATS, heightAt, moveClerk } from '../../../ui/party/games/night-clerks/world.mjs';
+import { MESSAGE, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
+import { BAR, CAUGHT_COST_MS, NIGHT_MS, nightClerks as game } from './rules.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
 const start = (count = 1, seed = 'test') => ({ ...game.createRound(roster(count), seed), stage: 'play' });
@@ -21,16 +21,33 @@ function seeded(n) {
   return () => { word = Math.imul(word, 48271) % 2147483647; return (word >>> 0) % 2147483647 / 2147483647; };
 }
 
-test('every generated puzzle has complete clues', () => {
+test('every generated puzzle has complete clues and one answer', () => {
   for (let n = 0; n < 150; n++) {
     const archive = createArchive(seeded(n));
     assert.equal(archive.scrolls.length, 12);
     assert.equal(new Set(archive.letters).size, 3);
-    const rack = createRack(seeded(n));
-    assert.equal(rack.clues.length, 3);
-    assert.ok(ORDERS.includes(rack.answer));
-    assert.notDeepEqual(rack.tiles, rack.answer);
+
+    const star = createStar(seeded(n));
+    assert.equal(star.skies.length, 3);
+    star.skies.forEach((sky, i) => {
+      assert.notEqual(sky.notch, i ? star.skies[i - 1].notch : star.n, 'each star needs a turn');
+      const seen = skyOf(star, sky);
+      const fits = [...Array(12).keys()].filter(notch => seen.every(({ beast, mark }) => star.rim[(star.ring.indexOf(beast) + notch) % 12] === mark));
+      assert.deepEqual(fits, [sky.notch]);
+    });
+
+    const march = createMarch(seeded(n));
+    assert.equal(new Set(march.counts).size, 3);
+    const count = (place, kind) => march.passing[place].filter(([k]) => k === kind).length;
+    const seen = { spear: count('gate', 0), torch: count('gate', 1), horse: count('road', 0) };
+    assert.deepEqual(march.marks.map(mark => seen[mark]), march.counts);
+    assert.ok(march.loop < 30_000, `a march lasts ${march.loop}`);
+
+    assert.notEqual(printed(createRings(seeded(n))), MESSAGE);
   }
+  assert.equal(printed([0, 0, 0, 0]), MESSAGE);
+  assert.deepEqual(turnRing([9, 0, 5, 0], 0, 1), [0, 1, 5, 0]);
+  assert.deepEqual(turnRing([0, 0, 0, 0], 3, -1), [0, 0, 0, 9]);
 });
 
 test('clerks can walk to every station, seat and letter, and never through walls', () => {
@@ -51,71 +68,176 @@ test('clerks can walk to every station, seat and letter, and never through walls
   for (const [x, z] of [...HALL_SPOTS, ...STORE_SPOTS]) assert.ok(reached(x, z, 0.8), `spot ${x},${z}`);
   for (const desk of DESKS) for (let side = 0; side < DESK_SEATS; side++) { const seat = deskSeat(desk, side); assert.ok(reached(seat.x, seat.z, 0.5), desk.id); }
   assert.ok(reached(DOOR.x, 0.5, 0.4), 'door');
+  assert.ok([...seen].every(key => Number(key.split(',')[1]) >= 0), 'nobody slides through the wall into the study');
 });
 
-test('one clerk can solve the whole night', () => {
-  let s = calm(start());
-  for (let n = 0; n < 3; n++) {
-    const letter = s.floor.find(({ id }) => id.startsWith('letter'));
-    s = send(put(s, letter.x, letter.z), 'p1', { kind: 'act' });
-    assert.equal(s.players[0].item, letter.id);
-    s = send(at(s, 'lamp'), 'p1', { kind: 'act' });
-    s = send(s, 'p1', { kind: 'read' });
-  }
-  assert.ok(s.clues.every(Boolean));
-  s = send(at(s, 'archive'), 'p1', { kind: 'act' });
-  s = send(s, 'p1', { kind: 'take', n: s.archive.answer });
-  s = send(at(s, 'door'), 'p1', { kind: 'act' });
-  assert.equal(s.locks.scroll, true);
-  s = send(at(s, 'scales'), 'p1', { kind: 'act' });
-  const { heavy } = s.scales;
-  for (let n = 0; n < 6; n++) s = send(s, 'p1', { kind: 'put', n, pan: n < 3 ? 1 : 2 });
-  s = send(s, 'p1', { kind: 'weigh' });
-  assert.equal(s.scales.log[0].tilt, heavy < 3 ? -1 : heavy < 6 ? 1 : 0);
-  s = send(s, 'p1', { kind: 'take', n: heavy });
-  s = send(at(s, 'door'), 'p1', { kind: 'act' });
-  assert.equal(s.locks.gold, true);
-  for (const [i, id] of ['rackA', 'rackB'].entries()) {
-    s = send(at(s, id), 'p1', { kind: 'act' });
-    assert.equal(s.players[0].at, id);
-    for (let a = 0; a < 4; a++) {
-      const b = s.racks[i].tiles.indexOf(s.racks[i].answer[a]);
-      if (a !== b) s = send(s, 'p1', { kind: 'swap', a, b });
+const idle = (state, ms) => { for (let t = 0; t < ms; t += 50) state = game.step(state, [], 50); return state; };
+const act = (state, id, n = 0) => send(at(state, id, n), `p${n + 1}`, { kind: 'act' });
+/** Turn the story page that is showing. */
+const turn = state => { assert.equal(state.stage, 'story'); return send(idle(state, 1_000), 'p1', { kind: 'act' }); };
+const carry = (state, id, n = 0) => { state.floor = state.floor.filter(item => item.id !== id); state.players[n].item = id; return state; };
+
+const JOBS = {
+  star(s, helper) {
+    for (let i = 0; i < 3; i++) {
+      s = act(s, 'dial');
+      if (helper) s = act(s, 'window', 1);
+      s = send(s, 'p1', { kind: 'turn', n: s.star.skies[i].notch });
+      if (helper) s = send(s, 'p2', { kind: 'hold', on: true });
+      s = idle(send(s, 'p1', { kind: 'hold', on: true }), 2_000);
+      assert.equal(s.star.done, i + 1);
     }
-    s = send(s, 'p1', { kind: i ? 'pull' : 'leave' });
-  }
-  assert.notEqual(s.openedMs, null);
-  s = put(s, DOOR.x, 1.05);
-  s = send(s, 'p1', { kind: 'move', x: 1, y: -1 });
+    return s;
+  },
+  scroll(s) {
+    for (const n of [0, 1, 2]) s = send(act(carry(s, `letter${n}`), 'lamp'), 'p1', { kind: 'read' });
+    assert.ok(s.clues.every(Boolean));
+    return send(act(s, 'archive'), 'p1', { kind: 'take', n: s.archive.answer });
+  },
+  bag(s) {
+    for (const { id } of s.floor.filter(item => item.id.startsWith('bag'))) s = send(act(carry(s, id), 'scales'), 'p1', { kind: 'leave' });
+    s = act(s, 'scales');
+    return send(s, 'p1', { kind: 'take', n: s.scales.heavy });
+  },
+  soldiers(s) {
+    s = act(s, 'abacus');
+    s.march.counts.forEach((n, rod) => { s = send(s, 'p1', { kind: 'bead', rod, n }); });
+    return send(s, 'p1', { kind: 'pull' });
+  },
+};
+
+for (const [count, jobs] of [[1, ['star', 'scroll']], [2, ['bag', 'star']], [4, ['star', 'scroll', 'soldiers']], [8, ['bag', 'soldiers', 'star']]]) {
+  test(`${count} can play the whole night by its rules`, () => {
+    let s = calm(start(count));
+    s = act(carry(s, 'key0'), 'press');
+    assert.equal(s.keys.got, 1);
+    for (const job of jobs) {
+      s = calm(JOBS[job](s, count > 1));
+      assert.equal(s.jobs[job], true, job);
+      assert.match(s.players[0].item, /^key/);
+      s = calm(act(s, 'press'));
+    }
+    assert.equal(s.phase, 'rings');
+    s = act(turn(s), 'press');
+    // Undo the rings from the first to the last, as players must discover.
+    for (const ring of [0, 1, 2, 3]) {
+      s = send(s, 'p1', { kind: 'grab', ring });
+      while (s.rings[ring]) s = send(s, 'p1', { kind: 'ring', by: -1 });
+    }
+    assert.equal(s.phase, 'latch');
+    assert.equal(game.projectForTv(s).printing.text, MESSAGE);
+    s = turn(act(s, 'study'));
+    assert.equal(s.phase, 'study');
+    for (const { id } of s.floor.filter(item => item.id.startsWith('great'))) s = act(carry(s, id), 'door');
+    s = calm(turn(s));
+    assert.equal(s.phase, 'heave');
+    s.players.forEach((_, n) => { s = act(s, 'door', n); });
+    for (let beat = 0; beat < BAR + 1 && s.phase === 'heave'; beat++) {
+      while (s.phase === 'heave' && s.heave.since < 2_050) s = game.step(s, [], 50);
+      for (const { id } of s.players) s = send(s, id, { kind: 'heave' });
+      s = idle(s, 600);
+    }
+    assert.equal(s.phase, 'run');
+    for (const player of s.players) Object.assign(player, { x: DOOR.x, z: 1, stick: { x: 0.7, y: -0.7 }, stickAt: s.elapsedMs });
+    s = idle(s, 400);
+    assert.ok(s.won);
+    assert.equal(s.stage, 'end');
+    assert.ok(game.isRoundOver(idle(s, 8_100)));
+  });
+}
+
+test('the star needs two hands, and a wrong hold clouds the sky', () => {
+  let s = act(act(calm(start(2)), 'dial'), 'window', 1);
+  s = send(s, 'p1', { kind: 'turn', n: s.star.skies[0].notch });
+  s = idle(send(s, 'p1', { kind: 'hold', on: true }), 3_000);
+  assert.equal(s.star.done, 0, 'the dial alone is not enough');
+  assert.equal(game.projectForPhone(s, 'p2').act.turned, 2);
+  s = send(send(s, 'p1', { kind: 'hold', on: false }), 'p1', { kind: 'turn', n: (s.star.skies[0].notch + 1) % 12 });
+  s = idle(send(send(s, 'p1', { kind: 'hold', on: true }), 'p2', { kind: 'hold', on: true }), 2_100);
+  assert.equal(s.star.done, 0);
+  assert.equal(game.projectForPhone(s, 'p2').act.cloud, 1);
+});
+
+test('the scales grey out bags proved light, and a wrong bag jams them', () => {
+  let s = act(calm(start(1)), 'scales');
+  s.scales.heavy = 4;
+  for (const [n, pan] of [[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 2]]) s = send(s, 'p1', { kind: 'put', n, pan });
+  s = send(s, 'p1', { kind: 'weigh' });
+  assert.deepEqual(s.scales.light, [0, 1, 2, 6, 7, 8]);
+  s = calm(send(s, 'p1', { kind: 'take', n: 3 }));
+  assert.equal(game.projectForPhone(s, 'p1').act.jam, 30);
+  s = send(s, 'p1', { kind: 'take', n: 4 });
+  assert.equal(s.jobs.bag, false, 'a jammed job takes nothing');
+  s = send(idle(s, 30_000), 'p1', { kind: 'take', n: 4 });
+  assert.equal(s.jobs.bag, true);
+
+  // Someone else can hand a bag over while the scales are busy.
+  s = calm(start(3));
+  s = act(s, 'scales');
+  const bag = s.floor.find(({ id }) => id.startsWith('bag')).id;
+  s = act(carry(s, bag, 1), 'scales', 1);
+  assert.deepEqual([s.players[1].item, s.players[1].at], [null, null]);
+  assert.ok(!game.projectForPhone(s, 'p1').act.gone.includes(Number(bag.slice(3))));
+});
+
+test('Herod catches only clerks who move while he is awake, and takes his key back', () => {
+  let s = calm(start(3));
+  Object.assign(s, { phase: 'study' });
+  s.floor = [{ id: 'great1', x: 1, z: 6 }];
+  s.players[0].item = 'great0';
+  s = put(put(s, 18, -2), 19, -2, 1);
+  Object.assign(s.herod, { mood: 'stir', ms: 50 });
   s = game.step(s, [], 50);
-  assert.deepEqual([s.won, s.stage, s.over], [true, 'end', false]);
-  for (let i = 0; i < 200; i++) s = game.step(s, [], 50);
-  assert.equal(s.over, true);
+  assert.equal(s.herod.mood, 'awake');
+  assert.equal(game.projectForTv(s).herod, 'awake');
+  assert.doesNotMatch(JSON.stringify(game.projectForPhone(s, 'p2')), /awake/, 'phones never give him away');
+  s.players[0].stick = { x: 1, y: 0 };
+  s.players[0].stickAt = s.elapsedMs;
+  s = idle(s, 250);
+  assert.equal(s.players[0].caught, 0, 'a slow connection gets a moment to stop');
+  s = idle(s, 200);
+  assert.deepEqual(s.players.map(({ caught }) => caught), [1, 0, 0]);
+  assert.ok(s.players[0].z > 0, 'thrown out into the hall');
+  assert.deepEqual(s.floor.find(({ id }) => id === 'great0'), { id: 'great0', x: GREAT_KEYS[0][0], z: GREAT_KEYS[0][1] });
+  assert.equal(s.lostMs, CAUGHT_COST_MS);
 });
 
-test('the opening comic turns by itself or by a tap, one page at a time', () => {
-  let s = game.createRound(roster(2), 'story');
-  s = send(s, 'p1', { kind: 'act' });
-  assert.equal(s.card, 0);
-  for (let i = 0; i < 20; i++) s = game.step(s, [], 50);
-  s = send(s, 'p2', { kind: 'act' });
-  assert.equal(s.card, 1);
-  for (let i = 0; i < 400; i++) s = game.step(s, [], 50);
-  assert.equal(s.stage, 'play');
+test('the doorway carries a clerk between the hall and the study', () => {
+  let s = calm(start(1));
+  s.phase = 'study';
+  s = put(s, STUDY_DOOR.hall[0], 0.6);
+  const push = (state, x, y) => { Object.assign(state.players[0], { stick: { x, y }, stickAt: state.elapsedMs }); return state; };
+  s = idle(push(s, 0.7, -0.7), 150);
+  assert.ok(s.players[0].z < 0);
+  s = idle(push(s, -0.7, 0.7), 600);
+  assert.ok(s.players[0].z > 0);
+  s.phase = 'latch';
+  s = idle(push(put(s, STUDY_DOOR.hall[0], 0.6), 0.7, -0.7), 600);
+  assert.ok(s.players[0].z > 0, 'shut until the key turns');
 });
 
-test('a wrong bag, a third weighing or a wrong pull brings the captain', () => {
-  const door = calm(start());
-  door.players[0].item = `bag${(door.scales.heavy + 1) % 9}`;
-  const wrong = send(at(door, 'door'), 'p1', { kind: 'act' });
-  assert.deepEqual([wrong.captain.phase, wrong.locks.gold, wrong.players[0].item], ['boots', false, null]);
-  let s = send(at(calm(start()), 'scales'), 'p1', { kind: 'act' });
-  s = send(send(s, 'p1', { kind: 'put', n: 0, pan: 1 }), 'p1', { kind: 'put', n: 1, pan: 2 });
-  s = send(send(s, 'p1', { kind: 'weigh' }), 'p1', { kind: 'weigh' });
-  assert.equal(s.captain.phase, 'away');
-  assert.equal(send(s, 'p1', { kind: 'weigh' }).captain.phase, 'boots');
-  const rack = send(at(calm(start()), 'rackB'), 'p1', { kind: 'act' });
-  assert.equal(send(rack, 'p1', { kind: 'pull' }).captain.phase, 'boots');
+test('a weak heave slips but keeps the last quarter', () => {
+  let s = calm(start(4));
+  s.phase = 'heave';
+  s.heave.bar = 4;
+  s = act(act(s, 'door'), 'door', 1);
+  const beat = (state, ids) => {
+    while (state.heave.since < 2_050) state = game.step(state, [], 50);
+    for (const id of ids) state = send(state, id, { kind: 'heave' });
+    return idle(state, 600);
+  };
+  s = beat(s, ['p1', 'p2']);
+  assert.deepEqual([s.heave.bar, s.heave.last], [5, 'good']);
+  for (let i = 0; i < 4; i++) s = beat(s, ['p1']);
+  assert.deepEqual([s.heave.bar, s.heave.last], [3, 'weak']);
+});
+
+test('hints wait until a job has gone a while without progress', () => {
+  let s = act(calm(start(1)), 'scales');
+  s = idle(s, 59_000);
+  assert.equal(game.projectForPhone(s, 'p1').act.hint, undefined);
+  s = idle(s, 2_000);
+  assert.match(game.projectForPhone(s, 'p1').act.hint, /weigh the same/);
 });
 
 test('the captain catches clerks he sees unless they are at a desk', () => {
@@ -137,45 +259,31 @@ test('one clerk holds a station, three share a desk and the stick leaves it', ()
   let s = calm(start(4));
   for (const n of [0, 1]) s = send(at(s, 'scales', n), `p${n + 1}`, { kind: 'act' });
   assert.deepEqual(s.players.map(({ at: station }) => station), ['scales', null, null, null]);
-  assert.match(game.projectForPhone(s, 'p2').prompt.label, /help Clerk 1/);
+  assert.match(game.projectForPhone(s, 'p2').prompt.label, /Clerk 1 is here/);
   s = send(s, 'p1', { kind: 'leave' });
   for (const n of [0, 1, 2, 3]) s = send(at(s, 'desk2', n), `p${n + 1}`, { kind: 'act' });
   assert.deepEqual(s.players.map(({ at: station }) => station), ['desk2', 'desk2', 'desk2', null]);
   assert.equal(new Set(s.players.slice(0, 3).map(({ x }) => x)).size, 3, 'nobody sits on a lap');
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
   assert.equal(s.players[0].at, null, 'the first push gets up');
-  s = send(at(send(at(s, 'door'), 'p1', { kind: 'move', x: 1, y: 0 }), 'desk4'), 'p1', { kind: 'act' });
+  s = send(at(send(s, 'p1', { kind: 'move', x: 1, y: 0 }), 'desk4'), 'p1', { kind: 'act' });
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
   assert.equal(s.players[0].at, 'desk4', 'a thumb already on the stick stays seated');
   s = send(send(s, 'p1', { kind: 'move', x: 0, y: 0 }), 'p1', { kind: 'move', x: 1, y: 0 });
   assert.equal(s.players[0].at, null);
 });
 
-test('one visit costs the group once, a wrong bag jams its lock, and items find their way home', () => {
+test('one visit costs the group once, and a dropped or forgotten item stays within reach', () => {
   let s = start(3);
   s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
   for (const n of [0, 1, 2]) put(s, 6 + n * 0.8, 6.6, n);
-  for (let i = 0; i < 20; i++) s = game.step(s, [], 50);
+  s = idle(carry(s, 'key0'), 1_000);
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 1, 1]);
   assert.equal(s.lostMs, CAUGHT_COST_MS);
-
-  s = calm(start());
-  const [wrong, next] = [0, 1, 2].filter(n => n !== s.scales.heavy);
-  s.players[0].item = `bag${wrong}`;
-  s = calm(send(at(s, 'door'), 'p1', { kind: 'act' }));
-  s.players[0].item = `bag${next}`;
-  s = send(s, 'p1', { kind: 'act' });
-  assert.equal(s.players[0].item, `bag${next}`, 'a jammed lock takes nothing');
-  assert.match(game.projectForPhone(s, 'p1').prompt.label, /Jammed for \d+ s/);
-  assert.equal(game.projectForPhone(at(s, 'scales'), 'p1').prompt.label, 'Put the bag back');
-  s = send(s, 'p1', { kind: 'act' });
-  assert.deepEqual([s.players[0].item, s.players[0].at], [null, 'scales']);
+  assert.ok(s.floor.some(({ id, x }) => id === 'key0' && Math.abs(x - 6) < 0.1), 'it falls at their feet');
 
   // A phone put down with a letter in hand cannot hold up everyone else.
-  s = put(calm(start()), 11, 6);
-  s.floor = s.floor.filter(({ id }) => id !== 'letter0');
-  s.players[0].item = 'letter0';
-  for (let i = 0; i < 620; i++) s = game.step(s, [], 50);
+  s = idle(carry(put(calm(start()), 11, 6), 'letter0'), 31_000);
   assert.equal(s.players[0].item, null);
   assert.ok(s.floor.some(({ id }) => id === 'letter0'));
 });
@@ -184,7 +292,7 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
   const s = calm(start(16));
   for (const player of s.players) player.style = '12345670';
   s.clues = [...s.archive.letters];
-  for (const station of ['scales', 'archive', 'rackA', 'lamp', 'desk0', 'door']) {
+  for (const station of ['scales', 'archive', 'dial', 'window', 'abacus', 'gate', 'lamp', 'desk0', 'press']) {
     s.players[0].at = station;
     const view = game.projectForPhone(s, 'p1');
     assert.ok(Buffer.byteLength(JSON.stringify(view)) < game.phoneSnapshotBytes - 300, station);

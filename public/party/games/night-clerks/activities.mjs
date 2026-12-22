@@ -3,18 +3,16 @@
  * The controls here are ordinary HTML laid over a 3D close-up from bench.mjs. When a phone can't draw one, the same controls lay
  * themselves out as plain panels (`data-flat`), so everything still works.
  */
-import { balanceScene, doorScene, lampScene, openBench, rackScene, rectOf, shelfScene } from './bench.mjs';
-import { LOCKS } from './copy.mjs';
+import { balanceScene, lampScene, openBench, rectOf, shelfScene } from './bench.mjs';
 import { icon } from './icons.mjs';
+import { INSTRUMENTS } from './instruments.mjs';
+import { TOGETHER } from './together.mjs';
 import { localPoint } from './turn.mjs';
 
 const RIBBONS = ['red', 'blue', 'gold'];
 const SEALS = ['star', 'moon', 'fish'];
 const ENDS = ['wooden', 'silver'];
-const TILES = ['sun', 'moon', 'fish', 'jar'];
-const RACKS = ['hall rack', 'storeroom rack'];
 const SIDES = ['', 'left', 'right'];
-const FULL = 'Your hands are full. Put down what you’re carrying first.';
 /** How long to trust a move made here before going back to what the host says. */
 const TRUST_MS = 1200;
 /** People arrive here tapping. Buttons that spend something wait a moment. */
@@ -123,10 +121,10 @@ const TILTS = ['heavier than', 'the same as', 'lighter than'];
 
 const scales = activity(({ bench, work, send, find, rect, point, early }) => {
   work.innerHTML = html`<div class="nc-room" data-room></div>
-    <p class="nc-say" role="status"></p>
+    <p class="nc-say">Eight are lead. One keeps a secret.</p>
     <div class="nc-bags"></div>
-    <aside class="nc-side"><div class="nc-tablet"><ol class="nc-log"></ol><p class="nc-quiet"></p></div>
-      <button type="button" class="nc-go" data-weigh>Weigh</button><button type="button" data-take>Take a bag</button></aside>`;
+    <aside class="nc-side"><div class="nc-tablet"><ol class="nc-log"></ol><p class="nc-quiet" role="status"></p></div>
+      <button type="button" class="nc-go" data-weigh>Weigh</button><button type="button" data-take>Cut one open</button></aside>`;
   const scene = bench && balanceScene(bench);
   const weigh = find('[data-weigh]');
   const take = find('[data-take]');
@@ -162,7 +160,7 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
     return bag;
   });
   const loud = asksTwice(weigh, {
-    ask: 'Really? It’s loud!', risky: () => !taking && !act.quiet, calmed: () => paint(),
+    ask: 'It will scream!', risky: () => !taking && !act.quiet, calmed: () => paint(),
     act() {
       if (early()) return;
       if (taking) {
@@ -178,7 +176,7 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
   take.addEventListener('click', () => { taking = !taking; pick = null; loud.calm(); paint(); });
 
   function paint() {
-    const { log, quiet, gone, full } = act;
+    const { log, quiet, gone, light, jam } = act;
     const put = hope.over(act.put);
     const pans = [1, 2].map(pan => put.flatMap((value, n) => (value === pan && !gone.includes(n) ? [n] : [])));
     const last = log.at(-1);
@@ -193,34 +191,29 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
         line.innerHTML = `<b${entry.tilt < 0 ? ' data-heavy' : ''}>${list(entry.left)}</b><i data-tilt="${entry.tilt}"></i><b${entry.tilt > 0 ? ' data-heavy' : ''}>${list(entry.right)}</b>`;
         return line;
       }));
-      if (!log.length) find('.nc-log').innerHTML = '<li class="nc-empty">Each weighing is noted here</li>';
     }
     bags.forEach((bag, n) => {
-      const where = gone.includes(n) ? 'taken' : SIDES[put[n]];
+      const where = gone.includes(n) ? 'missing' : SIDES[put[n]];
+      bag.toggleAttribute('data-light', light.includes(n));
       bag.dataset.pan = put[n];
       bag.disabled = gone.includes(n);
       bag.toggleAttribute('data-pick', taking && pick === n);
       setText(bag.querySelector('small'), where);
-      bag.setAttribute('aria-label', `Bag ${n + 1}, ${where === 'taken' ? 'taken' : where ? `on the ${where} pan` : 'on the table'}`);
+      bag.setAttribute('aria-label', `Bag ${n + 1}, ${where === 'missing' ? 'not here' : where ? `on the ${where} pan` : 'on the table'}${light.includes(n) ? ', only lead' : ''}`);
     });
     scene?.pose(put, { tilt, gone, taking, pick });
     if (key !== logged && logged !== undefined) scene?.swing(!quiet);
     logged = key;
 
-    const say = find('.nc-say');
-    setText(say, taking ? (full ? FULL : 'Tap the bag you want to take to the great door.')
-      : same ? (tilt ? `The ${SIDES[tilt > 0 ? 2 : 1]} side is heavier!` : 'Both sides are the same.')
-        : pans[0].length || pans[1].length ? 'Put bags on both sides, then weigh.' : 'One bag is heavier: the real gold. Drag bags onto the pans.');
-    say.toggleAttribute('data-news', Boolean(!taking && same));
-
-    weigh.disabled = taking ? full || pick === null || gone.includes(pick) : Boolean(busy) || same || !pans[0].length || !pans[1].length;
+    weigh.disabled = taking ? jam > 0 || pick === null || gone.includes(pick) : Boolean(busy) || same || !pans[0].length || !pans[1].length;
     if (weigh.disabled) loud.calm();
-    if (!loud.asking()) setText(weigh, taking ? (pick === null ? 'Take which bag?' : `Take bag ${pick + 1}`) : quiet ? 'Weigh' : 'Weigh (loud!)');
+    if (!loud.asking()) setText(weigh, taking ? (jam ? `Knife stuck: ${jam}` : pick === null ? 'Which one?' : `Cut bag ${pick + 1}`) : 'Weigh');
     weigh.toggleAttribute('data-danger', !taking && !quiet);
-    setText(take, taking ? 'Back to weighing' : 'Take a bag');
+    setText(take, taking ? 'Not yet' : 'Cut one open');
 
     const note = find('.nc-quiet');
-    setText(note, quiet ? `${quiet} quiet ${quiet === 1 ? 'weighing' : 'weighings'} left` : 'The next one will SCREECH and bring the captain!');
+    setText(note, quiet ? '●'.repeat(quiet) : 'The beam is about to scream');
+    note.setAttribute('aria-label', quiet ? `${quiet} quiet weighings left` : 'The next weighing is loud');
     note.toggleAttribute('data-warn', !quiet);
   }
   if (scene) {
@@ -242,7 +235,7 @@ const archive = activity(({ bench, work, send, find, rect, early }) => {
   work.innerHTML = html`<div class="nc-room" data-room></div><div class="nc-shelf"></div>
     <aside class="nc-side"><div class="nc-look"><div data-look></div><p class="nc-facts" role="status"></p></div>
       <div class="nc-clues"></div>
-      <div class="nc-row"><button type="button" data-cross disabled>Cross out</button><button type="button" class="nc-go" data-take disabled>Take it</button></div></aside>`;
+      <div class="nc-row"><button type="button" data-cross disabled>Cross out</button><button type="button" class="nc-go" data-take disabled>Pull it out</button></div></aside>`;
   const scene = bench && shelfScene(bench);
   let chosen = null;
   let act;
@@ -267,16 +260,13 @@ const archive = activity(({ bench, work, send, find, rect, early }) => {
     }
     [...shelf.children].forEach((button, n) => {
       const [ribbon, seal, end] = act.scrolls[n];
-      const gone = act.gone.includes(n);
       button.setAttribute('aria-pressed', String(n === chosen));
       button.toggleAttribute('data-crossed', crossed.has(n));
-      button.toggleAttribute('data-gone', gone);
-      button.setAttribute('aria-label', `${RIBBONS[ribbon]} ribbon, ${SEALS[seal]} seal, ${ENDS[end]} ends${gone ? ', taken' : ''}${crossed.has(n) ? ', crossed out' : ''}`);
-      setText(button.querySelector('small'), gone ? 'taken' : RIBBONS[ribbon]);
+      button.setAttribute('aria-label', `${RIBBONS[ribbon]} ribbon, ${SEALS[seal]} seal, ${ENDS[end]} ends${crossed.has(n) ? ', crossed out' : ''}`);
+      setText(button.querySelector('small'), RIBBONS[ribbon]);
     });
     const scroll = act.scrolls[chosen];
-    const gone = act.gone.includes(chosen);
-    const words = !scroll ? ['Tap a scroll to look closer.'] : act.full ? [FULL]
+    const words = !scroll ? []
       : [`${RIBBONS[scroll[0]]} ribbon`, `${SEALS[scroll[1]]} seal`, `${ENDS[scroll[2]]} ends`].map(capital);
     const facts = find('.nc-facts');
     if (facts.dataset.key !== words.join('|')) {
@@ -286,10 +276,10 @@ const archive = activity(({ bench, work, send, find, rect, early }) => {
     find('.nc-look').toggleAttribute('data-held', Boolean(scroll));
     find('[data-cross]').disabled = !scroll;
     setText(find('[data-cross]'), crossed.has(chosen) ? 'Uncross' : 'Cross out');
-    find('[data-take]').disabled = !scroll || act.full || gone;
-    setText(find('[data-take]'), gone ? 'Taken' : 'Take it');
+    find('[data-take]').disabled = !scroll || act.jam > 0;
+    setText(find('[data-take]'), act.jam ? `Shelf stuck: ${act.jam}` : 'Pull it out');
     paintClues(find('.nc-clues'), state.clues);
-    scene?.pose({ chosen, crossed, gone: act.gone });
+    scene?.pose({ chosen, crossed, gone: [] });
   }
   // The clue sheet grows when someone reads another letter.
   if (scene) bench.start({ draw: scene.draw, layout: () => scene.layout(rect(find('[data-room]')), rect(find('[data-look]')), rect(find('.nc-clues'))) }, [find('.nc-clues'), find('[data-look]')]);
@@ -305,8 +295,7 @@ export function paintClues(node, clues) {
   const lines = found.map(clue => ({ text: clue }));
   if (left) {
     lines.push({
-      text: found.length ? `${left} more ${left === 1 ? 'clue' : 'clues'} to find. Bring sealed letters to the lamp.`
-        : 'Which scroll? Three sealed letters hide the clues. Find them and read them at the lamp.',
+      text: ['One sealed letter still keeps its secret.', 'Two sealed letters still keep their secrets.', 'Three sealed letters know which one.'][left - 1],
       missing: true,
     });
   }
@@ -443,14 +432,13 @@ const lamp = activity(({ bench, work, send, find, rect, early }) => {
       stop?.();
       stop = undefined;
       if (text === null) {
-        work.innerHTML = html`<div class="nc-lamp-empty"><p class="nc-say">This lamp shows hidden ink.</p><p>Find a sealed letter in the palace and bring it here.</p></div>`;
+        work.innerHTML = html`<div class="nc-lamp-empty"><p class="nc-say">Bring me what is sealed.</p></div>`;
         bench?.layout();
         return;
       }
-      work.innerHTML = html`<p class="nc-say">Rub the letter with your finger</p>
-        <div class="nc-letter"><canvas role="button" tabindex="0" aria-label="Rub to show the hidden writing, or press Enter"></canvas></div>
+      work.innerHTML = html`<div class="nc-letter"><canvas role="button" tabindex="0" aria-label="Rub to show the hidden writing, or press Enter"></canvas></div>
         <p class="nc-hidden" role="status"></p>
-        <div class="nc-lamp-foot"><p>Something is written here…</p><button type="button" class="nc-go" disabled>Tell everyone</button></div>`;
+        <div class="nc-lamp-foot"><p></p><button type="button" class="nc-go" disabled>Tell everyone</button></div>`;
       const done = find('.nc-go');
       const canvas = find('canvas');
       stop = mountLetter(canvas, text, {
@@ -458,9 +446,8 @@ const lamp = activity(({ bench, work, send, find, rect, early }) => {
         warm: (x, y) => scene?.warm(x, y),
         found() {
           done.disabled = false;
-          setText(find('.nc-say'), 'Hidden writing!');
           setText(find('.nc-hidden'), text);
-          setText(find('.nc-lamp-foot p'), 'Only you can see it. Pass it on!');
+          setText(find('.nc-lamp-foot p'), 'Only you can see this.');
         },
       });
       done.addEventListener('click', () => { if (!early()) send({ kind: 'read' }); });
@@ -470,120 +457,4 @@ const lamp = activity(({ bench, work, send, find, rect, early }) => {
   };
 });
 
-/* ---------- Rack ---------- */
-
-const rack = activity(({ bench, work, send, find, rect, point, early }) => {
-  work.innerHTML = html`<div class="nc-room" data-room></div>
-    <div class="nc-tiles"></div><button type="button" class="nc-handle" tabindex="-1" aria-hidden="true"></button>
-    <div class="nc-foot"><p class="nc-lead"></p><p class="nc-result" role="status"></p></div>
-    <aside class="nc-side"><div class="nc-carved"><h3></h3></div><button type="button" class="nc-go" data-pull>Pull the handle</button></aside>`;
-  const scene = bench && rackScene(bench);
-  const pull = find('[data-pull]');
-  const handle = find('.nc-handle');
-  const hope = hopes(() => paint());
-  let chosen = null;
-  let act;
-  let answered;
-  let resting;
-
-  function swap(a, b) {
-    chosen = null;
-    const tiles = [...hope.over(act.tiles)];
-    if (a !== b && send({ kind: 'swap', a, b }) !== false) {
-      [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
-      hope.set(tiles);
-    }
-    sure.calm();
-    paint();
-  }
-  function pullNow() {
-    if (early() || resting || send({ kind: 'pull' }) === false) return;
-    scene?.pull();
-    resting = setTimeout(() => { resting = undefined; paint(); }, TRUST_MS);
-    paint();
-  }
-  const sure = asksTwice(pull, { ask: 'Are both racks right?', risky: () => true, act: pullNow, calmed: () => paint() });
-  const tiles = [0, 1, 2, 3].map(place => {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.innerHTML = '<span class="nc-flat"></span><small></small>';
-    let over = place;
-    if (scene) draggable(tile, point, {
-      move(at) { chosen = null; tile.toggleAttribute('data-held', true); over = scene.drag(place, at.x, at.y); },
-      end(at) { tile.removeAttribute('data-held'); scene.drop(); swap(place, at ? over : place); },
-    });
-    tile.addEventListener('click', () => {
-      if (chosen === null) { chosen = place; paint(); } else swap(chosen, place);
-    });
-    find('.nc-tiles').append(tile);
-    return tile;
-  });
-  if (scene) draggable(handle, point, {
-    move(at) { scene.hold(at.x, at.y); },
-    end(at) { const far = at ? scene.hold(at.x, at.y) : 0; scene.release(); if (far > 0.75) pullNow(); },
-  });
-
-  function paint() {
-    const other = 1 - act.mine;
-    const order = hope.over(act.tiles);
-    const lead = find('.nc-lead');
-    if (!lead.childElementCount) lead.innerHTML = `This is the <b>${RACKS[act.mine]}</b>. Its clues are carved at the <b>${RACKS[other]}</b>. Drag tiles to swap them.`;
-    tiles.forEach((tile, place) => {
-      const name = TILES[order[place]];
-      if (tile.dataset.name !== name) {
-        tile.dataset.name = name;
-        tile.querySelector('.nc-flat').innerHTML = icon(name);
-        tile.querySelector('small').textContent = name;
-        tile.setAttribute('aria-label', `${capital(name)}, place ${place + 1}`);
-      }
-      tile.setAttribute('aria-pressed', String(chosen === place));
-    });
-    scene?.pose(order, chosen);
-    const carved = find('.nc-carved');
-    if (carved.childElementCount === 1) {
-      carved.querySelector('h3').textContent = `Clues for the ${RACKS[other]}. Read them out!`;
-      carved.append(...act.clues.map(clue => { const line = document.createElement('p'); line.textContent = clue; return line; }));
-    }
-    const key = JSON.stringify(act.pulled);
-    if (key !== answered) {
-      if (answered !== undefined && act.pulled) { clearTimeout(resting); resting = undefined; if (!act.pulled.every(Boolean)) scene?.knock(); }
-      answered = key;
-      find('.nc-result').replaceChildren(...(act.pulled ?? []).map((right, n) => {
-        const word = document.createElement('span');
-        word.toggleAttribute('data-right', right);
-        word.textContent = `${capital(RACKS[n])}: ${right ? 'right' : 'wrong'}`;
-        return word;
-      }));
-      find('.nc-foot').toggleAttribute('data-pulled', Boolean(act.pulled));
-    }
-    if (!sure.asking()) setText(pull, 'Pull the handle');
-    pull.disabled = Boolean(resting);
-  }
-  if (scene) {
-    scene.covers(tiles, handle);
-    bench.start({ draw: scene.draw, layout: () => scene.layout(rect(find('[data-room]')), rect(find('.nc-carved'))) }, [find('.nc-carved')]);
-  }
-  return { update(next) { act = next; paint(); }, dispose() { hope.clear(); clearTimeout(resting); sure.calm(); } };
-});
-
-/* ---------- Door ---------- */
-
-const door = activity(({ bench, work, rect }) => {
-  work.innerHTML = `<h2 class="nc-say">Three locks hold this door</h2><ul class="nc-locks">${LOCKS.map(lock =>
-    `<li><div class="nc-lock"><span class="nc-flat">${icon(lock.icon)}</span></div><div class="nc-lock-note"><strong>${lock.name}: <b></b></strong><p>${lock.how}</p></div></li>`).join('')}</ul>`;
-  const scene = bench && doorScene(bench);
-  const all = selector => [...work.querySelectorAll(selector)];
-  if (scene) bench.start({ draw: scene.draw, layout: () => scene.layout(rect(work), all('.nc-lock').map(rect), all('.nc-lock-note').map(rect)) }, all('.nc-lock-note'));
-  return {
-    update(_, { locks }) {
-      const open = locks.map(Number);
-      all('li').forEach((item, n) => {
-        item.toggleAttribute('data-done', Boolean(open[n]));
-        setText(item.querySelector('b'), open[n] ? 'open' : 'shut');
-      });
-      scene?.pose(open);
-    },
-  };
-});
-
-export const ACTIVITIES = { scales, archive, lamp, rack, door };
+export const ACTIVITIES = { scales, archive, lamp, ...INSTRUMENTS, ...TOGETHER };

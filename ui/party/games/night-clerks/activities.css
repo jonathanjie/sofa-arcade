@@ -9,14 +9,13 @@
 .nc-side { position: absolute; right: var(--r); top: var(--under); bottom: var(--b); width: var(--side); display: flex; flex-direction: column; gap: 9px; }
 .party .nc-work p { font-size: 18px; line-height: 1.22; }
 .nc-work :is(p, li) { text-wrap: balance; }
-.party .nc-work .nc-say { position: absolute; z-index: 2; left: var(--l); top: var(--t); width: calc(50cqw - 144px - var(--l)); margin: 0; font-size: 19px; font-weight: 700; line-height: 1.14; text-shadow: 0 1px 3px #000, 0 0 12px #000; }
+.party .nc-work .nc-say { position: absolute; z-index: 2; left: var(--l); top: var(--t); width: calc(50cqw - 144px - var(--l)); margin: 0; color: #d9a751; font: 400 21px/1.1 var(--nc-carved); text-shadow: 0 -1px #000, 0 1px #ffffff26; }
 .party .nc-work .nc-say[data-news] { color: #ffd77c; font-size: 22px; }
 .party .nc-work button:is([data-danger], [data-sure]) { background: #cf2b2f; color: #fff; }
 .nc-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Controls laid over things in the scene: the thing itself is the picture. */
-.party .nc-body:not([data-flat]) .nc-work :is(.nc-bags button, .nc-shelf button, .nc-tiles button, .nc-handle) { position: absolute; min-height: 0; padding: 0; background: none; border-radius: 12px; touch-action: none; opacity: 1; }
-.party .nc-body[data-flat] .nc-handle { display: none; }
+.party .nc-body:not([data-flat]) .nc-work :is(.nc-bags button, .nc-shelf button) { position: absolute; min-height: 0; padding: 0; background: none; box-shadow: none; border-radius: 12px; touch-action: none; opacity: 1; }
 
 /* Scales */
 .nc-tablet { flex: 1; min-height: 0; padding: 14px 14px 12px; display: flex; flex-direction: column; justify-content: space-between; color: #f4e7ce; }
@@ -31,6 +30,10 @@
 .nc-log .nc-empty { display: block; text-align: center; font-size: 17px; }
 .party .nc-work .nc-quiet { text-align: center; font-weight: 700; font-size: 17px; }
 .party .nc-work .nc-quiet[data-warn] { color: #ffc0ac; line-height: 1.12; }
+
+/* Proved to be lead: struck through with chalk. */
+.nc-bags button[data-light]::after { content: ""; position: absolute; left: 6%; right: 6%; top: 52%; height: 6px; border-radius: 4px; background: #f6efdf; rotate: -38deg; box-shadow: 0 0 0 1px #0007; }
+.party .nc-body[data-flat] .nc-bags button { position: relative; }
 
 /* Archive */
 .nc-body[data-kind=archive] { --wide: calc((100cqh - 16px) * 1.105); }
@@ -62,53 +65,23 @@
 .nc-lamp-empty { position: absolute; inset: auto 0 calc(22px + var(--bottom, 0px)); display: grid; justify-items: center; gap: 4px; padding: 0 20px; text-align: center; text-shadow: 0 1px 3px #000, 0 0 12px #000; }
 .party .nc-work .nc-lamp-empty .nc-say { position: static; width: auto; font-size: 24px; }
 
-/* Rack */
-.nc-body[data-kind=rack] { --side: 31cqw; }
-.nc-body[data-kind=rack] .nc-room { top: calc(8px + var(--top, 0px)); bottom: calc(92px + var(--bottom, 0px)); }
-.party .nc-tiles small { position: absolute; left: 50%; bottom: 9%; translate: -50%; padding: 0 9px 2px; border-radius: 4px; background: #1c0f0cd9; color: #f4e7ce; font-size: 17px; line-height: 1.15; }
-.nc-tiles button[data-held] small { visibility: hidden; }
-.nc-foot { position: absolute; left: var(--l); right: calc(var(--r) + var(--side) + 16px); bottom: var(--b); min-height: 62px; display: grid; align-content: end; gap: 5px; }
-.party .nc-work .nc-lead { line-height: 1.16; font-size: 17px; text-shadow: 0 1px 3px #000, 0 0 12px #000; }
-.nc-lead b { color: #ffd77c; }
-.nc-foot[data-pulled] .nc-lead { display: none; }
-.party .nc-work .nc-result { display: flex; flex-wrap: wrap; gap: 8px; }
-.nc-result span { padding: 5px 13px 7px; border-radius: 6px; background: #cf2b2f; color: #fff; font-weight: 700; }
-.nc-result span[data-right] { background: #ffcf5c; color: #14131c; }
-.nc-carved { flex: 1; min-height: 0; padding: 14px 16px 12px; display: flex; flex-direction: column; justify-content: space-evenly; color: #24100c; text-shadow: 0 1px 0 #ffeec870; }
-.party .nc-carved h3 { font: 700 17px/1.12 "NC Text", Georgia, serif; color: #8c1517; }
-.party .nc-carved p { font-weight: 700; line-height: 1.12; }
-
-/* Door */
-.party .nc-work h2.nc-say { font-family: inherit; }
-.nc-locks { position: absolute; inset: calc(58px + var(--top, 0px)) var(--r) var(--b) var(--l); display: grid; grid-template: 1fr auto / repeat(3, 1fr); gap: 6px 16px; list-style: none; margin: 0; padding: 0; }
-.nc-locks li { grid-row: span 2; display: grid; grid-template-rows: subgrid; min-height: 0; }
-.nc-lock-note { padding: 12px 16px 14px; color: #22100c; }
-.nc-lock-note strong { font-size: 20px; line-height: 1.1; }
-.nc-lock-note strong b { color: #a31518; }
-li[data-done] .nc-lock-note strong b { color: #1d5a2c; }
-.party .nc-work .nc-lock-note p { margin-top: 3px; font-size: 17px; line-height: 1.16; font-weight: 500; }
-
 @container (max-width: 740px) {
   .nc-body { --side: 27cqw; }
-  .nc-body[data-kind=rack] { --side: 34cqw; }
   .party .nc-work .nc-say { font-size: 17px; }
   .party .nc-work .nc-say[data-news] { font-size: 20px; }
   .party .nc-work .nc-facts { font-size: 18px; }
   .nc-tablet { padding: 11px 11px 9px; }
   .nc-log { font-size: 18px; gap: 2px; }
   .nc-side { gap: 7px; }
-  .party .nc-work .nc-lead, .party .nc-work .nc-lock-note p { font-size: 16px; }
-  .nc-carved { padding: 11px 12px 9px; }
   .party .nc-work .nc-clues { padding: 5px 13px 6px; }
   .party .nc-work .nc-clues p { padding: 1px 0; line-height: 1.1; }
   .nc-body[data-kind=archive] .nc-side { bottom: calc(8px + var(--bottom, 0px)); gap: 5px; }
-  .nc-lock-note { padding: 10px 12px 11px; }
   .nc-letter { top: calc(72px + var(--top, 0px)); bottom: calc(78px + var(--bottom, 0px)); }
 }
 
 /* Without 3D */
 .nc-body[data-flat] .nc-tablet { border-radius: 8px; background: #0b1628; }
-.nc-body[data-flat] :is(.nc-carved, .nc-clues, .nc-lock-note, .nc-letter) { background: #f4e0b8; border-radius: 8px; }
+.nc-body[data-flat] :is(.nc-clues, .nc-letter) { background: #f4e0b8; border-radius: 8px; }
 .nc-flat { display: grid; justify-items: center; align-content: center; gap: 2px; }
 .nc-body[data-flat] .nc-bags { position: absolute; left: var(--l); right: calc(var(--r) + var(--side) + 12px); top: 76px; bottom: var(--b); display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .nc-body[data-flat] .nc-bags small { min-height: 1.1em; font-size: 16px; }
@@ -124,8 +97,3 @@ li[data-done] .nc-lock-note strong b { color: #1d5a2c; }
 .nc-shelf .nc-flat[data-ribbon=gold] svg { background: #a8690a; }
 .nc-shelf .nc-flat em { font-size: 16px; font-style: normal; }
 .nc-body[data-flat] .nc-look > [data-look] { display: none; }
-.nc-body[data-flat] .nc-tiles { position: absolute; left: var(--l); right: calc(var(--r) + var(--side) + 16px); top: var(--under); bottom: 100px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.party .nc-body[data-flat] .nc-tiles button { position: relative; padding: 0 0 26px; background: var(--cream); color: #14131c; font-size: 44px; }
-.party .nc-body[data-flat] .nc-tiles button[aria-pressed=true] { background: var(--gold); }
-.nc-body[data-flat] .nc-lock .nc-flat { height: 100%; font-size: 48px; }
-.nc-body[data-flat] li[data-done] .nc-lock { color: var(--gold); }

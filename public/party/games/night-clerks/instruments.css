@@ -1,0 +1,161 @@
+/* The old instruments on a phone, always laid out sideways. The bottom left 56px belongs to the hint button. */
+.nc-i { position: absolute; inset: 0; overflow: hidden; background: #05070c; --l: calc(14px + var(--left, 0px)); --r: calc(14px + var(--right, 0px)); --t: calc(8px + var(--top, 0px)); --b: calc(8px + var(--bottom, 0px)); }
+.nc-i canvas { display: block; }
+.party .nc-i svg { display: block; overflow: visible; }
+.nc-stone, .nc-frame, .nc-scene, .nc-march, .nc-slit { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nc-frame, .nc-march, .nc-slit { pointer-events: none; }
+.party .nc-i .nc-riddle { margin: 0; font: 700 20px/1.2 var(--nc-carved, "NC Title"), Cinzel, serif; color: #d9b272; text-shadow: 0 -1.5px 0 #0a0605, 0 1px 0 #fff0c050, 0 0 9px #000; }
+.nc-i :focus { outline: none; }
+.nc-i :focus-visible { outline: 3px solid #ffd77c; outline-offset: 2px; }
+
+/* Star-beasts and landmarks take their colours from wherever they stand. */
+.nc-b-body { fill: var(--beast-body, #7fb0e014); }
+.nc-b-line { fill: none; stroke: var(--beast-line, #a9c6e4a0); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.nc-b-star { fill: var(--beast-star, #f1f6ff); }
+.nc-m-body { fill: var(--mark-body, #2f1a0d); }
+.nc-m-lit { fill: var(--mark-lit, #5d3a1c); }
+.nc-m-hollow { fill: var(--mark-hollow, #d9ac64); }
+.nc-m-flame { fill: var(--mark-flame, #a32a1c); }
+.nc-m-line { fill: none; stroke: var(--mark-line, #e3b970); stroke-width: 2.4; }
+
+/* The hand seal */
+.party .nc-i button.nc-palms { position: absolute; z-index: 1; aspect-ratio: 300 / 120; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; border-radius: 10px; touch-action: none; }
+.nc-palms > svg { width: 100% !important; height: 100% !important; }
+.nc-dent-edge { fill: #d3a05c; stroke: #d3a05c; opacity: .75; }
+.nc-ember { fill: #ffa632; stroke: #ffa632; opacity: 0; transition: opacity .18s; }
+.nc-finger { fill: none; stroke-width: 10.5; stroke-linecap: round; }
+.nc-crease { fill: none; stroke: #00000070; stroke-width: 1.8; stroke-linecap: round; }
+.nc-palms .nc-halo { opacity: 0; transition: opacity .18s; }
+.nc-mine .nc-ember { opacity: .16; animation: nc-breathe 2.6s ease-in-out infinite alternate; }
+.nc-palms[data-held] .nc-mine :is(.nc-ember, .nc-halo) { opacity: 1; animation: none; }
+.nc-palms[data-partner="1"] .nc-theirs .nc-ember { opacity: .3; }
+.nc-palms[data-partner="1"] .nc-theirs .nc-halo { opacity: .22; }
+.nc-palms[data-partner="2"] .nc-theirs :is(.nc-ember, .nc-halo) { opacity: 1; }
+.nc-thread { fill: none; stroke: #1b0e07; stroke-width: 7; stroke-linecap: round; }
+.nc-thread-lit { stroke: #fff0b4; stroke-width: 4.5; stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: butt; transition: stroke-dashoffset .12s linear; }
+@keyframes nc-breathe { to { opacity: .42; } }
+:is(.nc-hub-stars, .nc-sill-stars) path { fill: #1a1009; stroke: #a87a3f; stroke-width: 1; }
+:is(.nc-hub-stars, .nc-sill-stars) [data-lit] path { fill: #ffd766; stroke: #fff6cf; stroke-width: 1.4; }
+[data-lit=new] path { animation: nc-flare 1.1s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes nc-flare { 0% { scale: 0; } 40% { scale: 2.6; rotate: 45deg; } 100% { scale: 1; rotate: 0deg; } }
+
+/* The dial */
+.nc-dial { position: relative; aspect-ratio: 1; border-radius: 50%; }
+.nc-dial > :is(svg, .nc-ring), .nc-ring > :is(svg, .nc-houses) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+.nc-dial > svg { pointer-events: none; }
+.nc-ring { --turn: 0deg; rotate: var(--turn); will-change: rotate; }
+.nc-houses > svg { position: absolute; width: 15% !important; height: 15% !important; translate: -50% -50%; rotate: calc(-1 * var(--turn)); }
+.nc-houses .nc-b-line { stroke-width: 2.6; }
+.nc-houses { --beast-body: #86b4e238; --beast-line: #b8d4f0d0; }
+.nc-houses [data-on] { --beast-line: #ffcf6a; --beast-star: #fff4c4; --beast-body: #ffcf6a30; }
+.nc-tips { fill: #b8282e; stroke: #060d18; stroke-width: .6; }
+.nc-hub-hold { fill: none; stroke: #ffd766; stroke-width: 3.4; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .12s linear; }
+.nc-rim-marks [data-on] { --mark-body: #7d1216; --mark-lit: #b8282e; }
+.nc-i-dial .nc-dial { position: absolute; left: var(--l); top: var(--t); height: calc(100cqh - var(--t) - var(--b)); touch-action: none; cursor: grab; }
+.nc-i-dial .nc-dial[data-held] { cursor: grabbing; }
+.nc-i-dial { --glass: 43cqh; --dial: calc(100cqh - var(--t) - var(--b)); --x: calc(var(--l) + var(--dial) + 20px); }
+.nc-crystal { position: absolute; left: var(--x); top: var(--t); height: var(--glass); aspect-ratio: 1; }
+.party .nc-crystal > svg { width: 100%; height: 100%; }
+.nc-far { --mark-body: #02050b; --mark-lit: #34536f; --mark-hollow: #6d8dab; --mark-flame: #ffb23e; --mark-line: #5b7c98; }
+.nc-near { --beast-line: #ffcf6a; --beast-star: #fff4c4; --beast-body: #ffcf6a1c; }
+.nc-sketch { position: absolute; left: calc(var(--x) + var(--glass) + 12px); top: calc(60px + var(--top, 0px)); height: calc(43cqh - 46px); aspect-ratio: .74; padding: 7px 9px; background: linear-gradient(130deg, #f0d9a8, #d8b678 70%, #b98d50); clip-path: polygon(3% 4%, 30% 0, 52% 3%, 80% 1%, 98% 5%, 96% 32%, 100% 58%, 96% 80%, 98% 97%, 70% 100%, 44% 97%, 20% 100%, 2% 96%, 4% 66%, 0 38%); rotate: 3deg; --beast-line: #4b2412; --beast-star: #2a1108; --beast-body: #4b241218; --mark-body: #2a1108; --mark-lit: #6b3b1c; --mark-hollow: #e6c88e; --mark-line: #e6c88e; }
+.nc-sketch[hidden] { display: none; }
+.party .nc-sketch > svg { width: 100%; height: 100%; }
+.nc-ground { fill: none; stroke: #2a1108; stroke-width: 2.4; stroke-linecap: round; }
+.party .nc-i-dial .nc-riddle { position: absolute; left: var(--x); right: var(--r); top: calc(var(--t) + 43cqh + 2px); height: 13.5cqh; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 .4em; text-align: center; white-space: nowrap; font-size: clamp(17px, 2.5cqw, 21px); }
+.party .nc-i-dial button.nc-palms { left: var(--x); right: var(--r); bottom: var(--b); max-height: 37cqh; width: calc(100cqw - var(--x) - var(--r)); aspect-ratio: auto; height: 37cqh; }
+/* The smallest phones: keep the glass clear of the way out. */
+@container (max-width: 620px) { .nc-i-dial { --glass: 31cqh; } .nc-crystal { top: calc(var(--t) + 5cqh); } .nc-sketch { left: calc(var(--x) + var(--glass) + 18px); } }
+
+/* The window */
+.nc-sky { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+.nc-sky[data-held] { cursor: grabbing; }
+.nc-sky:focus-visible { outline: none; }
+.nc-sky:focus-visible ~ .nc-frame { box-shadow: inset 0 0 0 3px #ffd77c; }
+.nc-cell { position: absolute; left: 0; top: 0; width: calc(74cqh + 1px); margin-right: -1px; height: 100%; will-change: transform; }
+.nc-cell canvas { width: 100%; height: 100%; }
+.nc-over { position: absolute; left: 50%; top: 5cqh; height: 37cqh; aspect-ratio: 1; translate: -50%; }
+.party .nc-over > svg { width: 100%; height: 100%; }
+.nc-over svg:not([data-gold]) { --beast-line: #a9c9ec90; --beast-star: #dcebfb; opacity: .85; }
+.nc-over [data-gold] { --beast-line: #ffc34d; --beast-star: #fff6cc; --beast-body: #ffb83022; filter: drop-shadow(0 0 5px #ff9a1f) drop-shadow(0 0 14px #ff8a1080); }
+.nc-over [data-gold] .nc-b-line { stroke-width: 2.3; }
+.nc-over [data-gold] .nc-b-star { animation: nc-twinkle 1.7s ease-in-out infinite alternate; }
+@keyframes nc-twinkle { from { opacity: .72; } }
+.nc-drift, .nc-bank { position: absolute; inset: 0; pointer-events: none; }
+.party .nc-drift > svg { position: absolute; width: 58cqh; height: 15cqh; opacity: .8; left: 0; top: 34cqh; animation: nc-drift 46s linear infinite; }
+.party .nc-drift > svg:nth-child(2) { width: 78cqh; height: 12cqh; top: 3cqh; animation-duration: 71s; animation-delay: -30s; opacity: .6; }
+.party .nc-drift > svg:nth-child(3) { width: 44cqh; height: 11cqh; top: 24cqh; animation-duration: 58s; animation-delay: -44s; opacity: .7; }
+@keyframes nc-drift { from { transform: translateX(-90cqh); } to { transform: translateX(105cqw); } }
+.party .nc-bank > svg { position: absolute; width: 74cqw; height: 46cqh; transition: transform .9s cubic-bezier(.3, .7, .3, 1), opacity .4s; opacity: 0; left: -12cqw; top: -8cqh; transform: translateX(-90cqw); }
+.party .nc-bank > svg:nth-child(2) { left: 40cqw; top: -4cqh; transform: translateX(80cqw); }
+.party .nc-bank > svg:nth-child(3) { left: -16cqw; top: 22cqh; }
+.party .nc-bank > svg:nth-child(4) { left: 42cqw; top: 24cqh; transform: translateX(80cqw); }
+.party .nc-bank > svg:nth-child(5) { left: 12cqw; top: 8cqh; width: 80cqw; }
+.party .nc-bank > svg:nth-child(6) { left: 14cqw; top: 34cqh; width: 78cqw; transform: translateX(80cqw); }
+.party .nc-i-window[data-cloud] .nc-bank > svg { transform: none; opacity: 1; }
+.party .nc-i-window button.nc-palms { right: calc(var(--r) + 10px); bottom: calc(5px + var(--bottom, 0px)); height: 34cqh; width: 78cqh; aspect-ratio: auto; }
+.party .nc-sill-stars { position: absolute; left: calc(76px + var(--left, 0px)); bottom: calc(5cqh + var(--bottom, 0px)); height: 11.5cqh; width: auto; pointer-events: none; }
+.nc-hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* The lookout */
+.nc-sconces { position: absolute; inset: 0; pointer-events: none; }
+.nc-i[data-place=road] .nc-sconces { display: none; }
+.party .nc-sconces > svg { position: absolute; left: 17%; top: 43.5%; width: 9cqh; height: 14.4cqh; translate: -50% -90%; transform-origin: 50% 90%; animation: nc-lick .74s ease-in-out infinite alternate; }
+.party .nc-sconces > svg + svg { left: 83%; animation-delay: -.4s; animation-duration: .61s; }
+@keyframes nc-lick { from { transform: scale(.94, .92) skewX(-3deg); } to { transform: scale(1.04, 1.08) skewX(4deg); } }
+
+/* The abacus */
+.nc-i-abacus { --hand: clamp(104px, 17cqw, 144px); }
+.nc-rods { position: absolute; left: calc(10px + var(--left, 0px)); top: var(--t); bottom: var(--b); right: calc(var(--r) + var(--hand) + 12px); }
+.nc-rods > canvas { width: 100%; height: 100%; filter: drop-shadow(0 6px 7px #000b); }
+.nc-coin { position: absolute; display: grid; place-items: center; }
+.nc-coin canvas { width: auto; height: 100%; max-width: 96%; padding: 5% 0; object-fit: contain; filter: brightness(.62) saturate(.8); transition: filter .4s; }
+.nc-coin[data-seen] canvas { filter: none; }
+.party .nc-eye { position: absolute; left: 1px; bottom: 2px; width: 39%; height: auto; }
+.nc-socket { fill: #f3e3bd; stroke: #1a0d07; stroke-width: 2.4; }
+.nc-iris { transition: translate .3s; }
+.nc-iris circle { fill: #b8282e; }
+.nc-iris ellipse { fill: #0a0503; }
+.nc-lid { fill: #8a5a2c; stroke: #1a0d07; stroke-width: 2.4; transform-origin: 0 -9px; transition: transform .28s; }
+.nc-lash { fill: none; stroke: #1a0d07; stroke-width: 2.2; stroke-linecap: round; transition: opacity .2s; }
+.nc-coin[data-seen] .nc-lid { transform: scaleY(0); }
+.nc-coin[data-seen] .nc-lash { opacity: 0; }
+.nc-rod { position: absolute; touch-action: none; cursor: grab; }
+.nc-rod:focus-visible { outline-offset: -4px; border-radius: 8px; }
+.nc-rod i { position: absolute; left: 0; top: 7%; width: calc(var(--bead, 30px) - 1px); height: 86%; transition: transform .2s cubic-bezier(.3, 1.35, .5, 1); will-change: transform; pointer-events: none; }
+.nc-rod[data-held] i { transition: none; }
+.nc-rod i[data-held] { filter: brightness(1.22); }
+.party .nc-rod i > svg { width: 100%; height: 100%; }
+.party .nc-i-abacus .nc-riddle { position: absolute; inset: auto 40px 0 62px; display: grid; place-items: center; font-size: clamp(17px, 2.6cqw, 23px); text-shadow: 0 -1.5px 0 #160a04, 0 1px 0 #ffe9b060; color: #e0b36c; white-space: nowrap; }
+.nc-lamps { position: absolute; right: var(--r); top: calc(58px + var(--top, 0px)); width: var(--hand); display: grid; grid-template-columns: repeat(3, 1fr); }
+.party .nc-lamps svg { width: 100%; height: auto; }
+.nc-lamps .nc-flame, .nc-lamps .nc-halo { opacity: 0; transform-origin: 19px -7px; }
+.nc-lamps .nc-halo { fill: #ff9a2e40; }
+.nc-lamps .nc-flame { transform: scale(.2); transition: transform .35s cubic-bezier(.2, 1.6, .4, 1), opacity .12s; }
+.nc-lamps [data-lit] :is(.nc-flame, .nc-halo) { opacity: 1; transform: none; }
+.nc-smoke { fill: none; stroke: #b9bfc8; stroke-width: 2.6; stroke-linecap: round; opacity: 0; }
+.nc-lamps [data-out] .nc-smoke { opacity: .55; animation: nc-smoke 1.8s ease-out; }
+@keyframes nc-smoke { from { opacity: 0; translate: 0 12px; } 40% { opacity: .9; } }
+.party .nc-i button.nc-chain { position: absolute; right: var(--r); width: var(--hand); top: calc(58px + var(--top, 0px) + var(--hand) * .36 + 6px); bottom: var(--b); min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: hidden; touch-action: none; cursor: grab; }
+.party .nc-chain > .nc-mask { position: absolute; z-index: 1; left: 0; top: 0; width: 100%; height: auto; pointer-events: none; }
+.nc-chain > span { position: absolute; left: 14%; right: 14%; top: calc(var(--hand) * .62); bottom: 48px; transition: transform .34s cubic-bezier(.3, 1.7, .5, 1); pointer-events: none; }
+.nc-chain[data-held] > span { transition: none; }
+.party .nc-chain > span > svg { width: 100%; height: 100%; overflow: hidden; }
+.nc-i[data-pulled] .nc-rods { animation: nc-judder .3s linear; }
+@keyframes nc-judder { 0%, 100% { translate: 0; } 25% { translate: 2px 3px; } 60% { translate: -2px 1px; } }
+
+/* The dial on the TV */
+.nc-tv-dial { position: absolute; left: var(--nc-side, 3vw); bottom: var(--nc-bottom, 3vh); width: 22vh; filter: drop-shadow(0 .8vh 1.2vh #000c); }
+.nc-tv-dial[hidden] { display: none; }
+.party .nc-tv-dial > .nc-bail { position: absolute; left: 50%; bottom: calc(100% - 1.2vh); width: 5vh; height: 5vh; translate: -50%; }
+.nc-tv-dial .nc-hub-hold { stroke-width: 5; }
+.nc-tv-dial::before { content: ""; position: absolute; inset: -5vh; border-radius: 50%; background: radial-gradient(#ffb03e90 45%, #ffb03e00 70%); opacity: 0; transition: opacity .25s; }
+.nc-tv-dial[data-joined]::before { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-i *, .nc-tv-dial * { animation: none !important; transition: none !important; }
+  .party .nc-drift > svg { left: 20%; }
+  .party .nc-drift > svg:nth-child(2) { left: 55%; }
+  .party .nc-drift > svg:nth-child(3) { left: 74%; }
+  .party .nc-i-window .nc-bank > svg { transform: none; }
+}

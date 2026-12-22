@@ -1,11 +1,12 @@
 /** The building itself: floors, walls, stairs, torches and the great door. */
 import * as THREE from '../../vendor/three.module.min.js';
 import { smooth } from './kit.mjs';
-import { CAPTAIN_DOOR, DOOR, HALL_HEIGHT as TOP, STAIR } from './world.mjs';
+import { CAPTAIN_DOOR, DOOR, HALL_HEIGHT as TOP, STAIR, STUDY, STUDY_DOOR, STUDY_HEIGHT as LOFT } from './world.mjs';
 
 // The camera only ever looks from +x, +y, +z, so faces that point away from it are left out.
 const WALL = 3.3;
-const GATE = { x0: 15.95, x1: 21.05, top: 4, back: -0.8, out: 0.12 };
+// Above `crown` the gatehouse would hide clerks in the study, so that part comes away.
+const GATE = { x0: 15.95, x1: 21.05, crown: 3.26, top: 4, back: -0.8, out: 0.12 };
 const DOOR_TOP = 2.8;
 const MEDALLION = { x: 11.5, z: 4.75, r: 1.72 };
 const INK = '#14151d';
@@ -18,7 +19,14 @@ const BRONZE = '#8f6433';
 const IRON = '#4d5462';
 const OLD = '#737d94';
 // Middle, width and where its view starts in the painted hills.
-const WINDOWS = [[11.82, 1, 0.68], [14.21, 1.3, 0.34], [22.64, 1, 0.02]];
+const WINDOWS = [[11.82, 1, 0.02], [21.8, 1, 0.68]];
+// Openings: the way up to the study, and the two places where a clerk can look out of the storeroom.
+const WAY_UP = { a: STUDY_DOOR.hall[0], r: 0.74, spring: 1.45 };
+const GATE_VIEW = { a: 7.9, r: 0.82, spring: 0.74 };
+const ROAD_VIEW = { a: 2.8, r: 0.68, foot: 0.3, spring: 1.06 };
+// The red window in the study: middle, width and heights above its floor.
+const OMEN = { a: 22.35, wide: 0.95, h0: 1.55, h1: 2.76 };
+const BARS = [0.72, 1.36];
 const PIERS = [16.28, 20.72];
 const TAU = Math.PI * 2;
 
@@ -464,7 +472,7 @@ function once(name, make) {
 /** The hills outside, with the king's hilltop fortress. Each window shows its own part. */
 function nightHills() {
   const roll = dice(21);
-  return drawing(1024, 512, context => {
+  return drawing(1024, 1024, context => {
     const sky = context.createLinearGradient(0, 0, 0, 512);
     sky.addColorStop(0, '#0a1730');
     sky.addColorStop(0.75, '#38597f');
@@ -492,7 +500,79 @@ function nightHills() {
     for (const [x, y, s] of [[90, 330, 1], [128, 350, 0.8], [330, 340, 0.9], [700, 345, 0.9], [738, 330, 1.1], [960, 350, 0.9]]) {
       context.beginPath(); context.ellipse(x, y + 60 * s, 13 * s, 74 * s, 0, 0, TAU); context.fill();
     }
+    lookouts(context);
   });
+}
+
+/** The lower half of the painting: the outer gate by torchlight, the moonlit road, and what glows behind Herod's window. */
+function lookouts(context) {
+  const patch = (x, y, wide, tall, stops) => {
+    context.restore();
+    context.save();
+    context.beginPath(); context.rect(x, y, wide, tall); context.clip();
+    context.translate(x, y);
+    const wash = context.createLinearGradient(0, 0, 0, tall);
+    stops.forEach((colour, n) => wash.addColorStop(n / (stops.length - 1), colour));
+    context.fillStyle = wash;
+    context.fillRect(0, 0, wide, tall);
+  };
+  const glow = (x, y, r, colour) => {
+    const light = context.createRadialGradient(x, y, 0, x, y, r);
+    light.addColorStop(0, colour);
+    light.addColorStop(1, 'rgba(0,0,0,0)');
+    context.fillStyle = light;
+    context.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  const roll = dice(9);
+  // Short faint strokes, so the scene looks painted rather than cut from paper.
+  const brush = (wide, tall) => {
+    for (let k = 0; k < 900; k++) {
+      context.fillStyle = k % 2 ? 'rgba(6,10,24,.09)' : 'rgba(190,205,235,.045)';
+      context.fillRect(roll(-20, wide), roll(0, tall), roll(8, 46), roll(2, 9));
+    }
+  };
+  const shape = (colour, ...points) => {
+    context.fillStyle = colour;
+    context.beginPath();
+    points.forEach(([x, y]) => context.lineTo(x, y));
+    context.fill();
+  };
+  context.save();
+  // The gate: two towers, a dark arch between them and a torch on either side.
+  patch(0, 512, 420, 420, ['#16284e', '#3d5f92', '#8a6a5c']);
+  shape('#2a2f45', [0, 150], [60, 150], [60, 130], [120, 130], [120, 200], [300, 200], [300, 130], [420, 130], [420, 420], [0, 420]);
+  for (const x of [20, 70, 310, 360]) shape('#2a2f45', [x, 105], [x + 30, 105], [x + 30, 135], [x, 135]);
+  context.fillStyle = 'rgba(8,10,22,.5)';
+  for (let row = 0; row < 11; row++) {
+    context.fillRect(0, 150 + row * 19, 420, 2);
+    for (let k = 0; k < 11; k++) context.fillRect(k * 40 + (row % 2) * 20, 150 + row * 19, 2, 19);
+  }
+  shape('#4a3a34', [0, 420], [0, 350], [420, 350], [420, 420]);
+  shape('#8d6a48', [150, 420], [178, 345], [242, 345], [300, 420]);
+  context.fillStyle = '#080b16';
+  context.beginPath(); context.arc(210, 270, 44, Math.PI, TAU); context.lineTo(254, 348); context.lineTo(166, 348); context.fill();
+  for (const x of [118, 300]) { glow(x, 250, 130, 'rgba(255,150,50,.85)'); glow(x, 246, 26, '#fff0c0'); glow(x, 370, 90, 'rgba(255,140,50,.4)'); }
+  brush(420, 420);
+  // The road: pale under the moon, winding down out of the hills.
+  patch(440, 512, 360, 420, ['#1b3260', '#5d86bd', '#9dbbe0']);
+  glow(150, 95, 150, 'rgba(200,225,255,.9)');
+  context.fillStyle = '#f4f8ff';
+  context.beginPath(); context.arc(150, 95, 30, 0, TAU); context.fill();
+  shape('#31507f', [0, 230], [90, 180], [190, 225], [280, 170], [360, 215], [360, 420], [0, 420]);
+  shape('#1a2f52', [0, 285], [120, 250], [250, 275], [360, 240], [360, 420], [0, 420]);
+  shape('#9db6d8', [70, 420], [110, 345], [205, 312], [150, 285], [185, 262], [198, 264], [176, 285], [245, 314], [185, 350], [200, 420]);
+  for (const [x, y, tall] of [[36, 330, 90], [262, 330, 80], [300, 350, 110]]) { context.fillStyle = '#0a1528'; context.beginPath(); context.ellipse(x, y, 13, tall * 0.6, 0, 0, TAU); context.fill(); }
+  brush(360, 420);
+  // Herod's window: a red sky and a dead tree.
+  patch(820, 512, 200, 260, ['#5a0608', '#c3200f', '#ff6a2a']);
+  context.strokeStyle = '#120205';
+  for (const [wide, ...points] of [[13, [96, 260], [104, 170], [92, 110]], [7, [102, 180], [150, 120], [158, 60]], [6, [98, 140], [50, 90], [44, 30]], [5, [92, 112], [104, 60], [90, 14]], [3, [150, 120], [186, 96]], [3, [50, 90], [14, 78]]]) {
+    context.lineWidth = wide;
+    context.beginPath(); points.forEach(([x, y]) => context.lineTo(x, y)); context.stroke();
+  }
+  // Its glow on the stairs that lead up to him.
+  patch(820, 790, 200, 220, ['#4a0c0c', '#8e1c10', '#1c0508']);
+  context.restore();
 }
 
 // Carving. Each shape answers how far a point is from its skin; `melt` joins two forms softly and `cut` scoops one out.
@@ -781,13 +861,13 @@ function dressedWall({ stone: m, plaster, metal }, roll, a0, a1, gaps = () => []
 }
 
 /** The wall seen from above: a rubble core between two rows of coping stones. */
-function coping(m, roll, a0, a1, h, back, front) {
+function coping(m, roll, a0, a1, h, back, front, dim = 1) {
   m.block(times(ASHLAR, 0.5), a0, h - 0.16, back, a1, h - 0.03, front, 0);
   const count = Math.round((a1 - a0) / 0.85);
   for (let k = 0; k < count; k++) {
     const [l, r] = [a0 + (a1 - a0) * k / count + 0.008, a0 + (a1 - a0) * (k + 1) / count - 0.008];
-    m.block(times(PALE, roll(0.86, 1)), l, h - 0.15, back + (front - back) * 0.42, r, h, front, 0.03);
-    m.block(times(ASHLAR, roll(0.7, 0.85)), l + 0.1, h - 0.15, back, r, h - 0.02, back + (front - back) * 0.38, 0.03);
+    m.block(times(PALE, roll(0.86, 1) * dim), l, h - 0.15, back + (front - back) * 0.42, r, h, front, 0.03);
+    m.block(times(ASHLAR, roll(0.7, 0.85) * dim), l + 0.1, h - 0.15, back, r, h - 0.02, back + (front - back) * 0.38, 0.03);
   }
 }
 
@@ -964,22 +1044,19 @@ function stair(m, roll) {
 
 /** The great gate stands proud of the wall and taller than it, so it is the first thing anyone sees. */
 function gate({ stone: m, metal, cloth }, roll) {
-  const { x0, x1, top, back, out } = GATE;
+  const { x0, x1, crown, back, out } = GATE;
   const { x0: left, x1: right } = DOOR;
   m.within(hallBack);
   // Core, in three parts around the opening.
-  m.block(times(PALE, 0.5), x0, 0, back, left, top, out, 0);
-  m.block(times(PALE, 0.5), right, 0, back, x1, top, out, 0);
-  m.block(times(PALE, 0.5), left, DOOR_TOP, back, right, top, out, 0);
+  m.block(times(PALE, 0.5), x0, 0, back, left, crown, out, 0);
+  m.block(times(PALE, 0.5), right, 0, back, x1, crown, out, 0);
+  m.block(times(PALE, 0.5), left, DOOR_TOP, back, right, crown, out, 0);
   m.within((a, h, d) => hallBack(a, h, d + out));
   const pale = '#b09a7c';
   for (const [l, r] of [[x0, left - 0.36], [right + 0.36, x1]]) {
     m.block(PALE, l - 0.05, 0, 0, r + 0.03, 0.26, 0.12, 0.03);
     courses(m, roll, pale, l, r, 0.26, 2.95, { rows: 6, length: 0.8, raise: 0.055, spread: 0.06, ground: null });
   }
-  m.within((a, h, d) => [GATE.x1 + d, TOP + h, out - a]);
-  courses(m, roll, pale, 0, out - back, WALL, top, { rows: 2, length: 0.5, raise: 0.03, ground: null });
-  m.within((a, h, d) => hallBack(a, h, d + out));
   // Stepped jambs and lintel, then a carved band of rosettes.
   for (const [wide, deep, tint] of [[0.38, 0.09, PALE], [0.25, 0.14, times(PALE, 1.08)], [0.12, 0.19, PALE]]) {
     for (const [l, r] of [[left - wide, left], [right, right + wide]]) m.block(tint, l, 0, -0.4, r, DOOR_TOP + wide, deep, 0.02);
@@ -989,23 +1066,6 @@ function gate({ stone: m, metal, cloth }, roll) {
   for (const [l, r] of [[left - 0.045, left - 0.005], [right + 0.005, right + 0.045]]) metal.block(GILT, l, 0, 0.1, r, DOOR_TOP + 0.04, 0.205, 0.008);
   metal.block(GILT, left - 0.045, DOOR_TOP + 0.005, 0.1, right + 0.045, DOOR_TOP + 0.045, 0.205, 0.008);
   m.block(PALE, x0 - 0.06, 3.17, 0, x1 + 0.06, 3.26, 0.24, 0.03);
-  m.face('#2a2024', [x0, 3.26, 0.03], [x1, 3.26, 0.03], [x1, 3.74, 0.03], [x0, 3.74, 0.03]);
-  for (let k = 0; k < 9; k++) {
-    const a = x0 + (x1 - x0) * (k + 0.5) / 9;
-    if (k % 2 === 0) metal.carve(BRONZE, lionHead, a, 3.5, 0.06, 0.34, { wide: 30, tall: 22 });
-    else for (const off of [-0.13, 0, 0.13]) m.block(PALE, a + off - 0.045, 3.28, 0.02, a + off + 0.045, 3.72, 0.075, 0.02);
-  }
-  for (let a = x0 + 0.03; a < x1 - 0.1; a += 0.182) m.block(PALE, a, 3.74, 0, a + 0.1, 3.86, 0.15, 0.01);
-  m.block(times(PALE, 0.6), x0, 3.74, 0, x1, 3.86, 0.06, 0);
-  m.block(PALE, x0 - 0.08, 3.86, back - out, x1 + 0.12, 3.96, 0.22, 0.03);
-  m.block(times(PALE, 1.05), x0 - 0.12, 3.96, back - out, x1 + 0.18, 4.07, 0.3, 0.04);
-  // Crow-stepped battlements either side of the king's eagle.
-  for (const a of [x0 + 0.4, x0 + 1.3, x1 - 1.3, x1 - 0.4]) {
-    for (const [wide, h] of [[0.4, 0], [0.27, 0.15], [0.14, 0.3]]) m.block(times(PALE, 1 - h * 0.1), a - wide, 4.07 + h, -0.3, a + wide, 4.22 + h, 0.1, 0.03);
-  }
-  m.block(PALE, DOOR.x - 0.62, 4.07, -0.34, DOOR.x + 0.62, 4.2, 0.24, 0.04);
-  m.block(times(PALE, 0.9), DOOR.x - 0.48, 4.2, -0.3, DOOR.x + 0.48, 4.3, 0.18, 0.04);
-  eagle(metal, DOOR.x, 5.02, -0.08, 1.05);
   // Two old kings look down from the piers, lit from below.
   for (const a of PIERS) {
     king(m, metal, '#c9bba6', a, 2.76, 0.08, 0.56, 0.35, 0.18);
@@ -1032,6 +1092,34 @@ function gate({ stone: m, metal, cloth }, roll) {
     for (const [size, tint] of [[0.4, '#594224'], [0.35, '#171e2b'], [0.2, '#8f7f62'], [0.1, wine]]) cloth.face(tint, [0, h - size, 0.01 + (0.4 - size) * 0.02], [size * 1.3, h, 0.01 + (0.4 - size) * 0.02], [0, h + size, 0.01 + (0.4 - size) * 0.02], [-size * 1.3, h, 0.01 + (0.4 - size) * 0.02]);
   }
   for (let k = 0; k < 24; k++) { const a = -w + 0.03 + k * (2 * w - 0.09) / 23; rug('#8f7f62', a, -0.14, a + 0.035, 0, 0); }
+}
+
+/** The frieze, battlements and eagle over the great door, kept apart so they can fold away when the study opens. */
+function gateCrown({ stone: m, metal }) {
+  const { x0, x1, crown, top, back, out } = GATE;
+  const roll = dice(77);
+  m.within(hallBack);
+  m.block(times(PALE, 0.5), x0, crown, back, x1, top, out, 0);
+  m.within((a, h, d) => [x1 + d, TOP + h, out - a]);
+  courses(m, roll, '#b09a7c', 0, out - back, crown, top, { rows: 2, length: 0.5, raise: 0.03, ground: null });
+  for (const mason of [m, metal]) mason.within((a, h, d) => hallBack(a, h, d + out));
+  m.face('#2a2024', [x0, 3.26, 0.03], [x1, 3.26, 0.03], [x1, 3.74, 0.03], [x0, 3.74, 0.03]);
+  for (let k = 0; k < 9; k++) {
+    const a = x0 + (x1 - x0) * (k + 0.5) / 9;
+    if (k % 2 === 0) metal.carve(BRONZE, lionHead, a, 3.5, 0.06, 0.34, { wide: 30, tall: 22 });
+    else for (const off of [-0.13, 0, 0.13]) m.block(PALE, a + off - 0.045, 3.28, 0.02, a + off + 0.045, 3.72, 0.075, 0.02);
+  }
+  for (let a = x0 + 0.03; a < x1 - 0.1; a += 0.182) m.block(PALE, a, 3.74, 0, a + 0.1, 3.86, 0.15, 0.01);
+  m.block(times(PALE, 0.6), x0, 3.74, 0, x1, 3.86, 0.06, 0);
+  m.block(PALE, x0 - 0.08, 3.86, back - out, x1 + 0.12, 3.96, 0.22, 0.03);
+  m.block(times(PALE, 1.05), x0 - 0.12, 3.96, back - out, x1 + 0.18, 4.07, 0.3, 0.04);
+  // Crow-stepped battlements either side of the king's eagle.
+  for (const a of [x0 + 0.4, x0 + 1.3, x1 - 1.3, x1 - 0.4]) {
+    for (const [wide, h] of [[0.4, 0], [0.27, 0.15], [0.14, 0.3]]) m.block(times(PALE, 1 - h * 0.1), a - wide, 4.07 + h, -0.3, a + wide, 4.22 + h, 0.1, 0.03);
+  }
+  m.block(PALE, DOOR.x - 0.62, 4.07, -0.34, DOOR.x + 0.62, 4.2, 0.24, 0.04);
+  m.block(times(PALE, 0.9), DOOR.x - 0.48, 4.2, -0.3, DOOR.x + 0.48, 4.3, 0.18, 0.04);
+  eagle(metal, DOOR.x, 5.02, -0.08, 1.05);
 }
 
 function captainsDoorway({ stone: m, metal, cloth }, roll, arch) {
@@ -1064,6 +1152,13 @@ function footings(m, roll) {
   wall((a, h, d) => [20 + d, h, 16 - a], 0, 8, -0.02, -0.9, 2, '#535d72');
 }
 
+/** A web is drawn from its top left corner, or turned to hang from a top right one. */
+function cobweb(marks, a, h, d, size, right = false) {
+  marks.mark('#8d95a6', 1, right
+    ? [[a, h, d], [a, h - size, d], [a - size, h - size, d + 0.04], [a - size, h, d]].reverse()
+    : [[a, h - size, d], [a + size, h - size, d + 0.04], [a + size, h, d], [a, h, d]]);
+}
+
 function buildPalace(crew, fine) {
   const { stone: m, metal, marks } = crew;
   const within = frame => Object.values(crew).forEach(mason => mason.within(frame));
@@ -1073,19 +1168,21 @@ function buildPalace(crew, fine) {
   stair(m, roll);
   footings(m, roll);
   const smoke = (a, h, d, size = 1) => marks.mark('#060505', 0, [[a - 0.45 * size, h, d], [a + 0.45 * size, h, d], [a + 0.45 * size, h + 1.15 * size, d], [a - 0.45 * size, h + 1.15 * size, d]]);
-  // A web is drawn from its top left corner, or turned to hang from a top right one.
-  const web = (a, h, d, size, right = false) => marks.mark('#8d95a6', 1, right
-    ? [[a, h, d], [a, h - size, d], [a - size, h - size, d + 0.04], [a - size, h, d]].reverse()
-    : [[a, h - size, d], [a + size, h - size, d + 0.04], [a + size, h, d], [a, h, d]]);
+  const web = (...place) => cobweb(marks, ...place);
   const damp = (a, h, d, wide, tall) => marks.mark('#0a1012', 2, [[a - wide / 2, h - tall, d], [a + wide / 2, h - tall, d], [a + wide / 2, h, d], [a - wide / 2, h, d]]);
 
   // Back wall of the hall.
   within(hallBack);
-  dressedWall(crew, roll, 0, GATE.x0);
+  dressedWall(crew, roll, 0, GATE.x0, gapsFor([WAY_UP], 0.2));
+  arcade(m, roll, PALE, WAY_UP.a - 1.1, WAY_UP.a + 1.1, 2.44, [WAY_UP], { depth: 1.7, ring: 0.2, stones: 11, raise: 0.13, inside: '#4b3538', ground: times(ASHLAR, 0.5) });
+  for (let k = 0; k < 5; k++) m.block(times('#7a5a54', 1 - k * 0.12), WAY_UP.a - WAY_UP.r, 0, -1.7, WAY_UP.a + WAY_UP.r, 0.24 * (k + 1), -0.4 - k * 0.28, 0.02);
+  // Iron cups that hold the bar across the shut door.
+  for (const side of [-1, 1]) for (const h of BARS) metal.block(IRON, WAY_UP.a + side * 0.86 - 0.07, h - 0.11, 0.1, WAY_UP.a + side * 0.86 + 0.07, h + 0.09, 0.24, 0.02);
+  smoke(WAY_UP.a, 2.2, 0.16, 1.2);
   dressedWall(crew, roll, GATE.x1, 24);
   coping(m, roll, -0.4, GATE.x0, WALL, -0.4, 0.2);
   coping(m, roll, GATE.x1, 24.03, WALL, -0.4, 0.2);
-  for (const a of [0.36, 2.2, 8.78, 10.62, 13.02, 15.4, 21.62, 23.66]) column(m, metal, a, 2.44);
+  for (const a of [0.36, 2.2, 8.78, 10.62, 13.02, 22.86, 23.7]) column(m, metal, a, 2.44);
   hanging(crew, roll, 1.28, 0.95, 0.75, 2.32, ['#1f2a40', '#8c7a5c', '#6d2422']);
   for (const [a, wide] of WINDOWS) {
     nightWindow(m, metal, a, wide, 1.2, 2.26);
@@ -1121,8 +1218,8 @@ function buildPalace(crew, fine) {
   // Under the hall: a row of old barred vaults, far older than the palace above. The kings nobody speaks of
   // any more were put away in them.
   within(underHall);
-  for (const [a0, a1, centres] of [[2, 9.85, [3.35, 5.95, 8.5]], [13.15, 20, [14.45, 16.6, 18.75]]]) {
-    const arches = centres.map(a => ({ a, r: 0.78, spring: 0.72 }));
+  for (const [a0, a1, centres] of [[2, 9.85, [3, 5.4, GATE_VIEW.a]], [13.15, 20, [14.45, 16.6, 18.75]]]) {
+    const arches = centres.map(a => (a === GATE_VIEW.a ? GATE_VIEW : { a, r: 0.78, spring: 0.72 }));
     arcade(m, roll, OLD, a0, a1, 1.8, arches, { depth: 0.95, ring: 0.2, raise: 0.1 });
     courses(m, roll, HEWN, a0, a1, 0, 1.8, { rows: 5, length: 0.75, raise: 0.02, rough: 0.07, fine, ground: null, spread: 0.13, gaps: gapsFor(arches, 0.17) });
     for (const { a, r, spring } of arches) {
@@ -1135,9 +1232,9 @@ function buildPalace(crew, fine) {
       web(a - r * 0.72, spring + r * 0.68, -0.05, 0.4);
     }
   }
-  for (const [a, size] of [[6.05, 0.72], [14.6, 0.8], [18.85, 0.7]]) king(m, metal, '#8b93a6', a, 0.55, -0.5, size, 0.5);
-  for (const a of [4.65, 7.25, 15.52, 17.68]) m.carve('#7b849a', lionHead, a, 1.52, 0.08, 0.3, { wide: 32, tall: 24 });
-  for (const a of [4.65, 17.68]) metal.chain(IRON, [[a, 1.38, 0.2], [a + 0.02, 0.5, 0.17]], 0.06);
+  for (const [a, size] of [[5.5, 0.72], [14.6, 0.8], [18.85, 0.7]]) king(m, metal, '#8b93a6', a, 0.55, -0.5, size, 0.5);
+  for (const a of [4.2, 6.62, 15.52, 17.68]) m.carve('#7b849a', lionHead, a, 1.52, 0.08, 0.3, { wide: 32, tall: 24 });
+  for (const a of [4.2, 15.52]) metal.chain(IRON, [[a, 1.38, 0.2], [a + 0.02, 0.5, 0.17]], 0.06);
   // The kerb. It keeps the drop readable and is too low to hide anyone.
   for (const [a0, a1] of [[0, 9.8], [13.2, 24]]) {
     const count = Math.round((a1 - a0) / 1.2);
@@ -1150,24 +1247,149 @@ function buildPalace(crew, fine) {
 
   // The storeroom's side wall.
   within(storeSide);
-  const niches = [1.75, 5.75].map(a => ({ a, r: 0.55, foot: 0.55, spring: 1.15 }));
+  const mouth = { a: 5.75, r: 0.55, foot: 0.55, spring: 1.15 };
+  const niches = [ROAD_VIEW, mouth];
   arcade(m, roll, OLD, 0, 8, 2.15, niches, { depth: 0.34, ring: 0.17, stones: 7, raise: 0.1 });
   courses(m, roll, HEWN, 0, 8, 0, 2.15, { rows: 5, length: 0.85, raise: 0.02, rough: 0.08, fine, ground: null, spread: 0.13,
     gaps: (low, high) => (low > 0.4 ? gapsFor(niches, 0.12)(low, high) : []) });
+  for (let k = 0; k < 5; k++) {
+    const x = ((k + 0.5) / 5 - 0.5) * 2 * ROAD_VIEW.r;
+    metal.rod(IRON, [ROAD_VIEW.a + x, ROAD_VIEW.foot, -0.1], [ROAD_VIEW.a + x, ROAD_VIEW.spring + Math.sqrt(ROAD_VIEW.r ** 2 - x * x), -0.1], 0.028, 0.028, 8);
+  }
+  metal.block(IRON, ROAD_VIEW.a - ROAD_VIEW.r, 0.86, -0.13, ROAD_VIEW.a + ROAD_VIEW.r, 0.92, -0.055, 0.012);
+  m.block(times(OLD, 1.15), ROAD_VIEW.a - 0.95, 0.2, 0, ROAD_VIEW.a + 0.95, ROAD_VIEW.foot, 0.2, 0.03);
   for (let k = 0; k < 8; k++) m.block(times('#788299', roll(0.88, 1.05)), k + 0.01, 2.13, -0.42, k + 0.99, 2.3 + roll(-0.02, 0.02), 0.1, 0.05);
-  for (const { a } of niches) { m.carve('#8b93a6', lionHead, a, 1.12, -0.12, 0.52, { wide: 48, tall: 36 }); web(a - 0.5, 1.5, 0.05, 0.36); damp(a, 0.95, 0.12, 0.9, 0.9); }
-  for (const a of [2.75, 4.6, 7.2]) {
+  m.carve('#8b93a6', lionHead, mouth.a, 1.12, -0.12, 0.52, { wide: 48, tall: 36 });
+  web(mouth.a - 0.5, 1.5, 0.05, 0.36);
+  damp(mouth.a, 0.95, 0.12, 0.9, 0.9);
+  for (const a of [1.25, 4.85, 7.2]) {
     metal.boss(IRON, a, 1.7, [[0.1, 0.05], [0.09, 0.13], [0, 0.15]], 12);
     metal.chain(IRON, [[a, 1.66, 0.18], [a + 0.03, 0.75, 0.16]], 0.065);
     metal.chain(IRON, [[a, 1.66, 0.18], [a - 0.16, 1.05, 0.16], [a - 0.32, 1.3, 0.13]], 0.065);
   }
-  sconce(metal, 3.75, 1.6, true);
-  smoke(3.75, 1.65, 0.14, 0.6);
+  sconce(metal, 4.12, 1.6, true);
+  smoke(4.12, 1.65, 0.14, 0.6);
   m.within((a, h, d) => [a, h, 16 + d]);
   courses(m, roll, '#59637a', 1.6, 2, 0, 2.13, { rows: 4, length: 0.4, raise: 0.05 });
   within(underHall);
-  sconce(metal, 15.52, 1.05, true);
-  smoke(15.52, 1.1, 0.24, 0.65);
+  sconce(metal, 17.68, 1.05, true);
+  smoke(17.68, 1.1, 0.24, 0.65);
+}
+
+/** Herod's study: a black and purple room with one red window, a throne in an alcove and nothing that casts a kind light. */
+function buildStudy(crew) {
+  const { stone: m, metal, cloth, marks } = crew;
+  const within = frame => Object.values(crew).forEach(mason => mason.within(frame));
+  const roll = dice(66);
+  const [long, deep, tall] = [STUDY.x1 - STUDY.x0, STUDY.z1 - STUDY.z0, 3.3];
+  const [soot, slate, blood] = ['#17131c', '#4a4152', '#3a0d14'];
+  const drapes = ['#3f2160', '#1a1024', '#54173a'];
+
+  // Black and porphyry flags, darkest along the walls.
+  m.within(level(LOFT));
+  m.face(soot, [STUDY.x0, 0, -0.01], [STUDY.x1, 0, -0.01], [STUDY.x1, deep, -0.01], [STUDY.x0, deep, -0.01]);
+  for (let x = 0; x < long; x++) for (let z = 0; z < deep; z++) {
+    const dim = (0.55 + 0.45 * step(0, 2.2, Math.min(x, deep - 1 - z) + 0.5)) * roll(0.85, 1.1);
+    const [l, near] = [STUDY.x0 + x + 0.012, z + 0.012];
+    m.face(times((x + z) % 2 ? '#3a3242' : '#56303f', dim), [l, near, 0], [l + 0.976, near, 0], [l + 0.976, near + 0.976, 0], [l, near + 0.976, 0]);
+  }
+  m.within((a, h, d) => [a, LOFT + h, d]);
+  m.block('#6a5a5c', STUDY.x0, -0.14, -0.25, STUDY.x1, 0.02, 0.06, 0.02);
+  metal.within((a, h, d) => [a, LOFT + h, d]);
+  metal.block(BRONZE, STUDY.x0, -0.1, 0.05, STUDY.x1, -0.05, 0.085, 0.01);
+  // The open side falls away into the night.
+  m.within((a, h, d) => [STUDY.x1 + d, LOFT + h, -a]);
+  m.block('#6a5a5c', 0, -0.14, -0.25, deep, 0.02, 0.06, 0.02);
+  for (let k = 0; k < 6; k++) courses(m, roll, times(slate, 0.8 * 0.62 ** k), 0, deep, -0.14 - (k + 1) * 0.5, -0.14 - k * 0.5, { rows: 1, raise: 0.03, ground: times(INK, 0.6 * 0.62 ** k) });
+
+  // Back wall, with the throne sunk into it.
+  const alcove = { a: 17.6, r: 1, spring: 1.85 };
+  within((a, h, d) => [a, LOFT + h, STUDY.z0 + d]);
+  courses(m, roll, slate, STUDY.x0, STUDY.x1, 0, 3.02, { rows: 7, length: 1.05, raise: 0.045, ground: soot, spread: 0.14, gaps: gapsFor([alcove], 0.2) });
+  arcade(m, roll, '#7d6c72', alcove.a - 1.3, alcove.a + 1.3, 3.02, [alcove], { depth: 0.6, ring: 0.2, stones: 13, raise: 0.09, inside: '#4d1822', ground: soot });
+  throne(crew, alcove.a);
+  hanging(crew, roll, 15.35, 1.5, 0.3, 2.72, drapes);
+  hanging(crew, roll, 19.75, 1.3, 0.3, 2.72, drapes);
+  nightWindow(m, metal, OMEN.a, OMEN.wide, OMEN.h0, OMEN.h1);
+  cobweb(marks, 23.95, 2.95, 0.06, 1, true);
+  marks.mark('#0a0508', 2, [[21.6, 0.2, 0.07], [23, 0.2, 0.07], [23, 1.6, 0.07], [21.6, 1.6, 0.07]]);
+
+  // Side wall, with the mouth of the stair near the hall.
+  const mouth = { a: -STUDY_DOOR.study[1], r: 0.56, spring: 1.3 };
+  within((a, h, d) => [STUDY.x0 + d, LOFT + h, -a]);
+  courses(m, roll, slate, 0, deep, 0, 3.02, { rows: 7, length: 1.05, raise: 0.045, ground: soot, spread: 0.14, gaps: gapsFor([mouth], 0.16) });
+  arcade(m, roll, '#7d6c72', 0.2, 2, 2.3, [mouth], { depth: 0.8, ring: 0.17, raise: 0.09, inside: '#4d1822', ground: soot });
+  hanging(crew, roll, 2.95, 1.4, 0.3, 2.72, drapes);
+  hanging(crew, roll, 5.05, 1.4, 0.3, 2.72, drapes);
+  king(m, metal, '#8d8290', 4, 2.05, 0.08, 0.5, -0.4, 0.3);
+  cobweb(marks, 0.05, 2.95, 0.06, 0.9);
+
+  // A cornice of gilt teeth, the coping, and the cut ends of the walls.
+  for (const [frame, from, to] of [[(a, h, d) => [a, LOFT + h, STUDY.z0 + d], STUDY.x0, STUDY.x1], [(a, h, d) => [STUDY.x0 + d, LOFT + h, -a], 0, deep]]) {
+    within(frame);
+    m.block('#5b4c55', from, 3, 0, to, 3.1, 0.14, 0.02);
+    for (let a = from + 0.1; a < to - 0.1; a += 0.3) metal.lathe(GILT, a, 0.12, [[0.005, 2.84], [0.05, 3]], 6);
+    coping(m, roll, from - (from ? 0.4 : 0), to, tall, -0.4, 0.2, 0.55);
+  }
+  m.within((a, h, d) => [STUDY.x0 + a, LOFT + h, d]);
+  courses(m, roll, times(slate, 0.9), -0.4, 0, 0, tall - 0.16, { rows: 7, length: 0.4, raise: 0.03 });
+  m.within((a, h, d) => [STUDY.x1 + d, LOFT + h, STUDY.z0 - a]);
+  courses(m, roll, times(slate, 0.9), 0, 0.4, 0, tall - 0.16, { rows: 7, length: 0.4, raise: 0.03 });
+
+  // The rug: wine and black, worn thin where he paces.
+  cloth.within((a, h, d) => [17.5 + a, LOFT + 0.008 + d, -2.75 - h]);
+  const [w, half] = [2.5, 1.45];
+  const worn = tint => (u, v) => times(tint, 1 - 0.35 * Math.exp(-(((v - 0.55) * 5) ** 2)) * (0.6 + 0.4 * Math.sin(u * 19)));
+  [[0, '#6b5126'], [0.06, blood], [0.24, '#6b5126'], [0.28, '#160d1c'], [0.56, '#6b5126'], [0.6, '#4a1020']].forEach(([inset, tint], n) =>
+    cloth.sheet(worn(tint), 16, 8, (u, v) => [(u * 2 - 1) * (w - inset), (v * 2 - 1) * (half - inset), n * 0.002]));
+  const gem = (a, h, size, tint, lift) => cloth.face(tint, [a, h - size, lift], [a + size, h, lift], [a, h + size, lift], [a - size, h, lift]);
+  for (const a of [-1.2, 0, 1.2]) [[0.66, '#6b5126'], [0.6, '#160d1c'], [0.36, '#6b5126'], [0.31, blood], [0.12, '#160d1c']].forEach(([size, tint], n) => gem(a, 0, size, tint, 0.013 + n * 0.002));
+  for (let k = 0; k < 13; k++) for (const h of [-1, 1]) gem((k - 6) * 0.33, h * (half - 0.42), 0.09, k % 2 ? '#6b5126' : '#7a2430', 0.012);
+}
+
+/** An empty throne: lions under its arms, black rays behind it, and a crowned head with no face where his would be. */
+function throne({ stone: m, metal, cloth }, a) {
+  const [ebony, dark] = ['#4a3136', '#2a1b22'];
+  m.block('#5b4c55', a - 0.98, 0, -0.6, a + 0.98, 0.12, 0.3, 0.03);
+  // Rays spread from the back like a black sun.
+  for (let k = 0; k < 9; k++) {
+    const turn = (k / 8 - 0.5) * 2.5;
+    metal.rod(k % 2 ? BRONZE : GILT, [a + Math.sin(turn) * 0.3, 1.72 + Math.cos(turn) * 0.3, -0.45], [a + Math.sin(turn) * 0.86, 1.72 + Math.cos(turn) * (k % 2 ? 0.8 : 0.95), -0.4], 0.055, 0.008, 8);
+  }
+  m.block(ebony, a - 0.52, 0.5, -0.55, a + 0.52, 1.78, -0.3, 0.04);
+  m.block(dark, a - 0.4, 0.72, -0.4, a + 0.4, 1.6, -0.28, 0.02);
+  cloth.sheet((u, v) => times('#4a1226', 0.6 + 0.5 * v), 10, 10, (u, v) => [a + (u - 0.5) * 0.72, 0.76 + v * 0.78, -0.27 + 0.07 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI)]);
+  king(m, metal, '#a89aa0', a, 1.9, -0.24, 0.36, 0.45, 0.25);
+  m.block(ebony, a - 0.52, 0.12, -0.5, a + 0.52, 0.56, 0.14, 0.04);
+  cloth.sheet((u, v) => times('#5a162c', 1.1 - 0.4 * v), 10, 10, (u, v) => [a + (u - 0.5) * 0.9, 0.57 + 0.09 * Math.sin(u * Math.PI) ** 0.5 * (1 - v ** 6), -0.3 + v * 0.48]);
+  for (const side of [-1, 1]) {
+    const x = a + side * 0.6;
+    m.block(ebony, x - 0.1, 0.12, -0.5, x + 0.1, 0.92, 0.16, 0.035);
+    m.block(ebony, x - 0.13, 0.9, -0.5, x + 0.13, 1.02, 0.2, 0.04);
+    metal.carve(GILT, lionHead, x, 0.86, 0.13, 0.36, { wide: 32, tall: 24 });
+    metal.lathe(GILT, a + side * 0.47, -0.42, [[0.07, 1.74], [0.085, 1.8], [0.05, 1.86], [0.07, 1.93], [0, 2.04]], 12);
+  }
+}
+
+/** The study's door from the hall: black planks, iron straps and two bars across, measured from the hinge on its right. */
+function studyLeaf(detail) {
+  const m = mason(detail);
+  const { r, spring } = WAY_UP;
+  const top = a => spring + Math.sqrt(Math.max(0, r * r - (a + r) ** 2));
+  for (let k = 0; k < 7; k++) {
+    const at = u => -2 * r + 2 * r * (k + 0.04 + u * 0.92) / 7;
+    const tint = times('#54382a', [1, 0.8, 1.1, 0.9, 1.05, 0.78, 0.95][k]);
+    m.sheet((u, v) => times(tint, 0.65 + 0.35 * step(0, 0.3, v)), 4, 6, (u, v) => [at(u), 0.02 + (top(at(u)) - 0.02) * v, 0]);
+  }
+  m.sheet('#0c0a0d', 14, 1, (u, v) => { const a = -2 * r + 2 * r * u; return [a, top(a) * v, -0.012]; });
+  for (const h of [0.3, 1.04, 1.7]) {
+    m.block(IRON, -2 * r + 0.08, h - 0.05, 0, 0, h + 0.05, 0.035, 0.01);
+    for (let k = 0; k < 6; k++) m.boss('#6b7487', -0.12 - k * 0.24, h, [[0.04, 0.03], [0.03, 0.06], [0, 0.075]], 10);
+  }
+  for (const h of BARS) m.block('#7a5535', -2 * r - 0.16, h - 0.075, 0.17, 0.16, h + 0.075, 0.3, 0.025, true);
+  // One blank bronze face to answer whoever knocks.
+  m.carve((x, y, z) => times(BRONZE, 1.3 - 0.8 * step(0.005, 0.02, blankFace(x, y, z))), kingHead, -r, 1.72, 0.03, 0.4, { wide: 40, tall: 34 });
+  return m.geometry();
 }
 
 // The signs on the three locks: the gold bag, the scroll and the rack of tiles.
@@ -1276,11 +1498,11 @@ function flamePicture() {
     tongue(7, 72, 0, '#fff3d0', 2);
   });
 }
-/** Cards laid out as a geometry: each is [left, bottom, right, top, depth, and the same corners in the picture]. */
+/** Cards laid out as a geometry: each is [left, bottom, right, top, depth, the same corners in the picture, and a frame if it isn't flat to the back wall]. */
 function cards(list) {
   const [spots, uvs] = [[], []];
-  for (const [x0, y0, x1, y1, z, u0, v0, u1, v1] of list) for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
-    spots.push(x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, z);
+  for (const [x0, y0, x1, y1, z, u0, v0, u1, v1, frame = (...spot) => spot] of list) for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+    spots.push(...frame(x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, z));
     uvs.push(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v);
   }
   const geometry = new THREE.BufferGeometry();
@@ -1306,15 +1528,39 @@ export function createPalace({ close = false } = {}) {
   const kind = close ? 'close' : 'far';
   const detail = close ? 0.45 : 1;
   const mesh = (geometry, material, casts = true) => Object.assign(new THREE.Mesh(geometry, material), { castShadow: casts, receiveShadow: true });
-  const walls = once(`walls ${kind}`, () => {
-    const crew = Object.fromEntries(Object.keys(materials).map(name => [name, mason(detail)]));
-    buildPalace(crew, close ? 0.6 : 1);
-    return Object.entries(crew).map(([name, m]) => [name, m.geometry()]);
-  });
-  for (const [name, geometry] of walls) scene.add(mesh(geometry, materials[name], name !== 'marks' && name !== 'plaster'));
-  // The view through the three windows is one long painting.
-  scene.add(new THREE.Mesh(cards(WINDOWS.map(([a, wide, from]) => [a - wide / 2, TOP + 1.2, a + wide / 2, TOP + 2.26, 0.07, from, 0.1, from + wide * 0.31, 0.96])),
-    new THREE.MeshBasicMaterial({ map: once('hills', nightHills) })));
+  const raise = (name, build) => {
+    const group = new THREE.Group();
+    for (const [skin, geometry] of once(`${name} ${kind}`, () => {
+      const crew = Object.fromEntries(Object.keys(materials).map(skin => [skin, mason(detail)]));
+      build(crew);
+      return Object.entries(crew).map(([skin, m]) => [skin, m.geometry()]).filter(([, geometry]) => geometry.attributes.position.count);
+    })) group.add(mesh(geometry, materials[skin], skin !== 'marks' && skin !== 'plaster'));
+    scene.add(group);
+    return group;
+  };
+  raise('walls', crew => buildPalace(crew, close ? 0.6 : 1));
+  const crown = raise('crown', gateCrown);
+  // Everything seen through an opening comes from one painting.
+  const seen = (opening, depth, u0, v0, u1, v1, frame) => [opening.a - opening.r, opening.foot ?? 0, opening.a + opening.r, opening.spring + opening.r, depth, u0, v0, u1, v1, frame];
+  scene.add(new THREE.Mesh(cards([
+    ...WINDOWS.map(([a, wide, from]) => [a - wide / 2, TOP + 1.2, a + wide / 2, TOP + 2.26, 0.07, from, 0.55, from + wide * 0.31, 0.98]),
+    seen(GATE_VIEW, -0.24, 0.002, 0.092, 0.408, 0.498, underHall),
+    seen(ROAD_VIEW, -0.24, 0.432, 0.092, 0.779, 0.498, storeSide),
+  ]), new THREE.MeshBasicMaterial({ map: once('hills', nightHills) })));
+  // The red window, and its glow down the stair, burn brighter when Herod wakes.
+  const omen = new THREE.MeshBasicMaterial({ map: once('hills', nightHills) });
+  let study;
+  const openStudy = () => {
+    const room = raise('study', buildStudy);
+    room.add(new THREE.Mesh(cards([
+      [OMEN.a - OMEN.wide / 2, LOFT + OMEN.h0, OMEN.a + OMEN.wide / 2, LOFT + OMEN.h1, STUDY.z0 + 0.07, 0.803, 0.248, 0.994, 0.498],
+      [0.15, 0, 1.68, WAY_UP.spring, 0.01, 0.803, 0.016, 0.994, 0.226, (a, h, d) => [WAY_UP.a - WAY_UP.r + d, TOP + h, -a]],
+    ]), omen));
+    return room;
+  };
+  const dread = new THREE.PointLight('#ff3a2a', 0, 11, 1.4);
+  dread.position.set(20.6, LOFT + 2.5, -3.6);
+  scene.add(dread);
 
   // Torches: where the flame burns, where its light hangs (clear of the wall, so it pools rather than scorches), and how strong.
   // The two at the door share a light and the small ones are candles. The storeroom's are lit when somebody first goes down.
@@ -1324,8 +1570,8 @@ export function createPalace({ close = false } = {}) {
     { at: [PIERS[1], TOP + 1.85, 0.5], hall: 1 },
     { at: [0.16, TOP + 1.46, 3.36], light: [1.7, TOP + 1.7, 3.1], power: 20, hall: 1, scale: 0.42 },
     { at: [0.16, TOP + 1.44, 2.74], hall: 1, scale: 0.36 },
-    { at: [15.52, 1.05, 8.38], light: [15.5, 1.7, 9.6], power: 20, hall: 0 },
-    { at: [2.38, 1.6, 12.25], light: [3.5, 1.9, 12.2], power: 20, hall: 0 },
+    { at: [17.68, 1.05, 8.38], light: [17, 1.7, 9.7], power: 20, hall: 0 },
+    { at: [2.38, 1.6, 11.88], light: [3.5, 1.9, 12.2], power: 20, hall: 0 },
   ].map(({ at, light: hang, power, hall, scale = 0.85 }) => {
     const light = hang && new THREE.PointLight('#ff9d45', 0, 10, 1.5);
     if (light) { light.position.set(...hang); scene.add(light); }
@@ -1358,10 +1604,16 @@ export function createPalace({ close = false } = {}) {
       return lock;
     });
   });
+  const studyDoor = mesh(once(`study leaf ${kind}`, () => studyLeaf(detail)), materials.metal);
+  studyDoor.position.set(WAY_UP.a + WAY_UP.r, TOP, -0.1);
+  scene.add(studyDoor);
   const beyond = mesh(once('outside', outside), bright, false);
   scene.add(beyond);
 
+  let frames = 0;
   let opened = 0;
+  let entered = 0;
+  let woken = 0;
   return {
     group: scene,
     /** Called every frame with the shared view, seconds since the last frame, the clock and reduced motion. */
@@ -1384,6 +1636,19 @@ export function createPalace({ close = false } = {}) {
       hinges[0].rotation.y = opened * 1.62;
       hinges[1].rotation.y = -opened * 1.62;
       beyond.visible = opened > 0.01;
+      entered += (Number(Boolean(view.study)) - entered) * (still ? 1 : smooth(3, seconds));
+      woken += (Number(Boolean(view.study && view.wake)) - woken) * (still ? 1 : smooth(9, seconds));
+      studyDoor.rotation.y = -entered * 1.5;
+      // The study is cut once the first picture is up, so nobody waits for a room they can't see yet.
+      if (!study && (view.study || ++frames > 1)) study = openStudy();
+      if (study) study.visible = entered > 0.01;
+      // The gatehouse folds down to the study's floor, so it never hides anyone in there.
+      crown.visible = entered < 0.9;
+      crown.scale.y = Math.max(0.01, 1 - entered);
+      crown.position.y = (TOP + GATE.crown) * (1 - crown.scale.y);
+      const pulse = still ? 1 : 1 + Math.sin(clock * 5) * 0.12 * woken;
+      dread.intensity = (entered * 7 + woken * 60) * pulse;
+      omen.color.setScalar((0.6 + woken * 0.9) * pulse);
     },
   };
 }

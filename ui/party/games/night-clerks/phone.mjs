@@ -1,11 +1,11 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { ESCAPE_GOAL, GOAL, LOCKS, clockText } from './copy.mjs';
+import { CARRYING, PARTS, clockText } from './copy.mjs';
 import { icon } from './icons.mjs';
 import { createStage } from './stage.mjs';
 import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
-import { STATIONS, moveClerk } from './world.mjs';
+import { STATIONS, STUDY, STUDY_SPEED, moveClerk } from './world.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
@@ -54,16 +54,17 @@ function mountThumbstick(pad, onChange) {
 export function mountPhone(root, { input }) {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  root.innerHTML = `<link rel="stylesheet" href="${new URL('./night-clerks.css', import.meta.url).href}"><link rel="stylesheet" href="${new URL('./activities.css', import.meta.url).href}">
+  root.innerHTML = `<link rel="stylesheet" href="${new URL('./night-clerks.css', import.meta.url).href}">${['activities', 'instruments', 'together'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
   <div class="nc-phone" data-stage="intro">
     <canvas class="nc-canvas" aria-label="The palace around your clerk"></canvas>
     <div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div>
-    <header><ul>${LOCKS.map(lock => `<li aria-label="${lock.name}">${icon(lock.icon)}</li>`).join('')}</ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes>Clues <b>0</b></button></div></header>
+    <header><ul></ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes>Clues <b>0</b></button></div></header>
     <p class="nc-alarm" role="alert" hidden>${icon('boots')}<span>Boots! Look at the TV</span></p>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
-    <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button></section>
-    <section class="nc-panel nc-note-sheet" data-clues hidden><h2>Clues so far</h2><button type="button" data-close>Close</button><p>What the hidden letters say about the scroll:</p><div class="nc-clues"></div></section>
+    <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button>
+      <button type="button" class="nc-hint" aria-label="Hint" aria-expanded="false" hidden>?</button><p class="nc-scrap" role="status" hidden></p></section>
+    <section class="nc-panel nc-note-sheet" data-clues hidden><h2>One scroll holds a key</h2><button type="button" data-close>Close</button><div class="nc-clues"></div></section>
     <section class="nc-cover"><div data-icon></div><h2></h2><p></p><button type="button" class="nc-go" data-next>Next page</button></section>
   </div>`;
   const find = selector => root.querySelector(selector);
@@ -110,6 +111,9 @@ export function mountPhone(root, { input }) {
   find('[data-leave]').addEventListener('click', () => send({ kind: 'leave' }));
   find('[data-notes]').addEventListener('click', () => { notes.hidden = false; thumb.lose(); });
   find('[data-close]').addEventListener('click', () => { notes.hidden = true; });
+  const hint = find('.nc-hint');
+  const scrap = find('.nc-scrap');
+  hint.addEventListener('click', () => { scrap.hidden = !scrap.hidden; hint.setAttribute('aria-expanded', String(!scrap.hidden)); });
   const wake = event => { if (event.type === 'contextmenu') event.preventDefault(); };
   phone.addEventListener('contextmenu', wake);
 
@@ -129,11 +133,12 @@ export function mountPhone(root, { input }) {
     cover.hidden = !shown;
     if (!shown) return;
     const done = part === 'end';
-    find('[data-next]').hidden = part !== 'intro';
-    const mark = part === 'intro' ? 'letter' : done && !won ? 'sun' : 'open';
+    find('[data-next]').hidden = done || you.out;
+    const reading = part === 'intro' || part === 'story';
+    const mark = reading ? 'letter' : done && !won ? 'sun' : 'open';
     if (cover.dataset.mark !== mark) { cover.dataset.mark = mark; cover.querySelector('[data-icon]').innerHTML = icon(mark); }
-    text(cover.querySelector('h2'), part === 'intro' ? 'Watch the TV' : done ? (won ? 'You got out!' : 'Dawn came too soon') : 'You’re out!');
-    text(cover.querySelector('p'), part === 'intro' ? 'Then hold your phone sideways, like this.' : done ? 'Look at the TV' : 'Cheer the others through the door!');
+    text(cover.querySelector('h2'), reading ? 'Look at the TV' : done ? (won ? 'You got out!' : 'Dawn came too soon') : 'You’re out!');
+    text(cover.querySelector('p'), part === 'intro' ? 'Then hold your phone sideways, like this.' : reading ? '' : done ? 'Look at the TV' : 'Cheer the others through the door!');
   }
 
   function closeActivity() {
@@ -142,15 +147,21 @@ export function mountPhone(root, { input }) {
   }
 
   function paint() {
-    const { you, prompt, act, boots, locks, clues } = state;
+    const { you, prompt, act, boots, clues } = state;
     phone.style.setProperty('--look', LOOKS[you.look].colour);
     phone.dataset.stage = state.stage;
     paintCover();
-    find('header ul').querySelectorAll('li').forEach((item, n) => item.toggleAttribute('data-done', Boolean(locks[n])));
+    // Keyholes still to fill, so every phone shows how far the night has come.
+    const [got, need] = state.phase === 'keys' ? state.keys : state.phase === 'study' ? state.great : [0, 0];
+    const holes = find('header ul');
+    if (holes.dataset.key !== `${got}/${need}`) {
+      holes.dataset.key = `${got}/${need}`;
+      holes.setAttribute('aria-label', `${got} of ${need} keys`);
+      holes.innerHTML = Array.from({ length: need }, (_, n) => `<li${n < got ? ' data-done' : ''}>${icon('key')}</li>`).join('');
+    }
     text(find('[data-left]'), state.open ? 'Run!' : clockText(state.left));
     text(find('[data-notes] b'), String(clues.filter(Boolean).length));
-    text(find('.nc-goal-line'), you.stun ? 'Caught! Wait a moment…' : act?.kind === 'desk' ? 'Looking busy. Push the stick to get up.' : state.open ? ESCAPE_GOAL
-      : you.i ? { letter: 'Take the letter to the lamp', bag: 'Take the bag to the great door', scroll: 'Take the scroll to the great door' }[you.i] : GOAL);
+    text(find('.nc-goal-line'), you.stun ? 'Caught! Wait a moment…' : act?.kind === 'desk' ? 'Looking busy. Push the stick to get up.' : CARRYING[you.i] ?? PARTS[state.phase]);
     find('.nc-alarm').hidden = !boots || state.stage !== 'play';
     phone.style.setProperty('--seen', Math.min(1, you.seen));
     const kind = STATIONS.find(({ id }) => id === prompt?.id)?.kind ?? prompt?.id?.replace(/\d+$/, '') ?? 'put';
@@ -161,6 +172,7 @@ export function mountPhone(root, { input }) {
       text(actButton.querySelector('b'), label);
       actButton.querySelector('[data-icon]').innerHTML = prompt ? icon(kind) : '';
     }
+    find('[data-notes]').hidden = state.phase !== 'keys';
     paintClues(notes.querySelector('.nc-clues'), clues);
     const open = act && act.kind !== 'desk' && state.stage === 'play';
     if (!open) { panel.hidden = true; closeActivity(); return; }
@@ -172,10 +184,14 @@ export function mountPhone(root, { input }) {
       body.dataset.kind = act.kind;
       panel.hidden = false;
       notes.hidden = true;
+      scrap.hidden = true;
       thumb.lose();
       activity = ACTIVITIES[act.kind](body, send);
     }
     activity.update(act, state);
+    hint.hidden = !act.hint;
+    if (!act.hint) scrap.hidden = true;
+    text(scrap, act.hint ?? '');
   }
 
   function drawFrame(now) {
@@ -186,9 +202,9 @@ export function mountPhone(root, { input }) {
     const { you } = state;
     // Walk at once on this phone, then settle onto the host's position.
     const walking = enabled && !state.act && !you.stun && (stick.x || stick.y);
-    if (!me || Math.hypot(me.x - you.x, me.z - you.z) > 1.6 || state.act || you.stun) me = { x: you.x, z: you.z, d: you.d };
+    if (!me || Math.hypot(me.x - you.x, me.z - you.z) > 1.6 || (me.z < 0) !== (you.z < 0) || state.act || you.stun) me = { x: you.x, z: you.z, d: you.d };
     if (walking) {
-      const next = moveClerk(me, stick, seconds);
+      const next = moveClerk(me, stick, seconds, me.z < STUDY.z1 ? STUDY_SPEED : undefined);
       if (Math.hypot(next.x - me.x, next.z - me.z) > 0.002) me.d = Math.atan2(next.x - me.x, next.z - me.z);
       me.x = next.x;
       me.z = next.z;

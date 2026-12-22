@@ -2,10 +2,8 @@
 export const RIBBONS = Object.freeze(['red', 'blue', 'gold']);
 export const SEALS = Object.freeze(['star', 'moon', 'fish']);
 export const ENDS = Object.freeze(['wooden', 'silver']);
-export const TILES = Object.freeze(['sun', 'moon', 'fish', 'jar']);
 export const COLUMNS = 4;
 const ROWS = ['top', 'middle', 'bottom'];
-const PLACES = ['first', 'second', 'third', 'fourth'];
 
 export function shuffle(list, random) {
   const copy = [...list];
@@ -15,6 +13,7 @@ export function shuffle(list, random) {
   }
   return copy;
 }
+const below = (count, random) => Math.floor(random() * count);
 
 /** Pick `count` clues that leave one candidate, with every clue needed. */
 function pickClues(clues, candidates, answer, count, random) {
@@ -44,8 +43,6 @@ export function createArchive(random) {
       ...ENDS.map((name, e) => ({ kind: 'ends', text: `Its ends are ${name}.`, test: s => s.e === e })),
       ...ROWS.map((name, n) => ({ kind: 'row', text: `It is not on the ${name} shelf.`, test: s => row(s) !== n })),
       ...SEALS.map((name, n) => ({ kind: 'beside', text: `It lies right beside a ${name} seal.`, test: s => beside(s, other => other.s === n) })),
-      ...RIBBONS.map((name, r) => ({ kind: 'besideRibbon', text: `Nothing right beside it has a ${name} ribbon.`, test: s => !beside(s, other => other.r === r) })),
-      { kind: 'twin', text: 'No other scroll has both its ribbon and its seal.', test: s => scrolls.every(o => o === s || o.r !== s.r || o.s !== s.s) },
       { kind: 'edge', text: 'It is at one end of its shelf.', test: s => [0, COLUMNS - 1].includes(s.n % COLUMNS) },
     ].filter(clue => clue.test(answer));
     const letters = pickClues(clues, scrolls, answer, 3, random);
@@ -53,38 +50,72 @@ export function createArchive(random) {
   }
 }
 
-function permutations(list) {
-  return list.length < 2 ? [list] : list.flatMap((item, i) =>
-    permutations([...list.slice(0, i), ...list.slice(i + 1)]).map(rest => [item, ...rest]));
-}
-export const ORDERS = Object.freeze(permutations([0, 1, 2, 3]));
 
-/** One rack of four tiles. Its three clues are carved on the other rack. */
-export function createRack(random) {
+export const BEASTS = Object.freeze(['lion', 'wolf', 'fish', 'whale', 'bull', 'goat', 'ram', 'crab', 'scorpion', 'eagle', 'snake', 'horse']);
+export const LANDMARKS = Object.freeze(['tower', 'palm', 'camel', 'arch', 'well', 'tent', 'ship', 'gate', 'hill', 'dome', 'tree', 'wall']);
+export const NOTCHES = 12;
+
+/** The dial and the sky it must match. `skies` lists one hidden notch for each star, never the notch already showing. */
+export function createStar(random) {
+  const ring = shuffle(BEASTS, random);
+  const rim = shuffle(LANDMARKS, random);
+  const n = below(NOTCHES, random);
+  const skies = [];
+  for (let last = n; skies.length < 3;) {
+    const notch = (last + 2 + below(NOTCHES - 3, random)) % NOTCHES;
+    // The whole sky turns together, so any beast in view is a true witness. The gold one is only the brightest.
+    skies.push({ notch, seen: shuffle([...Array(NOTCHES).keys()], random).slice(0, 3) });
+    last = notch;
+  }
+  return { ring, rim, n, skies };
+}
+export const skyOf = ({ ring, rim }, { notch, seen }) => seen.map((i, order) => ({ beast: ring[i], mark: rim[(i + notch) % NOTCHES], gold: Number(order === 0) }));
+
+export const SOLDIERS = Object.freeze(['spear', 'torch', 'horse']);
+/** Which soldiers pass each opening. */
+export const ROADS = Object.freeze({ gate: Object.freeze(['spear', 'torch']), road: Object.freeze(['horse']) });
+
+/** Three different counts, on three rods in any order. The same soldiers pass every time round. */
+export function createMarch(random) {
+  const counts = shuffle([4, 5, 6, 7, 8, 9], random).slice(0, 3);
+  const marks = shuffle(SOLDIERS, random);
+  const passing = Object.fromEntries(Object.entries(ROADS).map(([place, kinds]) => {
+    const line = shuffle(kinds.flatMap((kind, k) => Array(counts[marks.indexOf(kind)]).fill(k)), random);
+    let at = 600;
+    return [place, line.map(kind => {
+      const start = at;
+      at += (place === 'gate' ? 850 : 1350) + 50 * below(10, random);
+      return [kind, start];
+    })];
+  }));
+  const loop = Math.max(...Object.values(passing).map(line => line.at(-1)[1])) + 7000;
+  return { counts, marks, passing, loop };
+}
+
+export const MESSAGE = 'HEROD KNOWS. SEIZE THE CLERKS.';
+/** Turning one ring drags the next. A scramble takes at least eight turns to undo. */
+export function turnRing(rings, ring, by) {
+  return rings.map((value, i) => (i === ring || i === ring + 1 ? (value + by + 10) % 10 : value));
+}
+export function createRings(random) {
   for (;;) {
-    const answer = ORDERS[Math.floor(random() * ORDERS.length)];
-    const clues = [];
-    for (let a = 0; a < 4; a++) {
-      const one = TILES[a];
-      clues.push(
-        { kind: `end${a}`, text: `The ${one} is at one end.`, test: o => [0, 3].includes(o.indexOf(a)) },
-        { kind: `end${a}`, text: `The ${one} is not at either end.`, test: o => ![0, 3].includes(o.indexOf(a)) },
-        ...PLACES.map((place, p) => ({ kind: `not${a}`, text: `The ${one} is not ${place}.`, test: o => o[p] !== a })),
-      );
-      for (let b = 0; b < 4; b++) {
-        if (a === b) continue;
-        const two = TILES[b];
-        clues.push({ kind: `left${Math.min(a, b)}${Math.max(a, b)}`, text: `The ${one} is somewhere left of the ${two}.`, test: o => o.indexOf(a) < o.indexOf(b) });
-        if (a > b) continue;
-        clues.push(
-          { kind: `near${a}${b}`, text: `The ${one} touches the ${two}.`, test: o => Math.abs(o.indexOf(a) - o.indexOf(b)) === 1 },
-          { kind: `near${a}${b}`, text: `The ${one} does not touch the ${two}.`, test: o => Math.abs(o.indexOf(a) - o.indexOf(b)) !== 1 },
-        );
-      }
-    }
-    const picked = pickClues(clues.filter(clue => clue.test(answer)), ORDERS, answer, 3, random);
-    if (!picked) continue;
-    const wrong = ORDERS.filter(order => order !== answer);
-    return { answer, clues: picked, tiles: [...wrong[Math.floor(random() * wrong.length)]] };
+    const turns = Array.from({ length: 4 }, () => below(10, random) - 4);
+    if (turns.reduce((sum, turn) => sum + Math.abs(turn), 0) < 8) continue;
+    return turns.reduce((rings, turn, i) => turnRing(rings, i, turn), [0, 0, 0, 0]);
   }
 }
+/** Each ring shifts every fourth letter. */
+export function printed(rings) {
+  let letter = 0;
+  return MESSAGE.replace(/[A-Z]/g, char => String.fromCharCode(65 + (char.charCodeAt(0) - 65 + rings[letter++ % 4]) % 26));
+}
+
+/** Shown only when a clerk opens the hint. The first nudges and the second tells. */
+export const HINTS = Object.freeze({
+  dial: ['Someone should be looking at the real sky.', 'Turn the ring until each beast stands over the same landmark as in the window. Then both press the seal together.'],
+  window: ['Someone is waiting at the star dial for what you can see.', 'Tell the dial which beast stands over which landmark. Then both press the seal together.'],
+  abacus: ['Who passes the gate? Who passes the road?', 'Look out through the barred arches downstairs. Set each rod to how many of that soldier go by.'],
+  scales: ['Eight of these weigh the same.', 'Weigh three bags against three. The heavy side holds the key. If they balance, it is in the rest.'],
+  archive: ['The sealed letters know which scroll.', 'Find three sealed letters, warm each at the lamp, and take the one scroll that fits them all.'],
+  press: ['Watch what the chain drags with it.', 'Start with the first ring and work along. The first word is HEROD.'],
+});

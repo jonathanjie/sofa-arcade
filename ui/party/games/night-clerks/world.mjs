@@ -5,6 +5,7 @@
  *
  * x runs along the back wall and z towards the viewer. The records hall is the
  * upper floor (z < 8) and the storeroom is the lower one, joined by one stair.
+ * Herod's study lies behind the back wall (z < 0), higher still, through a doorway.
  */
 export const HALL_HEIGHT = 2;
 export const STAIR = Object.freeze({ x0: 10, x1: 13, z0: 8, z1: 11 });
@@ -12,7 +13,15 @@ export const DOOR = Object.freeze({ x0: 17, x1: 20, x: 18.5 });
 export const CAPTAIN_DOOR = Object.freeze({ x: 0, z: 6.6 });
 export const HALL = Object.freeze({ x0: 0, z0: 0, x1: 24, z1: 8 });
 export const STORE = Object.freeze({ x0: 2, z0: 8, x1: 20, z1: 16 });
+export const STUDY = Object.freeze({ x0: 14, z0: -6, x1: 24, z1: 0 });
+export const STUDY_HEIGHT = 5.4;
+/** Stepping through the doorway carries a clerk between these two spots. */
+export const STUDY_DOOR = Object.freeze({ hall: Object.freeze([14.7, 0.9]), study: Object.freeze([14.9, -1.1]) });
+/** Five great keys lie round Herod's couch. */
+export const GREAT_KEYS = Object.freeze([[19.7, -5.3], [19.7, -3.7], [20.6, -2.2], [22.1, -1.6], [23.4, -2.8]]);
 export const CLERK_SPEED = 4.4;
+/** Everyone creeps while Herod sleeps. */
+export const STUDY_SPEED = 2.2;
 export const CLERK_RADIUS = 0.38;
 
 export const DESKS = Object.freeze([
@@ -27,16 +36,21 @@ export const deskSeat = (desk, side) => ({ x: desk.x + (side - 1) * 0.62, z: des
 export const STATIONS = Object.freeze([
   { id: 'archive', kind: 'archive', x: 5.5, z: 1.6, r: 2.7, label: 'Search the scrolls' },
   { id: 'lamp', kind: 'lamp', x: 11.8, z: 1.9, r: 1.5, label: 'Use the lamp' },
-  { id: 'rackA', kind: 'rack', x: 22.2, z: 4.4, r: 1.6, label: 'Use the hall rack' },
+  { id: 'dial', kind: 'dial', x: 1.7, z: 2.9, r: 1.5, label: 'Turn the star dial' },
+  { id: 'window', kind: 'window', x: 21.8, z: 0.95, r: 1.5, label: 'Watch the sky' },
+  { id: 'abacus', kind: 'abacus', x: 22.2, z: 4.4, r: 1.6, label: 'Use the abacus' },
   { id: 'door', kind: 'door', x: DOOR.x, z: 1, r: 2, label: 'Look at the locks' },
   { id: 'scales', kind: 'scales', x: 5, z: 11.7, r: 1.7, label: 'Use the scales' },
-  { id: 'rackB', kind: 'rack', x: 17.5, z: 9.7, r: 1.6, label: 'Use the storeroom rack' },
+  { id: 'gate', kind: 'lookout', x: 7.9, z: 9.1, r: 1.3, label: 'Watch the gate' },
+  { id: 'road', kind: 'lookout', x: 2.7, z: 13.2, r: 1.3, label: 'Watch the road' },
+  { id: 'press', kind: 'press', x: 14.9, z: 9.9, r: 1.9, label: 'Use Herod’s press' },
+  { id: 'study', kind: 'study', x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1], r: 1.5, label: 'Go into the study' },
   ...DESKS.map(desk => ({ id: desk.id, kind: 'desk', x: desk.x, z: desk.z + 0.85, r: 1.35, label: 'Look busy' })),
 ].map(Object.freeze));
 
 /** Letters can turn up in these corners. */
-export const HALL_SPOTS = Object.freeze([[1.3, 1.6], [14.6, 1.6], [13.4, 5.2], [23, 7.1], [10.2, 4.2]]);
-export const STORE_SPOTS = Object.freeze([[3, 15], [7.6, 9.4], [12, 15.1], [19.2, 11.4], [14.7, 9.4]]);
+export const HALL_SPOTS = Object.freeze([[9.6, 1.4], [13.6, 6.6], [13.4, 4.4], [23, 7.1], [9.9, 4.2]]);
+export const STORE_SPOTS = Object.freeze([[3.4, 15.2], [7.2, 12], [12, 15.1], [19.2, 11.4], [18.4, 9.2]]);
 
 export const CAPTAIN_ROUTES = Object.freeze({
   hall: [[21.4, 6.6], [21.4, 2.9], [2, 2.9], [2, 6.6]],
@@ -50,13 +64,16 @@ export const SOLIDS = Object.freeze([
   box(0, 7.85, STAIR.x0, 8.15), box(STAIR.x1, 7.85, 24, 8.15),
   box(9.85, 8, 10.1, 11), box(12.9, 8, 13.15, 11),
   // Furniture.
-  box(2.6, 0, 8.4, 0.95), box(11, 0, 12.6, 1.2), box(22.9, 3.4, 23.8, 5.4),
-  box(4, 10, 6, 11), box(16.5, 8, 18.5, 9),
+  box(2.6, 0, 8.4, 0.95), box(11, 0, 12.6, 1.2), box(22.9, 3.4, 23.8, 5.4), box(0.1, 2.2, 1.2, 3.6),
+  box(4, 10, 6, 11), box(13.9, 8, 15.9, 9),
+  // Herod's couch.
+  box(21, -5.8, 23.6, -4.2),
   ...DESKS.map(({ x, z }) => box(x - 0.95, z - 0.4, x + 0.95, z + 0.3)),
 ]);
 
 /** Floor height. The stair is a ramp for movement. */
 export function heightAt(x, z) {
+  if (z < STUDY.z1) return STUDY_HEIGHT;
   if (z <= STAIR.z0) return HALL_HEIGHT;
   if (z < STAIR.z1 && x > STAIR.x0 - 0.1 && x < STAIR.x1 + 0.1) return HALL_HEIGHT * (STAIR.z1 - z) / (STAIR.z1 - STAIR.z0);
   return 0;
@@ -71,9 +88,9 @@ export function stickToWorld(x, y) {
 }
 
 /** Move a clerk and slide along anything solid. */
-export function moveClerk(from, stick, seconds) {
+export function moveClerk(from, stick, seconds, speed = CLERK_SPEED) {
   const heading = stickToWorld(stick.x, stick.y);
-  const step = CLERK_SPEED * seconds;
+  const step = speed * seconds;
   let x = from.x + heading.x * step;
   let z = from.z + heading.z * step;
   for (let pass = 0; pass < 2; pass++) {
@@ -94,9 +111,11 @@ export function moveClerk(from, stick, seconds) {
         if (exits[0][1] === 'x') x = exits[0][2]; else z = exits[0][2];
       }
     }
-    const room = z > 8 ? STORE : HALL;
+    // Only the doorway joins the study to the hall, so nobody slides through the wall.
+    const inStudy = from.z < STUDY.z1;
+    const room = inStudy ? STUDY : z > 8 ? STORE : HALL;
     x = clamp(x, room.x0 + CLERK_RADIUS, room.x1 - CLERK_RADIUS);
-    z = clamp(z, HALL.z0 + CLERK_RADIUS, STORE.z1 - CLERK_RADIUS);
+    z = inStudy ? clamp(z, STUDY.z0 + CLERK_RADIUS, STUDY.z1 - 0.5) : clamp(z, HALL.z0 + CLERK_RADIUS, STORE.z1 - CLERK_RADIUS);
   }
   return { x, z };
 }

@@ -4,8 +4,8 @@ import { LOOKS } from '../../looks.mjs';
 import { C, smooth } from './kit.mjs';
 import { createPalace } from './palace.mjs';
 import { createFurniture } from './furniture.mjs';
-import { createCaptain, createClerk, createItem } from './people.mjs';
-import { STATIONS, heightAt } from './world.mjs';
+import { createCaptain, createClerk, createHerod, createItem } from './people.mjs';
+import { STATIONS, STUDY, STUDY_HEIGHT, heightAt } from './world.mjs';
 
 const VIEW = new THREE.Vector3(1, 0.86, 1).normalize();
 const turnTowards = (from, to, amount) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount;
@@ -72,9 +72,15 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
   captain.visible = false;
   scene.add(captain);
 
+  const herod = createHerod({ close: follow });
+  herod.group.position.set(22.3, STUDY_HEIGHT, -5);
+  herod.group.visible = false;
+  scene.add(herod.group);
+
   const clerks = new Map();
   const items = new Map();
   const centre = new THREE.Vector3(12.3, 2.1, 7.7);
+  let reveal = 0;
   const point = new THREE.Vector3();
   let width = 1;
   let height = 1;
@@ -131,7 +137,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         clerk = { group, person, ring, style: data.style, x: data.x, z: data.z, d: data.d };
         clerks.set(data.look, clerk);
       }
-      const jump = Math.hypot(data.x - clerk.x, data.z - clerk.z) > 2.5;
+      const jump = Math.hypot(data.x - clerk.x, data.z - clerk.z) > 1.7 || (data.z < 0) !== (clerk.z < 0);
       // The clerk you steer is already predicted. Other clerks ease between packets.
       const ease = jump || data.exact ? 1 : smooth(16, seconds);
       clerk.x += (data.x - clerk.x) * ease;
@@ -181,7 +187,8 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       camera.updateMatrixWorld();
       return;
     }
-    const tall = follow ? Math.max(9.5 / aspect, 8.2) : Math.max(20.4, 30.6 / aspect);
+    // The TV steps back as the study opens above the hall.
+    const tall = follow ? Math.max(9.5 / aspect, 8.2) : Math.max(20.4, 30.6 / aspect) + reveal * 2.4;
     camera.top = tall / 2;
     camera.bottom = -tall / 2;
     camera.right = tall * aspect / 2;
@@ -222,6 +229,12 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       }
       palace.update(view, seconds, clock, still);
       furniture.update(view, seconds, clock, still);
+      herod.group.visible = Boolean(view.study);
+      if (view.study) herod.update({ mood: view.herod ?? 'asleep' }, seconds, clock, still);
+      if (!follow) {
+        reveal += (Number(Boolean(view.study)) - reveal) * (still ? 1 : smooth(1.6, seconds));
+        centre.y = 2.1 + reveal * 1.2;
+      }
       const spot = prompt && (items.get(prompt)?.group.position ?? STATIONS.find(({ id }) => id === prompt));
       target.visible = Boolean(spot);
       if (spot) {
@@ -232,7 +245,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         const y = heightAt(self.x, self.z);
         lantern.position.set(self.x + 0.4, y + 2.1, self.z + 0.4);
         // Near an edge the clerk leaves the middle, so the picture stays full of palace.
-        point.set(Math.min(18, Math.max(6, self.x)), y + 0.6, Math.min(12, Math.max(3.2, self.z)));
+        point.set(Math.min(18, Math.max(6, self.x)), y + 0.6, self.z < STUDY.z1 ? Math.max(-4, self.z) : Math.min(12, Math.max(3.2, self.z)));
         centre.lerp(point, centre.distanceTo(point) > 6 ? 1 : smooth(9, seconds));
       }
       frameCamera(centre, zoom);

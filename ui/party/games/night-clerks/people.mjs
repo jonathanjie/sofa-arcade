@@ -1,5 +1,5 @@
 /**
- * Clerks, the captain, and the things they carry.
+ * Clerks, the captain, King Herod, and the things they carry.
  *
  * Nobody has a face: clerks are told apart by silhouette, clothes, hair and colour, and they act with their whole body.
  * Each person is one skinned mesh on a small rig with one shared material, so sixteen clerks cost sixteen draw calls and
@@ -160,6 +160,7 @@ const LEATHER = [0.7, 0, 4, 0.7];
 const POLISH = [0.12, 0, 1, 0];
 const WAX = [0.32, 0, 4, 0.25];
 const VOID = [1, 1, 1, 0];
+const GILT = [0.24, 0.6, 3, 0.3];
 
 /** A box whose edges and corners are bevelled, and shaded as if they were round. */
 function softBox() {
@@ -1042,7 +1043,12 @@ const CARRY = {
   letter: { lx: 0.34, ly: 0.86, lz: 0.29 },
   bag: { lx: 0.42, ly: 0.98, lz: 0.16, roll: -0.09, tilt: -0.14 },
   scroll: { lx: 0.35, ly: 0.58, lz: 0.18 },
+  key: { lx: 0.27, ly: 0.8, lz: 0.33 },
+  study: { lx: 0.27, ly: 0.8, lz: 0.33 },
+  great: { lx: 0.19, ly: 0.8, lz: 0.32 },
 };
+/** The great key needs the other arm too, unless that one is busy. */
+const BOTH_ARMS = { rx: -0.2, ry: 0.68, rz: 0.32 };
 
 /** Where a hand must be, in chest space, to end up at a height and distance in front once the back has leaned. */
 function level(height, ahead, { lean, y = 0, z = 0 }) {
@@ -1127,7 +1133,7 @@ export function createClerk(look, { close = false, style } = {}) {
       if (kind !== item) {
         kind = item;
         if (held) bones.chest.remove(held);
-        held = kind ? itemMesh(kind) : null;
+        held = kind ? itemMesh(kind, false, close) : null;
         if (held) bones.chest.add(held);
       }
       const t = still ? 1.1 + look : clock + look * 1.7;
@@ -1157,7 +1163,8 @@ export function createClerk(look, { close = false, style } = {}) {
         Object.assign(pose, rest);
         pose.roll += roll;
         if (kind === 'bag') pose.lean -= 0.06;
-        if (!action && !walking) Object.assign(pose, { rx: -0.29, ry: 0.5, rz: 0.12 });
+        if (kind === 'great' && !action) Object.assign(pose, BOTH_ARMS);
+        else if (!action && !walking) Object.assign(pose, { rx: -0.29, ry: 0.5, rz: 0.12 });
       }
 
       const ease = still || !begun ? 1 : smooth(13, seconds);
@@ -1175,8 +1182,9 @@ export function createClerk(look, { close = false, style } = {}) {
         step.roll += gait * 0.06 * swing;
         step.twist += gait * 0.16 * swing;
         step.look -= gait * 0.12 * swing;
-        step.rz += gait * 0.23 * swing;
-        step.ry += gait * 0.07 * abs(swing);
+        const loose = kind === 'great' ? 0 : 1;
+        step.rz += gait * 0.23 * swing * loose;
+        step.ry += gait * 0.07 * abs(swing) * loose;
         step.lz -= gait * 0.23 * swing * free;
         step.ly += gait * 0.07 * abs(swing) * free;
         step.legL -= gait * 0.8 * swing;
@@ -1207,6 +1215,14 @@ function carry(held, kind, pose, raised) {
     held.scale.setScalar(0.95);
     held.position.set(0.37, 0.92 - chest, -0.05);
     held.rotation.set(-0.1, 0.5, -0.35);
+  } else if (kind === 'great') {
+    // Hugged slantwise across the chest, with its ring by the left shoulder.
+    held.position.set(-0.24, 0.6 - chest, 0.36);
+    held.rotation.set(0, 0, -0.98);
+  } else if (kind === 'key' || kind === 'study') {
+    held.scale.setScalar(kind === 'key' ? 1.05 : 0.95);
+    held.position.set(pose.lx, pose.ly - chest - 0.05, pose.lz + 0.03);
+    held.rotation.set(0.1, 0.3, -0.12);
   } else {
     held.scale.setScalar(1.08);
     held.position.set(0.37, 0.7 - chest, 0.08);
@@ -1295,6 +1311,68 @@ const ITEMS = {
   },
 };
 
+/** An upright ring of metal, round in section. */
+const loop = (s, tint, [x, y, z], radius, thick, bone = 0) => {
+  const [columns, sides] = s.close ? [16, 6] : [20, 6];
+  s.sheet(columns, sides, (i, j) => {
+    const [a, b] = [(i % columns) / columns * TAU, (j % sides) / sides * TAU];
+    const r = radius + cos(b) * thick;
+    return [x + sin(a) * r, y + cos(a) * r, z - sin(b) * thick];
+  }, tint, bone);
+};
+/** Keys stand on their teeth, with the ring at the top. */
+Object.assign(ITEMS, {
+  /** Black iron, rubbed down to a warm glint wherever fingers have been. */
+  key(s) {
+    const [iron, worn] = ['#4a3f3a', '#ffa347'];
+    s.use(METAL);
+    // The flats of the ring are the worn part, so it shows as a bright hoop with dark edges.
+    loop(s, (i, j) => (j % 3 === 1 ? worn : iron), [0, 0.4, 0], 0.112, 0.042);
+    s.add('ball', worn, [0, 0.256, 0], [0.062, 0.03, 0.058]);
+    s.add('rod', iron, [0, 0.14, 0], [0.038, 0.24, 0.038]);
+    for (const y of [0.018, 0.19]) s.add('rod', worn, [0, y, 0], [0.047, 0.03, 0.047]);
+    for (const [y, long] of [[0.045, 0.14], [0.125, 0.105]]) {
+      s.add('box', iron, [long / 2 + 0.015, y, 0], [long, 0.046, 0.046]);
+      s.add('box', worn, [long + 0.015, y + 0.012, 0], [0.046, 0.072, 0.05]);
+    }
+  },
+  /** Bronze, with a trefoil of rings and a red cord to hang it by. */
+  study(s) {
+    const [bronze, bright] = ['#b06a2c', '#f0b45a'];
+    s.use(METAL);
+    for (const [x, y] of [[0, 0.55], [-0.082, 0.43], [0.082, 0.43]]) loop(s, (i, j) => (j === 0 || j === 5 ? bright : bronze), [x, y, 0], 0.062, 0.022);
+    s.add('ball', bright, [0, 0.468, 0], [0.036, 0.036, 0.034]);
+    for (const [y, wide] of [[0.355, 0.058], [0.325, 0.042], [0.19, 0.038]]) s.add('rod', bright, [0, y, 0], [wide, 0.024, wide]);
+    s.add('rod', bronze, [0, 0.19, 0], [0.028, 0.34, 0.028]);
+    s.add('ball', bright, [0, 0.012, 0], [0.034, 0.028, 0.034]);
+    s.add('box', bronze, [0.075, 0.075, 0], [0.11, 0.1, 0.03]);
+    for (const y of [0.032, 0.075, 0.118]) s.add('box', bright, [0.142, y, 0], [0.05, 0.026, 0.036]);
+    s.use(CLOTH);
+    s.tube([[0.02, 0.6, 0.015, 0.014], [-0.03, 0.59, 0.05, 0.015], [-0.1, 0.5, 0.07, 0.015], [-0.135, 0.36, 0.06, 0.015], [-0.13, 0.25, 0.05, 0.015]], C.red, 0);
+    s.tube([[0.02, 0.6, -0.015, 0.014], [-0.04, 0.6, -0.05, 0.015], [-0.13, 0.5, -0.02, 0.015], [-0.15, 0.36, 0.03, 0.015], [-0.13, 0.25, 0.05, 0.015]], C.red, 0);
+    s.add('ball', '#96161f', [-0.13, 0.24, 0.05], [0.03, 0.028, 0.03]);
+    s.tube([[-0.13, 0.23, 0.05, 0.02], [-0.132, 0.17, 0.05, 0.034], [-0.133, 0.1, 0.05, 0.04]], turn => shade('#c9343c', 0.65 + 0.4 * abs(sin(turn * 14))), 0);
+  },
+  /** Gold, as long as an arm. A six-pointed wheel fills its ring. */
+  great(s) {
+    const [gold, bright, deep] = ['#eea62c', '#ffdb70', '#b87416'];
+    s.use(GILT);
+    loop(s, (i, j) => (j === 0 || j === 5 ? bright : gold), [0, 0.66, 0], 0.118, 0.028);
+    for (let n = 0; n < 6; n++) {
+      const a = n / 6 * TAU;
+      if (n < 3) s.add('rod', gold, [0, 0.66, 0], [0.012, 0.22, 0.012], 0, [0, 0, a]);
+      s.add('ball', bright, [sin(a) * 0.15, 0.66 + cos(a) * 0.15, 0], 0.026);
+    }
+    s.add('rod', bright, [0, 0.66, 0], [0.046, 0.05, 0.046], 0, [PI / 2, 0, 0]);
+    for (const [y, wide, tall] of [[0.5, 0.062, 0.03], [0.47, 0.046, 0.026], [0.27, 0.046, 0.034], [0.03, 0.044, 0.03]]) s.add('rod', bright, [0, y, 0], [wide, tall, wide]);
+    s.tube([[0, 0.0, 0, 0.004], [0, 0.004, 0, 0.03], [0, 0.25, 0, 0.032], [0, 0.48, 0, 0.034]], (turn, stop) => ((stop * 4 + turn) % 1 < 0.5 ? gold : deep), 0, { sides: 8, steps: 3 });
+    s.add('box', gold, [0.1, 0.13, 0], [0.15, 0.17, 0.036]);
+    for (const [y, long] of [[0.055, 0.075], [0.11, 0.045], [0.155, 0.045], [0.205, 0.075]]) s.add('box', bright, [0.16 + long / 2, y, 0], [long + 0.02, 0.034, 0.042]);
+    s.use(POLISH);
+    for (const face of [-1, 1]) s.add('ball', '#c01324', [0, 0.66, face * 0.026], [0.034, 0.034, 0.02]);
+  },
+});
+
 const itemShapes = new Map();
 /** Items share one geometry per kind for as long as the page is open. */
 function itemMesh(kind, floorPiece = false, close = false) {
@@ -1316,6 +1394,7 @@ export function createItem(kind, { close = false } = {}) {
   // Tip the flat things up so that the camera sees their best side.
   if (kind === 'letter') body.rotation.x = -0.42;
   if (kind === 'scroll') body.rotation.set(0.25, 0, 0.3);
+  if (kind === 'key' || kind === 'study' || kind === 'great') body.rotation.set(-0.2, 0, -0.45);
   group.add(body);
   return { group, dispose() { group.remove(body); } };
 }
@@ -1530,5 +1609,196 @@ export function createCaptain({ close = false } = {}) {
       flame.rotation.set(still ? 0 : -gait * 0.25 + 0.07 * sin(clock * 11), still ? 0 : clock * 3, still ? 0 : 0.09 * sin(clock * 13));
       light.intensity = 18 * (1 + lick * 0.8);
     },
+  };
+}
+
+/* -------------------------------------------------------------------- Herod */
+
+const PURPLE = '#4d1a72';
+const NIGHT = '#2c0f46';
+const PELT = '#4b4548';
+const PALLOR = '#8f8478';
+
+/** Rough fur: deep folds with a ragged edge, light and dark by the tuft. */
+const fur = (s, surface, options) => {
+  s.use(STRANDS);
+  drape(s, surface, { depth: 0.05, flare: 0.05, tint: PELT, tatter: 0.3, grime: 0.55, pattern: (fold, part, v) => shade(PELT, 0.7 + 0.5 * abs(sin(fold * 5.1 + part * 6 + v * 9))), ...options });
+};
+
+function buildHerod(close) {
+  const s = sculpt(close);
+  const body = bodyOf({ girth: 1.12, shoulders: 1.36, belly: 0.05 });
+  const inFront = angle => cos(angle) > 0.62;
+  gown(s, body, { hem: angle => 0.05 - 0.2 * max(0, cos(angle)) ** 8, tint: PURPLE, trim: C.trim, trimAt: 0.9, seed: 2, hidden: (angle, high, low) => !inFront(angle) && high < 0.9 && low > 0.16 });
+  drape(s, body, { from: 0.62, to: TAU - 0.62, folds: 11, rows: 13, top: 0.98, hem: 0.06, off: 0.04, flare: 0.05, depth: 0.042, tint: NIGHT, trim: C.trim, trimAt: 0.93, bone: skirt, seed: 5 });
+  s.use(GILT);
+  for (const side of [-1, 1]) s.tube([0.95, 0.8, 0.62, 0.45, 0.28, 0.08].map((y, n) => [...body(side * 0.62, y, 0.07 + 0.012 * n), 0.026]), C.trim, skirt, { sides: 6, steps: 1, flat: 0.7 });
+  // Gold plaques down the front, each with a stone.
+  for (const [y, size] of [[0.66, 0.05], [0.42, 0.046], [0.27, 0.05]]) {
+    s.use(GILT);
+    s.add('rod', '#ffce5c', body(0, y, 0.022), [size, 0.02, size], skirt, [PI / 2, 0, 0]);
+    s.use(POLISH);
+    s.add('pea', '#b30f22', body(0, y, 0.036), [size * 0.5, size * 0.5, 0.014], skirt);
+  }
+  sash(s, body, C.trim, { y: 0.55, wide: 0.1, off: 0.05, ends: 0.3 });
+  limbs(s, { tone: PALLOR, sleeve: PURPLE, cuff: C.trim, thick: 1.35, shoe: '#2a1420' });
+  // Long bony fingers, curled as if round something, and heavy rings.
+  for (const [side, out] of [['L', 1], ['R', -1]]) {
+    const [x, fore] = [out * ARM, B[`fore${side}`]];
+    s.use(SKIN);
+    s.add('ball', PALLOR, [x, 0.425, 0.005], [0.05, 0.06, 0.056], fore);
+    for (let n = 0; n < 4; n++) {
+      const at = x + (n - 1.5) * 0.027;
+      s.tube([[at, 0.4, 0.02, 0.014], [at, 0.355, 0.032, 0.015], [at, 0.325, 0.062, 0.012], [at, 0.325, 0.092, 0.003]], (turn, stop) => (stop > 2.4 ? '#2a1c1a' : PALLOR), fore, { sides: 5, steps: 1 });
+    }
+    s.use(GILT);
+    for (const n of [0, 2]) s.add('strap', '#ffce5c', [x + (n - 1.5) * 0.027, 0.372, 0.028], [0.019, 0.019, 0.06], fore, [PI / 2, 0, 0]);
+  }
+
+  // A bearskin across his shoulders, two layers deep.
+  const shoulders = (x, y) => { const t = ramp(0.95, 0.72, y) * 0.5; return [B.chest, 1 - t, x > 0 ? B.armL : B.armR, t]; };
+  fur(s, body, { from: 0.42, to: TAU - 0.42, folds: 12, rows: 9, top: 0.98, hem: 0.66, off: 0.09, flare: 0.09, tatter: 0.18, bone: shoulders, seed: 1 });
+  fur(s, body, { from: 0.5, to: TAU - 0.5, folds: 11, rows: 6, top: 1.0, hem: 0.84, off: 0.15, flare: 0.08, tatter: 0.09, bone: shoulders, seed: 6 });
+  s.use(GILT);
+  for (const side of [-1, 1]) s.add('rod', '#ffce5c', body(side * 0.62, 0.84, 0.2), [0.05, 0.026, 0.05], B.chest, [PI / 2 - 0.2, side * 0.62, 0]);
+  s.tube([-0.62, -0.31, 0, 0.31, 0.62].map((angle, n) => [...body(angle, [0.84, 0.77, 0.74, 0.77, 0.84][n], [0.2, 0.11, 0.07, 0.11, 0.2][n]), 0.016]), '#ffce5c', B.chest, { sides: 6 });
+
+  blankHead(s, { tone: PALLOR, hairTone: '#15100f', thick: true });
+  s.use(STRANDS);
+  HAIR.Long(s, '#151011', {});
+  beard(s, '#151011', 0.05, 0.34);
+  moustache(s, '#151011');
+
+  // The crown: a purple cap inside a tall wall of blades.
+  s.use(CLOTH);
+  cap(s, PURPLE, () => 0.8, 0.066, { columns: 28, rows: 8 });
+  s.use(GILT);
+  const points = 11;
+  const columns = points * (close ? 2 : 4);
+  const spike = column => { const i = column % columns; const part = (i / columns * points) % 1; return (1 - 2 * abs(part - 0.5)) ** 1.25 * (0.8 + 0.2 * sin(floor(i / columns * points) * 2.4 + 1)); };
+  s.sheet(columns, 5, (i, j) => {
+    const angle = -PI + (i % columns) / columns * TAU;
+    const [x, y, z] = skull(angle, 0.8 + 0.2 * (1 - cos(angle)) / 2, 0.066);
+    const up = [0, 0.045, 0.06, 0.1, 0.1 + 0.12 * spike(i), 0.1 + 0.27 * spike(i)][j];
+    const out = [1, 1.05, 1, 1.01, 1.04, 1.08][j];
+    return [x * out, y + up, (z - HEAD[2]) * out + HEAD[2]];
+  }, (i, j) => (j === 0 ? '#ffe08a' : j === 1 ? '#b8781c' : '#ffc648'), B.head);
+  for (let n = 0; n < points; n++) {
+    const angle = -PI + (n + 0.5) / points * TAU;
+    const [x, y, z] = skull(angle, 0.8 + 0.2 * (1 - cos(angle)) / 2, 0.066);
+    s.use(POLISH);
+    s.add('pea', n % 2 ? '#1f7f86' : '#c01024', [x * 1.05, y + 0.08, (z - HEAD[2]) * 1.05 + HEAD[2]], [0.024, 0.03, 0.024], B.head);
+  }
+  return s.geometry();
+}
+
+/** The bearskin over his legs. It is modelled where it lies, foot of the couch at x = 0, and hangs over the front edge. */
+function buildBedding(close) {
+  const s = sculpt(close);
+  const [columns, rows] = close ? [22, 12] : [34, 18];
+  s.use(STRANDS);
+  s.sheet(columns, rows, (i, j) => {
+    const [u, v] = [i / columns, j / rows];
+    const across = mix(-0.95, 1.25, u);
+    const over = max(0, across - 0.82);
+    const x = 1.26 * v + (j === rows ? 0.05 * sin(i * 2.3) : 0) - 0.04;
+    const legs = 0.92 * bump(across + 0.02, 0.8) * ramp(-0.25, 0.25, v) * (1 - 0.25 * bump(v - 0.45, 0.2));
+    const ruck = 0.025 * sin(across * 9 + v * 5) + 0.02 * sin(v * 17 + across * 4);
+    const ragged = i === columns ? 0.05 * abs(sin(j * 2.7)) : 0;
+    return [x, 0.78 + (legs + ruck) * ramp(0.97, 0.76, abs(across)) - over * 1.05 + ragged, min(across, 0.82) + 0.09 * sin(min(1, over * 5) * PI / 2)];
+  }, (i, j, vi, vj) => shade(j >= rows - 2 ? '#7d7478' : PELT, 0.6 + 0.55 * abs(sin(vi * 1.9 + vj * 0.8) * sin(vj * 1.3 + vi * 0.4))), 0);
+  return s.geometry();
+}
+function buildPillow(close) {
+  const s = sculpt(close);
+  s.use(CLOTH);
+  const [columns, rows] = close ? [16, 10] : [22, 14];
+  // A long bolster across the head of the couch, tied at both ends.
+  s.sheet(columns, rows, (i, j) => {
+    const [a, v] = [(i % columns) / columns * TAU, j / rows * 2 - 1];
+    const r = max(0.001, 0.17 * (1 - abs(v) ** 6) ** 0.5 * (1 + 0.04 * sin(a * 5)));
+    return [1.02 + sin(a) * r * 1.2, 0.88 + cos(a) * r * 0.85, -v * 0.62];
+  }, (i, j) => (j < 2 || j > rows - 3 ? C.trim : '#7a1f3a'), 0);
+  return s.geometry();
+}
+
+/**
+ * Herod on his couch. The group's origin is the middle of the couch on the floor, with the mattress at 0.75 and his head
+ * towards +x. He either lies, or sits on the front edge facing the camera, and is on the way between the two for an instant.
+ */
+export function createHerod({ close = false } = {}) {
+  const size = 1.62;
+  const tall = 1.86;
+  const group = new THREE.Group();
+  const person = new THREE.Group();
+  // Long in the back and small in the head, which makes a giant of him.
+  person.scale.set(size, tall, size);
+  const { bones, skeleton } = createRig();
+  const body = skin(buildHerod(close), living, skeleton);
+  body.boundingSphere.radius = 1.7;
+  person.add(bones.hips, body);
+  const covers = new THREE.Mesh(buildBedding(close), living);
+  const pillow = new THREE.Mesh(buildPillow(close), living);
+  for (const mesh of [covers, pillow]) mesh.castShadow = mesh.receiveShadow = true;
+  covers.position.x = -1.3;
+  group.add(person, covers, pillow);
+
+  // Lying, his back is on the couch and his left side is towards the camera.
+  const lying = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)));
+  const sitting = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), PI / 4);
+  const hipsLying = new THREE.Vector3(-0.52, 0.98, 0.02);
+  const hipsSitting = new THREE.Vector3(-0.12, 0.92, 0.5);
+  const offset = new THREE.Vector3();
+  const pose = { ...NEUTRAL };
+  let up = 0;
+  let roused = 0;
+  return {
+    group,
+    /** `mood` is 'asleep', 'stir' or 'awake'. */
+    update({ mood }, seconds, clock, still) {
+      const [wantUp, wantRoused] = [Number(mood === 'awake'), Number(mood !== 'asleep')];
+      // Up in a fifth of a second, and down again slowly.
+      const towards = (from, to, rise, fall) => (still ? to : from < to ? min(to, from + seconds / rise) : max(to, from - seconds / fall));
+      up = towards(up, wantUp, 0.2, 1);
+      roused = towards(roused, wantRoused, 0.16, 0.7);
+      const t = still ? 0 : clock;
+      const rise = 1 - (1 - up) ** 2;
+      const stir = ramp(0, 1, roused);
+      const breath = still ? 0 : sin(t * 1.25);
+      // Asleep, his hanging hand jerks now and then.
+      const twitch = still ? 0 : ramp(0.965, 1, sin(t * 0.83)) * sin(t * 31) * (1 - stir);
+      const shake = still ? 0 : sin(t * 37) * stir * (1 - rise);
+      const bed = {
+        ...NEUTRAL, lean: mix(0.03, 0.66, stir), nod: mix(0.12, 0.2, stir) + 0.03 * shake, look: mix(0.3, 0.9, stir), tilt: mix(0.1, 0, stir),
+        rx: -0.02, ry: 0.68, rz: 0.27 + 0.015 * breath,
+        lx: mix(0.55, 0.46, stir), ly: mix(0.76, 1.12, stir) + 0.03 * twitch, lz: mix(-0.12, 0.3, stir) + 0.05 * twitch + 0.012 * shake,
+        legL: 0, legR: 0, shinL: 0, shinR: 0,
+      };
+      const heave = still ? 0 : sin(t * 4.2);
+      const seat = {
+        ...NEUTRAL, lean: 0.12 + 0.015 * heave, nod: -0.02, look: 0, rx: -0.47, ry: 0.5, rz: 0.14, lx: 0.47, ly: 0.5, lz: 0.14,
+        legL: -PI / 2 + 0.05, legR: -PI / 2 + 0.05, shinL: PI / 2 - 0.05, shinR: PI / 2 - 0.05,
+      };
+      for (const key of KEYS) pose[key] = mix(bed[key], seat[key], rise);
+      applyPose(bones, pose);
+      // He sinks into the mattress.
+      const flat = mix(0.76, 1, rise);
+      bones.hips.scale.set(1, 1, flat);
+      bones.head.scale.set(0.86, 0.8, 0.86 / flat);
+      const swell = 1 + mix(0.05 * breath, 0.02 * heave, rise);
+      bones.chest.scale.set(1, 1, swell);
+      // In bed his robe lies flat along his legs. Sitting, it has to reach the floor from a high couch.
+      const slim = mix(0.5, 1, rise);
+      for (const side of ['L', 'R']) {
+        bones[`leg${side}`].scale.set(slim, mix(0.74, 1.25, rise), slim);
+        bones[`shin${side}`].scale.set(1, mix(0.7, 1.5, rise), 1);
+      }
+      person.quaternion.slerpQuaternions(lying, sitting, rise);
+      person.position.lerpVectors(hipsLying, hipsSitting, rise).sub(offset.set(0, REST.hips[1] * tall, 0).applyQuaternion(person.quaternion));
+      // The covers are flung to the foot of the couch as he rises.
+      covers.scale.set(mix(1, 0.42, rise), 1 + 0.015 * breath * (1 - rise), 1);
+    },
+    /** The material and grain are shared. */
+    dispose() { for (const mesh of [body, covers, pillow]) mesh.geometry.dispose(); skeleton.dispose(); },
   };
 }
