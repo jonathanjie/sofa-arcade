@@ -6,9 +6,10 @@ import { createPalace } from './palace.mjs';
 import { createFurniture } from './furniture.mjs';
 import { createCaptain, createClerk, createHerod, createItem } from './people.mjs';
 import { mapOf } from './town-map.mjs';
+import { VIEW, phoneTall } from './view.mjs';
 import { STUDY_HEIGHT, sameFloor } from './world.mjs';
 
-const VIEW = new THREE.Vector3(1, 0.86, 1).normalize();
+const TOWARDS_CAMERA = new THREE.Vector3(...VIEW);
 const turnTowards = (from, to, amount) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount;
 
 function glowTexture(document) {
@@ -198,7 +199,6 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
   }
 
   function frameCamera(focus, zoom) {
-    // World units across the picture. A phone held sideways shows about eighteen.
     const aspect = width / height;
     if (lineup) {
       camera.aspect = aspect;
@@ -209,12 +209,12 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       return;
     }
     // The TV steps back as the study opens above the hall.
-    const tall = follow ? Math.max(9.5 / aspect, 8.2) : Math.max(20.4, 30.6 / aspect) + reveal * 2.4;
+    const tall = follow ? phoneTall(aspect) : Math.max(20.4, 30.6 / aspect) + reveal * 2.4;
     camera.top = tall / 2;
     camera.bottom = -tall / 2;
     camera.right = tall * aspect / 2;
     camera.left = -camera.right;
-    camera.position.copy(focus).addScaledVector(VIEW, 50);
+    camera.position.copy(focus).addScaledVector(TOWARDS_CAMERA, 50);
     camera.lookAt(focus);
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
@@ -230,8 +230,8 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       renderer.setPixelRatio(steps ? Math.max(0.6, ratio * (steps < 3 ? 0.7 : 0.5)) : ratio);
       renderer.setSize(width, height, false);
     },
-    /** `view` is the merged picture for this frame: part, clerks, items, places, captain, locks, open, lit. */
-    draw(view, elapsed, { self, prompt, zoom = 1 } = {}) {
+    /** `view` is the merged picture for this frame: part, clerks, items, places, captain, locks, open, lit. A phone looks at its own clerk unless it gets a `focus`. */
+    draw(view, elapsed, { self, prompt, zoom = 1, focus } = {}) {
       // A first frame can be stamped before the palace finished building. Time never runs backwards here.
       const seconds = Math.max(0, elapsed);
       clock += seconds;
@@ -268,7 +268,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         const y = map.heightAt(self.x, self.z);
         lantern.position.set(self.x + 0.4, y + 2.1, self.z + 0.4);
         const [x, z] = map.lookAt(self.x, self.z);
-        point.set(x, y + 0.6, z);
+        if (focus) point.set(...focus); else point.set(x, y + 0.6, z);
         centre.lerp(point, centre.distanceTo(point) > 6 ? 1 : smooth(9, seconds));
       }
       zoomed += (zoom - zoomed) * (still ? 1 : smooth(5, seconds));

@@ -45,6 +45,8 @@
 .nc-news { top: 2.4vh; max-width: 42vw; padding: .3em .9em .4em; background: var(--cream); color: #14131c; font-size: clamp(18px, 1.7vw, 36px); border-radius: 6px; }
 .nc-news:is([data-kind=noise], [data-kind=caught]) { background: var(--red); color: #fff; }
 .nc-news:is([data-kind=lock], [data-kind=open], [data-kind=out]) { background: var(--gold); }
+/* The part's name stands below the palace, where it hides nobody. */
+.party .nc-title { position: absolute; left: 50%; bottom: var(--nc-bottom, 3vh); translate: -50%; margin: 0; padding: .3em 1em .4em; border-radius: 6px; background: #0b1628e0; color: var(--gold); font-family: var(--nc-carved); font-size: clamp(30px, 3.4vw, 72px); line-height: 1.15; white-space: nowrap; }
 .nc-comic { position: absolute; inset: 0; background: var(--night); }
 .nc-comic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .nc-comic > div { position: absolute; inset: auto 0 0; padding: 12vh var(--nc-side, 3vw) max(4vh, var(--nc-bottom, 3vh)); background: linear-gradient(#0b162800, #0b1628f2 55%); }
@@ -183,11 +185,12 @@
 .nc-phone::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, #05080f00 45%, #05080fc8 100%); }
 .nc-phone > :is(header, footer, .nc-tags) { z-index: 1; }
 .nc-edge { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 20px var(--red); opacity: var(--seen, 0); }
-.nc-phone header { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: calc(10px + var(--top)) calc(16px + var(--right)) 0 calc(16px + var(--left)); }
-.nc-phone header ul { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.nc-phone header { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 12px; padding: calc(10px + var(--top)) calc(16px + var(--right)) 0 calc(16px + var(--left)); }
+.nc-phone header ul { display: flex; gap: 6px; margin: 0; padding: 9px 0 0; list-style: none; }
 .nc-phone header li { padding: 6px; border-radius: 50%; background: #05080fc8; color: #8f7a5a; box-shadow: inset 0 0 0 1.5px #6b5233; font-size: 15px; }
 .nc-phone header li[data-done] { background: var(--gold); color: #14131c; }
 .party .nc-phone .nc-goal-line { padding: 5px 14px 7px; border-radius: 8px; background: #0b1628c4; text-align: center; font-size: 18px; line-height: 1.15; }
+.party .nc-phone .nc-goal-line[data-title] { color: var(--gold); font-family: var(--nc-carved); }
 .nc-phone header > div { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .nc-phone header button { white-space: nowrap; }
 .nc-phone header strong { font-size: 21px; font-variant-numeric: lining-nums tabular-nums; }
@@ -205,10 +208,8 @@
 .party .nc-phone .nc-act-button:disabled { background: linear-gradient(#3a312d, #1f1918); color: #d9c6a0; text-shadow: 0 -1px #000; box-shadow: inset 0 0 0 1px #5a4636; opacity: 1; }
 .party .nc-phone .nc-act-button[data-label=""] { visibility: hidden; }
 .nc-act-button [data-icon] { font-size: 30px; }
-/* Leads to the next job when its gold ring is out of the picture. */
+/* Leads to the next job when its gold ring cannot be seen. */
 .nc-aim { position: absolute; left: 0; top: 0; z-index: 3; color: var(--gold); font-size: 30px; pointer-events: none; filter: drop-shadow(0 0 3px #05080f) drop-shadow(0 0 8px #05080f); }
-.party .nc-title { position: absolute; left: 50%; top: 30%; z-index: 4; translate: -50%; margin: 0; padding: .3em 1em .4em; border-radius: 6px; background: #0b1628e0; color: var(--gold); font-family: var(--nc-carved); font-size: 28px; line-height: 1.15; text-align: center; white-space: nowrap; pointer-events: none; }
-.party .nc-tv .nc-title { font-size: clamp(34px, 4vw, 84px); }
 /* An activity fills the phone. Its contents belong to activities.css. */
 .nc-panel { position: absolute; inset: 0; z-index: 5; background: #14233b; }
 .party .nc-panel > button { position: absolute; z-index: 2; right: calc(14px + var(--right)); top: calc(10px + var(--top)); }
@@ -217,9 +218,9 @@
 /* The scales and the shelf fill the bottom left, so their hint sits beside Step away. */
 .party .nc-phone > .nc-hint:is([data-at=scales], [data-at=stones], [data-at=archive]) { left: auto; bottom: auto; right: calc(134px + var(--right)); top: calc(11px + var(--top)); }
 .party .nc-phone > .nc-scrap:is([data-at=scales], [data-at=stones], [data-at=archive]) { left: auto; bottom: auto; right: calc(14px + var(--right)); top: calc(66px + var(--top)); }
-/* On foot the hint waits under the keyholes, clear of both thumbs, and opens between them, below the clerk. */
+/* On foot the hint waits under the keyholes, clear of both thumbs, and opens over the header, above the clerk. */
 .party .nc-phone > .nc-hint[data-at=walk] { z-index: 4; bottom: auto; top: calc(58px + var(--top)); left: calc(20px + var(--left)); }
-.party .nc-phone > .nc-scrap[data-at=walk] { z-index: 4; bottom: calc(8px + var(--bottom)); left: 50%; translate: -50%; width: max-content; max-width: min(46cqw, 100cqw - 330px); font-size: 17px; }
+.party .nc-phone > .nc-scrap[data-at=walk] { z-index: 4; bottom: auto; top: calc(6px + var(--top)); left: calc(74px + var(--left)); right: calc(12px + var(--right)); max-width: none; padding-block: 9px 11px; font-size: 17px; }
 .party .nc-scrap { position: absolute; z-index: 6; left: calc(68px + var(--left)); bottom: calc(12px + var(--bottom)); max-width: 46cqw; margin: 0; padding: 12px 18px 14px; background: linear-gradient(100deg, #e8cf98, #cfa968); color: #2c140a; font-size: 19px; line-height: 1.2; clip-path: polygon(0 6%, 9% 0, 32% 4%, 61% 0, 88% 5%, 100% 1%, 99% 46%, 100% 95%, 74% 100%, 41% 96%, 12% 100%, 1% 94%); }
 .nc-note-sheet { padding: calc(20px + var(--top)) calc(24px + var(--right)) 20px calc(24px + var(--left)); overflow: auto; touch-action: pan-y; }
 .party .nc-note-sheet h2 { font-size: 26px; margin-bottom: 12px; }
@@ -231,6 +232,13 @@
 @container (max-height: 340px) {
   .nc-stick { width: 128px; height: 128px; }
   .party .nc-phone .nc-act-button { height: 104px; }
+}
+/* An upright phone inside a browser is short on width, so the goal gets a line to itself. */
+@container (max-width: 520px) {
+  .nc-phone header { grid-template-columns: auto 1fr; gap: 4px 12px; }
+  .party .nc-phone .nc-goal-line { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+  .party .nc-phone > .nc-hint[data-at=walk] { top: calc(104px + var(--top)); }
+  .party .nc-phone > .nc-scrap[data-at=walk] { left: calc(12px + var(--left)); }
 }
 @media (prefers-reduced-motion: reduce) { .nc-clerk i[data-badge=help] { animation: none; } }
 .nc-tv[data-still] .nc-clerk i { animation: none; }

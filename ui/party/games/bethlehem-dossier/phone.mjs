@@ -1,15 +1,18 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { CARRYING, PARTS, PHASES, clockText } from './copy.mjs';
+import { CARRYING, PARTS, clockText, goalLine } from './copy.mjs';
 import { icon } from './icons.mjs';
 import { createStage } from './stage.mjs';
 import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
 import { mapOf } from './town-map.mjs';
+import { arrowTo, frameAll } from './view.mjs';
 import { SEATED, moveClerk, sameFloor } from './world.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
+/** Space for the badge over someone's head, in pixels. */
+const TAG = 36;
 const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const round3 = value => Math.round(value * 1000) / 1000;
 
@@ -65,7 +68,6 @@ export function mountPhone(root, { input }) {
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
     <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button></section>
     <button type="button" class="nc-hint" aria-label="Hint" aria-expanded="false" hidden>?</button><p class="nc-scrap" role="status" hidden></p>
-    <p class="nc-title" role="status" hidden></p>
     <section class="nc-panel nc-note-sheet" data-clues hidden><h2>One scroll holds a key</h2><button type="button" data-close>Close</button><div class="nc-clues"></div></section>
     <section class="nc-cover"><div data-icon></div><h2></h2><p></p><button type="button" class="nc-go" data-next>Next page</button></section>
   </div>`;
@@ -93,6 +95,9 @@ export function mountPhone(root, { input }) {
   let me = null;
   let part;
   let size = { width: 1, height: 1 };
+  // What covers the picture: the foot of the header, and the boxes of the stick and the buttons.
+  let headerFoot = 0;
+  let blocks = [[0, 0, 0, 0]];
   let hintAt;
   let activity;
   let activityKey;
@@ -153,6 +158,17 @@ export function mountPhone(root, { input }) {
     text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : reading ? '' : done ? 'Look at the TV' : 'Cheer the others through the door!');
   }
 
+  /** Read once a packet, because asking makes the browser lay out the page. Offsets ignore the turn of an upright page. */
+  function measure() {
+    if (!phone.clientWidth) return;
+    const boxOf = ({ offsetParent, offsetLeft, offsetTop, offsetWidth, offsetHeight }) => {
+      const [x, y] = offsetParent === phone ? [offsetLeft, offsetTop] : [offsetLeft + offsetParent.offsetLeft, offsetTop + offsetParent.offsetTop];
+      return [x, y, x + offsetWidth, y + offsetHeight];
+    };
+    headerFoot = boxOf(find('header'))[3];
+    blocks = [find('.nc-stick'), ...(state.prompt ? [actButton] : []), hint, scrap].filter(node => !node.hidden).map(boxOf);
+  }
+
   function closeActivity() {
     activity?.dispose?.();
     activity = activityKey = undefined;
@@ -173,9 +189,9 @@ export function mountPhone(root, { input }) {
     }
     text(find('[data-left]'), state.open ? 'Run!' : clockText(state.left));
     text(find('[data-notes] b'), String(clues.filter(Boolean).length));
-    text(find('.nc-goal-line'), paused ? 'Waiting for the TV and the other clerks…' : you.stun ? `Caught! Frozen for ${Math.ceil(you.stun / 1000)}…` : act?.kind === 'desk' ? 'Looking busy. Push the stick to get up.' : CARRYING[you.i] ?? PHASES[state.phase]);
-    text(find('.nc-title'), PARTS[state.part].title);
-    find('.nc-title').hidden = !state.title || state.stage !== 'play';
+    const titled = state.title && state.stage === 'play';
+    find('.nc-goal-line').toggleAttribute('data-title', Boolean(titled));
+    text(find('.nc-goal-line'), titled ? PARTS[state.part].title : paused ? 'Waiting for the TV and the other clerks…' : you.stun ? `Caught! Frozen for ${Math.ceil(you.stun / 1000)}…` : act?.kind === 'desk' ? 'Looking busy. Push the stick to get up.' : CARRYING[you.i] ?? goalLine(state));
     // Someone frozen can do nothing about the captain, and wants to see how long is left.
     find('.nc-alarm').hidden = !boots || Boolean(you.stun) || state.stage !== 'play';
     phone.style.setProperty('--seen', Math.min(1, you.seen));
@@ -197,6 +213,7 @@ export function mountPhone(root, { input }) {
     hint.hidden = !line;
     if (!line) showScrap(false);
     text(scrap, line ?? '');
+    measure();
     if (!open) { panel.hidden = true; closeActivity(); return; }
     if (activityKey !== act.kind) {
       closeActivity();
@@ -212,18 +229,13 @@ export function mountPhone(root, { input }) {
     activity.update(act, state);
   }
 
-  /** A gold arrow at the edge of the picture leads to the next job, until its gold ring comes into view. */
+  /** A gold arrow leads to the next job until its gold ring can be seen. */
   function pointTheWay(self, map) {
     const { aim } = state;
     const spot = Array.isArray(aim) ? { x: aim[0], z: aim[1] } : map.stations.find(({ id }) => id === aim);
-    const to = spot && stage.project(spot.x, spot.z, 0.3);
-    const [left, top, right, bottom] = [30, 74, size.width - 30, size.height - 30];
-    arrow.hidden = !to || (to.x > left && to.x < right && to.y > top && to.y < bottom);
-    if (arrow.hidden) return;
-    const from = stage.project(self.x, self.z, 0.9);
-    const [dx, dy] = [to.x - from.x, to.y - from.y];
-    const reach = Math.min(1, dx ? ((dx > 0 ? right : left) - from.x) / dx : 1, dy ? ((dy > 0 ? bottom : top) - from.y) / dy : 1);
-    arrow.style.transform = `translate(${from.x + dx * reach}px, ${from.y + dy * reach}px) translate(-50%, -50%) rotate(${Math.atan2(dy, dx)}rad)`;
+    const at = spot && arrowTo(stage.project(self.x, self.z, 0.9), stage.project(spot.x, spot.z, 0.3), [30, headerFoot + 20, size.width - 30, size.height - 30], blocks);
+    arrow.hidden = !at;
+    if (at) arrow.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) rotate(${at.angle}rad)`;
   }
 
   function drawFrame(now) {
@@ -248,7 +260,9 @@ export function mountPhone(root, { input }) {
     me.z += (you.z - me.z) * pull;
     if (!panel.hidden) return; // Save the battery behind a full-screen activity.
     const self = { ...you, x: me.x, z: me.z, d: me.d, w: Number(Boolean(walking)), exact: true };
-    stage.draw({ ...state, clerks: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, zoom: you.stun ? 0.55 : 1 }); // Someone frozen sees further, and can warn the others.
+    // Someone frozen sees further, with the captain always in the picture, and can warn the others.
+    const wide = you.stun ? frameAll([self, state.captain ?? self], map, size, [blocks[0][2] + 10, headerFoot + TAG, size.width - 10, size.height - 10]) : {};
+    stage.draw({ ...state, clerks: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, ...wide });
     pointTheWay(self, map);
     tags.begin();
     for (const clerk of [self, ...state.others]) {
@@ -258,6 +272,10 @@ export function mountPhone(root, { input }) {
         node.innerHTML = `<i data-badge="${clerk.b}">${icon(clerk.b)}</i>`;
       });
     }
+    if (you.stun && state.captain) tags.place('captain', stage.project(state.captain.x, state.captain.z, 2.1), 'boots', 'nc-clerk', node => {
+      node.style.setProperty('--look', 'var(--red)');
+      node.innerHTML = `<i>${icon('boots')}</i>`;
+    });
     tags.end();
   }
   frame = view.requestAnimationFrame(drawFrame);
