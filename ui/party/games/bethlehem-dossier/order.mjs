@@ -29,7 +29,8 @@ const SEEN = {
   goat: `<path d="M57 63 58 50 54 44 60 42C66 45 74 42 82 44L86 41 85 49 83 63M63 63V54M78 63V54" fill="none" stroke="#1d1a20" stroke-width="3.600" stroke-linejoin="round"/><path d="M57 42C66 45 75 41 84 44L83 55C75 57 66 57 59 55Z" fill="#efe9dc" stroke="#1d1a20" stroke-width="1.800"/><path d="M46 38C48 32 55 31 59 35L61 44 55 47 47 43Z" fill="#efe9dc" stroke="#1d1a20" stroke-width="1.800"/><path d="M55 33C56 25 62 23 67 25M51 33C50 27 54 21 60 20" fill="none" stroke="#1d1a20" stroke-width="2.600" stroke-linecap="round"/><circle cx="52" cy="38" r="1.500" fill="#1d1a20"/><path d="M49 45 48 51 52 46Z" fill="#1d1a20"/>`,
 };
 /** A picture of it, with a tick or a cross. */
-export const clueArt = ([, value, is]) => html`<svg class="no-clue" viewBox="0 0 92 68" role="img" aria-label="${factText(['', value, is])}"><g stroke-linecap="round">${HOUSE}${SEEN[value]}</g>
+export const factCards = marks => marks.map(mark => `<p>${clueArt(mark)}<span>${factText(mark)}</span></p>`).join('');
+const clueArt = ([, value, is]) => html`<svg class="no-clue" viewBox="0 0 92 68" role="img" aria-label="${factText(['', value, is])}"><g stroke-linecap="round">${HOUSE}${SEEN[value]}</g>
   <circle cx="80" cy="13" r="11" fill="${is ? '#2f6b3a' : RED}" stroke="#fff3d6" stroke-width="2"/><path d="${is ? 'M74.500 13.500 78.500 17.500 86 9' : 'M75.500 8.500 84.500 17.500M84.500 8.500 75.500 17.500'}" fill="none" stroke="#fff3d6" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** The sheet behind the Order button: the three facts, and later what the shepherds saw. */
@@ -41,7 +42,7 @@ export function paintOrder(node, { order, marks = [] }) {
   const [street, sign, ...counts] = order;
   node.innerHTML = html`<p><i>${signArt('star')}</i><span>${STREETS[street].name}</span></p><p><i>${signArt(sign)}</i><span>The sign of the ${sign}</span></p>
     <p class="no-counts">${counts.map((count, n) => `<span role="img" aria-label="${count} ${SOLDIERS[n]}"><canvas width="150" height="150"></canvas><b>${count}</b></span>`).join('')}</p>
-    ${marks.map(mark => `<p>${clueArt(mark)}<span>${factText(mark)}</span></p>`).join('')}`;
+    ${factCards(marks)}`;
   node.querySelectorAll('canvas').forEach((coin, n) => strikeCoin(coin.getContext('2d'), n));
 }
 

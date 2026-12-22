@@ -66,6 +66,12 @@
 .party .nc-i-dial button.nc-palms { left: var(--x); right: var(--r); bottom: var(--b); max-height: 37cqh; width: calc(100cqw - var(--x) - var(--r)); aspect-ratio: auto; height: 37cqh; }
 /* The smallest phones: keep the glass clear of the way out. */
 @container (max-width: 620px) { .nc-i-dial { --glass: 31cqh; } .nc-crystal { top: calc(var(--t) + 5cqh); } .nc-sketch { left: calc(var(--x) + var(--glass) + 18px); } }
+@container (max-width: 520px) {
+  .nc-i-dial { --glass: 25cqh; --dial: 78cqh; --x: calc(var(--l) + var(--dial) + 12px); }
+  .nc-i-dial .nc-dial { top: 11cqh; height: var(--dial); }
+  .nc-crystal { top: calc(62px + var(--top, 0px)); }
+  .nc-sketch { left: calc(var(--x) + var(--glass) + 10px); }
+}
 
 /* The window */
 .nc-sky { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }

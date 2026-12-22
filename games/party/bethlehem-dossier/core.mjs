@@ -164,7 +164,9 @@ export function prompt(state, player, part) {
     const { id } = station;
     const special = part.label?.(state, player, station);
     if (special) return { ...special, id };
-    if (!roomAt(state, station)) return { label: station.kind === 'desk' ? 'This desk is full' : `${usersOf(state, id)[0].name} is here`, id, busy: true };
+    // Nobody ever sits with a shepherd, so nobody can be in the way there.
+    const [user] = usersOf(state, id);
+    if (user && !roomAt(state, station)) return { label: station.kind === 'desk' ? 'This desk is full' : `${user.name} is here`, id, busy: true };
     return { label: station.label, id };
   }
   return player.item && !player.at && !player.stunMs ? { label: kindOf(player.item) === 'thread' ? 'Let go of the thread' : 'Put it down', id: null } : null;

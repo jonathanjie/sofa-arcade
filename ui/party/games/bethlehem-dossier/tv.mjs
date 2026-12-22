@@ -3,7 +3,7 @@ import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, WON, alarmLine, clo
 import { icon, paintMarks, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
-import { mountTvOrder, orderView, paintOrder } from './order.mjs';
+import { factCards, mountTvOrder, orderView, paintOrder } from './order.mjs';
 import { createStage } from './stage.mjs';
 import { createTags } from './tags.mjs';
 import { mountTvHeave, mountTvPress } from './together.mjs';
@@ -43,7 +43,8 @@ export function mountTv(canvas, { sound }) {
     <section class="nc-goal"><h2></h2><p></p><ul></ul><div class="nc-signs" role="img" hidden></div></section>
     <section class="nc-dawn"><div>${icon('moon')}<div class="nc-track"><i></i></div>${icon('sun')}</div><strong></strong></section>
     <section class="nc-found"><h3>One scroll holds a key</h3><ol></ol></section>
-    <section class="nc-found nc-orders" aria-label="Herod’s order" hidden></section>
+    <section class="nc-found nc-orders no-facts" aria-label="Herod’s order" hidden></section>
+    <section class="nc-found nc-facts no-facts" aria-label="What the shepherds saw" hidden></section>
     <div class="nc-overlay"></div>
     <p class="nc-boots" role="status" hidden>${icon('boots')}<span></span></p>
     <p class="nc-news" role="status" hidden></p>
@@ -121,9 +122,11 @@ export function mountTv(canvas, { sound }) {
     }
     find('.nc-found').hidden = !clues.length || next.phase !== 'keys' || next.jobs.scroll;
     // In Bethlehem the room reads the order together, with what each shepherd adds.
-    const facts = find('.nc-orders');
-    facts.hidden = next.part !== 3 || next.stage !== 'play' || Boolean(next.open);
-    if (!facts.hidden) paintOrder(facts, next);
+    const [orders, facts] = [find('.nc-orders'), find('.nc-facts')];
+    orders.hidden = next.part !== 3 || next.phase !== 'find';
+    if (!orders.hidden) paintOrder(orders, { order: next.order, marks: [] });
+    facts.hidden = orders.hidden || !next.marks.length;
+    if (!facts.hidden && facts.dataset.key !== next.marks.join()) { facts.dataset.key = next.marks.join(); facts.innerHTML = factCards(next.marks); }
     const alarm = find('.nc-boots');
     alarm.hidden = next.stage !== 'play' || !(next.boots || next.captain);
     alarm.toggleAttribute('data-near', Boolean(next.boots));

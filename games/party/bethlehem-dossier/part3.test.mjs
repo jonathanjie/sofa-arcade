@@ -242,7 +242,9 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
   assert.deepEqual(phone(put(s, 1, 1.2)).prompt, { label: 'He has lost his lambs', busy: true, id: 'foldW' });
   assert.equal(act(s, 'foldW').players[0].at, null);
   assert.deepEqual(phone(s).marks, []);
-  s = act(carry(s, 'lamb0'), 'foldE');
+  s = put(carry(s, 'lamb0'), 1, 1.2);
+  assert.deepEqual(phone(s).prompt, { label: 'Hand over the lamb', id: 'foldW' });
+  s = act(s, 'foldE');
   assert.deepEqual([phone(s).lambs, s.players[0].item, s.players[0].at, s.players[0].lambs, phone(s).marks], [[0, 2, 1, 2], null, null, 1, []]);
   s = act(carry(s, 'lamb1'), 'foldE');
   assert.deepEqual([phone(s).marks, s.news], [[facts[1]], { n: s.news.n, kind: 'clue', text: factText(facts[1]) }]);

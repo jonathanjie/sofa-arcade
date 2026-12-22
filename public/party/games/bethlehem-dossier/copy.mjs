@@ -36,7 +36,7 @@ export const CARRYING = {
   scroll: 'A finished report. Herod’s press is waiting',
   letter: 'A sealed letter, blank by daylight', bag: 'One bag of nine. Where are the rest?', key: 'An iron key. It belongs in Herod’s press',
   study: 'The key to Herod’s study', great: 'A great key for the great door', box: 'No lock. No hinge. Light shows it and weight opens it',
-  shard: 'A piece of a broken mould. The kiln wants it back', stone: 'A weighing stone. The scales miss it', thread: 'A thread. Every tile wants one',
+  shard: 'A piece of a broken mould. The kiln wants it back', stone: 'A weighing stone. The scales miss it', thread: 'Walk the thread to its other end. Every tile wants one',
   lamb: 'A lost lamb. Walk softly', lantern: 'They follow this light. Don’t go too far ahead',
 };
 /** Where nobody needs a panel. A stick pushed any way gets them up again. */
