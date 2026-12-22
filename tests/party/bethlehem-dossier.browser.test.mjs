@@ -23,6 +23,17 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   const tv = await page({ viewport: { width: 640, height: 360 } }, 'TV');
   await tv.goto(`${fixture.origin}/?party=host&game=bethlehem-dossier`);
   await tv.locator('.party-lobby-scene canvas').waitFor();
+  // The settings open over the lobby, so every box in them takes a click.
+  await tv.locator('.party-settings summary').click();
+  for (const label of ['Music', 'Sound effects', 'Reduce motion']) {
+    const box = tv.getByRole('checkbox', { name: label });
+    const before = await box.isChecked();
+    for (const on of [!before, before]) {
+      await box.click({ timeout: 4_000 });
+      assert.equal(await box.isChecked(), on, label);
+    }
+  }
+  await tv.locator('.party-settings summary').click();
   const code = await tv.locator('[data-party-code]').textContent();
   const phones = [];
   for (const [name, width, height] of [['Jon', 568, 320], ['Lydia', 320, 568]]) {
