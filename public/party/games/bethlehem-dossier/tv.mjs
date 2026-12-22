@@ -19,7 +19,7 @@ export function mountTv(canvas, { sound }) {
   const document = canvas.ownerDocument;
   const root = document.createElement('div');
   root.className = 'nc-tv';
-  root.innerHTML = `${['dossier', 'instruments', 'together'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
+  root.innerHTML = `${['dossier', 'instruments', 'together', 'order'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
     <div class="nc-tags"></div>
     <section class="nc-goal"><h2></h2><p></p><ul></ul><div class="nc-signs" role="img" hidden></div></section>
     <section class="nc-dawn"><div>${icon('moon')}<div class="nc-track"><i></i></div>${icon('sun')}</div><strong></strong></section>

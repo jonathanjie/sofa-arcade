@@ -54,7 +54,7 @@ function mountThumbstick(pad, onChange) {
 export function mountPhone(root, { input }) {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  root.innerHTML = `<link rel="stylesheet" href="${new URL('./dossier.css', import.meta.url).href}">${['activities', 'instruments', 'together'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
+  root.innerHTML = `<link rel="stylesheet" href="${new URL('./dossier.css', import.meta.url).href}">${['activities', 'instruments', 'together', 'escape', 'village', 'order'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
   <div class="nc-phone" data-stage="intro">
     <canvas class="nc-canvas" aria-label="The palace around your clerk"></canvas>
     <div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div>

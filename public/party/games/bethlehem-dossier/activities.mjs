@@ -7,6 +7,9 @@ import { balanceScene, lampScene, openBench, rectOf, shelfScene } from './bench.
 import { icon, markPath, sign } from './icons.mjs';
 import { INSTRUMENTS } from './instruments.mjs';
 import { TOGETHER } from './together.mjs';
+import { ESCAPE } from './escape.mjs';
+import { VILLAGE } from './village.mjs';
+import { ORDER } from './order.mjs';
 import { localPoint } from './turn.mjs';
 
 const RIBBONS = ['red', 'blue', 'gold'];
@@ -528,4 +531,4 @@ const lamp = activity(({ bench, work, send, find, rect, early }) => {
   };
 });
 
-export const ACTIVITIES = { scales, stones, archive, lamp, ...INSTRUMENTS, ...TOGETHER };
+export const ACTIVITIES = { scales, stones, archive, lamp, ...INSTRUMENTS, ...TOGETHER, ...ESCAPE, ...VILLAGE, ...ORDER };
