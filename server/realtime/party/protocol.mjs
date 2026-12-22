@@ -3,7 +3,8 @@ export const ROOM_CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 export const CREDENTIAL = /^[A-Za-z0-9_-]{32,64}$/;
 export const MAX_PLAYERS = 16;
 const INPUT_RATE = 20;
-const INPUT_BURST = 8;
+// Wi-Fi often holds a second of a phone's messages and then delivers them together.
+const INPUT_BURST = 20;
 
 export const PARTY_LIMITS = Object.freeze({
   // One full room, one full set of replacement connections, and six spare slots.
@@ -17,11 +18,13 @@ export const PARTY_LIMITS = Object.freeze({
   pingMs: 5_000,
   pongMs: 10_000,
   sendBufferBytes: 16 * 1024,
+  // A full buffer only means a pause in the Wi-Fi. This much longer means nobody is there.
+  stallMs: 4_000,
   phoneSnapshotBytes: 320,
   phoneSnapshotMs: 200,
   // The total message budget includes invalid frames and administrative commands.
   messagesPerSecond: 30,
-  messageBurst: 12,
+  messageBurst: 90,
   inputsPerSecond: INPUT_RATE,
   inputBurst: INPUT_BURST,
   clocksPerSecond: 1,

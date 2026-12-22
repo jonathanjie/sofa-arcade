@@ -2,12 +2,15 @@ const ROOMS = '/api/party/rooms';
 const ROOM_CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 const RETRY_MIN_MS = 250;
 const RETRY_MAX_MS = 2000;
-/** The host sends many times a second. After this many silent seconds the line is dead, though a browser may not notice for minutes. */
-const SILENT_SECONDS = 6;
 const CLOCK_SAMPLES = 3;
 const CLOCK_GAP_MS = 100;
 const CLOCK_TIMEOUT_MS = 350;
 const CLOCK_REFRESH_MS = 30_000;
+const WATCH_MS = 1000;
+// The host speaks several times a second, so a connection this quiet is dead, even if the phone was never told.
+const QUIET_CHECKS = 4;
+// A first connection may wait on a slow host or a Wi-Fi radio that is still waking up.
+const OPENING_CHECKS = 6;
 
 export function cleanCode(value) {
   const code = value.trim().toUpperCase();
@@ -132,7 +135,9 @@ export function connectParty({ credential, onView, onStatus, onError }) {
   let delay = RETRY_MIN_MS;
   let round = 0;
   let seq = 0;
-  let silent = 0;
+  let quiet = 0;
+  let watch;
+  let complaint;
   const clock = credential.playerId ? createPartyClockSync(send) : null;
 
   function send(command) {
@@ -141,18 +146,58 @@ export function connectParty({ credential, onView, onStatus, onError }) {
     return true;
   }
 
+  /** One bad picture must not cost this page its connection. */
+  function show(view) {
+    try { onView(view); } catch (error) {
+      if (complaint !== String(error)) console.error('The party view could not be shown.', error);
+      complaint = String(error);
+    }
+  }
+
+  /** Checks are counted, not timed, so a page that was busy for a while first hears what has been waiting for it. */
+  function startWatch() {
+    clearInterval(watch);
+    watch = setInterval(() => {
+      if (!socket || timer || document.hidden) { quiet = 0; return; }
+      if (++quiet >= (ready ? QUIET_CHECKS : OPENING_CHECKS)) reopen();
+    }, WATCH_MS);
+  }
+
+  /** Leave a dead socket behind. It may take minutes to close, and nobody listens to it any more. */
+  function reopen() {
+    const dead = socket;
+    socket = undefined;
+    ready = false;
+    clearTimeout(timer);
+    timer = undefined;
+    clock?.stop();
+    dead?.close();
+    onStatus('reconnecting');
+    open();
+  }
+
+  /** The page is back in someone's hand, or the network is back. Don't wait for the next try. */
+  function wake() {
+    if (stopped || document.hidden) return;
+    if (timer) { delay = RETRY_MIN_MS; reopen(); return; }
+    // A live connection says something within a second.
+    quiet = (ready ? QUIET_CHECKS : OPENING_CHECKS) - 1;
+    startWatch();
+  }
+
   function open() {
+    timer = undefined;
     if (stopped) return;
+    quiet = 0;
     const active = new WebSocket(url);
     socket = active;
-    silent = 0;
     active.addEventListener('open', () => {
       if (stopped || socket !== active) return;
       active.send(JSON.stringify({ type: 'auth', protocol: 1, code: credential.code, token: credential.token }));
     });
     active.addEventListener('message', ({ data }) => {
       if (stopped || socket !== active) return;
-      silent = 0;
+      quiet = 0;
       let packet;
       try { packet = JSON.parse(data); } catch { return; }
       if (!packet || typeof packet !== 'object') return;
@@ -162,14 +207,14 @@ export function connectParty({ credential, onView, onStatus, onError }) {
         ready = true;
         seq = 0;
         delay = RETRY_MIN_MS;
-        onView(packet.view);
+        show(packet.view);
         onStatus('connected');
         if (!stopped) clock?.start();
       } else if (ready && packet.type === 'clock-pong') {
         clock?.receive(packet);
       } else if (ready && packet.type === 'snapshot' && Number.isSafeInteger(packet.view?.round) && packet.view.round >= round) {
         round = packet.view.round;
-        onView(packet.view);
+        show(packet.view);
       } else if (ready && packet.type === 'error') {
         onError(packet.message);
       }
@@ -179,48 +224,44 @@ export function connectParty({ credential, onView, onStatus, onError }) {
       ready = false;
       clock?.stop();
       if (code === 4403 || code === 4409) {
-        stopped = true;
+        stop();
         onStatus(code === 4403 ? 'seat-lost' : 'replaced');
         return;
       }
-      retry();
+      onStatus('reconnecting');
+      timer = setTimeout(open, delay);
+      delay = Math.min(delay * 2, RETRY_MAX_MS);
     });
   }
 
-  function retry() {
-    socket = undefined;
-    onStatus('reconnecting');
-    timer = setTimeout(open, delay);
-    delay = Math.min(delay * 2, RETRY_MAX_MS);
-  }
-
-  function hangUp(old) {
-    if (old?.readyState === WebSocket.OPEN) old.close();
-    // Closing CONNECTING produces a browser console error. Close on open instead.
-    else if (old?.readyState === WebSocket.CONNECTING) old.addEventListener('open', () => old.close(), { once: true });
+  function stop() {
+    stopped = true;
+    clock?.stop();
+    clearTimeout(timer);
+    clearInterval(watch);
+    document.removeEventListener('visibilitychange', wake);
+    window.removeEventListener('pageshow', wake);
+    window.removeEventListener('online', wake);
   }
 
   onStatus('connecting');
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('online', wake);
+  startWatch();
   open();
-  // It counts beats rather than time, so a page that froze for a moment still gets to read what is waiting.
-  const watch = setInterval(() => {
-    if (stopped || !socket || ++silent < SILENT_SECONDS) return;
-    const old = socket;
-    ready = false;
-    clock?.stop();
-    retry();
-    hangUp(old);
-  }, 1000);
   return {
     send,
     serverNow: () => clock?.serverNow() ?? null,
     input(input) { return send({ type: 'input', round, seq: seq++, input }); },
     dispose() {
-      stopped = true;
-      clock?.stop();
-      clearTimeout(timer);
-      clearInterval(watch);
-      hangUp(socket);
+      stop();
+      if (socket && socket.readyState === WebSocket.OPEN) socket.close();
+      // Closing CONNECTING produces a browser console error. Close on open instead.
+      else if (socket?.readyState === WebSocket.CONNECTING) {
+        const pending = socket;
+        pending.addEventListener('open', () => pending.close(), { once: true });
+      }
     },
   };
 }

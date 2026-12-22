@@ -53,13 +53,18 @@ export function createPartyRealtime({ validateUpgrade, admitSocket, clock = real
     const phone = connection.seat !== connection.room.host;
     // A game may ask for larger or quicker phone packets, such as for a camera that follows a player.
     const phoneBytes = connection.room.game.phoneSnapshotBytes ?? limits.phoneSnapshotBytes;
-    if (ws.bufferedAmount > limits.sendBufferBytes
-      || (phone && (bytes > phoneBytes || ws.bufferedAmount + bytes + 4 > limits.sendBufferBytes))) {
+    if (phone && bytes > phoneBytes) {
       connection.terminate(1011);
       return;
     }
+    if (ws.bufferedAmount + (phone ? bytes + 4 : 0) > limits.sendBufferBytes) {
+      // Every snapshot is complete, so a slow connection misses some instead of queueing old news.
+      connection.stalledAt ??= clock.now();
+      if (clock.now() - connection.stalledAt >= limits.stallMs) connection.terminate(1011);
+      return;
+    }
+    connection.stalledAt = null;
     ws.send(payload);
-    if (ws.bufferedAmount > limits.sendBufferBytes) connection.terminate(1011);
   }
 
   function snapshot(connection, time, type) {
@@ -127,7 +132,7 @@ export function createPartyRealtime({ validateUpgrade, admitSocket, clock = real
   function open(ws) {
     const time = clock.now();
     const connection = {
-      ws, seat: null, room: null, closing: false, lastPong: time, lastSeq: -1,
+      ws, seat: null, room: null, closing: false, lastPong: time, stalledAt: null, lastSeq: -1,
       nextSnapshot: 0, authDeadline: time + limits.authMs, authTimer: null, closeTimer: null,
       terminate(code) {
         if (connection.closing) return;
@@ -161,10 +166,6 @@ export function createPartyRealtime({ validateUpgrade, admitSocket, clock = real
     if (ping) nextPing = time + limits.pingMs;
     for (const connection of connections) {
       if (!connection.seat || connection.closing) continue;
-      if (connection.ws.bufferedAmount > limits.sendBufferBytes) {
-        connection.terminate(1011);
-        continue;
-      }
       // A sleeping host cannot observe pongs. Probe once more on wake.
       if (hostSlept) connection.lastPong = time;
       if (time - connection.lastPong >= limits.pongMs) {

@@ -318,8 +318,10 @@ function getShared() {
   renderer.toneMappingExposure = 1.15;
   shared = { canvas, renderer, textures: new Map(), surfaces: new Map(), room: reflections(renderer), lost: null };
   canvas.addEventListener('webglcontextlost', () => {
-    const lost = shared?.canvas === canvas ? shared.lost : null;
-    if (shared?.canvas === canvas) shared = null;
+    if (shared?.canvas !== canvas) return; // It was given back on purpose.
+    const { lost } = shared;
+    shared = null;
+    renderer.dispose();
     lost?.();
   });
   return shared;
@@ -653,12 +655,23 @@ export function openBench(body, { lost }) {
     const seconds = clamp((now - last) / 1000, 0.001, 0.05);
     last = now;
     clock += seconds;
+    let moving;
+    try { moving = render(seconds); } catch (error) {
+      console.error('A close-up could not be drawn.', error);
+      const { lost: tell } = gear;
+      if (shared === gear) freeShared();
+      tell?.();
+      return;
+    }
+    if (moving) frame = view.requestAnimationFrame(tick);
+    else if (!still) timer = view.setTimeout(() => { timer = 0; last = performance.now() - FLICKER_MS; frame ||= view.requestAnimationFrame(tick); }, FLICKER_MS);
+  }
+  function render(seconds) {
     const moving = show.draw?.(seconds, clock);
     if (lamp && !still) lamp.intensity = power * (1 + Math.sin(clock * 7.1) * 0.035 + Math.sin(clock * 12.7 + 1) * 0.03 + Math.sin(clock * 3.3) * 0.03);
     renderer.shadowMap.needsUpdate = renderer.shadowMap.needsUpdate || Boolean(moving);
     renderer.render(scene, camera);
-    if (moving) frame = view.requestAnimationFrame(tick);
-    else if (!still) timer = view.setTimeout(() => { timer = 0; last = performance.now() - FLICKER_MS; frame ||= view.requestAnimationFrame(tick); }, FLICKER_MS);
+    return moving;
   }
   function wake() {
     if (closed) return;

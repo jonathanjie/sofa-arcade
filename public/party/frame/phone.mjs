@@ -8,6 +8,12 @@ const STATUS = {
   replaced: 'Your controller is open in another tab.',
 };
 
+/** A dropped connection is usually back sooner than this, so the screen stays as it was. */
+const BLIP_MS = 1500;
+/** After this many failed updates in a row, about two seconds' worth, the controls are built again. */
+const REBUILD_AFTER = 40;
+const PORTRAIT_RETRY_MS = 3000;
+
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -320,6 +326,31 @@ export function mountPartyPhone(root, { credential, actions }) {
   let previous;
   let renderer;
   let autoReady = credential.autoReady ? 'pending' : null;
+  let blip;
+  let failures = 0;
+  let complaint;
+  /** When to draw the player's own character next, or null once it is there. */
+  let portraitAt = null;
+
+  function report(error) {
+    if (complaint !== String(error)) console.error('The controls could not be drawn.', error);
+    complaint = String(error);
+  }
+  function mountControls(gameId) {
+    const old = renderer;
+    renderer = null;
+    failures = 0;
+    try { old?.dispose(); } catch (error) { report(error); }
+    try { renderer = partyGameView(gameId).mountPhone(controls, { input: actions.input, serverNow: actions.serverNow }); } catch (error) { report(error); }
+  }
+  /** A game that fails to draw one packet gets the next one, and in the end a fresh start. The rest of the page never notices. */
+  function tell(...update) {
+    try {
+      renderer?.update(...update);
+      if (renderer) { failures = 0; return; }
+    } catch (error) { report(error); }
+    if (++failures >= REBUILD_AFTER && previous) mountControls(previous.gameId);
+  }
 
   function showError(message) {
     setText(errorLabel, message);
@@ -327,17 +358,19 @@ export function mountPartyPhone(root, { credential, actions }) {
   }
 
   function paint() {
+    if (blip && previous) { tell(previous.state, false, { round: previous.round, paused: true }); return; }
     const active = connection === 'connected' && previous?.phase === 'playing' && !previous.waiting;
     wakeLock.setPlaying(active);
     if (connection !== 'connected' || !previous) {
       setText(statusLabel, STATUS[connection] ?? 'Connecting…');
       readyButton.hidden = dressButton.hidden = true;
-      // A short break leaves the game where it was, with a small note over it.
+      // A longer break leaves the game where it was too, with a small note over it.
       const wait = connection === 'reconnecting' && phone.hasAttribute('data-playing');
       lost.hidden = !wait;
       controls.hidden = !wait;
       phone.toggleAttribute('data-playing', wait);
-      renderer?.update(previous?.state, false);
+      if (wait && previous) tell(previous.state, false, { round: previous.round, paused: true });
+      else tell(previous?.state, false);
       return;
     }
     lost.hidden = true;
@@ -354,31 +387,48 @@ export function mountPartyPhone(root, { credential, actions }) {
     readyButton.hidden = !lobby || Boolean(autoReady);
     dressButton.hidden = !lobby || !partyGameView(view.gameId)?.mountWardrobe;
     if (wardrobe && (dressButton.hidden || wardrobe.gameId !== view.gameId)) closeWardrobe();
-    wardrobe?.view.update(view.self);
+    try { wardrobe?.view.update(view.self); } catch (error) { report(error); }
     setText(readyButton, view.self.ready ? 'Not ready' : 'Ready');
     controls.hidden = !practice && (view.waiting || (!active && view.phase !== 'countdown'));
     // The countdown and practice use the same screen as play, so the controls never move or hang off the edge.
     phone.toggleAttribute('data-playing', !controls.hidden);
-    renderer?.update(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
+    tell(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
   }
 
   readyButton.addEventListener('click', () => {
     if (previous) actions.send({ type: 'ready', value: !previous.self.ready });
   });
   function closeWardrobe() {
-    wardrobe?.view.dispose();
+    const open = wardrobe;
     wardrobe = null;
+    try { open?.view.dispose(); } catch (error) { report(error); }
   }
-  const dress = choice => actions.send({ type: 'dress', ...choice });
+  /** Clothes the host has not shown yet. A connection that died without a word may have lost them. */
+  let wanted = null;
+  const dress = choice => { wanted = choice; actions.send({ type: 'dress', ...choice }); };
+  function dressAgain() {
+    if (!wanted) return;
+    // Nobody changes clothes in the middle of a round.
+    if (previous?.phase === 'lobby' || previous?.phase === 'results' || previous?.waiting) dress(wanted);
+    else wanted = null;
+  }
   dressButton.addEventListener('click', () => {
+    if (!previous) return;
     const { gameId, self } = previous;
-    wardrobe = {
-      gameId,
-      view: partyGameView(gameId).mountWardrobe(phone, {
-        self, dress, close: closeWardrobe,
-        taken: async () => (await partyRequest('/' + credential.code)).occupiedLooks,
-      }),
-    };
+    closeWardrobe();
+    showError('');
+    try {
+      wardrobe = {
+        gameId,
+        view: partyGameView(gameId).mountWardrobe(phone, {
+          self, dress, close: closeWardrobe,
+          taken: async () => (await partyRequest('/' + credential.code)).occupiedLooks,
+        }),
+      };
+    } catch (error) {
+      report(error);
+      showError('The wardrobe did not open. Try again.');
+    }
   });
   find('[data-rejoin]').href = `/?party=join&code=${credential.code}`;
 
@@ -390,12 +440,17 @@ export function mountPartyPhone(root, { credential, actions }) {
         const picture = find('.party-phone-identity canvas');
         picture.width = picture.height = 64;
         picture.className = '';
-        try { (partyGameView(view.gameId)?.portrait ?? art.portrait)(picture, view.self.look, view.self.style); } catch { art.portrait(picture, view.self.look); }
+        art.portrait(picture, view.self.look);
+        portraitAt = 0;
         phone.style.setProperty('--phone-look', LOOKS[view.self.look].colour);
       }
+      // A phone with no 3D to spare may have some later. Trying again would make a running clerk stutter, so it waits for the round to end.
+      if (portraitAt !== null && performance.now() >= portraitAt && (portraitAt === 0 || view.phase !== 'playing')) {
+        const draw = partyGameView(view.gameId)?.portrait;
+        try { draw?.(find('.party-phone-identity canvas'), view.self.look, view.self.style); portraitAt = null; } catch { portraitAt = performance.now() + PORTRAIT_RETRY_MS; }
+      }
       if (!previous || previous.gameId !== view.gameId) {
-        renderer?.dispose();
-        renderer = partyGameView(view.gameId).mountPhone(controls, { input: actions.input, serverNow: actions.serverNow });
+        mountControls(view.gameId);
         setText(find('h1[data-game]'), getGame(view.gameId)?.title ?? 'Party');
       }
       setText(find('[data-you]'), view.self.name);
@@ -409,10 +464,16 @@ export function mountPartyPhone(root, { credential, actions }) {
         autoReady = null;
         partySession('player', credential.code, { ...credential, autoReady: false });
       } else if (autoReady === 'pending' && actions.send({ type: 'ready', value: true })) autoReady = 'sent';
+      if (wanted && wanted.look === view.self.look && wanted.style === view.self.style) wanted = null;
       previous = view;
       paint();
     },
+    /** Who sits here now, to sit down again after a long sleep. */
+    person: () => ({ look: wanted?.look ?? previous?.self.look, style: wanted?.style ?? previous?.self.style ?? credential.style }),
     status(value) {
+      // The next try may fail too. The same pause goes on.
+      if (value !== 'reconnecting') { clearTimeout(blip); blip = null; }
+      else if (connection === 'connected' && previous) blip = setTimeout(() => { blip = null; paint(); }, BLIP_MS);
       connection = value;
       if (value === 'reconnecting' && autoReady === 'sent') autoReady = 'pending';
       if (value === 'seat-lost') {
@@ -420,13 +481,19 @@ export function mountPartyPhone(root, { credential, actions }) {
         find('[data-rejoin]').hidden = false;
         controls.hidden = true;
       }
+      if (value === 'connected') dressAgain();
       paint();
     },
-    error: showError,
+    error(message) {
+      // The host has said no, so don't ask again.
+      wanted = null;
+      showError(message);
+    },
     dispose() {
+      clearTimeout(blip);
       wakeLock.dispose();
       closeWardrobe();
-      renderer?.dispose();
+      try { renderer?.dispose(); } catch (error) { report(error); }
     },
   };
 }

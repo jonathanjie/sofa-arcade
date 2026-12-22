@@ -1,3 +1,4 @@
+import { PARTY_LIMITS } from '../realtime/party/protocol.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PARTY_ROOM_LIMITS, createPartyRooms } from './rooms.mjs';
@@ -200,7 +201,8 @@ test('input validation rejects spoofed, duplicate, stale and over-budget message
   assert.equal(enqueue(0, { round: 0 }), false);
   assert.equal(enqueue(0, { input: { kind: 'tap', power: 999 } }), false);
   for (let seq = 0; seq < 4; seq++) assert.equal(enqueue(seq), true);
-  assert.equal(enqueue(3), false);
+  // Refused messages count too. Seven are spent, and the rest of the burst goes on repeats.
+  for (let spent = 7; spent < PARTY_LIMITS.inputBurst; spent++) assert.equal(enqueue(3), false);
   assert.equal(enqueue(7), false);
   at(3050);
   rooms.tick(3050);
