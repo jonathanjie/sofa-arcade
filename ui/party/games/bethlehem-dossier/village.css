@@ -1,0 +1,77 @@
+/* The hills, a door and a bell, on a phone. The bottom left 56px belongs to the hint button and the top right corner to Step away. */
+
+/* The hills */
+.party .nv-hills .nc-riddle { position: absolute; left: calc(var(--l) + 4px); top: calc(12px + var(--top, 0px)); }
+.nv-fires { position: absolute; inset: 0; }
+.nv-post { position: absolute; width: calc(46cqh * var(--size)); height: calc(46cqh * var(--size)); translate: -50% -92%; }
+.party .nv-post > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nv-stone { position: absolute; left: -11%; bottom: 7%; width: 50%; height: 65%; filter: brightness(.8); transition: filter .1s; }
+.nv-wash { position: absolute; left: 50%; top: 88%; width: 330%; height: 300%; translate: -50% -50%; pointer-events: none; background: radial-gradient(ellipse 50% 42%, #ffb23ed0, #ff7a1c66 26%, #ff6a1c1c 58%, #ff6a1c00 72%); opacity: 0; mix-blend-mode: screen; transition: opacity .1s; }
+.nv-ground { fill: #050a14; }
+.nv-dark { fill: #050b16; stroke: #6c8eac60; stroke-width: 1.2; }
+.nv-lit { fill: #f0a545; opacity: 0; transition: opacity .08s; }
+.nv-crook { fill: none; stroke: #0a1424; stroke-width: 3.4; stroke-linecap: round; }
+.nv-logs { fill: none; stroke: #1a0f0a; stroke-width: 6; }
+.nv-fire { opacity: 0; transform: scale(.4, .1); transition: transform .09s ease-out, opacity .06s; }
+.nv-embers { fill: #b8401c; }
+.nv-post[data-lit] .nv-wash { opacity: 1; }
+.nv-post[data-lit] .nv-stone { filter: brightness(1.12) sepia(.75) saturate(1.7) hue-rotate(-12deg); }
+.nv-post[data-lit] .nv-ground { fill: #7a4218; }
+.nv-post[data-lit] .nv-lit { opacity: 1; }
+.nv-post[data-lit] .nv-crook { stroke: #d98a34; }
+.nv-post[data-lit] .nv-fire { opacity: 1; transform: scale(1.05, 1.12); }
+
+/* The door */
+.nv-knock { --lamp: min(15cqh, 9cqw); }
+.nv-door { position: absolute; left: calc(max(74px, 15cqw) + var(--left, 0px)); right: calc(max(156px, 19cqw) + var(--right, 0px)); top: calc(10px + var(--top, 0px)); bottom: calc(var(--lamp) * 1.5 + 8px + var(--bottom, 0px)); touch-action: none; cursor: pointer; overflow: hidden; }
+.party .nv-knock .nv-door:focus-visible { outline-offset: -5px; }
+.nv-glow { position: absolute; inset: auto 0 0; height: 24%; background: linear-gradient(#ffb23e00, #ffb23e40 78%, #ffd98ac0); animation: nv-hearth 2.4s ease-in-out infinite alternate; }
+@keyframes nv-hearth { from { opacity: .6; } }
+.nv-dent { position: absolute; left: var(--x, 50%); top: var(--y, 50%); width: 150px; height: 150px; translate: -50% -50%; border-radius: 50%; opacity: 0; scale: .5; background: radial-gradient(#fff3c8a0, #ffb44c50 30%, #ffb44c00 68%); box-shadow: 0 0 0 2px #ffe0a030, 0 0 0 16px #ffe0a010; transition: opacity .35s, scale .35s; }
+.nv-door[data-held] .nv-dent { opacity: 1; scale: 1; transition: opacity .05s, scale .5s ease-out; }
+.nv-lamps { position: absolute; left: calc(max(74px, 15cqw) + var(--left, 0px)); right: calc(max(156px, 19cqw) + var(--right, 0px)); bottom: calc(2px + var(--bottom, 0px)); display: flex; justify-content: space-evenly; pointer-events: none; }
+.party .nv-lamps > svg { width: var(--lamp); height: calc(var(--lamp) * 1.75); }
+.nv-halo { fill: #ff9a2e; opacity: 0; filter: blur(7px); }
+.nv-short, .nv-long { opacity: 0; transform: scale(.3); transform-origin: 0 -4px; transition: transform .12s cubic-bezier(.2, 1.7, .4, 1), opacity .06s; }
+[data-beat=short] .nv-short, [data-beat=held] .nv-short, [data-beat=long] .nv-long { opacity: 1; transform: none; }
+[data-beat=held] .nv-short { opacity: .6; transform: scale(1.4); transition-duration: .35s; }
+[data-beat=short] .nv-halo { opacity: .35; }
+[data-beat=long] .nv-halo { opacity: .85; }
+.party .nv-knock .nc-riddle { position: absolute; right: var(--r); width: max(112px, calc(19cqw - 26px)); top: calc(84px + var(--top, 0px)); text-align: center; text-wrap: balance; }
+.nv-hatch { position: absolute; left: 50%; top: 36%; width: min(62%, 210px, 48cqh); aspect-ratio: 100 / 40; translate: -50% -50%; border: 4px solid #20242c; border-radius: 4px; overflow: hidden; opacity: 0; box-shadow: 0 0 0 2px #6d7583, 0 6px 14px #000; transition: opacity .15s; pointer-events: none; }
+.party .nv-hatch > svg { width: 100%; height: 100%; }
+.nv-hatch > i { position: absolute; inset: 0; background: linear-gradient(#7a4f2e, #4a2c18); transition: transform .3s .15s cubic-bezier(.3, 1.3, .5, 1); }
+.nv-knock[data-said=house] .nv-hatch { opacity: 1; }
+.nv-knock[data-said=house] .nv-hatch > i { transform: translateX(101%); }
+.nv-eyes { animation: nv-peer 5s steps(1) infinite; }
+@keyframes nv-peer { 0%, 100% { translate: 0; } 30% { translate: 3px; } 62% { translate: -3px; } 92% { opacity: 1; } 94% { opacity: 0; } 97% { opacity: 1; } }
+.nv-knock[data-shut] .nv-glow { opacity: .1; animation: none; }
+.nv-knock[data-shut] > canvas { filter: brightness(.55) saturate(.7); }
+.nv-knock[data-shut] .nv-door { cursor: default; }
+.party .nv-knock .nv-said { position: absolute; z-index: 1; left: calc(max(74px, 15cqw) + var(--left, 0px)); right: calc(max(156px, 19cqw) + var(--right, 0px)); bottom: calc(var(--lamp) * 1.5 + 14px + var(--bottom, 0px)); margin: 0; display: grid; justify-items: center; text-align: center; font-size: 25px; line-height: 1.15; color: #f4e7ce; text-shadow: 0 2px 0 #000, 0 0 12px #000, 0 0 12px #000; pointer-events: none; }
+.nv-said b { font-size: 34px; font-weight: 400; color: #ffcf6a; }
+
+/* The bell */
+.nv-arch { position: absolute; left: calc(84px + var(--left, 0px)); top: calc(24px + var(--top, 0px)); height: calc(100cqh - 24px - var(--top, 0px)); width: min(74cqh, 40cqw); }
+.nv-swing { position: absolute; left: 50%; top: 4%; height: min(74%, 34cqw); aspect-ratio: 160 / 190; translate: -50%; transform-origin: 50% 6%; filter: drop-shadow(0 10px 10px #0009); }
+.party .nv-swing > svg { width: 100%; height: 100%; }
+.nv-clapper { rotate: var(--tongue, 0deg); transform-origin: 0 20px; }
+.nv-ring { position: absolute; left: 50%; top: 46%; width: 150%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; opacity: 0; box-shadow: 0 0 0 3px #ffe2a0, inset 0 0 40px #ffc45a90; pointer-events: none; }
+.party .nc-i button.nv-rope { position: absolute; right: calc(var(--r) + 6px); top: calc(66px + var(--top, 0px)); bottom: 0; width: clamp(96px, 20cqw, 150px); min-height: 0; padding: 0; border: 0; border-radius: 12px; background: none; box-shadow: none; opacity: 1; overflow: hidden; touch-action: none; cursor: grab; }
+.party .nc-i button.nv-rope:active { translate: 0; filter: none; }
+.nv-rope > span { position: absolute; left: 0; right: 0; top: -60px; bottom: 44px; transform: translateY(var(--down, 0)); transition: transform .42s cubic-bezier(.3, 1.8, .5, 1); }
+.nv-rope[data-held] > span { transition: none; }
+.party .nv-rope > span > svg { width: 100%; height: 100%; overflow: visible; }
+.nv-rope:disabled > span { filter: brightness(.45) saturate(.6); }
+.party .nv-bell .nc-riddle { position: absolute; left: calc(84px + var(--left, 0px) + min(74cqh, 40cqw) + 26px); right: calc(var(--r) + clamp(96px, 20cqw, 150px) + 12px); top: calc(12cqh + var(--top, 0px)); text-align: center; text-wrap: balance; }
+.nv-count { position: absolute; left: calc(84px + var(--left, 0px) + min(74cqh, 40cqw) + 20px); right: calc(var(--r) + clamp(96px, 20cqw, 150px) + 4px); bottom: calc(5cqh + var(--bottom, 0px)); display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 20px; color: #f0dcb4; }
+.nv-count b { font-size: min(38cqh, 150px); font-weight: 400; line-height: 1; color: #ffd77c; text-shadow: 0 3px 0 #2a1306, 0 0 26px #ff9a2e90; }
+.nc-i.nv-bell[data-rest] .nv-count b { font-size: 44px; color: #c9d1de; text-shadow: 0 2px 0 #000; }
+@container (max-width: 520px) {
+  .nv-arch { width: 36cqw; height: calc(82cqh - 24px - var(--top, 0px)); }
+  .party .nv-bell .nc-riddle { left: calc(66px + var(--left, 0px)); right: calc(var(--r) + 106px); top: auto; bottom: calc(14px + var(--bottom, 0px)); font-size: 19px; white-space: nowrap; }
+  .nv-count { left: calc(84px + var(--left, 0px) + 36cqw + 18px); bottom: 34cqh; }
+  .nv-count b { font-size: 84px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .nv-glow, .nv-eyes { animation: none; } }
