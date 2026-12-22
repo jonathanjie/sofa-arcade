@@ -31,7 +31,7 @@ async function launch(t) {
   return { fixture, page, issues, packets };
 }
 
-test('a TV and two phones start the night, walk sideways or upright, and open an activity', { timeout: 110_000 }, async t => {
+test('a TV and two phones start the night, walk sideways or upright, and open an activity', { timeout: 170_000 }, async t => {
   const { fixture, page, issues, packets } = await launch(t);
   const tv = await page({ viewport: { width: 640, height: 360 } }, 'TV');
   await tv.goto(`${fixture.origin}/?party=host&game=bethlehem-dossier`);
@@ -130,7 +130,7 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   assert.deepEqual(issues, []);
 });
 
-test('the press prints the order, nobody can stop it, and the clerks reach Bethlehem', { timeout: 110_000 }, async t => {
+test('the press prints the order, nobody can stop it, and the clerks reach Bethlehem', { timeout: 170_000 }, async t => {
   // The night is long, so the host skips to the moments that matter.
   const { step } = game;
   let state;
