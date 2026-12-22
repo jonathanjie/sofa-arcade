@@ -13,3 +13,5 @@ These briefs cover implemented and planned games. The [Sofa Kingdoms rules](sofa
 | Planned — [Footprints at Midnight](footprints-at-midnight.md) | Evade using a private route, or deduce it from delayed evidence | Two role-swapped legs on a 6×6 garden | Private movement, exact clue timing, role-specific projections |
 
 Use the [parallel development guide](../PARALLEL_DEVELOPMENT.md) for planned games. For Gravity Orchard, use the [local runtime contract](../GRAVITY_ORCHARD_CONTRACT.md) and [device sign-off](../LOCAL_RELEASE.md#hardware-and-distribution-sign-off).
+
+The [Christmas arcade ideas](christmas-arcade-ideas.md) describe eight unbuilt party games for 4–8 phones.
