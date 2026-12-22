@@ -181,6 +181,10 @@ export function mountWardrobe(root, { self, dress, taken, close }) {
   if (close) sheet.querySelector('[data-done]').addEventListener('click', close);
   else {
     sheet.querySelector('[data-done]').remove();
+    const dice = sheet.querySelector('[data-random]');
+    dice.setAttribute('aria-label', dice.textContent);
+    dice.title = dice.textContent;
+    dice.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#f4e7ce"/><g fill="#b8282e"><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="7.5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></g></svg>';
     send();
   }
   mirror.wear(look, style);

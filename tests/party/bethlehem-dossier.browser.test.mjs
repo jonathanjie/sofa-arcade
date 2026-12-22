@@ -34,6 +34,13 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
     await phone.getByRole('button', { name: 'Hair', exact: true }).click();
     await phone.getByRole('button', { name: 'Braids', exact: true }).click();
     assert.equal(await phone.getByText('Pick your look').isVisible(), false);
+    // Nothing to scroll to, and no way out to the shelf by mistake.
+    const outside = await phone.evaluate(() => [...document.querySelectorAll('button, input, a')].filter(node => {
+      const box = node.getBoundingClientRect();
+      return node.checkVisibility() && box.width && (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1);
+    }).map(node => node.getAttribute('aria-label') ?? node.textContent));
+    assert.deepEqual(outside, []);
+    assert.equal(await phone.getByRole('link').count(), 0);
     await phone.getByRole('button', { name: 'Ready', exact: true }).click();
     phones.push(phone);
   }

@@ -134,8 +134,15 @@
   font-size: clamp(20px, 6vw, 30px);
 }
 
-@media (max-height: 645px) {
+@media (max-height: 720px) {
   .sumo-steering .party-stick,
   .sumo-controls .sumo-swipe { height: 31svh; }
   .sumo-dash .party-tap { min-height: 13svh; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  /* Steer with the left thumb and dash with the right. */
+  .sumo-controls [data-sumo-rider]:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; gap: 10px 14px; }
+  .sumo-controls [data-sumo-rider] > * { grid-column: 2; margin: 0; }
+  .sumo-controls [data-sumo-rider] > .sumo-steering { grid-area: 1 / 1 / span 3; height: calc(100dvh - 96px); }
+  .sumo-steering :is(.sumo-stick, .party-stick) { height: 100%; }
 }

@@ -28,10 +28,6 @@ jobs:
             arch: aarch64
             node_arch: arm64
             target: aarch64-apple-darwin
-          - runner: macos-15-intel
-            arch: x86_64
-            node_arch: x64
-            target: x86_64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     env:

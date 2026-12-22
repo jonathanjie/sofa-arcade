@@ -9,7 +9,7 @@ import { readVersions } from '../scripts/set-version.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 
-test('the updater manifest lists both Mac architectures with release URLs and signatures', async () => {
+test('the updater manifest lists the Apple Silicon build with its release URL and signature', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'sofa-manifest-'));
   try {
     const signature = trustedComment => Buffer.from([
@@ -27,10 +27,6 @@ test('the updater manifest lists both Mac architectures with release URLs and si
           signature: current,
           url: 'https://github.com/owner/repo/releases/download/v0.2.0/Sofa-Arcade_aarch64.app.tar.gz',
         },
-        'darwin-x86_64': {
-          signature: current,
-          url: 'https://github.com/owner/repo/releases/download/v0.2.0/Sofa-Arcade_x86_64.app.tar.gz',
-        },
       },
     });
     await assert.rejects(buildManifest({ version: 'v0.2', repo: 'owner/repo', dir }), /Invalid version/);
@@ -42,7 +38,7 @@ test('the updater manifest lists both Mac architectures with release URLs and si
       }
       await writeFile(filename, current);
     }
-    await rm(path.join(dir, `${PLATFORMS['darwin-x86_64']}.sig`));
+    await rm(path.join(dir, `${PLATFORMS['darwin-aarch64']}.sig`));
     await assert.rejects(buildManifest({ version: '0.2.0', repo: 'owner/repo', dir }), /ENOENT/);
   } finally {
     await rm(dir, { recursive: true, force: true });

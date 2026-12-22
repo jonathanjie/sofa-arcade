@@ -9,7 +9,7 @@
 .party .nt-press .nt-riddle { position: absolute; margin: 0; font-family: var(--carved); font-weight: 700; color: #1f0e06; text-shadow: 0 1px 0 #ffe9b3b0, 0 -1px 1px #00000060; white-space: nowrap; }
 
 /* Rings */
-.nt-rings { position: absolute; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; }
+.nt-rings { position: absolute; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; }
 .nt-ring { position: relative; display: grid; justify-items: center; align-content: center; height: 100%; }
 .nt-drum { display: block; position: relative; filter: drop-shadow(0 5px 5px #000a); }
 .nt-press .nt-drum svg { display: block; width: 100%; height: auto; }
@@ -33,7 +33,7 @@
 .nt-panel .nt-rings { left: var(--l); right: calc(var(--r) + 78px); top: calc(58px + var(--top, 0px)); bottom: calc(58px + var(--bottom, 0px)); }
 .party .nc-body .nt-panel .nt-ring { min-height: 0; padding: 0; border: 0; box-shadow: none; border-radius: 10px; background: none; opacity: 1; touch-action: none; }
 .nt-panel .nt-drum { width: min(25cqh, 108px); }
-.nt-panel [data-mine] .nt-drum { width: min(41cqh, 170px); filter: drop-shadow(0 0 12px var(--who)); cursor: grab; }
+.nt-panel [data-mine] .nt-drum { width: min(41cqh, 19cqw, 170px); filter: drop-shadow(0 0 12px var(--who)); cursor: grab; }
 .nt-panel .nt-ring:not([data-mine]) .nt-drum { filter: brightness(.72); }
 .nt-panel .nt-seat { bottom: 2px; width: 40px; height: 40px; }
 .nt-panel .nt-paper { left: calc(var(--l) + 56px); right: var(--r); bottom: 0; padding: 7px 0 calc(9px + var(--bottom, 0px)); }
@@ -56,7 +56,7 @@
   .party .nt-panel .nt-riddle { font-size: 21px; }
   .nt-panel .nt-line { font-size: 19.5px; }
   .nt-panel .nt-seat { width: 34px; height: 34px; }
-  .nt-panel .nt-rings { top: calc(50px + var(--top, 0px)); bottom: calc(50px + var(--bottom, 0px)); right: calc(var(--r) + 68px); }
+  .nt-panel .nt-rings { top: calc(62px + var(--top, 0px)); bottom: calc(50px + var(--bottom, 0px)); right: calc(var(--r) + 68px); }
   .nt-keys { width: 60px; top: calc(62px + var(--top, 0px)); bottom: calc(56px + var(--bottom, 0px)); }
   .party .nc-body .nt-heave .nt-pull { width: 138px; height: 112px; font-size: 34px; }
   .party .nt-heave .nt-verdict-word { width: 172px; font-size: 38px; }

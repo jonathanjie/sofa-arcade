@@ -59,3 +59,7 @@
   font-weight: 800 !important;
 }
 .lala-strict[aria-pressed=true] { color: #fff0d6; background: #302533; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .party .lala-hold { min-height: clamp(64px, 100dvh - 170px, 260px); padding-block: 6px 10px; }
+  .lala-action { font-size: 34px; }
+}

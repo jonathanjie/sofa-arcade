@@ -41,7 +41,7 @@
 .nc-body[data-kind=stones] .nc-flat svg { width: 46px; height: 46px; }
 
 /* Archive */
-.nc-body[data-kind=archive] { --wide: calc((100cqh - 16px) * 1.105); }
+.nc-body[data-kind=archive] { --wide: min((100cqh - 16px) * 1.105, 60cqw); }
 .nc-body[data-kind=archive] .nc-room, .nc-body[data-flat] .nc-shelf { position: absolute; left: var(--l); right: auto; top: calc(8px + var(--top, 0px)); bottom: calc(8px + var(--bottom, 0px)); width: var(--wide); }
 .nc-body[data-kind=archive] .nc-side { width: auto; left: calc(var(--l) + var(--wide) + 14px); }
 .party .nc-shelf small { position: absolute; left: 50%; bottom: 0; translate: -50%; padding: 0 7px 1px; border-radius: 4px; background: #150b0ad9; color: #f4e7ce; font-size: 16px; line-height: 1.15; }
@@ -82,6 +82,10 @@
   .party .nc-work .nc-clues p { padding: 1px 0; line-height: 1.1; }
   .nc-body[data-kind=archive] .nc-side { bottom: calc(8px + var(--bottom, 0px)); gap: 5px; }
   .nc-letter { top: calc(72px + var(--top, 0px)); bottom: calc(78px + var(--bottom, 0px)); }
+}
+
+@container (max-width: 500px) {
+  .nc-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
 }
 
 /* Without 3D */

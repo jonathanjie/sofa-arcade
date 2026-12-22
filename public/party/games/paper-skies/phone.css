@@ -136,11 +136,11 @@
   .party-phone[data-playing]:has(.ps-phone) .party-handset { padding: 8px; }
   .ps-phone { gap: 6px; padding: 8px 10px; }
   .ps-controls { grid-template-columns: 1.2fr 1fr; align-items: stretch; gap: 12px; }
-  .ps-phone .ps-steer .party-stick { height: clamp(110px, 34svh, 150px); }
+  .ps-phone .ps-steer .party-stick { min-height: 52px; height: clamp(52px, 100svh - 226px, 150px); }
   .ps-tilt-tip { display: none; }
   .ps-actions { grid-template-columns: 1fr 1fr; align-items: stretch; }
   .ps-actions .ps-boost { grid-column: 1 / -1; }
-  .ps-actions button { min-height: 48px; }
+  .ps-actions button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ps-phone *, .ps-phone *::before, .ps-phone *::after { animation: none !important; transition: none !important; }

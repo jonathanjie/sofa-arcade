@@ -14,7 +14,7 @@ function setText(node, value) {
 
 export function mountPhoneJoin(root, initialCode, onJoin) {
   root.innerHTML = `<main class="party party-phone">
-    <header class="party-bar"><a class="party-back" href="/?shelf=1#party">‹ Game shelf</a></header>
+    <header class="party-bar"><button type="button" class="party-change" data-different hidden>Change room code</button></header>
     <section class="party-phone-card">
       <h1>Join the party</h1>
       <p class="party-error" role="alert" hidden></p>
@@ -30,7 +30,6 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
         <fieldset><legend>Pick your look</legend><div class="party-looks"></div></fieldset>
         <div data-maker hidden></div>
         <button class="party-primary" type="submit">Ready</button>
-        <button type="button" class="party-secondary" data-different>Change room code</button>
       </form>
     </section>
   </main>`;
@@ -176,7 +175,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
       setText(title, getGame(room.gameId)?.title ?? 'Join the party');
       dressLooks(room.gameId);
       codeForm.hidden = true;
-      joinForm.hidden = false;
+      joinForm.hidden = find('[data-different]').hidden = false;
       nameInput.value ||= lastParty('player')?.name ?? '';
       nameInput.focus();
     } catch (failure) {
@@ -228,7 +227,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     code = null;
     history.replaceState({}, '', '/?party=join');
     codeForm.hidden = false;
-    joinForm.hidden = true;
+    joinForm.hidden = find('[data-different]').hidden = true;
     showError('');
     setText(title, 'Join the party');
     codeInput.focus();
@@ -291,7 +290,7 @@ function screenWakeLock(document) {
 
 export function mountPartyPhone(root, { credential, actions }) {
   root.innerHTML = `<main class="party party-phone">
-    <header class="party-bar"><a class="party-back" href="/?shelf=1#party">‹ Game shelf</a><span data-room></span></header>
+    <header class="party-bar"><span data-room></span></header>
     <section class="party-phone-card party-handset">
       <div class="party-phone-identity"><canvas width="64" height="64" aria-hidden="true"></canvas>
         <div><h1 data-game>Party</h1><p data-you></p></div>
@@ -327,12 +326,12 @@ export function mountPartyPhone(root, { credential, actions }) {
 
   function paint() {
     const active = connection === 'connected' && previous?.phase === 'playing' && !previous.waiting;
-    phone.toggleAttribute('data-playing', active);
     wakeLock.setPlaying(active);
     if (connection !== 'connected' || !previous) {
       setText(statusLabel, STATUS[connection] ?? 'Connecting…');
       readyButton.hidden = dressButton.hidden = true;
       controls.hidden = true;
+      phone.removeAttribute('data-playing');
       renderer?.update(previous?.state, false);
       return;
     }
@@ -352,6 +351,8 @@ export function mountPartyPhone(root, { credential, actions }) {
     wardrobe?.view.update(view.self);
     setText(readyButton, view.self.ready ? 'Not ready' : 'Ready');
     controls.hidden = !practice && (view.waiting || (!active && view.phase !== 'countdown'));
+    // The countdown and practice use the same screen as play, so the controls never move or hang off the edge.
+    phone.toggleAttribute('data-playing', !controls.hidden);
     renderer?.update(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
   }
 

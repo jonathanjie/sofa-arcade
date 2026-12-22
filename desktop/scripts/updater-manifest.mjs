@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * Writes the updater manifest (latest.json) that installed apps read from the
- * newest GitHub Release. It lists, for each Mac architecture, the download URL
- * of the signed update bundle and the bundle's signature.
+ * newest GitHub Release. It lists the download URL of the signed update bundle
+ * for Apple Silicon Macs, and the bundle's signature. Intel Macs get no updates.
  *
  *   node desktop/scripts/updater-manifest.mjs --version 0.2.0 \
  *     --repo jonathanjie/sofa-arcade --dir release-assets --out release-assets/latest.json
  *
- * The directory must contain, for each architecture below, the update bundle
+ * The directory must contain, for each platform below, the update bundle
  * and its `.sig` file, named as the release workflow names them.
  */
 import { readFile, writeFile } from 'node:fs/promises';
@@ -17,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 /** Tauri platform keys and the bundle file names the release workflow uploads. */
 export const PLATFORMS = Object.freeze({
   'darwin-aarch64': 'Sofa-Arcade_aarch64.app.tar.gz',
-  'darwin-x86_64': 'Sofa-Arcade_x86_64.app.tar.gz',
 });
 
 export async function buildManifest({ version, repo, dir, notes = '', pubDate = new Date().toISOString() }) {
@@ -26,7 +25,7 @@ export async function buildManifest({ version, repo, dir, notes = '', pubDate = 
   const platforms = {};
   for (const [platform, bundle] of Object.entries(PLATFORMS)) {
     const signature = (await readFile(path.join(dir, `${bundle}.sig`), 'utf8')).trim();
-    // Mirror Tauri's tab-delimited version field so both published entries can
+    // Mirror Tauri's tab-delimited version field so the published entry can
     // pass its version check. The installer verifies the cryptographic signature.
     const comment = Buffer.from(signature, 'base64').toString('utf8').split(/\r?\n/)[2];
     const prefix = 'trusted comment: ';
