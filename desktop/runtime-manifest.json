@@ -24,6 +24,7 @@
     {"path": "games/party/paper-skies/modes.mjs"},
     {"path": "games/party/paper-skies/rules.mjs"},
     {"path": "games/party/bethlehem-dossier/puzzles.mjs"},
+    {"path": "games/party/bethlehem-dossier/puzzles-new.mjs"},
     {"path": "games/party/bethlehem-dossier/rules.mjs"},
     {"path": "games/party/snack-stack/challenges/cheese-wheel.mjs"},
     {"path": "games/party/snack-stack/challenges/count-mice.mjs"},

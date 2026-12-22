@@ -55,17 +55,25 @@ export const BEASTS = Object.freeze(['lion', 'wolf', 'fish', 'whale', 'bull', 'g
 export const LANDMARKS = Object.freeze(['tower', 'palm', 'camel', 'arch', 'well', 'tent', 'ship', 'gate', 'hill', 'dome', 'tree', 'wall']);
 export const NOTCHES = 12;
 
-/** The dial and the sky it must match. `skies` lists one hidden notch for each star, never the notch already showing. */
-export function createStar(random) {
+/**
+ * The dial and the sky it must match. `skies` lists one hidden notch for each star, never the notch already showing.
+ * With a `mark`, the gold beast in the last sky stands over that landmark.
+ */
+export function createStar(random, { rounds = 3, mark } = {}) {
   const ring = shuffle(BEASTS, random);
   const rim = shuffle(LANDMARKS, random);
   const n = below(NOTCHES, random);
   const skies = [];
-  for (let last = n; skies.length < 3;) {
+  for (let last = n; skies.length < rounds;) {
     const notch = (last + 2 + below(NOTCHES - 3, random)) % NOTCHES;
     // The whole sky turns together, so any beast in view is a true witness. The gold one is only the brightest.
     skies.push({ notch, seen: shuffle([...Array(NOTCHES).keys()], random).slice(0, 3) });
     last = notch;
+  }
+  if (mark) {
+    const sky = skies.at(-1);
+    const gold = (rim.indexOf(mark) - sky.notch + NOTCHES) % NOTCHES;
+    sky.seen = [gold, ...sky.seen.filter(beast => beast !== gold)].slice(0, 3);
   }
   return { ring, rim, n, skies };
 }
@@ -75,10 +83,11 @@ export const SOLDIERS = Object.freeze(['spear', 'torch', 'horse']);
 /** Which soldiers pass each opening. */
 export const ROADS = Object.freeze({ gate: Object.freeze(['spear', 'torch']), road: Object.freeze(['horse']) });
 
-/** Three different counts, on three rods in any order. The same soldiers pass every time round. */
-export function createMarch(random) {
-  const counts = shuffle([4, 5, 6, 7, 8, 9], random).slice(0, 3);
+/** Three different counts, on three rods in any order. The same soldiers pass every time round. `totals` fixes how many there are of each. */
+export function createMarch(random, totals = null) {
+  const drawn = shuffle([4, 5, 6, 7, 8, 9], random).slice(0, 3);
   const marks = shuffle(SOLDIERS, random);
+  const counts = totals ? marks.map(mark => totals[mark]) : drawn;
   const passing = Object.fromEntries(Object.entries(ROADS).map(([place, kinds]) => {
     const line = shuffle(kinds.flatMap((kind, k) => Array(counts[marks.indexOf(kind)]).fill(k)), random);
     let at = 600;

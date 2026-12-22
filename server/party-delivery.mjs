@@ -118,6 +118,7 @@ export const PARTY_HOST_FILES = Object.freeze([
   'games/party/paper-skies/modes.mjs',
   'games/party/paper-skies/rules.mjs',
   'games/party/bethlehem-dossier/puzzles.mjs',
+  'games/party/bethlehem-dossier/puzzles-new.mjs',
   'games/party/bethlehem-dossier/rules.mjs',
   'games/party/snack-stack/challenges/cheese-wheel.mjs',
   'games/party/snack-stack/challenges/count-mice.mjs',
