@@ -517,9 +517,17 @@ function paintRoller(ctx, w, h, turn, heat) {
   }
 }
 
+/** What the TV shows of the order at this moment, from the scene the host sends. Null when it is not showing. */
+export function orderView({ stage, page, order, who, print: press, burn: flame }) {
+  if (!order) return null;
+  if (stage === 'print' && press) return { page: 'print', order, who, t: press.t, taps: press.taps };
+  if (stage === 'burn' && flame) return { page: 'burn', order, who, burn: flame.done };
+  return stage === 'story' && page === 'reread' ? { page, order, who } : null;
+}
+
 /**
- * The order on the TV. `update(view, seconds)` is called on every frame, with null when it is not showing.
- * view = { page: 'print' | 'reread' | 'burn', report: { street, sign, counts, who }, t, taps, burn }
+ * The order on the TV. `update(view, seconds)` is called on every frame with what `orderView` gives.
+ * view = { page: 'print' | 'reread' | 'burn', order: [street, sign, spear, torch, horse], who: [[{ name, look }…]×3], t, taps, burn }
  */
 export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
   const node = document.createElement('section');
@@ -547,15 +555,12 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
   let ready = false;
   fonts().then(() => { ready = true; painted = ''; });
 
-  function linesOf({ street, sign, counts, who }) {
-    return orderLines([street, sign, counts.spear, counts.torch, counts.horse]).map((line, n) => ({ ...line, people: who?.[n] ?? [] }));
-  }
   function paint() {
     const [w, h] = [page.clientWidth, page.clientHeight];
     const now = `${key} ${w} ${h} ${ready}`;
     if (!w || painted === now) return;
     painted = now;
-    const lines = linesOf(view.report);
+    const lines = orderLines(view.order).map((line, n) => ({ ...line, people: view.who?.[n] ?? [] }));
     edges = strips(lines);
     paintPaper(sharpen(paper, w, h, 1.5), w, h);
     paintInk(sharpen(ink, w, h, 1.5), w, h, lines, 1);
@@ -623,7 +628,7 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
         burnt = -1;
         speak([]);
       }
-      key = JSON.stringify(view.report);
+      key = JSON.stringify([view.order, view.who]);
       paint();
       // The host's clock moves in steps, so run our own between them and follow gently.
       clock += seconds * 1000;
@@ -684,7 +689,14 @@ function panel(body, name, inside) {
   body.append(root);
   return { root, find: selector => root.querySelector(selector) };
 }
-/** The lines this player gave Herod, or what is left for somebody who gave him none. */
+/** The panel a phone opens for the order, from the state the host sends. Null when there is none. */
+export function orderAct({ stage, page, order, print: press, burn: flame }) {
+  if (!order) return null;
+  if (stage === 'print' && press) return { kind: 'print', ...press };
+  if (stage === 'burn' && flame) return { kind: 'burn', burn: flame.done };
+  return stage === 'story' && page === 'reread' ? { kind: 'reread' } : null;
+}
+/** The lines this player gave Herod, one bit each in `mine`, or what is left for somebody who gave him none. */
 function ownLines(state, otherwise) {
   const lines = orderLines(state.order).map((line, n) => ({ ...line, at: LINES[n] }));
   const mine = lines.slice(0, 3).filter((_, n) => (state.mine >> n) & 1);
@@ -757,7 +769,7 @@ function print(body, send) {
     update(next, state) {
       const first = !act;
       act = next;
-      const lines = ownLines(state, () => ({ text: 'You pulled the press.', at: LINES[2] }));
+      const lines = ownLines(state, all => (state.mine & 8 ? { text: 'You pulled the press.', at: LINES[2] } : all[3]));
       sheet.show(lines);
       const count = lines.filter(line => act.t >= line.at).length;
       sheet.reveal(count);
