@@ -594,10 +594,10 @@ function workshop(close) {
   const shop = { detail, big: carver({ cull: close && 'moonlit', detail, room: close ? 65536 : 196608 }), fine: carver({ cull: 'shown', detail, room: close ? 65536 : 131072 }), signs: carver({ cull: 'shown', raw: true }), webs: carver({ raw: true }), flames: [], glows: [] };
   shop.frame = (...where) => { for (const part of [shop.big, shop.fine, shop.signs, shop.webs]) part.frame(...where); };
   /** `store` flames wait until somebody has lit the storeroom, and `study` ones until somebody creeps in. */
-  shop.flame = (x, y, z, size, { store = false, study = false, glow = size * 7, station = -1, reach = 1.5, power = 0.7 } = {}) => {
+  shop.flame = (x, y, z, size, { store = false, study = false, kiln = false, glow = size * 7, station = -1, reach = 1.5, power = 0.7 } = {}) => {
     const at = (study ? new THREE.Vector3(x, y, z).add(COUCH) : shop.big.point(x, y, z));
-    shop.flames.push({ at, size, store, study, station, reach, power });
-    shop.glows.push({ at: at.clone().addScaledVector(VIEW, 0.12).add(new THREE.Vector3(0, size, 0)), size: glow, store, study, station });
+    shop.flames.push({ at, size, store, study, kiln, station, reach, power });
+    shop.glows.push({ at: at.clone().addScaledVector(VIEW, 0.12).add(new THREE.Vector3(0, size, 0)), size: glow, store, study, kiln, station });
   };
   return shop;
 }
@@ -1401,6 +1401,106 @@ function stores(shop) {
   for (let n = 0; n < 3; n++) fine.ring(T.rope, 0.14, 0.03, [19.45, 0.43 + n * 0.03, 0], [PI / 2, 0, 0], PI * 2);
 }
 
+/** Where the well's rope hangs from, for the palace's moving parts. */
+const WELL = { at: [11.4, 0, 15], rx: 0.74, rz: 0.54, axle: 1.32 };
+/**
+ * A well: two courses of field stones round a dark shaft, and a timber frame over it. `bucket` hangs one there for good.
+ * The palace leaves it out, because its own rope moves.
+ */
+function wellHead(part, { x, z, rx, rz, bucket = false }) {
+  const roll = dice(Math.round(x * 31 + z * 7));
+  const count = Math.round((rx + rz) * 11);
+  const around = (n, out = 0) => { const a = n / count * PI * 2; return [x + Math.cos(a) * (rx + out), z + Math.sin(a) * (rz + out), Math.atan2(-Math.sin(a) * (rx + out), Math.cos(a) * (rz + out))]; };
+  const wide = PI * (rx + rz) / count;
+  part.add(new THREE.CylinderGeometry(1, 1, 0.64, 26, 3, true).scale(-1, 1, 1), '#5a6780', [x, 0.32, z], undefined, 'stone', [rx - 0.06, 1, rz - 0.06], 0.02);
+  part.add(new THREE.CircleGeometry(1, 24), '#030507', [x, 0.03, z], [-PI / 2, 0, 0], 'plain', [rx, rz, 1], 1);
+  for (let row = 0; row < 3; row++) for (let n = 0; n < count; n++) {
+    const [px, pz, turn] = around(n + (row % 2) / 2 + roll(-0.05, 0.05));
+    const top = row === 2;
+    const tint = ['#8e97ac', '#7b849b', '#a2aabd', '#868d9f'][Math.floor(roll(0, 4))];
+    part.block(tint, top ? 0.25 : 0.2, top ? 0.1 : 0.27, wide * roll(0.9, 0.98), [px, top ? 0.59 : 0.135 + row * 0.27, pz], [roll(-0.03, 0.03), turn, 0], 'stone', 0.035);
+  }
+  for (const s of [-1, 1]) {
+    part.slab(T.walnut, x + s * (rx + 0.03) - 0.05, 0, z - 0.06, x + s * (rx + 0.03) + 0.05, WELL.axle + 0.16, z + 0.06);
+    part.rod(T.walnutDark, [x + s * (rx + 0.03), WELL.axle + 0.1, z], [x + s * (rx - 0.2), WELL.axle + 0.3, z], 0.03);
+    part.ball(T.iron, 0.045, [x + s * (rx + 0.03), WELL.axle, z + 0.065], [1, 1, 0.4]);
+  }
+  part.slab(T.walnut, x - rx - 0.16, WELL.axle + 0.16, z - 0.07, x + rx + 0.16, WELL.axle + 0.25, z + 0.07);
+  if (!bucket) return;
+  part.tube(T.cedar, 0.07, 0.07, rx * 2, [x, WELL.axle, z], [0, 0, PI / 2], 'wood');
+  for (let n = 0; n < 5; n++) part.ring(T.rope, 0.078, 0.017, [x - 0.07 + n * 0.034, WELL.axle, z], [0, PI / 2, 0]);
+  part.rod(T.rope, [x + 0.02, WELL.axle, z + 0.07], [x + 0.02, 0.98, z + 0.07], 0.014);
+  part.turned(T.cedar, [[0, 0.68], [0.11, 0.68], [0.14, 0.9], [0.12, 0.9], [0.1, 0.72]], [x + 0.02, 0, z + 0.07], { band: 'wood', crisp: true });
+  for (const y of [0.73, 0.86]) part.ring(T.iron, 0.118 + (y - 0.73) * 0.13, 0.009, [x + 0.02, y, z + 0.07], [PI / 2, 0, 0]);
+  part.ring(T.iron, 0.12, 0.01, [x + 0.02, 0.89, z + 0.07], undefined, PI);
+}
+/** A crank and its half of the axle, turning about x. The other half is this one turned round. */
+function crank(part) {
+  part.tube(T.cedar, 0.075, 0.075, WELL.rx, [WELL.rx / 2, 0, 0], [0, 0, PI / 2], 'wood');
+  for (let n = 0; n < 6; n++) part.ring(T.rope, 0.086, 0.018, [0.02 + n * 0.036, 0, 0], [0, PI / 2, 0]);
+  part.tube(T.iron, 0.03, 0.03, 0.2, [WELL.rx + 0.1, 0, 0], [0, 0, PI / 2]);
+  part.slab(T.iron, WELL.rx + 0.15, -0.035, -0.035, WELL.rx + 0.2, 0.32, 0.035, 'plain', 0.012);
+  part.tube(T.cedarLight, 0.034, 0.034, 0.24, [WELL.rx + 0.3, 0.3, 0], [0, 0, PI / 2], 'wood');
+  part.ball(T.brass, 0.045, [WELL.rx + 0.17, 0, 0]);
+}
+/** An iron hook with three claws, and enough rope above it to hide its knot. */
+function grapple(part) {
+  part.ring(T.iron, 0.045, 0.013, [0, -0.03, 0]);
+  part.ball(T.iron, 0.05, [0, -0.1, 0], [1, 1.3, 1]);
+  for (let n = 0; n < 3; n++) {
+    const [c, s] = [Math.cos(n * 2.1 + 0.5), Math.sin(n * 2.1 + 0.5)];
+    part.limb('#a9b2c4', [[0, -0.12, 0], [c * 0.04, -0.25, s * 0.04], [c * 0.13, -0.31, s * 0.13], [c * 0.2, -0.22, s * 0.2]], t => 0.024 * (1 - t * 0.75), { rings: 9 });
+  }
+}
+
+/** The kiln: a clay beehive on a brick hearth, its fire mouth towards the viewer and a tray of shards on the side where a clerk stands. */
+const KILN = [19.35, 0, 10.7];
+function kiln(shop) {
+  const { big, fine } = shop;
+  const roll = dice(23);
+  shop.frame(...KILN);
+  for (let n = 0; n < 5; n++) for (const [side, long, at] of [[0, 1.3, 0.68], [1, 1.36, 0.63]]) {
+    const wide = long / 5;
+    const middle = -long / 2 + wide * (n + 0.5);
+    const tint = ['#7d4630', '#93543a', '#6d3d2b'][Math.floor(roll(0, 3))];
+    big.block(tint, side ? 0.12 : wide - 0.015, 0.26, side ? wide - 0.015 : 0.12, side ? [at - 0.04, 0.13, middle] : [middle, 0.13, at - 0.04], undefined, 'clay', 0.025);
+  }
+  big.slab('#5d3a2c', -0.64, 0, -0.68, 0.58, 0.25, 0.6, 'clay', 0.02);
+  big.slab('#8a5a42', -0.66, 0.25, -0.69, 0.66, 0.32, 0.69, 'clay', 0.025);
+  // The dome, patted smooth by hand, and rings of brick showing where the clay has fallen.
+  const dome = lathe([[0.6, 0.32], [0.62, 0.45], [0.61, 0.66], [0.54, 0.9], [0.4, 1.1], [0.24, 1.22], [0.17, 1.27], [0.16, 1.42], [0.2, 1.47], [0.13, 1.47], [0.11, 1.3]], big.detail < 0.5 ? 18 : 34);
+  const { around, tall } = dome.userData;
+  big.add(wrapped(sculpt(dome, p => { const a = Math.atan2(p.z, p.x); const lump = 1 + 0.025 * Math.sin(a * 4 + p.y * 7) + 0.015 * Math.sin(a * 9 - p.y * 13); p.x *= lump; p.z *= lump * 1.02; }), around, tall), '#a5694b', [0, 0, 0], undefined, 'clay');
+  for (const [y, r, n0, n1] of [[0.52, 0.625, 1, 4], [0.66, 0.612, 2, 6], [0.8, 0.575, 0, 3], [0.95, 0.505, 4, 6]]) for (let n = n0; n < n1; n++) {
+    const a = -0.35 + n * 0.29;
+    if (Math.abs(a - PI / 2) < 0.62 && y < 0.95) continue;
+    big.block('#8c4c34', 0.06, 0.11, 0.15, [Math.cos(a) * r, y, Math.sin(a) * r], [0, -a, 0.25 * (y - 0.4)], 'clay', 0.02);
+  }
+  // The fire mouth: an arch of bricks, a black throat and an iron grate.
+  for (let n = 0; n < 9; n++) {
+    const a = PI * n / 8;
+    big.block(n === 4 ? '#b0704c' : '#7d4630', 0.11, 0.1, 0.16, [Math.cos(a) * 0.27, 0.52 + Math.sin(a) * 0.27, 0.62], [0, 0, a], 'clay', 0.02);
+  }
+  for (const s of [-1, 1]) big.slab('#8c4c34', s * 0.27 - 0.055, 0.32, 0.54, s * 0.27 + 0.055, 0.52, 0.7, 'clay', 0.02);
+  for (let n = 0; n < 4; n++) fine.rod(T.iron, [-0.15 + n * 0.1, 0.32, 0.66], [-0.15 + n * 0.1, 0.52 + Math.sqrt(0.05 - (n * 0.1 - 0.15) ** 2), 0.66], 0.014);
+  // Split wood, tongs, and a rack of failed pots nobody has cleared away.
+  for (let n = 0; n < 5; n++) fine.tube(n % 2 ? T.walnut : T.olive, 0.045, 0.05, 0.42, [0.44 + (n % 2) * 0.03, 0.38 + Math.floor(n / 2) * 0.085, 0.5 - (n % 3) * 0.09 - 0.05], [PI / 2, 0, 0.15 * n], 'wood');
+  fine.rod(T.iron, [-0.5, 0.33, 0.62], [-0.36, 1.02, 0.55], 0.014);
+  fine.rod(T.iron, [-0.44, 0.33, 0.66], [-0.4, 1.02, 0.56], 0.014);
+  // The mould's tray, on a shelf at the working side.
+  big.slab(T.walnut, -0.88, 0.62, -0.36, -0.5, 0.67, 0.36);
+  for (const z of [-0.3, 0.3]) fine.rod(T.walnutDark, [-0.84, 0.62, z], [-0.58, 0.36, z], 0.022);
+  for (let n = 0; n < 6; n++) fine.block(['#c98e62', '#b3623c', '#d9a77c'][n % 3], 0.13, 0.035, 0.17, [-0.77 + (n % 2) * 0.15, 0.69, -0.2 + Math.floor(n / 2) * 0.2], [0, roll(-0.12, 0.12), 0], 'clay', 0.012);
+  shop.flame(-0.02, 0.36, 0.5, 0.17, { store: true, kiln: true, glow: 1.5, reach: 1.7, power: 0.5 });
+  shop.flame(0.12, 0.36, 0.52, 0.1, { store: true, kiln: true, glow: 0.01, reach: 0.01, power: 0 });
+}
+/** Coals and the red throat behind them. Their brightness follows the fire. */
+function embers(part) {
+  part.add(new THREE.CircleGeometry(0.215, 18, 0, PI), '#8a1f06', [0, 0.52, 0.615]);
+  part.add(new THREE.PlaneGeometry(0.43, 0.2), '#d2480f', [0, 0.42, 0.615]);
+  for (let n = 0; n < 9; n++) part.ball(n % 3 ? '#ff7a1c' : '#ffc46a', 0.05, [-0.17 + (n % 5) * 0.085, 0.36 + (n % 2) * 0.03, 0.63 + (n % 3) * 0.012]);
+}
+
 /** A flame, wide end down, pale at the wick and deep orange at the tip. */
 function flameGeometry(sides) {
   const geometry = lathe([[0, 0], [0.16, 0.04], [0.27, 0.16], [0.33, 0.36], [0.31, 0.6], [0.23, 0.9], [0.12, 1.2], [0.05, 1.5], [0, 1.8]], sides, true);
@@ -1423,6 +1523,9 @@ function carve(close) {
   scales(shop);
   DESKS.forEach((place, index) => desk(shop, place, index));
   stores(shop);
+  shop.frame();
+  wellHead(shop.big, { ...WELL, x: WELL.at[0], z: WELL.at[2] });
+  kiln(shop);
   // Two pieces come and go, so they are not joined to the rest.
   const kingly = carver({ cull: close && 'moonlit', detail, room: 32768 });
   const locks = carver({ cull: 'shown', detail });
@@ -1431,13 +1534,14 @@ function carve(close) {
   return { detail, flames, glows, couch: kingly.geometry(flames), locks: locks.geometry(flames), big: shop.big.geometry(flames), fine: shop.fine.geometry(flames), signs: shop.signs.geometry(), webs: shop.webs.geometry() };
 }
 
-export function createFurniture({ close = false } = {}) {
-  const group = new THREE.Group();
-  const shop = once(close ? 'phone' : 'tv', () => carve(close));
+/**
+ * The one material for everything carved here. Small flames would each need a real light. Theirs is baked per vertex
+ * instead, and only its strength changes: `ember` is how brightly the hall's flames burn, then the storeroom's.
+ */
+function wornMaterial() {
   const [map, normalMap, roughnessMap] = once('surfaces', surfaces);
   // Roughness and metalness share one picture, in different channels.
   const worn = new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap, roughnessMap, metalnessMap: roughnessMap, roughness: 1, metalness: 1, envMap: once('reflections', reflections), envMapIntensity: 1.5 });
-  // Small flames would each need a real light. Theirs is baked per vertex instead, and only its strength changes here.
   const ember = { value: new THREE.Vector2(1, 0) };
   worn.onBeforeCompile = shader => {
     shader.uniforms.emberStrength = ember;
@@ -1446,6 +1550,13 @@ export function createFurniture({ close = false } = {}) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEmber;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.56, 0.22) * vEmber;');
   };
+  return { worn, ember };
+}
+
+export function createFurniture({ close = false } = {}) {
+  const group = new THREE.Group();
+  const shop = once(close ? 'phone' : 'tv', () => carve(close));
+  const { worn, ember } = wornMaterial();
   const paint = new THREE.MeshBasicMaterial({ vertexColors: true });
   const show = (mesh, shadow) => { mesh.castShadow = mesh.receiveShadow = shadow; group.add(mesh); return mesh; };
   show(new THREE.Mesh(shop.big, worn), true);
@@ -1498,6 +1609,27 @@ export function createFurniture({ close = false } = {}) {
   const flames = many(flameGeometry(close ? 7 : 12), new THREE.MeshBasicMaterial({ vertexColors: true }), shop.flames.length);
   const glows = many(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: once('halo', halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), shop.glows.length);
 
+  // The well's two cranks turn with its rope, which carries a hook. In part one it has a lid on.
+  const handle = carver(moving);
+  crank(handle);
+  const cranks = many(handle.geometry([], 0.12), worn, 2, true);
+  const [wellX, , wellZ] = WELL.at;
+  const cord = carver(moving);
+  cord.rod(T.rope, [0, -1, 0], [0, 0, 0], 0.017);
+  const rope = show(new THREE.Mesh(cord.geometry([], 0.16), worn), false);
+  const claw = carver(moving);
+  grapple(claw);
+  const hook = show(new THREE.Mesh(claw.geometry([], 0.3), worn), false);
+  const cover = carver(moving);
+  for (let n = 0; n < 6; n++) cover.slab(n % 2 ? T.walnut : T.olive, -0.84 + n * 0.28, 0.64, -0.6, -0.57 + n * 0.28, 0.69, 0.6);
+  for (const z of [-0.36, 0.36]) cover.slab(T.walnutDark, -0.8, 0.69, z - 0.05, 0.8, 0.73, z + 0.05);
+  const lid = show(new THREE.Mesh(cover.geometry([], 0.06), worn), !close);
+  lid.position.set(wellX, 0, wellZ);
+  const coals = carver(moving);
+  embers(coals);
+  const fire = show(new THREE.Mesh(coals.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })), false);
+  fire.position.set(...KILN);
+
   const matrix = new THREE.Matrix4();
   const spot = new THREE.Vector3();
   const spin = new THREE.Quaternion();
@@ -1517,6 +1649,8 @@ export function createFurniture({ close = false } = {}) {
   let freed = 0;
   const counted = Array.from({ length: ABACUS.beads * 3 }, () => 0);
   const dialled = [0, 0, 0, 0];
+  let lowered = 0;
+  let heat = 0;
   /** Go from one place on a wheel to another by the shorter way round. */
   const roll = (from, to, marks, ease) => from + (((to - from) % marks + marks * 1.5) % marks - marks / 2) * ease;
   return {
@@ -1572,7 +1706,26 @@ export function createFurniture({ close = false } = {}) {
       });
       sliding.instanceMatrix.needsUpdate = true;
 
-      const burning = ({ store, study, station }) => (store ? lit : study ? Number(kingly.visible) : 1) * (station < 0 ? 1 : 1 - calm[station] * 0.4);
+      // The hook goes out of sight as soon as it is past the rim. A turn of the crank is one step of the shaft.
+      lowered += ((view.well?.depth ?? 0) - lowered) * (still ? 1 : smooth(5, seconds));
+      for (const n of [0, 1]) cranks.setMatrixAt(n, lay(wellX, WELL.axle, wellZ, lowered * PI * 2 / 3 * (n ? 1 : -1), n ? 0 : PI, 0, 1));
+      cranks.instanceMatrix.needsUpdate = true;
+      const drop = 0.34 + lowered * 0.42;
+      const sway = Math.sin(time * 1.7) * 0.02;
+      rope.position.set(wellX, WELL.axle, wellZ + 0.085);
+      rope.scale.y = Math.min(drop, 1.27);
+      rope.rotation.z = sway;
+      hook.position.set(wellX + sway * drop, WELL.axle - drop, wellZ + 0.085);
+      hook.visible = drop < 1.05;
+      lid.visible = view.part === 1;
+      rope.visible = !lid.visible;
+      hook.visible &&= rope.visible;
+
+      // The kiln is cold in part one. Every shard brought to it feeds the fire.
+      heat += ((view.kiln == null ? 0 : 0.35 + view.kiln * 0.08) - heat) * (still ? 1 : smooth(2, seconds));
+      fire.material.color.setScalar(0.05 + heat * waver * 1.1);
+
+      const burning = ({ store, study, station, kiln: baked }) => (baked ? heat : store ? lit : study ? Number(kingly.visible) : 1) * (station < 0 ? 1 : 1 - calm[station] * 0.4);
       shop.flames.forEach((flame, n) => {
         const flicker = still ? 1 : 1 + Math.sin(clock * 9 + n * 1.7) * 0.1 + Math.sin(clock * 23 + n) * 0.05;
         const wide = Math.max(0.001, flame.size * burning(flame));
@@ -1586,3 +1739,6 @@ export function createFurniture({ close = false } = {}) {
     },
   };
 }
+
+// Bethlehem's well, jars and baskets come out of the same workshop.
+export { T, amphora, basket, carver, jar, sack, wellHead, wornMaterial };

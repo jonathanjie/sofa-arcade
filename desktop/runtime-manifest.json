@@ -133,6 +133,8 @@
     {"path": "ui/party/games/bethlehem-dossier/tv.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/world.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/town-map.mjs"},
+    {"path": "ui/party/games/bethlehem-dossier/town.mjs"},
+    {"path": "ui/party/games/bethlehem-dossier/mosaic.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/view.mjs"},
     {"path": "ui/party/vendor/three.core.min.js"},
     {"path": "ui/party/vendor/three.module.min.js"},

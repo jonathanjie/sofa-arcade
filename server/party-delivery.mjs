@@ -81,6 +81,8 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/bethlehem-dossier/tv.mjs',
   'games/bethlehem-dossier/world.mjs',
   'games/bethlehem-dossier/town-map.mjs',
+  'games/bethlehem-dossier/town.mjs',
+  'games/bethlehem-dossier/mosaic.mjs',
   'games/bethlehem-dossier/view.mjs',
   'vendor/three.core.min.js',
   'vendor/three.module.min.js',
