@@ -61,8 +61,8 @@ function createRound(players, seed) {
   const state = {
     // `turn` counts every page shown, so a press always means the page the TV had up. Only the TV turns pages.
     stage: 'intro', card: 0, cardMs: CARD_MS, page: null, pages: [], turn: 0,
-    // The kinds of thing someone has picked up, and whether a shepherd has told the clerks what the angel said.
-    shown: [], heard: false,
+    // The kinds of thing someone has picked up, and how many of the shepherds' tales have been told.
+    shown: [], told: 0,
     // elapsedMs counts all play. The part's own clock stops for the final dash.
     part: FIRST_PART, size: players.length, elapsedMs: 0, partElapsedMs: 0, partLostMs: 0, openedMs: null, tries: [0, 0, 0],
     phase: null, players: players.map(player => newClerk(player)), floor: [], stuckMs: {}, news: { n: 0, kind: 'start', text: '' },
@@ -103,12 +103,14 @@ function tryAgain(state) {
 export function finishPart(state) {
   if (state.part === 1) startPrint(state);
   else if (state.part < LAST_PART) {
-    turnPage(state, 'reread');
+    for (const page of ['reread', 'road', 'town']) turnPage(state, page);
     startPart(state, state.part + 1);
   } else {
     Object.assign(state, { won: true, burn: { ms: 0, totalMs: 0 } });
     for (const player of state.players) { standUp(player); Object.assign(player, { out: false, stunMs: 0, seenMs: 0 }); }
     turnPage(state, 'egypt');
+    // Whoever found the house without the shepherds still hears what they saw.
+    part3.tellTales(state);
   }
 }
 
@@ -133,7 +135,8 @@ function runPrint(state, inputs, dt) {
   if (print.ms >= PRINT_AT.gone) Object.assign(state.p1.captain, { phase: 'walk', ...PRAISE });
   if (print.ms < PRINT_AT.end) return;
   state.print = null;
-  turnPage(state, 'seal');
+  turnPage(state, 'gifts');
+  turnPage(state, 'warned');
   turnPage(state, 'turn');
   startPart(state, 2);
 }
@@ -340,7 +343,7 @@ export const bethlehemDossier = {
   phoneSnapshotMs: 50, phoneSnapshotBytes: 3_072,
   createRound, normalizeInput, normalizeHostInput, step, addPlayer,
   // A saved night carries on after a restart. Raise this whenever the shape of the state changes.
-  resumeVersion: 3,
+  resumeVersion: 4,
   isStyle: value => typeof value === 'string' && STYLE.test(value),
   isRoundOver: state => state.over,
   scores: state => state.players.map(({ id }) => ({ playerId: id, score: Number(state.won) })),

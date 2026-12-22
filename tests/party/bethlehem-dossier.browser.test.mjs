@@ -72,20 +72,20 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   assert.deepEqual(await phones[0].evaluate(() => localStorage.getItem('sofa-night-clerk')[2]), '4');
   await tv.getByRole('button', { name: 'Start', exact: true }).click();
 
-  await tv.getByText('Riders from the east').waitFor();
+  await tv.getByText('Wise men arrive in Jerusalem.').waitFor();
   assert.equal(await tv.locator('.nc-comic img').evaluate(image => image.complete && image.naturalWidth > 0), true);
   // Only the TV has buttons for the story. It turns one page by mouse, one by keyboard, and skips the rest with a long press.
   const next = tv.getByRole('button', { name: 'Next page' });
   await tv.waitForTimeout(800);
   await next.click();
-  await tv.getByText('Micah 5:2').waitFor();
+  await tv.getByText('Matthew 2:3').waitFor();
   for (const phone of phones) {
     await phone.getByRole('heading', { name: 'Look at the TV' }).waitFor();
     assert.deepEqual(await reachable(phone), [], 'a phone has nothing to press');
   }
   await tv.waitForTimeout(800);
   await tv.keyboard.press('Enter');
-  await tv.getByText('You’re his best clerks').waitFor();
+  await tv.getByText('Micah 5:2').waitFor();
   const skip = tv.getByRole('button', { name: 'Hold to skip' });
   await skip.hover();
   await tv.mouse.down();
@@ -93,7 +93,10 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   await tv.mouse.up();
   await tv.waitForTimeout(1_600);
   assert.equal(await skip.isVisible(), true, 'a short press skips nothing');
+  // The press left the focus on that button. An arrow goes to the other one, and a second comes back.
   await tv.keyboard.press('ArrowRight');
+  await tv.keyboard.press('ArrowRight');
+  assert.equal(await skip.evaluate(node => node === document.activeElement), true);
   await tv.keyboard.down(' ');
   await skip.waitFor({ state: 'hidden' });
   await tv.keyboard.up(' ');
@@ -172,8 +175,8 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await button('Stop the press').tap();
   await until(({ print }) => print?.taps > 0, 'the tap');
   await phone.getByText('Too late.').waitFor();
-  await until(({ page: turned }) => turned === 'seal', 'the seal');
-  await tv.getByText('You told him where to look.').waitFor();
+  await until(({ page: turned }) => turned === 'gifts', 'the gifts');
+  await tv.getByText('Matthew 2:11').waitFor();
 
   // Out of the palace. Both screens show the order again, and the TV turns the page.
   changes.push(next => { Object.assign(next, { stage: 'play', page: null, pages: [], print: null }); startPart(next, 2); finishPart(next); });
@@ -181,6 +184,11 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await phone.getByText('You told him this.').waitFor();
   assert.deepEqual(await reachable(phone), []);
   await phone.waitForTimeout(1_000);
+  for (const line of ['there was no room for them', 'Bring the shepherds their lambs']) {
+    await tv.getByRole('button', { name: 'Next page' }).click();
+    await tv.getByText(line).waitFor();
+    await tv.waitForTimeout(1_000);
+  }
   await tv.getByRole('button', { name: 'Next page' }).click();
   await tv.getByRole('heading', { name: 'Get the family out of Bethlehem' }).waitFor();
   await tv.locator('.nc-street').first().waitFor();
@@ -211,11 +219,12 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
 
   // The ending says who the child is, and stays until the TV moves on.
   changes.push(next => { finishPart(next); });
-  await tv.getByText('They took the road to Egypt.').waitFor();
+  await tv.getByText('Joseph did what the angel said.').waitFor();
   await until(({ stage }) => stage === 'story', 'the last page');
   changes.push(next => { Object.assign(next, { stage: 'end', page: 'jesus', pages: [], cardMs: 0 }); });
   await tv.getByText('He died for our sins and rose again.').waitFor();
   await tv.getByText('John 3:16').waitFor();
+  await tv.getByText('Herod’s clerks and their adventure are imagined.').waitFor();
   await phone.getByText('Read more in the Bible').waitFor();
   await tv.waitForTimeout(1_000);
   assert.equal(await tv.getByRole('button', { name: 'Hold to skip' }).isVisible(), false);

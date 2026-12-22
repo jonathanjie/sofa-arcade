@@ -103,7 +103,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
     url: `/assets/party/${game}/${file}`,
     source: `ui/media/party/covers/${game}/${file}`,
   }))),
-  ['01-eastern-riders', '02-herods-desk', '03-kataluma-night', '04-twist-red-seal', '05-defection', '06-magi-beacon', '07-flight-to-egypt', '08-dawn-egypt', '09-five-packets', '10-locked-room'].map(name => Object.freeze({
+  ['01-eastern-riders', '02-herods-desk', '03-kataluma-night', '04-twist-red-seal', '05-defection', '06-magi-beacon', '07-flight-to-egypt', '08-dawn-egypt', '09-five-packets', '10-locked-room', '11-road-to-bethlehem', '12-gifts', '13-josephs-dream', '14-angel-shepherds', '15-heavenly-army', '16-manger', '17-cross', '18-empty-tomb'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/comic-${name}.webp`, source: `ui/media/party/bethlehem-dossier/comic-${name}.webp`,
   })),
   ['caesar-dressing.woff2', 'fondamento.woff2', 'LICENSES.txt'].map(file => Object.freeze({ url: `/assets/party/fonts/${file}`, source: `ui/media/party/fonts/${file}` })),

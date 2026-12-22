@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HOUSES, NODES, STREETS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { CAUGHT_COST_MS, STUN_MS, canSee, near, stationOf } from './core.mjs';
 import { EYES, ROADS, inLight } from './part3.mjs';
 import { HINTS } from './puzzles.mjs';
 import { HOMES } from './puzzles-new.mjs';
-import { bethlehemDossier as game, startPart } from './rules.mjs';
+import { bethlehemDossier as game, finishPart, startPart } from './rules.mjs';
 import { clear, foresee, plan, playTown, suspects } from './walkers.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
 /** Straight into Bethlehem, with Herod's order already printed. */
 const start = (count = 1, seed = 'town') => {
-  const state = { ...game.createRound(roster(count), seed), stage: 'play', heard: true };
+  const state = { ...game.createRound(roster(count), seed), stage: 'play', told: TALES.length };
   const { street, sign, counts } = state.case;
   state.report = { street, sign, counts, who: [[], [], []], pulled: [] };
   startPart(state, 3);
@@ -68,7 +68,8 @@ const found = (count, seed) => {
   s = act(s, `house${home}`);
   s = send(s, 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
   assert.deepEqual([s.stage, s.page, s.phase], ['story', 'name', 'lead']);
-  return turn(turn(s));
+  assert.deepEqual(s.pages, ['dream', 'found']);
+  return remote(s, true);
 };
 /** The same with the family standing somewhere else. */
 const standing = (x, z, count = 1) => {
@@ -275,24 +276,33 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
   assert.equal(factText(['yard', 'goat', 1]), 'There’s a goat in the yard.');
 });
 
-test('the first happy shepherd tells everyone what the angel said, and the family tells them the name', () => {
-  let s = Object.assign(quiet(1), { heard: false });
-  s = act(carry(s, 'lamb0'), 'foldW');
-  assert.deepEqual([s.stage, s.page, s.news.text], ['story', 'angel', factText(s.case.facts[0])]);
-  s = act(carry(turn(s), 'lamb1'), 'foldE');
-  assert.equal(s.stage, 'play', 'nobody hears it twice');
-  // Whoever guesses the house without a shepherd hears it there.
-  for (const heard of [true, false]) {
-    s = Object.assign(quiet(1), { heard });
+test('each happy shepherd tells more of the night Jesus was born, and nobody goes without', () => {
+  let s = Object.assign(quiet(1), { told: 0 });
+  s = act(carry(s, 'lamb0'), 'foldE');
+  assert.deepEqual([s.stage, s.page, s.pages, s.news.text], ['story', 'angel', ['born', 'army'], factText(s.case.facts[1])]);
+  s = act(carry(turn(turn(turn(s))), 'lamb1'), 'foldW');
+  assert.deepEqual([s.stage, s.page, s.pages], ['story', 'trough', []]);
+  assert.equal(turn(s).stage, 'play');
+  // The angel warned Joseph before anyone knocked. Whoever needed no shepherd hears the tales once the family is away.
+  for (let told = 0; told <= TALES.length; told++) {
+    s = Object.assign(quiet(1), { told });
     const { home, homes } = s.case;
     s = send(act(s, `house${home}`), 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
-    assert.deepEqual([s.page, ...s.pages], [...heard ? [] : ['angel'], 'name', 'found']);
-    assert.equal(remote(s, true).stage, 'play');
+    assert.deepEqual([s.page, ...s.pages], ['name', 'dream', 'found']);
+    s = remote(s, true);
+    assert.equal(s.stage, 'play');
+    finishPart(s);
+    assert.deepEqual([s.page, ...s.pages], ['egypt', ...TALES.slice(told).flat()]);
+    assert.equal(remote(s, true).stage, 'burn');
   }
-  // A shepherd's word may come because somebody left, and the page waits its turn.
-  s = Object.assign(quiet(3), { heard: false });
+  // A shepherd's word may come because somebody left. If a page is up already, his tale waits for the end.
+  s = Object.assign(quiet(3), { told: 0 });
   s = leave(act(carry(s, 'lamb0'), 'foldW'), 'p3');
-  assert.deepEqual([s.stage, s.page, s.heard, s.p3.folds[0]], ['story', 'angel', true, { got: 1, need: 1 }]);
+  assert.deepEqual([s.stage, s.page, s.told, s.p3.folds[0]], ['story', 'angel', 1, { got: 1, need: 1 }]);
+  s = Object.assign(quiet(3), { told: 0 });
+  s = act(carry(act(carry(s, 'lamb0'), 'foldW'), 'lamb1'), 'foldE');
+  s = leave(s, 'p3');
+  assert.deepEqual([[s.page, ...s.pages], s.told, tv(s).marks.length], [TALES[0], 1, 2]);
 });
 
 /* ---------- The knock ---------- */
@@ -323,7 +333,7 @@ test('only the hills show the knocks, and a wrong one shuts every door for half 
   s = carry(idle(s, 30_000), 'lamb0');
   s = send(act(send(s, 'p1', { kind: 'leave' }), `house${home}`), 'p1', { kind: 'knock', n: right });
   assert.deepEqual([s.page, s.phase, s.players.map(({ item, at }) => [item, at]), lambsOut(s)], ['name', 'lead', [['lantern', null], [null, null]], 0]);
-  s = turn(turn(s));
+  s = remote(s, true);
   assert.deepEqual(phone(s).family, [HOUSES[home].x, HOUSES[home].z, 0, 0]);
   for (const id of ['ladder0', 'house0', 'foldW']) assert.notEqual(phone(put(s, stationOf(id).x, stationOf(id).z, 1), 'p2').prompt?.id, id, `${id} is shut`);
 });

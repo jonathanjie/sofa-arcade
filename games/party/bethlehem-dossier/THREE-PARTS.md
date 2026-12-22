@@ -47,7 +47,7 @@
 | `copy.mjs`, `icons.mjs`, `phone.mjs`, `tv.mjs` | Screens | Text, icons, HUD |
 | `ui/.../pages.mjs` (new) | Screens | The TV’s buttons for the story pages |
 
-- Add every new module, plus comics 01, 07 and 08, to `server/party-delivery.mjs` and `desktop/runtime-manifest.json`. Then run `npm run build:dossier`.
+- Add every new module and comic to `server/party-delivery.mjs` and `desktop/runtime-manifest.json`. Then run `npm run build:dossier`.
 - **Map object:** `{ id, solids, stations, blockers, heightAt(x,z), confine(from,x,z) }`. No code outside a map may test `z < 0` or `z > 8`. Phones pick the map from `part` and snap position when `part` changes.
 
 ---
@@ -62,27 +62,44 @@ A skip leads where the pages led: the intro to part 1, with the work shared out 
 
 | # | When | Image | Exact text |
 |---|---|---|---|
-| 1 | intro 0 | 01 | Riders from the east are asking for a newborn king. |
-| 1b | intro 1 | 10 | The palace scrolls say where. Herod’s own scribes read it out to him. *Micah 5:2* |
-| 2 | intro 2 | 02 | Herod says he wants to honour the child. You’re his best clerks. Finish his report tonight. |
+| 1 | intro 0 | 01 | Wise men arrive in Jerusalem. *Matthew 2:2* |
+| 1b | intro 1 | 02, Herod | Herod is king here, and he wants no other. *Matthew 2:3* |
+| 1c | intro 2 | 10 | Herod asks his scribes where. *Micah 5:2* |
+| 1d | intro 3 | 06, the riders | Herod sends them to Bethlehem. *Matthew 2:8* |
+| 2 | intro 4 | 02 | You’re his best clerks. The wise men haven’t come back. Finish Herod’s report tonight, so he can find the child. |
 | 3 | Press pulled | none, `print` stage | See 2.1 |
-| 4 | page `seal` | 04 | He never meant to honour him. You told him where to look. |
-| 5 | page `turn` | 05 | You won’t help him. Get out of the palace tonight and reach the family first. |
-| 6 | Press unchained | 09 | Five new orders, sealed tonight and written in code. His own press can read them. (unchanged) |
-| 7 | Study opens | 10 | The keys to the great door are in here. So is he. Carry every key out to the great door, and don’t wake him. |
+| 4 | page `gifts` | 12 | The wise men had already found the child, in a house. *Matthew 2:11* |
+| 4b | page `warned` | 06, the riders | The wise men never told Herod. That’s why he needed your report. *Matthew 2:12* |
+| 5 | page `turn` | 05 | Herod lied. He wants the child dead. You’ve changed sides: get out of the palace and warn the family. |
+| 6 | Press unchained | 09 | Five new orders, sealed tonight and written in code. His own press can read them. |
+| 7 | Study opens | 10 | The keys to the great door are in here. So is Herod. Carry every key out, and don’t wake him. |
 | 8 | Last great key | 06 | Herod is awake. He would kill to keep his throne. He has lit the signal fire. |
 | 9 | page `reread`, part 2 won | none, the order page | He has your report. You remember it too. Get to Bethlehem first. |
-| 9b | page `angel`, the first shepherd with all his lambs, or else the right door | 03, the hills | The shepherd whispers what an angel told them, out in the fields. *Luke 2:10–11* |
-| 9c | page `name`, right door | 03, the family | Joseph opens the door. “His name is Jesus,” he says. An angel had told him why. *Matthew 1:21* |
-| 10 | page `found`, after `name` | 03 | They believe you. They’ll follow your lantern. |
-| 11 | page `egypt`, after the dash | 07 | They took the road to Egypt. The soldiers find nobody. |
+| 9b | page `road` | 11 | Mary and Joseph took this road too, before the child was born. *Luke 2:7* |
+| 9c | page `town` | 03, the houses | This is Bethlehem. The family lives in a house here. Bring the shepherds their lambs, and they’ll help you. |
+| 9d | `angel`, the first shepherd with all his lambs | 14 | The shepherds tell of the night he was born. An angel came. *Luke 2:10* |
+| 9e | `born`, after `angel` | 14, the angel | The angel told them who the child is. *Luke 2:11* |
+| 9f | `army`, after `born` | 15 | Then a whole army of angels was there, praising God. *Luke 2:14* |
+| 9g | `trough`, the other shepherd | 16 | The shepherds hurried to Bethlehem that same night. *Luke 2:16* |
+| 10 | page `name`, right door | 12, the family | Joseph opens the door. An angel once told him the child’s name. *Matthew 1:21* |
+| 10b | page `dream`, after `name` | 13 | Tonight, just before you knocked, an angel warned Joseph in a dream. *Matthew 2:13* |
+| 10c | page `found`, after `dream` | 07, the family | So they’re ready to go. Light their way past the soldiers, to the Egypt road. |
+| 11 | page `egypt`, after the dash | 07 | Joseph did what the angel said. The soldiers don’t find the child. *Matthew 2:14* |
 | 12 | `burn` stage | none, the order page | It says where they were, and it has your names on it. **Burn it.** |
-| 13 | `end`, page `ash` | none, embers | Your names were on that order. Now it is gone. That is what God’s forgiveness is like. *Colossians 2:13–14* |
-| 14 | `end`, page `safe` | 08 | Silent for 3 s, then: They’re safe. You changed your minds. |
-| 15 | `end`, page `king` | 08, the family | Herod would kill to keep his throne. This King came to give up his own life, even for Herod’s clerks. |
-| 16 | `end`, page `jesus`, stays | 08 | The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him. *John 3:16* |
+| 13 | `end`, page `ash` | none, embers | Your names were on that order. Now it is gone. That is what God’s forgiveness is like. *Colossians 2:13* |
+| 14 | `end`, page `safe` | 08 | Silent for 3 s, then: The child is safe. You changed your minds. |
+| 15 | `end`, page `king` | 17 | Herod would kill to keep his throne. This King grew up to give his own life, even for Herod’s clerks. |
+| 15b | `end`, page `cross` | 17, closer | He died on the cross for our sins. *Colossians 2:14* |
+| 15c | `end`, page `risen` | 18 | On the third day, his friends found the tomb empty. *Luke 24:6* |
+| 16 | `end`, page `jesus`, stays | 08 | The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him. *John 3:16* In small type: what is from the Bible, and that the clerks are imagined. |
 
-**Scripture.** A verse stands in its own block with its reference below it, in the words of the World English Bible (public domain), copied from bible-api.com and never retyped from memory. `copy.mjs` keeps it in `verse` and `from`. Where only part of a verse is used, the words are unbroken and an ellipsis marks a cut inside the sentence. Everything outside that block is the story’s own telling. Jesus never speaks a line we made up. No page asks anyone to believe something before play goes on. Beside the last page each phone says: “Read more in the Bible: Luke 2 and John 3.”
+**The shepherds’ tales.** `TALES` in `copy.mjs` holds two: `angel, born, army`, then `trough`. They come in that order whichever shepherd is first. `told` counts them, and a retry keeps the count. If a page is already up, or the house is found without a shepherd, the tales left over follow `egypt`, so nobody misses them and the door never opens on more than three pages.
+
+**Length.** One idea on each page: at most 20 words of our own, and 32 with the verse. Only the last page may be longer, because it stays. Never more than three pages in a row during play; the opening has five. Nothing on a page is needed later that the goal line, the marks or a phone does not also say.
+
+**Two times.** Luke’s birth night is a memory. Tonight is Matthew 2, later: the family is in a house with a young child. Matthew 2:16 is never shown and never denied, so no page says that the soldiers found or hurt nobody.
+
+**Scripture.** A verse stands in its own block with its reference below it, in the words of the World English Bible (public domain), copied from bible-api.com and never retyped from memory. `copy.mjs` keeps it in `verse` and `from`. Where only part of a verse is used, the words are unbroken and an ellipsis marks a cut inside the sentence. Everything outside that block is the story’s own telling. Jesus never speaks a line we made up. No page asks anyone to believe something before play goes on. Beside the last page each phone says: “Read more in the Bible: Matthew 2, Luke 2 and John 3.”
 
 Retry pages:
 
@@ -173,7 +190,7 @@ Bags away: 0 for 1–2 players, 6 for 3–8, all 9 for 9+. Bag spots: the existi
 | 13,500 | Red line starts printing | Big red button: **STOP THE PRESS** |
 | 17,500 | **FIND HIM BEFORE DAWN.** Each tap shook the page, but it printed anyway | Button dies: “Too late.” |
 | 19,000 | Page slides off. Torches turn blue. The captain stands at (16.6,10.0) facing the press: *Good work, clerks.* | |
-| 24,000 | Story `seal`, then `turn`, then part 2 | |
+| 24,000 | Story `gifts`, `warned`, `turn`, then part 2 | |
 
 Credits list everyone who worked on that job, up to four names, then “+3”. The street, counts and sign vary by seed.
 
@@ -384,7 +401,7 @@ Only thread-holders mark tiles. Up to three people walk at once.
 - Wrong pattern: *Nobody trusts that knock.*
 - Right pattern, wrong house: *A stranger answers.*
 - Either wrong answer lights that window, calls the nearest patrol and shuts **every** door for 30 s.
-- Right on both: page `found`, phase `lead`. The knocker gets the lantern; anything they carried drops.
+- Right on both: pages `name`, `dream` and `found`, phase `lead`. The knocker gets the lantern; anything they carried drops.
 
 **TV.** House features and signs are visible. The knock and flashes are not.
 
@@ -450,8 +467,8 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 - Only the current part's `p*` exists; the others are null.
 - Player gains `lookedAt`, `loudMs` and deed counts `lambs, torches, rings, led`.
 - A helper is credited after 3 s seated at that job, or for delivering a bag.
-- `turn` counts story pages, `pages` holds those still to come, `shown` lists the kinds of thing already announced, and `heard` says whether the angel’s words were told.
-- `resumeVersion: 3`. `durationMs: 3 * 3_600_000`, a backstop only.
+- `turn` counts story pages, `pages` holds those still to come, `shown` lists the kinds of thing already announced, and `told` counts the shepherds’ tales already told.
+- `resumeVersion: 4`. `durationMs: 3 * 3_600_000`, a backstop only.
 
 ### Projection
 

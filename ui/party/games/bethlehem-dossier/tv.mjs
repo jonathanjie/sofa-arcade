@@ -24,12 +24,13 @@ const EFFECTS = {
 };
 
 /** The music for this moment. */
-function cueOf({ stage, part, won, open, boots, captain, herod }, ending) {
+function cueOf({ stage, page, part, won, open, boots, captain, herod }, ending) {
   if (stage === 'intro') return 'lobby';
   // The family is safe before everyone has run after them.
   if (won && stage !== 'play') return 'dawn';
   if (ending) return 'twist';
   if (stage === 'print') return 'silent';
+  if (stage === 'story' && PAGES[page].cue) return PAGES[page].cue;
   if (open) return 'escape';
   if (boots || captain || ['stir', 'awake'].includes(herod)) return 'twist';
   return [null, 'ledgers', 'warroom', 'crossing'][part];
@@ -50,7 +51,7 @@ export function mountTv(canvas, { sound, input }) {
     <p class="nc-boots" role="status" hidden>${icon('boots')}<span></span></p>
     <p class="nc-news" role="status" hidden></p>
     <p class="nc-title" role="status" hidden></p>
-    <section class="nc-comic" hidden><img alt=""><div><h2></h2><p></p><blockquote><q></q><cite></cite></blockquote></div></section>`;
+    <section class="nc-comic" hidden><img alt=""><div><h2></h2><p></p><blockquote><q></q><cite></cite></blockquote><small></small></div></section>`;
   canvas.after(root);
   canvas.classList.add('nc-canvas');
   const find = selector => root.querySelector(selector);
@@ -95,6 +96,8 @@ export function mountTv(canvas, { sound, input }) {
     comic.querySelector('blockquote').hidden = !page.verse;
     text(comic.querySelector('q'), page.verse ?? '');
     text(comic.querySelector('cite'), page.from ?? '');
+    comic.querySelector('small').hidden = !page.note;
+    text(comic.querySelector('small'), page.note ?? '');
   }
 
   function push(view) {
