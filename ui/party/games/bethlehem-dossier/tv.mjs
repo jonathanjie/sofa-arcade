@@ -1,14 +1,15 @@
 import { LOOKS } from '../../looks.mjs';
-import { GOAL, LOST, PAGES, PARTS, STATION_NAMES, STORY, WON, clockText } from './copy.mjs';
+import { LOST, PAGES, PARTS, PHASES, STATION_NAMES, STORY, WON, clockText } from './copy.mjs';
 import { icon, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
 import { createStage } from './stage.mjs';
 import { createTags } from './tags.mjs';
 import { mountTvHeave, mountTvPress } from './together.mjs';
-import { STATIONS } from './world.mjs';
+import { mapOf } from './town-map.mjs';
 
-const named = STATIONS.filter(({ id }) => STATION_NAMES[id]);
+/** Where a name hangs when its place is not against the back wall. */
+const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5] };
 /** Which of the Dossier's own sounds plays for each piece of news. */
 const EFFECTS = {
   take: 'slide', drop: 'detent', weigh: 'balance', clue: 'pin', lock: 'beacon', noise: 'error', boots: 'twist',
@@ -27,6 +28,7 @@ export function mountTv(canvas, { sound }) {
     <div class="nc-overlay"></div>
     <p class="nc-boots" role="status" hidden>${icon('boots')}<span></span></p>
     <p class="nc-news" role="status" hidden></p>
+    <p class="nc-title" role="status" hidden></p>
     <section class="nc-comic" hidden><img alt=""><div><h2></h2><p></p><small></small></div></section>`;
   canvas.after(root);
   canvas.classList.add('nc-canvas');
@@ -73,8 +75,10 @@ export function mountTv(canvas, { sound }) {
     const nextCue = next.stage === 'intro' ? 'lobby' : ending ? (next.won ? 'dawn' : 'twist') : next.open ? 'escape' : next.boots || next.captain || ['stir', 'awake'].includes(next.herod) ? 'twist' : 'warroom';
     if (nextCue !== cue) { cue = nextCue; setCue(cue); }
     root.toggleAttribute('data-open', Boolean(next.open));
-    text(find('.nc-goal h2'), GOAL);
-    text(find('.nc-goal p'), PARTS[next.phase]);
+    text(find('.nc-goal h2'), PARTS[next.part].goal);
+    text(find('.nc-goal p'), PHASES[next.phase]);
+    text(find('.nc-title'), PARTS[next.part].title);
+    find('.nc-title').hidden = !next.title || next.stage !== 'play';
     const [got, need] = next.phase === 'keys' ? next.keys : next.phase === 'study' ? next.great : [0, 0];
     const holes = find('.nc-goal ul');
     if (holes.dataset.key !== `${got}/${need}`) {
@@ -114,17 +118,6 @@ export function mountTv(canvas, { sound }) {
     }
   }
 
-  /** Name only the places that matter now. */
-  function worth(id, kind) {
-    const { phase, jobs } = scene;
-    if (kind === 'press') return phase === 'keys' || phase === 'rings';
-    if (kind === 'study') return phase === 'latch';
-    if (kind === 'scales' && scene.box?.on) return true;
-    if (phase !== 'keys') return false;
-    if (kind === 'lamp') return !scene.clues.every(Boolean);
-    return !jobs[{ dial: 'star', window: 'star', abacus: 'soldiers', lookout: 'soldiers', scales: 'bag', archive: 'scroll' }[kind]];
-  }
-
   function drawFrame(now) {
     frame = requestAnimationFrame(drawFrame);
     const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
@@ -136,11 +129,12 @@ export function mountTv(canvas, { sound }) {
     heave.update(scene.heave, seconds);
     find('.nc-news').hidden = now > newsUntil;
     tags.begin();
-    for (const { id, kind, x, z } of named) {
-      const inUse = scene.players.some(player => player.b && Math.hypot(player.x - x, player.z - z) < 0.6);
-      if (inUse || !worth(id, kind)) continue;
-      const wall = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5] }[id] ?? [x, 0.4];
-      tags.place(id, stage.project(wall[0], wall[1], id === 'archive' ? 2.9 : 2.1), id, 'nc-place', node => { node.textContent = STATION_NAMES[id]; });
+    for (const { id, x, z } of mapOf(scene.part).stations) {
+      if (!STATION_NAMES[id] || !scene.places.includes(id)) continue;
+      // Whoever is using it wears its badge instead.
+      if (scene.players.some(player => player.b && Math.hypot(player.x - x, player.z - z) < 0.6)) continue;
+      const [left, back] = HANGERS[id] ?? [x, 0.4];
+      tags.place(id, stage.project(left, back, id === 'archive' ? 2.9 : 2.1), id, 'nc-place', node => { node.textContent = STATION_NAMES[id]; });
     }
     for (const player of scene.players) {
       const shown = stage.clerkAt(player.look);

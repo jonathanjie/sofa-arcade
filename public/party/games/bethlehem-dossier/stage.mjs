@@ -5,7 +5,8 @@ import { C, smooth } from './kit.mjs';
 import { createPalace } from './palace.mjs';
 import { createFurniture } from './furniture.mjs';
 import { createCaptain, createClerk, createHerod, createItem } from './people.mjs';
-import { STATIONS, STUDY, STUDY_HEIGHT, heightAt } from './world.mjs';
+import { mapOf } from './town-map.mjs';
+import { STUDY_HEIGHT, sameFloor } from './world.mjs';
 
 const VIEW = new THREE.Vector3(1, 0.86, 1).normalize();
 const turnTowards = (from, to, amount) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount;
@@ -62,6 +63,10 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
   const target = new THREE.Mesh(ringGeometry, ringMaterial('#ffffff', 0.9));
   target.visible = false;
   scene.add(target);
+  // A wide gold ring on the floor marks each place that matters now.
+  const placeGeometry = new THREE.RingGeometry(0.86, 1.04, 40).rotateX(-Math.PI / 2);
+  const placeMaterial = ringMaterial(C.gold, 0.8);
+  const placeRings = [];
   // Gaze: a flat fan on the floor in front of the captain.
   const gaze = new THREE.Mesh(new THREE.CircleGeometry(6, 24, Math.PI / 2 - 50 * Math.PI / 180, 100 * Math.PI / 180).rotateX(-Math.PI / 2).rotateY(Math.PI),
     ringMaterial('#ff5a3c', 0.32));
@@ -79,8 +84,10 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
 
   const clerks = new Map();
   const items = new Map();
-  const centre = new THREE.Vector3(12.3, 2.1, 7.7);
+  let map = mapOf();
+  const centre = new THREE.Vector3(...map.centre);
   let reveal = 0;
+  let zoomed = 1;
   const point = new THREE.Vector3();
   let width = 1;
   let height = 1;
@@ -137,13 +144,13 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         clerk = { group, person, ring, style: data.style, x: data.x, z: data.z, d: data.d };
         clerks.set(data.look, clerk);
       }
-      const jump = Math.hypot(data.x - clerk.x, data.z - clerk.z) > 1.7 || (data.z < 0) !== (clerk.z < 0);
+      const jump = Math.hypot(data.x - clerk.x, data.z - clerk.z) > 1.7 || !sameFloor(data, clerk, map);
       // The clerk you steer is already predicted. Other clerks ease between packets.
       const ease = jump || data.exact ? 1 : smooth(16, seconds);
       clerk.x += (data.x - clerk.x) * ease;
       clerk.z += (data.z - clerk.z) * ease;
       clerk.d = turnTowards(clerk.d, data.d, smooth(14, seconds));
-      clerk.group.position.set(clerk.x, heightAt(clerk.x, clerk.z), clerk.z);
+      clerk.group.position.set(clerk.x, map.heightAt(clerk.x, clerk.z), clerk.z);
       clerk.group.rotation.y = clerk.d;
       clerk.person.update({ walking: Boolean(data.w), badge: data.b, item: data.i }, seconds, clock, still);
     }
@@ -170,10 +177,24 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         item = { group, thing, ring };
         items.set(id, item);
       }
-      item.group.position.set(x, heightAt(x, z), z);
+      item.group.position.set(x, map.heightAt(x, z), z);
       item.thing.group.position.y = still ? 0.35 : 0.4 + Math.sin(clock * 3) * 0.1;
       item.thing.group.rotation.y = still ? 0.6 : clock * 1.2;
     }
+  }
+
+  function placePlaces(ids) {
+    while (placeRings.length < ids.length) {
+      const ring = new THREE.Mesh(placeGeometry, placeMaterial);
+      placeRings.push(ring);
+      scene.add(ring);
+    }
+    placeRings.forEach((ring, n) => {
+      const spot = map.stations.find(({ id }) => id === ids[n]);
+      ring.visible = Boolean(spot);
+      if (spot) ring.position.set(spot.x, map.heightAt(spot.x, spot.z) + 0.06, spot.z);
+    });
+    placeMaterial.opacity = still ? 0.8 : 0.7 + Math.sin(clock * 2.5) * 0.2;
   }
 
   function frameCamera(focus, zoom) {
@@ -209,21 +230,23 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       renderer.setPixelRatio(steps ? Math.max(0.6, ratio * (steps < 3 ? 0.7 : 0.5)) : ratio);
       renderer.setSize(width, height, false);
     },
-    /** `view` is the merged picture for this frame: clerks, items, captain, locks, open, lit. */
+    /** `view` is the merged picture for this frame: part, clerks, items, places, captain, locks, open, lit. */
     draw(view, elapsed, { self, prompt, zoom = 1 } = {}) {
       // A first frame can be stamped before the palace finished building. Time never runs backwards here.
       const seconds = Math.max(0, elapsed);
       clock += seconds;
       keepUp(seconds);
+      map = mapOf(view.part);
       placeClerks(view.clerks, seconds);
       placeItems(view.items);
+      placePlaces(view.places ?? []);
       captain.visible = Boolean(view.captain);
       if (view.captain) {
         const { x, z, d } = view.captain;
         const near = Math.hypot(captain.position.x - x, captain.position.z - z) < 3;
         captain.position.x += (x - captain.position.x) * (near ? smooth(16, seconds) : 1);
         captain.position.z += (z - captain.position.z) * (near ? smooth(16, seconds) : 1);
-        captain.position.y = heightAt(captain.position.x, captain.position.z);
+        captain.position.y = map.heightAt(captain.position.x, captain.position.z);
         captain.rotation.y = near ? turnTowards(captain.rotation.y, d, smooth(16, seconds)) : d;
         officer.update(seconds, clock, still);
       }
@@ -233,27 +256,28 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       if (view.study) herod.update({ mood: view.herod ?? 'asleep' }, seconds, clock, still);
       if (!follow) {
         reveal += (Number(Boolean(view.study)) - reveal) * (still ? 1 : smooth(1.6, seconds));
-        centre.y = 2.1 + reveal * 1.2;
+        centre.y = map.centre[1] + reveal * 1.2;
       }
-      const spot = prompt && (items.get(prompt)?.group.position ?? STATIONS.find(({ id }) => id === prompt));
+      const spot = prompt && (items.get(prompt)?.group.position ?? map.stations.find(({ id }) => id === prompt));
       target.visible = Boolean(spot);
       if (spot) {
-        target.position.set(spot.x, heightAt(spot.x, spot.z) + 0.07, spot.z);
+        target.position.set(spot.x, map.heightAt(spot.x, spot.z) + 0.07, spot.z);
         target.scale.setScalar(still ? 1.2 : 1.2 + Math.sin(clock * 5) * 0.12);
       }
       if (follow && self) {
-        const y = heightAt(self.x, self.z);
+        const y = map.heightAt(self.x, self.z);
         lantern.position.set(self.x + 0.4, y + 2.1, self.z + 0.4);
-        // Near an edge the clerk leaves the middle, so the picture stays full of palace.
-        point.set(Math.min(18, Math.max(6, self.x)), y + 0.6, self.z < STUDY.z1 ? Math.max(-4, self.z) : Math.min(12, Math.max(3.2, self.z)));
+        const [x, z] = map.lookAt(self.x, self.z);
+        point.set(x, y + 0.6, z);
         centre.lerp(point, centre.distanceTo(point) > 6 ? 1 : smooth(9, seconds));
       }
-      frameCamera(centre, zoom);
+      zoomed += (zoom - zoomed) * (still ? 1 : smooth(5, seconds));
+      frameCamera(centre, zoomed);
       renderer.render(scene, camera);
     },
     /** Canvas position in CSS pixels for a point above the floor. */
     project(x, z, lift) {
-      point.set(x, heightAt(x, z) + lift, z).project(camera);
+      point.set(x, map.heightAt(x, z) + lift, z).project(camera);
       return { x: (point.x + 1) / 2 * width, y: (1 - point.y) / 2 * height };
     },
     /** Draw calls and triangles in the last frame, for keeping the artwork within budget. */

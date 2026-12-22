@@ -21,6 +21,7 @@ const paths = {
   bag: '<path d="M9 8 7 4h10l-2 4M9 8h6c4 4 6 13 0 13H9C3 21 5 12 9 8Z" />',
   scroll: '<path d="M6 4h12v16H6zM4 4h16M4 20h16" />',
   boots: '<path d="M8 3h7v10l6 4v4H8zM8 17h7" />',
+  aim: '<path d="M5 3l14 9-14 9 4-9Z" fill="currentColor"/>',
   put: '<path d="M12 4v12M6 11l6 6 6-6M4 21h16" />',
   sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/>',
   moon: '<path d="M16 3a9 9 0 1 0 5 13A8 8 0 0 1 16 3Z"/>',

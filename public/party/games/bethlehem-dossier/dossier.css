@@ -205,15 +205,22 @@
 .party .nc-phone .nc-act-button:disabled { background: linear-gradient(#3a312d, #1f1918); color: #d9c6a0; text-shadow: 0 -1px #000; box-shadow: inset 0 0 0 1px #5a4636; opacity: 1; }
 .party .nc-phone .nc-act-button[data-label=""] { visibility: hidden; }
 .nc-act-button [data-icon] { font-size: 30px; }
+/* Leads to the next job when its gold ring is out of the picture. */
+.nc-aim { position: absolute; left: 0; top: 0; z-index: 3; color: var(--gold); font-size: 30px; pointer-events: none; filter: drop-shadow(0 0 3px #05080f) drop-shadow(0 0 8px #05080f); }
+.party .nc-title { position: absolute; left: 50%; top: 30%; z-index: 4; translate: -50%; margin: 0; padding: .3em 1em .4em; border-radius: 6px; background: #0b1628e0; color: var(--gold); font-family: var(--nc-carved); font-size: 28px; line-height: 1.15; text-align: center; white-space: nowrap; pointer-events: none; }
+.party .nc-tv .nc-title { font-size: clamp(34px, 4vw, 84px); }
 /* An activity fills the phone. Its contents belong to activities.css. */
 .nc-panel { position: absolute; inset: 0; z-index: 5; background: #14233b; }
 .party .nc-panel > button { position: absolute; z-index: 2; right: calc(14px + var(--right)); top: calc(10px + var(--top)); }
 .nc-body { position: absolute; inset: 0; }
-.party .nc-panel > .nc-hint { right: auto; top: auto; left: calc(12px + var(--left)); bottom: calc(10px + var(--bottom)); z-index: 4; width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; font-size: 25px; }
+.party .nc-phone > .nc-hint { position: absolute; right: auto; top: auto; left: calc(12px + var(--left)); bottom: calc(10px + var(--bottom)); z-index: 6; width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; font-size: 25px; }
 /* The scales and the shelf fill the bottom left, so their hint sits beside Step away. */
-.party .nc-panel:has([data-kind=scales], [data-kind=stones], [data-kind=archive]) > .nc-hint { left: auto; bottom: auto; right: calc(134px + var(--right)); top: calc(11px + var(--top)); }
-.party .nc-panel:has([data-kind=scales], [data-kind=stones], [data-kind=archive]) > .nc-scrap { left: auto; bottom: auto; right: calc(14px + var(--right)); top: calc(66px + var(--top)); }
-.party .nc-scrap { position: absolute; z-index: 4; left: calc(68px + var(--left)); bottom: calc(12px + var(--bottom)); max-width: 46cqw; margin: 0; padding: 12px 18px 14px; background: linear-gradient(100deg, #e8cf98, #cfa968); color: #2c140a; font-size: 19px; line-height: 1.2; clip-path: polygon(0 6%, 9% 0, 32% 4%, 61% 0, 88% 5%, 100% 1%, 99% 46%, 100% 95%, 74% 100%, 41% 96%, 12% 100%, 1% 94%); }
+.party .nc-phone > .nc-hint:is([data-at=scales], [data-at=stones], [data-at=archive]) { left: auto; bottom: auto; right: calc(134px + var(--right)); top: calc(11px + var(--top)); }
+.party .nc-phone > .nc-scrap:is([data-at=scales], [data-at=stones], [data-at=archive]) { left: auto; bottom: auto; right: calc(14px + var(--right)); top: calc(66px + var(--top)); }
+/* On foot the hint waits under the keyholes, clear of both thumbs, and opens between them, below the clerk. */
+.party .nc-phone > .nc-hint[data-at=walk] { z-index: 4; bottom: auto; top: calc(58px + var(--top)); left: calc(20px + var(--left)); }
+.party .nc-phone > .nc-scrap[data-at=walk] { z-index: 4; bottom: calc(8px + var(--bottom)); left: 50%; translate: -50%; width: max-content; max-width: min(46cqw, 100cqw - 330px); font-size: 17px; }
+.party .nc-scrap { position: absolute; z-index: 6; left: calc(68px + var(--left)); bottom: calc(12px + var(--bottom)); max-width: 46cqw; margin: 0; padding: 12px 18px 14px; background: linear-gradient(100deg, #e8cf98, #cfa968); color: #2c140a; font-size: 19px; line-height: 1.2; clip-path: polygon(0 6%, 9% 0, 32% 4%, 61% 0, 88% 5%, 100% 1%, 99% 46%, 100% 95%, 74% 100%, 41% 96%, 12% 100%, 1% 94%); }
 .nc-note-sheet { padding: calc(20px + var(--top)) calc(24px + var(--right)) 20px calc(24px + var(--left)); overflow: auto; touch-action: pan-y; }
 .party .nc-note-sheet h2 { font-size: 26px; margin-bottom: 12px; }
 .nc-note-sheet p { font-size: 18px; }
