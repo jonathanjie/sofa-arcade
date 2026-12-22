@@ -1,5 +1,5 @@
 import { LOOKS } from '../../looks.mjs';
-import { LOST, PAGES, PARTS, STATION_NAMES, STORY, WON, clockText, goalLine } from './copy.mjs';
+import { LOST, PAGES, PARTS, STATION_NAMES, STORY, WON, alarmLine, clockText, goalLine } from './copy.mjs';
 import { icon, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
@@ -9,12 +9,23 @@ import { mountTvHeave, mountTvPress } from './together.mjs';
 import { mapOf } from './town-map.mjs';
 
 /** Where a name hangs when its place is not against the back wall. */
-const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5] };
+const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5] };
 /** Which of the Dossier's own sounds plays for each piece of news. */
 const EFFECTS = {
   take: 'slide', drop: 'detent', weigh: 'balance', clue: 'pin', lock: 'beacon', noise: 'error', boots: 'twist',
-  caught: 'stamp', open: 'victory', out: 'pin', won: 'victory', fit: 'stamp', turn: 'detent', print: 'victory', wrong: 'error', wake: 'twist', beat: 'stamp',
+  caught: 'stamp', open: 'victory', out: 'pin', hammer: 'stamp', fit: 'stamp', turn: 'detent', print: 'victory', wrong: 'error', wake: 'twist', beat: 'stamp',
 };
+
+/** The music for this moment. */
+function cueOf({ stage, part, won, open, boots, captain, herod }, ending) {
+  if (stage === 'intro') return 'lobby';
+  if (won) return 'dawn';
+  if (ending) return 'twist';
+  if (stage === 'print') return 'silent';
+  if (open) return 'escape';
+  if (boots || captain || ['stir', 'awake'].includes(herod)) return 'twist';
+  return [null, 'ledgers', 'warroom', 'crossing'][part];
+}
 
 export function mountTv(canvas, { sound }) {
   const document = canvas.ownerDocument;
@@ -43,7 +54,7 @@ export function mountTv(canvas, { sound }) {
   const comic = find('.nc-comic');
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
   // Load every page up front so the story never opens on a blank picture.
-  for (const { image } of [...STORY, ...Object.values(PAGES), WON, LOST]) new Image().src = image;
+  for (const { image } of [...STORY, ...Object.values(PAGES), WON, LOST]) if (image) new Image().src = image;
   let scene = null;
   let ending = false;
   let news = 0;
@@ -58,7 +69,8 @@ export function mountTv(canvas, { sound }) {
     comic.hidden = !page;
     if (!page) return;
     const image = comic.querySelector('img');
-    if (image.getAttribute('src') !== page.image) image.src = page.image;
+    image.hidden = !page.image;
+    if (page.image && image.getAttribute('src') !== page.image) image.src = page.image;
     text(comic.querySelector('h2'), title ?? '');
     comic.querySelector('h2').hidden = !title;
     text(comic.querySelector('p'), page.text);
@@ -70,10 +82,10 @@ export function mountTv(canvas, { sound }) {
     if (!next) return;
     scene = next;
     ending = next.stage === 'end' || view.phase === 'results';
-    show(next.stage === 'intro' ? STORY[next.card] : next.stage === 'story' ? PAGES[next.page] : ending ? (next.won ? WON : LOST) : null,
+    show(next.stage === 'intro' ? STORY[next.card] : next.stage === 'story' ? PAGES[next.page] : ending ? (next.won ? { ...WON, text: next.quiet ? '' : WON.text } : LOST) : null,
       ending ? (next.won ? WON : LOST).title : null, ['intro', 'story'].includes(next.stage) ? 'Press the button on any phone to turn the page' : '');
-    const nextCue = next.stage === 'intro' ? 'lobby' : ending ? (next.won ? 'dawn' : 'twist') : next.open ? 'escape' : next.boots || next.captain || ['stir', 'awake'].includes(next.herod) ? 'twist' : 'warroom';
-    if (nextCue !== cue) { cue = nextCue; setCue(cue); }
+    const nextCue = cueOf(next, ending);
+    if (nextCue !== cue) { cue = nextCue; setCue(cue, 0, 'well'); }
     root.toggleAttribute('data-open', Boolean(next.open));
     text(find('.nc-goal h2'), PARTS[next.part].goal);
     text(find('.nc-goal p'), goalLine(next));
@@ -97,7 +109,7 @@ export function mountTv(canvas, { sound }) {
     find('.nc-track i').style.left = `${100 * (1 - next.left / next.night)}%`;
     text(find('.nc-dawn strong'), next.open ? `${next.escape} seconds to get out` : `${clockText(next.left)} until dawn`);
     find('.nc-dawn').toggleAttribute('data-late', next.open || next.left <= 90);
-    const clues = next.clues.filter(Boolean);
+    const clues = (next.clues ?? []).filter(Boolean);
     const list = find('.nc-found ol');
     if (list.childElementCount !== clues.length) {
       list.replaceChildren(...clues.map(clue => { const item = document.createElement('li'); item.textContent = clue; return item; }));
@@ -106,7 +118,7 @@ export function mountTv(canvas, { sound }) {
     const alarm = find('.nc-boots');
     alarm.hidden = next.stage !== 'play' || !(next.boots || next.captain);
     alarm.toggleAttribute('data-near', next.boots);
-    text(alarm.querySelector('span'), next.open ? 'The captain is coming. Run!' : next.boots ? 'Boots! The captain is coming. Get to a desk!' : 'If he sees you away from a desk, you’re caught');
+    text(alarm.querySelector('span'), alarmLine(next));
     if (next.news.n !== news) {
       news = next.news.n;
       if (EFFECTS[next.news.kind]) sound.effect(EFFECTS[next.news.kind]);
@@ -175,7 +187,11 @@ export function mountTv(canvas, { sound }) {
 export function describeClerk(playerId, view) {
   const deeds = view.scene?.deeds.find(({ id }) => id === playerId);
   if (!deeds) return '';
-  const { clues, keys, caught } = deeds;
+  const { clues, keys, caught, lambs, torches, rings, led } = deeds;
+  if (led) return 'Led the family out';
+  if (lambs) return lambs > 1 ? `Carried ${lambs} lambs` : 'Carried a lamb';
+  if (torches) return torches > 1 ? `Put out ${torches} torches` : 'Put out a torch';
+  if (rings) return rings > 1 ? `Rang the bell ${rings} times` : 'Rang the bell';
   if (keys) return keys > 1 ? `Won ${keys} keys` : 'Won a key';
   if (clues) return clues > 1 ? `Read ${clues} hidden letters` : 'Read a hidden letter';
   if (!caught) return 'Never caught';
@@ -183,6 +199,6 @@ export function describeClerk(playerId, view) {
 }
 
 export const resultSummary = view => (view.scene?.won
-  ? { label: `You got out with ${clockText(view.scene.left)} to spare.`, colour: '#ffd477' }
-  : { label: 'Dawn came before the great door opened.', colour: '#ff9b80' });
-export const playHint = 'You’re Herod’s clerks, and you’re helping the family escape. Search the palace, find the keys and get out before dawn. When the captain comes, look busy at a desk.';
+  ? { label: `They got away with ${clockText(view.scene.left)} to spare.`, colour: '#ffd477' }
+  : { label: 'Dawn came too soon.', colour: '#ff9b80' });
+export const playHint = 'You’re Herod’s best clerks, and he wants a report tonight. Search the palace together. When the captain comes, look busy at a desk.';

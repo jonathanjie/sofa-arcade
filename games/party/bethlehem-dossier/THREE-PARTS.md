@@ -126,7 +126,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 **Finished job.** The finisher gets item `scroll0` (star), `scroll1` (soldiers) or `scroll2` (tribute). This reuses the existing scroll model, pose and icon. At the press the button reads **Hand in the report**. HUD holes show star, spear and bag icons.
 
-**Pull.** With three reports in, `press` becomes kind `pull` with 16 seats. It needs `min(4, ceil(present/2))` seated for 2 s in a row.
+**Pull.** With three reports in, `press` closes and station `pull` opens in the same place, with 16 seats. It needs `min(4, ceil(present/2))` seated for 2 s in a row.
 
 **Captain.** First visit at 2:15 with 10 s of boots, then every 100 s with 6 s. Route `hall` only. Speed, sight and catching are unchanged. First-visit TV line: *Boots! The captain likes busy clerks. Get to a desk!*
 
@@ -433,10 +433,11 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 
 ### Projection
 
-- Phones: add `part, places, aim, hint?`. After the print stage add `order:[street,sign,spear,torch,horse]` and `mine` (bit mask of own lines).
+- Phones: add `part, places, aim, hint?`. From the print stage on add `order:[street,sign,spear,torch,horse]` and `mine`: 1 street, 2 soldiers, 4 sign, 8 there when it was printed. 0 means they joined later and get the red line.
 - Send only floor items within 11 m.
 - In part 3 omit the palace fields `dial, rods, rings, press, study, locks, keys, great, clues`. Send `homes` as one 36-digit string, `torches` as six digits, `patrols:[[kind,x,z,d]…]`, `family:[x,z,d,walking]`, `marks`, `lambs:[got,need,got,need]`.
-- `print` on phones: `{t, stop:0|1}`; input `{kind:'stop'}`. On the TV: `{t, taps}` with full names.
+- `print` on phones: `{t, stop:0|1}`; input `{kind:'stop'}`. On the TV: `{t, taps}`, with `who:[[{name,look}…]×3]` for the names. `copy.mjs` holds the times (`PRINT_AT`) and the lines.
+- `burn` on phones: `{done, on}`; input `{kind:'hold', on}`. On the TV: `{done, hands, need}`. `done` runs from 0 to 1. The TV gets `quiet:1` for the first 3 s of `end`.
 - **Never sent:** home, wrong-house reasons beyond `said`, the bag's token before printing, knock patterns outside `hills`, shaft cells outside `shaft` and `sketch`, thread or shard answers.
 
 ### At every part change or retry
@@ -589,7 +590,7 @@ Players do not see the street, sign or meaning until the press prints them. Afte
 | Lullaby, false star, geese, pots, whistle, water jars, windlass, bundles | Too many verbs for ten minutes |
 | Ripping the order | Weakens the burning |
 
-**For the owner to confirm:** the red line “FIND HIM BEFORE DAWN.”, and that the ending stays silent about the rest of the town.
+**Confirmed by the owner:** the red line “FIND HIM BEFORE DAWN.”, and that the ending stays silent about the rest of the town.
 
 ---
 

@@ -5,6 +5,7 @@
 import { STYLE } from '../../../ui/party/games/bethlehem-dossier/wardrobe.mjs';
 import { SEATED, moveClerk, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { PRINT_AT } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import {
   CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, standUp, stationOf, tell, turnPage,
@@ -12,11 +13,12 @@ import {
 import * as part1 from './part1.mjs';
 import * as part2 from './part2.mjs';
 import * as part3 from './part3.mjs';
+import { createCase } from './puzzles-new.mjs';
 import { NOTCHES } from './puzzles.mjs';
 
 const PARTS = [null, part1, part2, part3];
-/** The night runs from one of these to the other. Parts one and three join as they are built. */
-export const FIRST_PART = 2;
+/** The night runs from one of these to the other. Part three joins once it is built. */
+export const FIRST_PART = 1;
 export const LAST_PART = 2;
 /** Minutes for three or more clerks, then for one or two. */
 const PART_MINUTES = [null, [10, 12], [17, 20], [12, 14]];
@@ -24,11 +26,18 @@ const PART_MINUTES = [null, [10, 12], [17, 20], [12, 14]];
 const SAFE_MS = [null, FREE_MS, FREE_MS, 8_000];
 /** The part's title stays up this long over live play. */
 const TITLE_MS = 3_500;
-/** The opening comic has three cards. Any phone can turn the page. */
-export const INTRO_CARDS = 3;
+/** The opening comic has two cards. Any phone can turn the page. */
+export const INTRO_CARDS = 2;
 /** A page stays up briefly, so one eager tap cannot skip the whole story. */
 const PAGE_HOLD_MS = 700;
 const ENDING_MS = 8_000;
+/** The last picture hangs in silence this long before its words appear. */
+const QUIET_MS = 3_000;
+/** Where the captain stands to thank the clerks, looking at the press. */
+const PRAISE = { x: 16.6, z: 10, dir: Math.atan2(14.9 - 16.6, 8.5 - 10) };
+/** The order burns once half the clerks have held it this long in all, or by itself in the end. */
+const BURN_HOLD_MS = 4_000;
+const BURN_MS = 25_000;
 /** Whatever a clerk carries goes down on the floor when their phone has been left alone. */
 const FORGOTTEN_MS = 30_000;
 /** Phones hear about clerks and items this near. */
@@ -50,7 +59,7 @@ const fresh = () => ({
   walking: false, stick: { x: 0, y: 0 }, stickAt: 0, release: false, item: null, at: null, side: 0,
   seenMs: 0, stunMs: 0, freeMs: FREE_MS, out: false, holding: false, sketch: null, ring: null,
 });
-const newClerk = ({ id, name, look, style }, spot) => ({ id, name, look, style, ...fresh(), ...spot, inputAt: 0, caught: 0, clues: 0, keys: 0 });
+const newClerk = ({ id, name, look, style }, spot) => ({ id, name, look, style, ...fresh(), ...spot, inputAt: 0, shifts: {}, caught: 0, clues: 0, keys: 0, lambs: 0, torches: 0, rings: 0, led: 0 });
 
 function createRound(players, seed) {
   const state = {
@@ -59,6 +68,8 @@ function createRound(players, seed) {
     part: FIRST_PART, size: players.length, elapsedMs: 0, partElapsedMs: 0, partLostMs: 0, openedMs: null, tries: [0, 0, 0],
     phase: null, players: players.map(player => newClerk(player)), floor: [], stuckMs: {}, news: { n: 0, kind: 'start', text: '' },
     seeds: [1, 2, 3].map(part => hashSeed(`${seed}:${part}`)), won: false, over: false, p1: null, p2: null, p3: null,
+    // The clerks work out this case for Herod, see it printed as his order, and use it to reach the family first. `work` is who helped.
+    case: createCase(randomFrom(hashSeed(`${seed}:case`)), players.length), work: { star: [], soldiers: [], tribute: [] }, report: null, print: null, burn: null,
   };
   startPart(state, FIRST_PART);
   return state;
@@ -89,11 +100,58 @@ function tryAgain(state) {
   startPart(state, state.part, kept);
 }
 
-function finishPart(state) {
-  if (state.part < LAST_PART) { startPart(state, state.part + 1); return; }
-  Object.assign(state, { stage: 'end', cardMs: ENDING_MS, won: true });
-  tell(state, 'won', '');
+/** What follows the running part. The next part waits behind its story pages. */
+export function finishPart(state) {
+  if (state.part === 1) startPrint(state);
+  else if (state.part < LAST_PART) {
+    turnPage(state, 'reread');
+    startPart(state, state.part + 1);
+  } else {
+    Object.assign(state, { won: true, burn: { ms: 0, totalMs: 0 } });
+    for (const player of state.players) Object.assign(player, { holding: false, out: false });
+    turnPage(state, 'egypt');
+  }
 }
+
+/** Herod's press prints everything the clerks worked out, and then one line they did not. */
+function startPrint(state) {
+  const { work, players, case: { street, sign, counts } } = state;
+  Object.assign(state, {
+    stage: 'print', print: { ms: 0, taps: 0 },
+    report: { street, sign, counts, who: [work.star, work.soldiers, work.tribute], pulled: players.map(({ id }) => id) },
+  });
+  state.p1.captain.phase = 'away';
+  for (const player of players) player.walking = false;
+  tell(state, 'hammer', '');
+}
+const canStop = ({ ms }) => ms >= PRINT_AT.red && ms < PRINT_AT.late;
+
+/** Nothing skips this, and nothing stops it. */
+function runPrint(state, inputs, dt) {
+  const { print } = state;
+  if (canStop(print)) print.taps += inputs.filter(({ input }) => input.kind === 'stop').length;
+  print.ms += dt;
+  if (print.ms >= PRINT_AT.gone) Object.assign(state.p1.captain, { phase: 'walk', ...PRAISE });
+  if (print.ms < PRINT_AT.end) return;
+  state.print = null;
+  turnPage(state, 'seal');
+  turnPage(state, 'turn');
+  startPart(state, 2);
+}
+
+/** They can still destroy it. */
+function runBurn(state, inputs, dt) {
+  const { burn, players } = state;
+  for (const { playerId, input } of inputs) {
+    const player = input.kind === 'hold' && players.find(({ id }) => id === playerId);
+    if (player) player.holding = input.on;
+  }
+  burn.totalMs += dt;
+  if (handsOn(state) >= handsNeeded(state)) burn.ms += dt;
+  if (burn.ms >= BURN_HOLD_MS || burn.totalMs >= BURN_MS) Object.assign(state, { stage: 'end', cardMs: ENDING_MS });
+}
+const handsOn = ({ players }) => players.filter(({ holding }) => holding).length;
+const handsNeeded = ({ players }) => Math.ceil(players.length / 2);
 
 const partMs = ({ part, size }) => PART_MINUTES[part][Number(!isCrowd(size))] * 60_000;
 const timeLeft = state => Math.max(0, partMs(state) - state.partElapsedMs - state.partLostMs);
@@ -118,9 +176,9 @@ function normalizeInput(input) {
     if (![x, y].every(axis => Number.isFinite(axis) && Math.abs(axis) <= 1)) return null;
     return { kind: 'move', x, y };
   }
-  if (['act', 'leave', 'weigh', 'read', 'pull', 'heave'].includes(input.kind) && hasOnly(input, 'kind')) return { kind: input.kind };
+  if (['act', 'leave', 'weigh', 'read', 'pull', 'heave', 'stop'].includes(input.kind) && hasOnly(input, 'kind')) return { kind: input.kind };
   if (input.kind === 'take' && hasOnly(input, 'kind', 'n') && isInt(input.n, 11)) return { kind: 'take', n: input.n };
-  if (input.kind === 'put' && hasOnly(input, 'kind', 'n', 'pan') && isInt(input.n, part2.BAGS - 1) && isInt(input.pan, 2)) return { kind: 'put', n: input.n, pan: input.pan };
+  if (input.kind === 'put' && hasOnly(input, 'kind', 'n', 'pan') && isInt(input.n, part1.BAGS - 1) && isInt(input.pan, 2)) return { kind: 'put', n: input.n, pan: input.pan };
   if (input.kind === 'turn' && hasOnly(input, 'kind', 'n') && isInt(input.n, NOTCHES - 1)) return { kind: 'turn', n: input.n };
   if (input.kind === 'hold' && hasOnly(input, 'kind', 'on') && typeof input.on === 'boolean') return { kind: 'hold', on: input.on };
   if (input.kind === 'bead' && hasOnly(input, 'kind', 'rod', 'n') && isInt(input.rod, 2) && isInt(input.n, 9)) return { kind: 'bead', rod: input.rod, n: input.n };
@@ -135,12 +193,15 @@ function steer(state, player, { x, y }) {
   if (!pushing(state, player)) player.release = false;
 }
 
-function runStory(state, inputs, dt) {
-  // The stick is still followed, so a thumb lifted during a page counts as lifted.
+/** The stick is still followed while nobody can walk, so a thumb lifted meanwhile counts as lifted. */
+function followSticks(state, inputs) {
   for (const { playerId, input } of inputs) {
     const player = input.kind === 'move' && state.players.find(({ id }) => id === playerId);
     if (player) steer(state, player, input);
   }
+}
+
+function runStory(state, inputs, dt) {
   state.cardMs -= dt;
   const turned = state.stage !== 'end' && state.cardMs < CARD_MS - PAGE_HOLD_MS && inputs.some(({ input }) => input.kind === 'act');
   if (state.cardMs > 0 && !turned) return;
@@ -148,7 +209,7 @@ function runStory(state, inputs, dt) {
   state.cardMs = CARD_MS;
   if (state.stage === 'story') {
     state.page = state.pages.shift() ?? null;
-    if (!state.page) state.stage = 'play';
+    if (!state.page) state.stage = state.burn ? 'burn' : 'play';
   } else if (++state.card >= INTRO_CARDS) state.stage = 'play';
 }
 
@@ -196,8 +257,12 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
     state.players = state.players.filter(player => player !== gone);
   }
   if (!state.players.length) { state.over = true; return state; }
-  if (departures.length && state.stage !== 'end') part.shrink?.(state);
-  if (state.stage !== 'play') { runStory(state, inputs, dt); return state; }
+  if (departures.length && ['play', 'story'].includes(state.stage)) part.shrink?.(state);
+  if (state.stage !== 'play') {
+    followSticks(state, inputs);
+    (state.stage === 'print' ? runPrint : state.stage === 'burn' ? runBurn : runStory)(state, inputs, dt);
+    return state;
+  }
   state.elapsedMs += dt;
   if (state.openedMs === null) state.partElapsedMs += dt;
   for (const { playerId, input } of inputs) {
@@ -224,10 +289,16 @@ const publicPlayer = (state, player) => ({
   w: Number(player.walking), b: badge(state, player), i: kindOf(player.item),
 });
 const publicItems = floor => floor.map(({ id, x, z }) => ({ id, x: round2(x), z: round2(z) }));
+/** Herod's order: the street, the sign and how many of each soldier. */
+const orderOf = ({ street, sign, counts: { spear, torch, horse } }) => [street, sign, spear, torch, horse];
+/** One bit for each printed line this clerk helped with, in the order they are printed, and 8 for being there when it was printed. */
+const mineOf = ({ who, pulled }, id) => who.reduce((bits, names, n) => bits | names.some(name => name.id === id) << n, pulled.includes(id) << 3);
+/** How much of the order is ash, from 0 to 1. It creeps on even with nobody holding it. */
+const ash = ({ ms, totalMs }) => round2(Math.min(1, Math.max(ms / BURN_HOLD_MS, totalMs / BURN_MS)));
 /** What both screens show whichever part is running. */
 const shared = state => ({
   stage: state.stage, won: state.won, part: state.part, phase: state.phase, title: Number(state.partElapsedMs < TITLE_MS),
-  places: PARTS[state.part].places(state), open: Number(state.openedMs !== null), left: Math.ceil(timeLeft(state) / 1000),
+  places: PARTS[state.part].places(state), ...(state.report ? { order: orderOf(state.report) } : {}), open: Number(state.openedMs !== null), left: Math.ceil(timeLeft(state) / 1000),
 });
 
 export const bethlehemDossier = {
@@ -253,7 +324,9 @@ export const bethlehemDossier = {
     const panel = act && !SEATED.includes(act.kind);
     const target = player.at || player.stunMs || player.out ? null : part.aim(state, player);
     return {
-      ...shared(state), ...view,
+      ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
+      ...(state.print ? { print: { t: state.print.ms, stop: Number(canStop(state.print)) } } : {}),
+      ...(state.stage === 'burn' ? { burn: { done: ash(state.burn), on: Number(player.holding) } } : {}),
       you: { ...publicPlayer(state, player), stun: player.stunMs, seen: round2(player.seenMs / NOTICE_MS), out: player.out, item: player.item },
       others: state.players.filter(other => other !== player && !other.out && near(other, player, PHONE_REACH)).map(other => publicPlayer(state, other)),
       items: publicItems(state.floor.filter(item => near(item, player, PHONE_REACH))),
@@ -264,12 +337,16 @@ export const bethlehemDossier = {
   projectForTv(state) {
     return {
       ...shared(state), ...PARTS[state.part].project(state),
-      card: state.card, page: state.page,
+      card: state.card, page: state.page, print: state.print && { t: state.print.ms, taps: state.print.taps },
+      burn: state.stage === 'burn' ? { done: ash(state.burn), hands: handsOn(state), need: handsNeeded(state) } : null,
+      // Who helped with each printed line.
+      who: state.report?.who.map(names => names.map(({ name, look }) => ({ name, look }))) ?? null,
+      quiet: Number(state.stage === 'end' && state.cardMs > ENDING_MS - QUIET_MS),
       players: state.players.filter(({ out }) => !out).map(player => ({ ...publicPlayer(state, player), id: player.id, name: player.name })),
       items: publicItems(state.floor),
       escape: state.openedMs === null ? null : Math.max(0, Math.ceil((ESCAPE_MS - state.elapsedMs + state.openedMs) / 1000)),
       night: partMs(state) / 1000, news: state.news,
-      deeds: state.players.map(({ id, caught, clues, keys, out }) => ({ id, caught, clues, keys, out })),
+      deeds: state.players.map(({ id, caught, clues, keys, lambs, torches, rings, led }) => ({ id, caught, clues, keys, lambs, torches, rings, led })),
     };
   },
 };

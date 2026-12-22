@@ -14,6 +14,8 @@ export const FREE_MS = 5_000;
 /** How long everyone has to run once the way out is open. */
 export const ESCAPE_MS = 30_000;
 export const CARD_MS = 9_000;
+/** A wrong answer jams that job, so trying everything is slower than working it out. */
+export const JAM_MS = 30_000;
 /** The first hint. The second comes after twice as long. */
 const HINT_MS = 60_000;
 const STICK_TIMEOUT_MS = 700;
@@ -36,6 +38,8 @@ export const own = state => state[`p${state.part}`];
 export const usersOf = (state, id) => state.players.filter(player => player.at === id);
 export const alone = state => state.players.length === 1;
 export const roomAt = (state, station) => usersOf(state, station.id).length < (station.seats ?? 1);
+/** Of these stations, the open ones with a seat to spare. */
+export const freeStations = (state, ids, stationOpen) => ids.map(stationOf).filter(station => stationOpen(state, station) && roomAt(state, station));
 
 export function tell(state, kind, text) {
   state.news = { n: state.news.n + 1, kind, text };
@@ -70,6 +74,9 @@ export function hintFor(state, goal, lines = HINTS[goal]) {
 }
 
 /* Items and seats. */
+
+/** Everything on the floor or in someone's hands. */
+export const itemsOut = state => [...state.floor.map(({ id }) => id), ...state.players.flatMap(({ item }) => item ?? [])];
 
 /** Whatever a clerk carries lands at their feet. */
 export function letGo(state, player) {
@@ -137,7 +144,7 @@ export function press(state, player, part) {
   }
 }
 
-const PICK_UP = { letter: 'Pick up the letter', bag: 'Pick up the bag', key: 'Take the key', study: 'Take the key', great: 'Take the great key', box: 'Take the sealed box' };
+const PICK_UP = { letter: 'Pick up the letter', bag: 'Pick up the bag', key: 'Take the key', study: 'Take the key', great: 'Take the great key', box: 'Take the sealed box', scroll: 'Take the report' };
 
 /** What the round button says. `busy` greys it out. */
 export function prompt(state, player, part) {
@@ -234,6 +241,16 @@ export function watch(state, dt, guards, eyes) {
     caught.push(player);
   }
   return caught;
+}
+
+/** The captain freezes whoever he sees. One visit costs the group once, however many people he catches. */
+export function captainWatches(state, dt) {
+  const { captain } = own(state);
+  for (const player of watch(state, dt, captain.phase === 'walk' ? [captain] : [])) {
+    if (captain.costly) loseTime(state);
+    captain.costly = false;
+    tell(state, 'caught', `The captain caught ${player.name}!`);
+  }
 }
 
 export const publicCaptain = ({ phase, x, z, dir }) => (phase === 'walk' ? { x: round2(x), z: round2(z), d: round2(dir) } : null);

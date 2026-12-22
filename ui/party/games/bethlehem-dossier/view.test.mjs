@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bethlehemDossier as game } from '../../../../games/party/bethlehem-dossier/rules.mjs';
+import { bethlehemDossier as game, startPart } from '../../../../games/party/bethlehem-dossier/rules.mjs';
 import * as THREE from '../../vendor/three.module.min.js';
 import { mapOf } from './town-map.mjs';
 import { VIEW, arrowTo, frameAll, phoneTall } from './view.mjs';
@@ -61,16 +61,17 @@ test('a frozen phone keeps its clerk and the captain in the clear part of the pi
 test('the gold arrow never hides under a thumb, and shows whenever the ring is covered', () => {
   const clerks = [0, 1, 2].map(look => ({ id: `p${look}`, name: 'Ana', look }));
   const base = { ...game.createRound(clerks, 'arrow'), stage: 'play' };
+  const escape = structuredClone(base);
+  startPart(escape, 2);
   const jobs = {
-    jobs: s => { s.floor = []; }, key: s => { s.players[0].item = 'key0'; }, letter: s => { s.players[0].item = 'letter0'; }, bag: s => { s.players[0].item = 'bag0'; },
-    rings: s => { s.phase = 'rings'; }, latch: s => { s.phase = 'latch'; }, heave: s => { s.phase = 'heave'; },
+    jobs: [base], bag: [base, 'bag0'], report: [base, 'scroll0'], pull: [{ ...base, phase: 'pull' }],
+    key: [escape, 'key0'], letter: [escape, 'letter0'], ...Object.fromEntries(['rings', 'latch', 'heave'].map(phase => [phase, [{ ...escape, phase }]])),
   };
   let covered = 0;
-  for (const screen of SCREENS) for (const [job, set] of Object.entries(jobs)) for (const clerk of floor(PALACE, 24, 16)) {
-    const s = structuredClone(base);
+  for (const screen of SCREENS) for (const [job, [night, item = null]] of Object.entries(jobs)) for (const clerk of floor(PALACE, 24, 16)) {
+    const s = structuredClone(night);
     s.floor = [];
-    set(s);
-    Object.assign(s.players[0], clerk);
+    Object.assign(s.players[0], clerk, { item });
     const { aim, prompt } = game.projectForPhone(s, 'p0');
     const spot = Array.isArray(aim) ? { x: aim[0], z: aim[1] } : PALACE.stations.find(({ id }) => id === aim);
     const [x, z] = PALACE.lookAt(clerk.x, clerk.z);

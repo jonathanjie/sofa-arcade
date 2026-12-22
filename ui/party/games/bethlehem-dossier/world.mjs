@@ -44,13 +44,15 @@ export const STATIONS = Object.freeze([
   { id: 'archive', kind: 'archive', x: 5.5, z: 1.6, r: 2.7, label: 'Search the scrolls' },
   { id: 'lamp', kind: 'lamp', x: 11.8, z: 1.9, r: 1.5, label: 'Use the lamp' },
   { id: 'dial', kind: 'dial', x: 1.7, z: 2.9, r: 1.5, label: 'Turn the star dial' },
-  { id: 'window', kind: 'window', x: 21.8, z: 0.95, r: 1.5, seats: 2, label: 'Watch the sky' },
+  { id: 'window', kind: 'window', x: 21.8, z: 0.95, r: 1.5, seats: 3, label: 'Watch the sky' },
   { id: 'abacus', kind: 'abacus', x: 22.2, z: 4.4, r: 1.6, label: 'Use the abacus' },
   { id: 'door', kind: 'door', x: DOOR.x, z: 1, r: 2, seats: 16, label: 'Look at the locks' },
   { id: 'scales', kind: 'scales', x: 5, z: 11.7, r: 1.7, label: 'Use the scales' },
-  { id: 'gate', kind: 'lookout', x: 7.9, z: 9.1, r: 1.3, seats: 2, label: 'Watch the gate' },
-  { id: 'road', kind: 'lookout', x: 2.7, z: 13.2, r: 1.3, seats: 2, label: 'Watch the road' },
+  { id: 'gate', kind: 'lookout', x: 7.9, z: 9.1, r: 1.3, seats: 3, label: 'Watch the gate' },
+  { id: 'road', kind: 'lookout', x: 2.7, z: 13.2, r: 1.3, seats: 3, label: 'Watch the road' },
   { id: 'press', kind: 'press', x: 14.9, z: 9.9, r: 1.9, seats: 4, label: 'Use Herod’s press' },
+  // The same press once the three reports are in. Everyone pulls it together, so it needs no panel.
+  { id: 'pull', kind: 'pull', x: 14.9, z: 9.9, r: 1.9, seats: 16, label: 'Pull the press' },
   { id: 'study', kind: 'study', x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1], r: 1.5, label: 'Go into the study' },
   ...DESKS.map(desk => ({ id: desk.id, kind: 'desk', x: desk.x, z: desk.z + 0.85, r: 1.35, seats: DESK_SEATS, spread: DESK_SPREAD, label: 'Look busy' })),
 ].map(Object.freeze));

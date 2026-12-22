@@ -150,12 +150,13 @@ export function mountPhone(root, { input }) {
     cover.hidden = !shown;
     if (!shown) return;
     const done = page === 'end';
-    find('[data-next]').hidden = done || you.out;
     const reading = page === 'intro' || page === 'story';
-    const mark = reading ? 'letter' : done && !won ? 'sun' : 'open';
+    find('[data-next]').hidden = !reading;
+    const watching = page !== 'play';
+    const mark = done && !won ? 'sun' : watching ? 'letter' : 'open';
     if (cover.dataset.mark !== mark) { cover.dataset.mark = mark; cover.querySelector('[data-icon]').innerHTML = icon(mark); }
-    text(cover.querySelector('h2'), reading ? 'Look at the TV' : done ? (won ? 'You got out!' : 'Dawn came too soon') : 'You’re out!');
-    text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : reading ? '' : done ? 'Look at the TV' : 'Cheer the others through the door!');
+    text(cover.querySelector('h2'), done && !won ? 'Dawn came too soon' : watching ? 'Look at the TV' : 'You’re out!');
+    text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : watching ? '' : 'Cheer the others through the door!');
   }
 
   /** Read once a packet, because asking makes the browser lay out the page. Offsets ignore the turn of an upright page. */
@@ -175,7 +176,7 @@ export function mountPhone(root, { input }) {
   }
 
   function paint() {
-    const { you, prompt, act, boots, clues } = state;
+    const { you, prompt, act, boots, clues = [] } = state;
     phone.style.setProperty('--look', LOOKS[you.look].colour);
     phone.dataset.stage = state.stage;
     paintCover();

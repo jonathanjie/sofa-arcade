@@ -1631,7 +1631,7 @@ export function createPalace({ close = false } = {}) {
         flames.setMatrixAt(n, pose.matrix);
       });
       flames.instanceMatrix.needsUpdate = true;
-      locks.forEach(([shut, open], n) => { open.visible = Boolean(view.locks[n]); shut.visible = !open.visible; });
+      locks.forEach(([shut, open], n) => { open.visible = Boolean(view.locks?.[n]); shut.visible = !open.visible; });
       opened += (Number(view.open) - opened) * (still ? 1 : smooth(2.5, seconds));
       hinges[0].rotation.y = opened * 1.62;
       hinges[1].rotation.y = -opened * 1.62;

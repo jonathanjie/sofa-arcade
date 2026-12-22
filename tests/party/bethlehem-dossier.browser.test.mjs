@@ -48,28 +48,26 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   assert.deepEqual(await phones[0].evaluate(() => localStorage.getItem('sofa-night-clerk')[2]), '4');
   await tv.getByRole('button', { name: 'Start', exact: true }).click();
 
-  await tv.getByText('Herod has heard').waitFor();
+  await tv.getByText('Riders from the east').waitFor();
   assert.equal(await tv.locator('.nc-comic img').evaluate(image => image.complete && image.naturalWidth > 0), true);
-  for (const line of ['You break the red seal', 'Get out of the palace tonight']) {
-    await phones[0].waitForTimeout(800);
-    await phones[0].getByRole('button', { name: 'Next page' }).click();
-    await tv.getByText(line).waitFor();
-  }
   await phones[0].waitForTimeout(800);
   await phones[0].getByRole('button', { name: 'Next page' }).click();
-  await tv.getByRole('heading', { name: 'Open the great door before dawn' }).waitFor();
+  await tv.getByText('You’re his best clerks').waitFor();
+  await phones[0].waitForTimeout(800);
+  await phones[0].getByRole('button', { name: 'Next page' }).click();
+  await tv.getByRole('heading', { name: 'Finish Herod’s report' }).waitFor();
   assert.equal(await phones[0].locator('.nc-phone').getAttribute('data-turned'), null);
   assert.equal(await phones[1].locator('.nc-phone').getAttribute('data-turned'), '');
 
-  // Walk the upright phone's clerk up the screen to the scrolls. Its page lies on its side, so "up" is to the glass's right.
+  // Walk the upright phone's clerk up and left to the star dial. Its page lies on its side, so "up" is to the glass's right.
   const pad = await phones[1].locator('.nc-stick').boundingBox();
   const middle = [pad.x + pad.width / 2, pad.y + pad.height / 2];
-  const search = phones[1].getByRole('button', { name: 'Search the scrolls' });
-  // Walk in short steps, so a slow machine does not carry the clerk past the shelves.
-  for (let steps = 0; steps < 30 && !await search.isVisible(); steps++) {
+  const dial = phones[1].getByRole('button', { name: 'Turn the star dial' });
+  // Walk in short steps, so a slow machine does not carry the clerk past the dial.
+  for (let steps = 0; steps < 30 && !await dial.isVisible(); steps++) {
     await phones[1].mouse.move(...middle);
     await phones[1].mouse.down();
-    await phones[1].mouse.move(middle[0] + 60, middle[1] - 12);
+    await phones[1].mouse.move(middle[0] + 60, middle[1] - 38);
     await phones[1].waitForTimeout(150);
     await phones[1].mouse.up();
     await phones[1].waitForTimeout(250);
@@ -77,13 +75,13 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   // Software rendering can take many seconds to draw the first close-up, and can swallow a tap.
   const away = phones[1].getByRole('button', { name: 'Step away' });
   for (let taps = 0; taps < 3 && !await away.isVisible(); taps++) {
-    if (await search.isVisible()) await search.dispatchEvent('pointerdown', {}, { timeout: 2_000 }).catch(() => {});
+    if (await dial.isVisible()) await dial.dispatchEvent('pointerdown', {}, { timeout: 2_000 }).catch(() => {});
     await away.waitFor({ timeout: 15_000 }).catch(() => {});
   }
   await away.waitFor();
-  await tv.locator('.nc-clerk i[data-badge="archive"]').waitFor();
+  await tv.locator('.nc-clerk i[data-badge="dial"]').waitFor();
   await phones[1].getByRole('button', { name: 'Step away' }).click();
-  await tv.locator('.nc-clerk i[data-badge="archive"]').waitFor({ state: 'detached' });
+  await tv.locator('.nc-clerk i[data-badge="dial"]').waitFor({ state: 'detached' });
 
   assert.ok(Math.max(...packets) <= 3_072 + 200, `largest phone packet ${Math.max(...packets)}`);
   assert.deepEqual(issues, []);

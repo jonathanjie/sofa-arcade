@@ -30,6 +30,7 @@ const paths = {
   jar: '<path d="M8 3h8M9 3v4c-6 4-5 11-1 14h8c4-3 5-10-1-14V3M5 13h14"/>',
   box: '<path d="M3 8l9-4 9 4v9l-9 4-9-4ZM3 8l9 4 9-4M12 12v9"/>',
 };
+paths.pull = paths.press;
 export const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${paths[name] ?? ''}</svg>`;
 
 /** Signs carved on the press rings, the weighing stones and Herod's box, drawn round the middle of a 40 by 40 square. */
