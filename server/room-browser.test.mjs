@@ -292,7 +292,7 @@ function shelfTab(page, name) {
 }
 
 const twoPlayerGames = ['sofa-kingdoms', 'gravity-orchard', 'odd-laws-society'];
-const partyShelf = ['tap-race', 'dont-wake-lala', 'dust-bunny-sumo', 'wall-of-paddles', 'tug-of-yarn', 'snack-stack', 'whiteout-drift', 'balloon-bop', 'timber-rush', 'head-hop', 'paper-skies', 'bethlehem-dossier'];
+const partyShelf = ['tap-race', 'dont-wake-lala', 'dust-bunny-sumo', 'wall-of-paddles', 'tug-of-yarn', 'snack-stack', 'whiteout-drift', 'balloon-bop', 'timber-rush', 'head-hop', 'paper-skies', 'night-clerks', 'bethlehem-dossier'];
 
 async function assertShelfTab(page, name, otherName) {
   const selected = shelfTab(page, name);

@@ -2,6 +2,7 @@ import { balloonBop } from './balloon-bop/rules.mjs';
 import { dontWakeLala } from './dont-wake-lala/rules.mjs';
 import { dustBunnySumo } from './dust-bunny-sumo/rules.mjs';
 import { headHop } from './head-hop/rules.mjs';
+import { nightClerks } from './night-clerks/rules.mjs';
 import { paperSkies } from './paper-skies/rules.mjs';
 import { snackStack } from './snack-stack/game.mjs';
 import { tapRace } from './tap-race.mjs';
@@ -22,6 +23,7 @@ export const PARTY_GAMES = Object.freeze([
   timberRush,
   headHop,
   paperSkies,
+  nightClerks,
 ]);
 
 export function getPartyGame(id) {

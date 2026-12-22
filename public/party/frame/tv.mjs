@@ -77,8 +77,11 @@ function lobbyWall(container, art, actions) {
 function showPodium(container, view, art) {
   const document = container.ownerDocument;
   const title = document.createElement('h2');
-  title.textContent = 'Podium';
-  const summary = partyGameView(view.gameId)?.resultSummary?.(view);
+  const gameView = partyGameView(view.gameId);
+  // Cooperative games describe each player instead of ranking them.
+  const describe = gameView?.describeResult;
+  title.textContent = describe ? 'The team' : 'Podium';
+  const summary = gameView?.resultSummary?.(view);
   const outcome = document.createElement('p');
   outcome.className = 'party-match-result';
   if (summary) {
@@ -102,10 +105,10 @@ function showPodium(container, view, art) {
     const name = document.createElement('strong');
     name.textContent = result.name;
     const score = document.createElement('small');
-    score.textContent = `${result.score} pts`;
+    score.textContent = describe ? describe(result.playerId, view) : `${result.score} pts`;
     const place = document.createElement('span');
     place.className = 'party-place';
-    place.textContent = `#${result.place}`;
+    place.textContent = describe ? '' : `#${result.place}`;
     node.style.setProperty('--look', LOOKS[result.look].colour);
     node.dataset.place = result.place;
     if (index < 3) {
@@ -336,7 +339,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     lobby.hidden = hasResults && !showingPlayers;
     results.hidden = !hasResults || showingPlayers;
     togglePlayers.hidden = !hasResults;
-    setText(togglePlayers, showingPlayers ? 'Podium' : 'Players');
+    setText(togglePlayers, showingPlayers ? (partyGameView(previous.gameId)?.describeResult ? 'Team' : 'Podium') : 'Players');
   }
 
   function disposeRenderer() {

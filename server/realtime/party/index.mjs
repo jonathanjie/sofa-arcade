@@ -51,8 +51,10 @@ export function createPartyRealtime({ validateUpgrade, admitSocket, clock = real
     const payload = JSON.stringify(packet);
     const bytes = Buffer.byteLength(payload);
     const phone = connection.seat !== connection.room.host;
+    // A game may ask for larger or quicker phone packets, such as for a camera that follows a player.
+    const phoneBytes = connection.room.game.phoneSnapshotBytes ?? limits.phoneSnapshotBytes;
     if (ws.bufferedAmount > limits.sendBufferBytes
-      || (phone && (bytes > limits.phoneSnapshotBytes || ws.bufferedAmount + bytes + 4 > limits.sendBufferBytes))) {
+      || (phone && (bytes > phoneBytes || ws.bufferedAmount + bytes + 4 > limits.sendBufferBytes))) {
       connection.terminate(1011);
       return;
     }
@@ -62,7 +64,8 @@ export function createPartyRealtime({ validateUpgrade, admitSocket, clock = real
 
   function snapshot(connection, time, type) {
     send(connection, { type, view: rooms.project(connection.room, connection.seat) });
-    connection.nextSnapshot = time + (connection.seat === connection.room.host ? PARTY_TICK_MS : limits.phoneSnapshotMs);
+    connection.nextSnapshot = time + (connection.seat === connection.room.host ? PARTY_TICK_MS
+      : connection.room.game.phoneSnapshotMs ?? limits.phoneSnapshotMs);
   }
 
   function authenticate(connection, message, time) {

@@ -104,4 +104,6 @@ for (const file of DOSSIER_ASSET_FILES) {
 await bundle('shared/adapter.ts', `${source}/engine.mjs`, 'neutral');
 await emit(`${ui}/phone.mjs`, await read(`${source}/src/phone.mjs`));
 await bundle('src/main.tsx', `${ui}/index.mjs`, 'browser');
+// The Night Clerks is set in the same story and plays the same suite.
+await bundle('src/lib/soundtrack.ts', 'ui/party/games/night-clerks/music.mjs', 'browser');
 console.log(`${check ? 'Verified' : 'Built'} The Bethlehem Dossier engine, UI and ${DOSSIER_ASSET_FILES.length} offline assets.`);

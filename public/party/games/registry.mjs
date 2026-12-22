@@ -23,10 +23,16 @@ import { mountTimberPhone } from './timber-rush/phone.mjs';
 
 import { mountTv as hopTv, instruction } from './head-hop/tv.mjs';
 import { mountPhone as hopPhone } from './head-hop/phone.mjs';
+import { describeClerk, mountTv as clerksTv, playHint as clerksHint, resultSummary as clerksSummary } from './night-clerks/tv.mjs';
+import { mountPhone as clerksPhone } from './night-clerks/phone.mjs';
 import { mountPaperSkiesTv, paperSkiesPlayHintForMode, paperSkiesResultSummary } from './paper-skies/tv.mjs';
 import { mountPaperSkiesPhone } from './paper-skies/phone.mjs';
 
 const views = new Map([
+  ['night-clerks', {
+    mountTv: clerksTv, mountPhone: clerksPhone, roundName: 'night', showRoundTimer: false,
+    playHint: clerksHint, resultSummary: clerksSummary, describeResult: describeClerk,
+  }],
   ['head-hop', { mountTv: hopTv, mountPhone: hopPhone, playHint: instruction }],
   ['timber-rush', { mountTv: mountTimberTv, mountPhone: mountTimberPhone, playHint: 'Tap the side clear of the lowest branch.' }],
   ['balloon-bop', { mountPhone: balloonPhone, mountTv: balloonTv, resultSummary: balloonResultSummary, playHint: 'Tap a spot to hop there and bop the balloon.' }],

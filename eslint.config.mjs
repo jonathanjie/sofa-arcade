@@ -21,6 +21,8 @@ const eslintConfig = defineConfig([
     "public/assets/qrcode.js",
     "games/bethlehem-dossier/engine.mjs",
     "ui/games/bethlehem-dossier/index.mjs",
+    "ui/party/games/night-clerks/music.mjs",
+    "ui/party/vendor/**",
     "ui/media/gravity-orchard/manifest-data.mjs",
     "app/route.ts",
     ...BROWSER_FILES.map(({ url }) => `public${url}`),

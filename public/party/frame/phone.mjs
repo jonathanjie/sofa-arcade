@@ -260,7 +260,7 @@ export function mountPartyPhone(root, { credential, actions }) {
     const status = view.waiting ? `You’re in the next ${roundName}`
       : view.phase === 'countdown' ? `Get ready · ${Math.ceil(view.ms / 1000)}`
       : active ? 'Go!'
-      : view.phase === 'results' ? (view.place ? `Place #${view.place}` : 'Round complete')
+      : view.phase === 'results' ? (view.place && !partyGameView(view.gameId)?.describeResult ? `Place #${view.place}` : `${roundName[0].toUpperCase()}${roundName.slice(1)} complete`)
       : view.self.ready ? 'Ready for the TV' : 'Tap Ready when you’re set';
     setText(statusLabel, status);
     readyButton.hidden = !lobby || Boolean(autoReady);
