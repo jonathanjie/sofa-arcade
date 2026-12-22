@@ -115,7 +115,8 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
     await phones[1].mouse.move(middle[0] + 60, middle[1] - 38);
     await phones[1].waitForTimeout(150);
     await phones[1].mouse.up();
-    await phones[1].waitForTimeout(250);
+    // A slow machine may show the button long after she has stopped beside the dial.
+    await dial.waitFor({ timeout: 2_000 }).catch(() => {});
   }
   // Software rendering can take many seconds to draw the first close-up, and can swallow a tap.
   const away = phones[1].getByRole('button', { name: 'Step away' });

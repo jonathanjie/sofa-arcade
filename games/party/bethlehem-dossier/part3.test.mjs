@@ -476,6 +476,11 @@ test('they stop at torchlight, and pass once the torch is out', () => {
   const [, z] = spotOf(s);
   assert.ok(z < 12.2 && !inLight(s.p3, s.p3.family));
   assert.deepEqual([phone(s).wait, phone(s).aim, tv(s).wait], ['light', 'torch0', 'light']);
+  // Whoever has empty hands is sent there too, even with a pair of torches out.
+  const helped = structuredClone(s);
+  for (const n of [1, 4]) helped.p3.torches[n].outAt = helped.elapsedMs;
+  helped.players.push({ ...structuredClone(helped.players[0]), id: 'p2', item: null, x: 6, z: 14.9 });
+  assert.equal(phone(helped, 'p2').aim, 'torch0');
   // Walking on does not change what stops them.
   assert.equal(phone(idle(put(structuredClone(s), 6, 14.9), 100)).wait, 'light');
   s.p3.torches[0].outAt = s.elapsedMs;

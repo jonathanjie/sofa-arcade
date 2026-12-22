@@ -46,7 +46,7 @@ test('a room survives closed pages and a host restart, and phones find it withou
   assert.equal(await card.isVisible(), true, 'a click keeps the code up');
   await tv.keyboard.press('Escape');
   await card.waitFor({ state: 'hidden' });
-  await tv.getByText('Riders from the east').waitFor();
+  await tv.getByText('Wise men arrive in Jerusalem.').waitFor();
 
   // Quit everything, as an app update does.
   await tv.close();

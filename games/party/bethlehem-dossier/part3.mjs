@@ -454,6 +454,8 @@ export function aim(state, player) {
   const loose = nearest(player, floor);
   if (loose) return [loose.x, loose.z];
   if (phase === 'find') return p3.watched.includes(player.id) ? null : nearest(player, freeStations(state, LADDERS, stationOpen))?.id ?? null;
+  // The torch that stops the family comes next, even when a pair is already out.
+  if (p3.family.wait === 'light') return TORCHES[p3.family.torch].id;
   // One open road is enough.
   if (ROADS.some(pair => pair.every(n => p3.torches[n].outAt !== null))) return null;
   return nearest(player, freeStations(state, TORCHES.map(({ id }) => id), stationOpen))?.id ?? null;
