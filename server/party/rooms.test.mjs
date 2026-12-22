@@ -513,7 +513,7 @@ function savedNight() {
     return { seat, connection, view: () => rooms.project(room, seat) };
   };
   return {
-    host, join, connect, saved, room: () => rooms.find(host.code),
+    host, join, connect, saved, rooms: () => rooms, room: () => rooms.find(host.code),
     run(ms) { for (const end = time + ms; time < end;) { time += 50; wall += 50; rooms.tick(time); } },
     drop: ({ seat, connection }) => rooms.detach(seat, connection, rooms.find(host.code)),
     start: tv => rooms.command(rooms.find(host.code), tv.seat, { type: 'start', round: 0 }),
@@ -582,6 +582,26 @@ test('a long night stops while its TV or every phone is away', () => {
   night.run(120_000);
   assert.equal(jon.view().paused, true);
   assert.equal(night.list()[0].tv, false);
+});
+
+test('the TV can still turn a page once every phone has been put away', () => {
+  const night = savedNight();
+  const tv = night.connect(night.host);
+  const jon = night.connect(night.join('Jon', 0));
+  night.start(tv);
+  night.run(5_000);
+  const { turn } = tv.view().scene;
+  assert.equal(tv.view().scene.stage, 'intro');
+  night.drop(jon);
+  night.run(60_000);
+  assert.equal(tv.view().scene.turn, turn, 'pages wait for the phones too');
+  assert.equal(night.rooms().acceptInput(night.room(), tv.seat, { type: 'input', round: 1, seq: 0, input: { kind: 'page', n: turn, skip: false } }, tv.connection), true);
+  night.run(100);
+  assert.equal(tv.view().scene.turn, turn + 1);
+  night.run(60_000);
+  assert.equal(tv.view().paused, true);
+  assert.equal(tv.view().scene.turn, turn + 1);
+  assert.equal(tv.view().players.length, 1, 'the seat is kept');
 });
 
 test('someone who scans the code mid-night walks straight in', () => {

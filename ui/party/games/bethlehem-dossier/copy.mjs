@@ -41,7 +41,7 @@ export const CARRY = {
   letter: { name: 'a sealed letter', to: 'lamp' },
   bag: { name: 'a bag', to: 'scales' },
   key: { name: 'an iron key', to: 'press', card: 'It opens a chain on Herod’s press. Take it there.' },
-  study: { name: 'the key to Herod’s study', to: 'study' },
+  study: { name: 'the key to Herod’s study', short: 'this key', to: 'study', card: 'Take it to the study door.' },
   great: { name: 'a great key', to: 'door', card: 'It fits the great door. Take it there.' },
   box: { name: 'Herod’s sealed box', to: 'lamp', why: 'A great key is locked inside.' },
   shard: { name: 'a piece of a mould', to: 'kiln' },
@@ -52,13 +52,13 @@ export const CARRY = {
 };
 /** How a place sounds inside a sentence. */
 const PLACE_IN_WORDS = {
-  press: 'Herod’s press', lamp: 'the lamp', scales: 'the scales', study: 'the door of his study', door: 'the great door', kiln: 'the kiln', foldW: 'a shepherd', foldE: 'a shepherd',
+  press: 'Herod’s press', lamp: 'the lamp', scales: 'the scales', study: 'the door of Herod’s study', door: 'the great door', kiln: 'the kiln', foldW: 'a shepherd', foldE: 'a shepherd',
 };
 /** The host's arrow knows best, unless it only leads to a doorway on the way. */
 const goesTo = (item, aim) => PLACE_IN_WORDS[aim] ?? PLACE_IN_WORDS[CARRY[item].to];
 const capital = text => text[0].toUpperCase() + text.slice(1);
 /** The line on the phone of whoever carries it. */
-export const carryLine = (item, aim) => CARRY[item].line ?? `Take ${CARRY[item].name.replace(/^an? /, 'this ')} to ${goesTo(item, aim)}.${item === 'lamb' ? ' Walk softly.' : ''}`;
+export const carryLine = (item, aim) => CARRY[item].line ?? `Take ${CARRY[item].short ?? CARRY[item].name.replace(/^an? /, 'this ')} to ${goesTo(item, aim)}.${item === 'lamb' ? ' Walk softly.' : ''}`;
 /** What a phone says at the moment its clerk picks something up. */
 export const carryCard = (item, aim) => ({ title: capital(CARRY[item].name), text: CARRY[item].line ?? CARRY[item].card ?? `${CARRY[item].why ? `${CARRY[item].why} ` : ''}Take it to ${goesTo(item, aim)}.` });
 /** What the TV says the first time anyone picks up such a thing. */
@@ -125,7 +125,7 @@ export const PAGES = {
     verse: 'Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people. For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', from: 'Luke 2:10–11',
   },
   name: {
-    image: comic('03-kataluma-night'), look: [82, 75, 1.5], text: 'Joseph opens the door. “His name is Jesus,” he says. An angel had told him why.',
+    image: comic('03-kataluma-night'), look: [82, 120, 1.5], text: 'Joseph opens the door. “His name is Jesus,” he says. An angel had told him why.',
     verse: 'She shall give birth to a son. You shall call his name Jesus, for it is he who shall save his people from their sins.', from: 'Matthew 1:21',
   },
   found: { image: comic('03-kataluma-night'), text: 'They believe you. They’ll follow your lantern.' },

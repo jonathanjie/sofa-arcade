@@ -102,6 +102,8 @@ export function mountTv(canvas, { sound, input }) {
     scene = next;
     ending = next.stage === 'end' || view.phase === 'results';
     root.dataset.stage = next.stage;
+    root.dataset.page = next.page ?? '';
+    root.toggleAttribute('data-last', Boolean(next.last));
     const lost = ending && !next.won;
     show(orderView(next) ? null : lost ? LOST : next.stage === 'intro' ? STORY[next.card] : ['story', 'end'].includes(next.stage) ? PAGES[next.page] : null,
       { title: lost ? LOST.title : '', silent: Boolean(next.quiet) });

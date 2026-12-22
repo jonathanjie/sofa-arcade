@@ -46,6 +46,7 @@
 | `ui/.../village.mjs`, `village.css` (new) | Screens | Panels: `hills, knock, bell` |
 | `ui/.../order.mjs`, `order.css` (new) | Screens | The order on TV and phone: print, stop, reread, burn |
 | `copy.mjs`, `icons.mjs`, `phone.mjs`, `tv.mjs` | Screens | Text, icons, HUD |
+| `ui/.../pages.mjs` (new) | Screens | The TV’s buttons for the story pages |
 
 - Add every new module, plus comics 01, 07 and 08, to `server/party-delivery.mjs` and `desktop/runtime-manifest.json`. Then run `npm run build:dossier`.
 - **Map object:** `{ id, solids, stations, blockers, heightAt(x,z), confine(from,x,z) }`. No code outside a map may test `z < 0` or `z > 8`. Phones pick the map from `part` and snap position when `part` changes.
@@ -54,23 +55,35 @@
 
 ## 1. Story beats
 
-Stages: `intro`, `play`, `story`, `print`, `burn`, `end`. Story pages stop the clock and nobody can be caught. Any phone turns a page after 700 ms, and it turns itself after 9 s.
+Stages: `intro`, `play`, `story`, `print`, `burn`, `end`. Story pages stop the clock and nobody can be caught.
+
+**Turning pages.** Every page turns by itself after 10 s. Phones have no button for it and say “Look at the TV”. Only the TV can turn a page sooner, with **Next page** (Enter, Space or the right arrow), or leave the rest of that comic with **Hold to skip** (2 s, by mouse, finger, Enter or Space). The TV sends `{kind:'page', n, skip}` as the host. `n` is the `turn` it is showing, so a late press never turns the page after it. The first 700 ms of a page ignore it. A phone that sends the same is refused: `normalizeInput` has no such kind, and only `normalizeHostInput` reads it. The room refuses input during the start countdown, so a skip finished then is sent again until it counts.
+
+A skip leads where the pages led: the intro to part 1, with the work shared out again among whoever is present; `egypt` to the fire; the ending to its last page; every other page to play. The last page of the ending can’t be skipped and never turns itself. It waits for **Finish** on the TV.
 
 | # | When | Image | Exact text |
 |---|---|---|---|
 | 1 | intro 0 | 01 | Riders from the east are asking for a newborn king. |
-| 2 | intro 1 | 02 | Herod says he wants to honour the child. You’re his best clerks. Finish his report tonight. |
+| 1b | intro 1 | 10 | The palace scrolls say where. Herod’s own scribes read it out to him. *Micah 5:2* |
+| 2 | intro 2 | 02 | Herod says he wants to honour the child. You’re his best clerks. Finish his report tonight. |
 | 3 | Press pulled | none, `print` stage | See 2.1 |
 | 4 | page `seal` | 04 | He never meant to honour him. You told him where to look. |
 | 5 | page `turn` | 05 | You won’t help him. Get out of the palace tonight and reach the family first. |
 | 6 | Press unchained | 09 | Five new orders, sealed tonight and written in code. His own press can read them. (unchanged) |
-| 7 | Study opens | 10 | The keys to the great door are in here. So is he. (unchanged) |
-| 8 | Last great key | 06 | Herod is awake. He has lit the signal fire. (unchanged) |
+| 7 | Study opens | 10 | The keys to the great door are in here. So is he. Carry every key out to the great door, and don’t wake him. |
+| 8 | Last great key | 06 | Herod is awake. He would kill to keep his throne. He has lit the signal fire. |
 | 9 | page `reread`, part 2 won | none, the order page | He has your report. You remember it too. Get to Bethlehem first. |
-| 10 | page `found`, right door | 03 | They believe you. They’ll follow your lantern. |
+| 9b | page `angel`, the first shepherd with all his lambs, or else the right door | 03, the hills | The shepherd whispers what an angel told them, out in the fields. *Luke 2:10–11* |
+| 9c | page `name`, right door | 03, the family | Joseph opens the door. “His name is Jesus,” he says. An angel had told him why. *Matthew 1:21* |
+| 10 | page `found`, after `name` | 03 | They believe you. They’ll follow your lantern. |
 | 11 | page `egypt`, after the dash | 07 | They took the road to Egypt. The soldiers find nobody. |
-| 12 | `burn` stage | none, the order page | It still says where they were. **Burn it.** |
-| 13 | `end` | 08 | Silent for 3 s, then: They’re safe. You changed your minds. |
+| 12 | `burn` stage | none, the order page | It says where they were, and it has your names on it. **Burn it.** |
+| 13 | `end`, page `ash` | none, embers | Your names were on that order. Now it is gone. That is what God’s forgiveness is like. *Colossians 2:13–14* |
+| 14 | `end`, page `safe` | 08 | Silent for 3 s, then: They’re safe. You changed your minds. |
+| 15 | `end`, page `king` | 08, the family | Herod would kill to keep his throne. This King came to give up his own life, even for Herod’s clerks. |
+| 16 | `end`, page `jesus`, stays | 08 | The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him. *John 3:16* |
+
+**Scripture.** A verse stands in its own block with its reference below it, in the words of the World English Bible (public domain), copied from bible-api.com and never retyped from memory. `copy.mjs` keeps it in `verse` and `from`. Where only part of a verse is used, the words are unbroken and an ellipsis marks a cut inside the sentence. Everything outside that block is the story’s own telling. Jesus never speaks a line we made up. No page asks anyone to believe something before play goes on. Beside the last page each phone says: “Read more in the Bible: Luke 2 and John 3.”
 
 Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **Part two: Escape the palace**, **Part three: Get the family out**. Use `partMs[part - 1] < 3500`; it needs no stage.
 
@@ -79,6 +92,13 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 ## 2. The three parts
 
 ### 2.0 Shared rules
+
+**Things in hand.** Puzzles stay cryptic, but where a thing belongs is always plain. `CARRY` in `copy.mjs` names each thing and its place.
+
+| When | Phone of whoever has it | TV |
+|---|---|---|
+| Picked up | A gold card for 4 s: “A great key. It fits the great door. Take it there.” | The first of each kind: “Ana has a great key. It fits the great door. Take it there.” |
+| In hand | The goal line: “Take this great key to the great door.” A gold arrow with the name of the place, or a gold tag and ring once it is in the picture | A gold tag with the thing’s icon, and a pulsing ring, at the place. The icon also stands beside the clerk’s name |
 
 **The clock.** There is no time limit. Eight playtesters ran out of time just as the best part began, so nothing in the game ends or restarts on a clock any more.
 
@@ -423,6 +443,7 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 - Only the current part's `p*` exists; the others are null.
 - Player gains `lookedAt`, `loudMs` and deed counts `lambs, torches, rings, led`.
 - A helper is credited after 3 s seated at that job, or for delivering a bag.
+- `turn` counts story pages, `pages` holds those still to come, `shown` lists the kinds of thing already announced, and `heard` says whether the angel’s words were told.
 - `elapsedMs` counts play only, and is the sum of `partMs`. `hinted` lists the hints already counted in this part, so the same one on two phones counts once. A phone sends a bare `{kind:'hint'}` when its owner reads one.
 - `resumeVersion: 4`. `durationMs: 3 * 3_600_000`, a backstop only.
 
@@ -437,7 +458,8 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 - In part 3 omit the palace fields `dial, rods, rings, press, study, locks, keys, great, clues`. Send `homes` as one 36-digit string, `torches` as six digits, `patrols:[[kind,x,z,d]…]`, `family:[x,z,d,walking]`, `marks`, `lambs:[got,need,got,need]`.
 - In part 3 the TV also gets `bells:[count,count]`, and `woken`, the house whose window lights up after a wrong knock, or null. A phone gets only the patrols within 11 m, or all of them while its clerk is frozen. A bell takes a bare `{kind:'ring'}`, and with `by` that input turns the press rings. `won` turns true as the family passes the arch, while `stage` is still `play`.
 - `print` on phones: `{t, stop:0|1}`; input `{kind:'stop'}`. On the TV: `{t, taps}`, with `who:[[{name,look}…]×3]` for the names. `copy.mjs` holds the times (`PRINT_AT`) and the lines.
-- `burn` on phones: `{done, on}`; input `{kind:'hold', on}`. On the TV: `{done, hands, need}`. `done` runs from 0 to 1. The TV gets `quiet:1` for the first 3 s of `end`.
+- `burn` on phones: `{done, on}`; input `{kind:'hold', on}`. On the TV: `{done, hands, need}`. `done` runs from 0 to 1. The TV gets `quiet:1` for the first 3 s of page `safe`.
+- The TV gets `turn`, the number of the page showing, and `last:1` on the last page of the ending.
 - **Never sent:** home, wrong-house reasons beyond `said`, the bag's token before printing, knock patterns outside `hills`, shaft cells outside `shaft` and `sketch`, thread or shard answers.
 
 ### At every part change

@@ -230,6 +230,10 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await tv.waitForTimeout(1_000);
   assert.equal(await tv.getByRole('button', { name: 'Hold to skip' }).isVisible(), false);
   assert.equal(state.over, false);
+  // Phones are put away at the end. The page stays clean, and its button still works.
+  await phone.close();
+  await tv.locator('.party-stage-waiting:not([hidden])').waitFor({ state: 'attached' });
+  assert.equal(await tv.locator('.party-stage-waiting').isVisible(), false);
   await tv.getByRole('button', { name: 'Finish' }).click();
   await until(({ over }) => over, 'the end');
   // The times wait until the ending has been read.
