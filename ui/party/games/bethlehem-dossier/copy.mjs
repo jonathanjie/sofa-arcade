@@ -177,4 +177,4 @@ export function clockText(seconds) {
   return `${hours ? `${hours}:${twoDigits(minutes)}` : minutes}:${twoDigits(seconds % 60)}`;
 }
 /** Shown quietly once the story is over: how long they played, in all and part by part. */
-export const timesText = ({ time, times }) => `You got them away in ${clockText(time)}.\n${['The report', 'The palace', 'Bethlehem'].map((name, n) => `${name} ${clockText(times[n])}`).join(' · ')}`;
+export const timesText = ({ time, times }) => `You got them away in ${clockText(time)}.\n${['The report', 'The palace', 'Bethlehem'].map((name, n) => `${name} ${clockText(times[n])}`.replaceAll(' ', '\u00a0')).join(' · ')}`;

@@ -360,7 +360,7 @@ for (const count of [1, 2, 4, 8, 16]) {
     s = finish(idle(saved(s), 25_000));
     assert.ok(game.isRoundOver(s) && game.scores(s).every(({ score }) => score === 1));
     const { time, times } = game.projectForTv(s);
-    assert.match(timesText({ time, times }), /^You got them away in 1:\d\d:\d\d\.\nThe report \d+:\d\d · The palace /);
+    assert.match(timesText({ time, times }), /^You got them away in 1:\d\d:\d\d\.\nThe\sreport\s\d+:\d\d · The\spalace\s/);
   });
 }
 

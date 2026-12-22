@@ -34,7 +34,8 @@
 |---|---|---|
 | `games/party/bethlehem-dossier/rules.mjs` | Rules | Game object, input checks, stages, parts, clocks, projections |
 | `.../core.mjs` (new) | Rules | Seats, items, targets, prompts, captain, `canSee`, catching, hints, noise |
-| `.../part1.mjs`, `part2.mjs`, `part3.mjs` (new) | Rules | Each exports `create, step, operate, stationOpen, places, aim, project, carryOver` |
+| `.../part1.mjs`, `part2.mjs`, `part3.mjs` (new) | Rules | Each exports `create, step, operate, stationOpen, places, aim, project` |
+| `.../hints.mjs` | Rules | Every hint: two that nudge, and one worked out from the round’s own answers |
 | `.../puzzles.mjs` | Rules | Existing generators, changed as below |
 | `.../puzzles-new.mjs` (new) | Rules | `createCase, createFloor, createShaft, createMould` |
 | `ui/.../world.mjs` | Shared | `PALACE` map, `moveClerk(from, stick, seconds, speed, map = PALACE)`, `floorStep`, `cellAt` |
@@ -71,15 +72,7 @@ Stages: `intro`, `play`, `story`, `print`, `burn`, `end`. Story pages stop the c
 | 12 | `burn` stage | none, the order page | It still says where they were. **Burn it.** |
 | 13 | `end` | 08 | Silent for 3 s, then: They’re safe. You changed your minds. |
 
-Retry pages:
-
-| Page | Image | Text |
-|---|---|---|
-| `again1` | 02 | Herod is tired of waiting. Finish what’s left. |
-| `again2` | 04 | Dawn came too soon. The great door is still shut. Try again. |
-| `again3` | 06 | The signal fire is burning. Go back in from the edge of town. |
-
-Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **Part two: Escape the palace**, **Part three: Get the family out**. Use `partElapsedMs < 3500`; it needs no stage.
+Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **Part two: Escape the palace**, **Part three: Get the family out**. Use `partMs[part - 1] < 3500`; it needs no stage.
 
 ---
 
@@ -87,22 +80,19 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 ### 2.0 Shared rules
 
-**Clocks**
+**The clock.** There is no time limit. Eight playtesters ran out of time just as the best part began, so nothing in the game ends or restarts on a clock any more.
 
-| Part | 3+ players | 1–2 players | Expected |
-|---|---|---|---|
-| 1 | 10:00 | 12:00 | 8 |
-| 2 | 17:00 | 20:00 | 15 |
-| 3 | 12:00 | 14:00 | 10 |
-
-- **Out of time:** show the retry page, then restart that part with a full clock, the same answers and **finished jobs still finished** (section 4). Hints on a retry start at the first level. There is no losing screen.
-- **Caught:** frozen 30 s, item drops at their feet, then 5 s of safety. The group loses 10 s once per palace visit. In town it loses 10 s at most once every 30 s. In a final dash the freeze is 4 s and costs no time.
+- **It counts up.** A small timer on every screen shows how long they have played. It counts `play` only, the dashes included. It stops for comics, the press at work, the burning order, the countdown and pauses. `partMs` keeps each part’s share, and `hints` how many hints were read in each part, for a leaderboard later.
+- **Later and later.** The story is still “before dawn”. `late` runs from 0 to 1 over the first 40 minutes of play, then stays there. The sky and moonlight pale with it and stop well short of dawn. Guards hurry with it: the captain’s time away and the torch relighting shorten by up to a quarter, and patrols walk up to 10% faster. How far guards see, how long the boots sound and how long a catch lasts never change. The escort search and whole walked games pass at full lateness for every group size.
+- **The dash** keeps its own 30 seconds, for excitement. If nobody gets out of the palace, the great door drops back to three quarters and a few heaves lift it again. One clerk outside is enough. In Bethlehem the family is already away, so running out of time costs nothing.
+- **The backstop:** the arcade closes any round after 3 hours of real time. The page then thanks them for playing and asks them back.
+- **Caught:** frozen 30 s, item drops at their feet, then 5 s of safety. It costs nothing else. In a dash the freeze is 4 s.
 - **Frozen phones** zoom out to 0.55 and always receive captain and patrol positions, so the player can call them out.
 - **Size:** `size` is fixed when a part starts and sets quotas. Joiners never raise a quota. Whoever comes or goes during the opening comic still counts, because part 1 starts after it. When someone leaves, remaining quotas become `min(current, quota(present))`. Anything needing people together uses who is present now.
 - **Seats without a panel:** `desk`, `hay`, `pull`, `torch`. Press to join; pushing the stick leaves. Progress fills while seated. This replaces every "hold the button" idea, because the button only sends a tap.
 - **Signposting:** the host sends `places`, the ids that matter now. The TV draws a gold floor ring and name tag at each. Finished places go dark.
 - **Gold edge arrow:** each phone gets `aim`, an id or `[x,z]`. With an item, it points to where that item goes. Empty-handed, it points to the nearest open job with a free seat. It must never point to the family's house.
-- **Hints:** one timer per open goal. It runs at full speed while anyone works on that goal and half speed otherwise. Progress resets it. Level 1 at 60 s, level 2 at 120 s. At a station the hint is `act.hint`; while walking it is top-level `hint`, for the item carried or else the phase. Both use the same "?".
+- **Hints:** one timer per open goal. It runs at full speed while anyone works on that goal and half speed otherwise. Progress resets it. Level 1 at 60 s nudges, level 2 at 120 s tells how, and level 3 at 240 s says plainly what to do, answer and all. A hint is only ever read by someone who opens the “?”. At a station the hint is `act.hint`; while walking it is top-level `hint`, for the item carried or else the phase. Both use the same "?".
 
 **Aim by item:** report → press, bag → scales, letter → lamp, shard → kiln, stone → scales, key → press, study → study, great → door, box → lamp then scales, lamb → nearest unfinished shepherd, lantern → `[0.6,14.7]`.
 
@@ -128,7 +118,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 **Pull.** With three reports in, `press` closes and station `pull` opens in the same place, with 16 seats. It needs `min(4, ceil(present/2))` seated for 2 s in a row.
 
-**Captain.** First visit at 2:15 for 1–2 players, 1:15 for 3–4 and 0:45 for 5 or more, because a bigger group finishes sooner. It has 10 s of boots, then every 100 s with 6 s. Route `hall` only. Speed, sight and catching are unchanged. First-visit TV line: *Boots! The captain likes busy clerks. Get to a desk!*
+**Captain.** First visit at 2:15 for 1–2 players, 1:15 for 3–4 and 0:45 for 5 or more, because a bigger group finishes sooner. It has 10 s of boots, then every 100 s (75 s late in the night) with 6 s. Route `hall` only. Speed, sight and catching are unchanged. First-visit TV line: *Boots! The captain likes busy clerks. Get to a desk!*
 
 **Who does what**
 
@@ -194,9 +184,9 @@ Three letters go to one hall and two store spots, as today. Shards take six othe
 
 **Weighing stones.** When `rings` begins, `stone0..5` appear at free spots: 0 for 1–2 players, 3 for 3–5, 6 for 6+. The scales accept them from then on (**Add this stone**). Missing stones cannot go on the pan. The box still opens as today.
 
-**Captain.** Today's timing: first visit 75 s, then every 65 s, 5 s of boots, today's seeded routes.
+**Captain.** Today's timing: first visit 75 s, then every 65 s (49 s late in the night), 5 s of boots, today's seeded routes.
 
-**Everything after the keys is unchanged,** except `BAR` is 8 for 1–2 players. If nobody gets out within 30 s, the door drops: phase `heave`, bar at three quarters, captain away 45 s, clock resumes.
+**Everything after the keys is unchanged,** except `BAR` is 8 for 1–2 players. If nobody gets out within 30 s, the door drops: phase `heave`, bar at three quarters, captain away 45 s.
 
 **Who does what at 8:** mosaic 2–3, well 3, kiln 1, letters or shards 1–2. **At 16:** mosaic 3, well 5, kiln 1, scrolls 1, lamp 1, five carrying or directing.
 
@@ -384,9 +374,9 @@ Only thread-holders mark tiles. Up to three people walk at once.
 - If the trail is longer than 6 m they wait until the lantern returns.
 - They stop before any point within 2.5 m and in sight of a burning torch. First time: *They won’t cross the torchlight.*
 
-**Being seen.** Patrols can see the family if it moved within the last 600 ms, or is within 1.2 m of them. Standing still hides them. If seen for 450 ms they slip into the last doorway they passed within 1.6 m and the group loses 10 s. They are never seized, frozen or harmed.
+**Being seen.** Patrols can see the family if it moved within the last 600 ms, or is within 1.2 m of them. Standing still hides them. If seen for 450 ms they slip into the last doorway they passed within 1.6 m. They are never seized, frozen or harmed.
 
-**Torches.** Stand at one (kind `torch`, no panel) for 3 s, or 1.5 s with two or more people. Data: `{kind:'torch', out:0–1}`. With `size` 6+, a patrol passing within 2.5 m relights a torch that has been out for 90 s, unless the family is within 3.5 m.
+**Torches.** Stand at one (kind `torch`, no panel) for 3 s, or 1.5 s with two or more people. Data: `{kind:'torch', out:0–1}`. With `size` 6+, a patrol passing within 2.5 m relights a torch that has been out for 90 s (68 s late in the night), unless the family is within 3.5 m.
 
 **Bells.** Drag the rope down once per ring: `{kind:'ring'}`, at most one every 250 ms, 12 at most. After 1.8 s of quiet the count is judged.
 - Matches an active patrol: it walks to the bell's node and faces the bell for 15 s.
@@ -396,6 +386,8 @@ Only thread-holders mark tiles. Up to three people walk at once.
 - Data: `{kind:'bell', count, rest, hint?}`. The TV shows the count large so the room counts aloud. Riddle: *Each answers to its own number.*
 
 **Hints**
+
+The third hint for each goal, at four minutes, is in `hints.mjs`.
 
 | Goal | 1 minute | 2 minutes |
 |---|---|---|
@@ -413,7 +405,8 @@ Stage `burn`. The order fills the TV with its names. Each phone shows the player
 ### Fields
 
 ```
-round: { stage, card, page, cardMs, part:1|2|3, size, partElapsedMs, partLostMs, tries:[0,0,0],
+round: { stage, card, page, cardMs, part:1|2|3, size, elapsedMs, partMs:[0,0,0],
+         hints:[0,0,0], hinted:[…],
          phase, players, floor, stuckMs, news, seeds:[s1,s2,s3], case, report, work, won, over,
          openedMs, print:{ms,taps}|null, burn:{ms,totalMs}|null, p1, p2, p3 }
 case:   { homes:[{sign,roof,yard}×12], home, street, sign, counts:{spear,torch,horse}, facts:[roof,yard] }
@@ -423,17 +416,20 @@ p1: { star, march, scales, reports:[0,0,0], pullMs, captain }
 p2: { today's fields, floor:{pegs,lines,held}, well:{cells,hook,key,route,ledges,best,bumps,jolt,moveAt},
       mould:{shards,tray}, jammedUntil, stonesAway }
 p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{outAt,ms}×6],
-      bells:[{count,lastAt,restUntil}×2], patrols:[…], family:null|{x,z,dir,trail,shelter,stillMs,seenMs}, lostAt }
+      bells:[{count,lastAt,restUntil}×2], patrols:[…], family:null|{x,z,dir,trail,shelter,stillMs,seenMs} }
 ```
 
 - `case` is made at round start. Parts 1 and 3 both read it.
 - Only the current part's `p*` exists; the others are null.
 - Player gains `lookedAt`, `loudMs` and deed counts `lambs, torches, rings, led`.
 - A helper is credited after 3 s seated at that job, or for delivering a bag.
-- `resumeVersion: 2`. `durationMs: 3 * 3_600_000`, a backstop only.
+- `elapsedMs` counts play only, and is the sum of `partMs`. `hinted` lists the hints already counted in this part, so the same one on two phones counts once. A phone sends a bare `{kind:'hint'}` when its owner reads one.
+- `resumeVersion: 4`. `durationMs: 3 * 3_600_000`, a backstop only.
 
 ### Projection
 
+- Every screen gets `time`, the whole seconds of play, and `late`, from 0 to 1. The TV also gets `times`, the seconds of each part.
+- The kiln panel gets `tell`, the piece to place next, only once its third hint is ready. The piece glows while that hint is open.
 - Phones: add `part, places, aim, hint?`. From the print stage on add `order:[street,sign,spear,torch,horse]` and `mine`: 1 street, 2 soldiers, 4 sign, 8 there when it was printed. 0 means they joined later and get the red line.
 - Send only floor items within 11 m.
 - In part 2 both screens also get `eagle: 0|1` once the mosaic is open for good, `well: {depth}` and `kiln: 0–8`. `floor` is null outside phase `keys` and once the eagle is open, and `kiln` is null whenever the kiln is shut. The scales panel adds `gone:[n…]`, the stones still missing.
@@ -444,28 +440,16 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 - `burn` on phones: `{done, on}`; input `{kind:'hold', on}`. On the TV: `{done, hands, need}`. `done` runs from 0 to 1. The TV gets `quiet:1` for the first 3 s of `end`.
 - **Never sent:** home, wrong-house reasons beyond `said`, the bag's token before printing, knock patterns outside `hills`, shaft cells outside `shaft` and `sketch`, thread or shard answers.
 
-### At every part change or retry
+### At every part change
 
 | Thing | What happens |
 |---|---|
 | Carried and floor items | Removed. The new part places its own |
 | Seat, hold, ring, sketch, `seenMs`, freeze, `out` | Cleared |
-| Position | Part 1 start: today's spots. 1→2: unchanged. Part 2 retry: today's spots. Part 3: town spawn |
+| Position | Part 1 start: today's spots. 1→2: unchanged. Part 3: town spawn |
 | Safety | 5 s; 20 s in town |
 | Stick | Zeroed; `release` set so a held thumb must lift |
 | Look, style, name, deeds | Kept |
-
-### Retry: what stays finished
-
-| Part | Kept |
-|---|---|
-| 1 | Finished jobs, counted as handed in. Star rounds done |
-| 2, `keys` | Keys found (counted as fitted), clues read, tied threads, shards delivered and laid, the hook at the last ledge it passed. If that is enough, start at `rings` |
-| 2, `rings` | Ring positions and stones delivered |
-| 2, `latch` or `study` | Doors open, great keys fitted, box progress. Loose great keys go back to the couch; an unused study key lies at (15.6,11.2) |
-| 2, `heave` | Phase kept, bar 0 |
-| 3, `find` | Lambs delivered, clues shown. Torches relit |
-| 3, `lead` | House found. Family at their door, lantern beside it, torches relit |
 
 ### Joining and leaving
 
@@ -556,7 +540,7 @@ Plinths sit flush against walls. A free-standing one traps a clerk in the gap.
 
 Players do not see the street, sign or meaning until the press prints them. After that the **Order** button (replacing **Clues** outside phase `keys`) shows all three facts, the counts beside their banner icons, and in part 3 the shepherds' pictures.
 
-**Results.** Everyone wins together. Personal lines: “Carried 3 lambs”, “Put out 4 torches”, “Led the family out”, “Rang the bell 14 times”, then today's lines. They appear only after comic 08.
+**Results.** Everyone wins together. Personal lines: “Carried 3 lambs”, “Put out 4 torches”, “Led the family out”, “Rang the bell 14 times”, then today's lines. They appear only after the last page of the ending, with the time played, in all and for each part.
 
 **Music cues.** Part 1 `ledgers`, part 2 `warroom`, danger `twist`, dash `escape`, town `crossing` with road `well`, burn and end `dawn`, print `silent`.
 
@@ -621,24 +605,25 @@ Players do not see the street, sign or meaning until the press prints them. Afte
 - [ ] Part 2 finishes with each optional key puzzle skipped in turn.
 
 **Transitions**
-- [ ] Time-out in every phase: only that part restarts, listed progress stays, `report` survives.
+- [ ] Ten idle minutes in every phase, at 1, 2, 4, 8 and 16 players: nothing restarts, and they still win.
 - [ ] One join and one leave in every phase, including `print` and `burn`.
 - [ ] Leaving with each item kind, at each new station and while leading.
 - [ ] Frozen player at a part change is free in the next part.
 - [ ] Save and restore in each part.
 
 **Rules**
-- [ ] 30 s freeze and one 10 s loss; 4 s in both dashes.
+- [ ] 30 s freeze and nothing more; 4 s in both dashes.
+- [ ] The clock counts play only, and lateness levels off.
 - [ ] Half stick keeps a lamb silent; full stick calls a patrol.
 - [ ] Wrong knock shuts every door for 30 s.
 - [ ] Each bell count draws its own patrol; a wrong count draws the nearest.
 - [ ] The family is never frozen, waits when the lantern drops, and slips to a doorway when seen.
 - [ ] The family passing the arch wins even if every clerk is then caught.
 - [ ] STOP THE PRESS never stops it. Burning ends within 25 s with nobody holding.
-- [ ] Hints appear at 60 s and 120 s, including goals without a station.
+- [ ] Hints appear at 60 s, 120 s and 240 s, including goals without a station. The last one is enough to solve each puzzle.
 
 **Packets and secrets**
-- [ ] Under 2,772 bytes for the game view with 16 styled clerks together, at every station, in every phase, with a level 2 hint.
+- [ ] Under 2,772 bytes for the game view with 16 styled clerks together, at every station, in every phase, with each level of hint.
 - [ ] No phone packet contains `home`, `route`, or a knock pattern outside `hills`.
 - [ ] `aim` never names the family's house.
 
@@ -648,4 +633,4 @@ Players do not see the street, sign or meaning until the press prints them. Afte
 - [ ] Draw calls and triangles in town stay at or below the palace, on TV and phone.
 
 **Playtest with eight people**
-- [ ] Record minutes per phase, seconds idle per person, and what each person says the goal is one minute into each part. Tune clocks and quotas before rules.
+- [ ] Record minutes per phase, seconds idle per person, and what each person says the goal is one minute into each part. Tune lateness and quotas before rules.

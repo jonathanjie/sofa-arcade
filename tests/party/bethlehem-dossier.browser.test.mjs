@@ -189,6 +189,16 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   assert.match(await phone.locator('.nc-order-sheet').textContent(), /(Palm|Well|Tower) Street.*The sign of the (fish|jar|sun)/s);
   await button('Close').click();
 
+  // Two hours in, both screens show it, and the last hint says plainly what to do.
+  changes.push(next => { next.elapsedMs = 2 * 3_600_000; next.stuckMs = { find: 240_000 }; });
+  await tv.locator('.nc-clock').getByText(/^2:00:\d\d$/).waitFor();
+  await phone.locator('[data-left]').getByText(/^2:00:\d\d$/).waitFor();
+  assert.deepEqual(state.hints, [0, 0, 0]);
+  await button('Hint').click();
+  await phone.getByText(/^The shepherds still want/).waitFor();
+  await until(({ hints }) => hints[2] === 1, 'the hint to be counted');
+  await button('Hint').click();
+
   // Lydia rings a bell as the soldiers would.
   sit(0, 'bell0');
   const rope = await phone.getByRole('button', { name: 'Pull the rope to ring the bell' }).boundingBox();
@@ -222,5 +232,7 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   assert.equal(state.over, false);
   await tv.getByRole('button', { name: 'Finish' }).click();
   await until(({ over }) => over, 'the end');
+  // The times wait until the ending has been read.
+  await tv.locator('.party-play-hint').getByText(/You got them away in 2:0\d:\d\d\.\s+The\sreport\s\d+:\d\d\s·\sThe\spalace\s\d+:\d\d\s·\sBethlehem\s\d+:\d\d/).waitFor();
   assert.deepEqual(issues, []);
 });

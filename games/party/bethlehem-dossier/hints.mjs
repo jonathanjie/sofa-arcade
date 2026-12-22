@@ -43,7 +43,7 @@ function runs(steps) {
 /* Part one. */
 
 const goldBeast = ({ p1: { star } }) => skyOf(star, star.skies[Math.min(star.done, star.skies.length - 1)])[0];
-const starHint = end => state => { const { beast, mark } = goldBeast(state); return `Turn the ring until the ${beast} is over the ${mark}. ${end}`; };
+const starHint = end => state => { const { beast, mark } = goldBeast(state); return `At the star dial, turn the ring until the ${beast} is over the ${mark}. ${end}`; };
 const PLURAL = { spear: 'spears', torch: 'torches', horse: 'horses' };
 const NEXT_REPORT = [
   ({ players }) => (players.length > 1 ? 'Do the star next. One of you looks out of the window and says where the gold beast stands. One of you turns the star dial to match.'
@@ -154,8 +154,8 @@ const rightRings = ({ p3: { patrols }, case: { counts } }) => `Ring ${list(patro
 export const FULL_HINT = Object.freeze({
   jobs: nextReport,
   keys: nextKey,
-  star: starHint('Then you hold the seal here, and someone holds the seal at the window.'),
-  window: starHint('Then you hold the seal here, and someone holds the seal at the star dial.'),
+  star: starHint('Then hold the seal here while someone holds the one at the window.'),
+  window: starHint('Then hold the seal here while someone holds the one at the star dial.'),
   starAlone: starHint('Then hold the seal for two seconds.'),
   soldiers: ({ p1: { march: { marks, counts } } }) => `At the abacus, set ${list(marks.map((mark, n) => `${counts[n]} for the ${PLURAL[mark]}`))}. Then pull the chain.`,
   tribute: heavyBag,

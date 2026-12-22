@@ -7,11 +7,11 @@ A cooperative escape room for one TV and 1–16 phones. You are Herod’s best c
 Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code on each phone, choose a name, clothes, hair and colour, then tap **Ready**. Select **Start** on the TV. Hold the phones sideways.
 
 - Walk with the stick and press the round button to use whatever is nearby. Opening a puzzle shows it on your phone. The TV shows the whole palace.
-- When the captain’s boots sound, look busy at a desk. If he sees you anywhere else, you are caught: you freeze for 30 seconds and the group loses ten seconds. Herod does the same in his study.
+- When the captain’s boots sound, look busy at a desk. If he sees you anywhere else, you are caught, and freeze for 30 seconds. Herod does the same in his study.
 - A frozen phone zooms out until the captain is in the picture, so its owner can call out where he is.
 - Gold rings on the floor mark the places that matter now. On a phone, a gold arrow at the edge of the picture leads to the next one, or to where the thing you carry belongs.
-- Puzzles give a riddle instead of instructions. A **?** appears once a puzzle has been worked on for a minute without progress, and offers a clearer hint after two. It also helps clerks on foot.
-- Each part of the night has its own clock: 10 minutes for the report, 17 for the escape and 12 for Bethlehem, or 12, 20 and 14 for one or two clerks. If time runs out, that part starts again with a full clock, and whatever you finished stays finished. If nobody gets out in time, the great door drops and must be lifted again.
+- Puzzles give a riddle instead of instructions. A **?** appears once a puzzle has been worked on for a minute without progress, and tells more after two. After four it says plainly what to do. It also helps clerks on foot, and nobody sees a hint without asking.
+- There is no time limit. A small timer counts up while you play, and stops for the story pages. The sky pales and the guards get quicker as the night goes on, up to a point, but dawn never catches you. If nobody runs out in time once the great door is open, it drops, and a few heaves lift it again. Your time for each part is shown after the ending.
 - In Bethlehem, patrols see only a few steps ahead, but they come to any noise. Houses hide you, and so does hay.
 - Show each other your phones and shout across the room. Several puzzles split what one person sees from what another can touch.
 
@@ -34,7 +34,7 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code 
 ## Files
 
 - `THREE-PARTS.md` is the plan for a night in three parts. `FIRST_PART` and `LAST_PART` in `rules.mjs` say where it starts and ends.
-- `rules.mjs` runs stages, parts and clocks on the host. `part1.mjs`, `part2.mjs` and `part3.mjs` each run one part, and `core.mjs` holds what they share. `puzzles.mjs` and `puzzles-new.mjs` make and check the puzzles. Answers never reach a phone.
+- `rules.mjs` runs stages, parts and the clock on the host. `part1.mjs`, `part2.mjs` and `part3.mjs` each run one part, and `core.mjs` holds what they share. `puzzles.mjs` and `puzzles-new.mjs` make and check the puzzles, and `hints.mjs` has every hint. Answers never reach a phone.
 - `walkers.mjs` is only for the tests: clerks who really walk through Bethlehem, past the patrols.
 - `world.mjs` and `town-map.mjs` in the folder below hold the two maps. Hosts and phones both move people with them.
 - `ui/party/games/bethlehem-dossier/` draws the palace, clerks, lobby and phone puzzles.
