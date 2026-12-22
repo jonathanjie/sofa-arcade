@@ -84,7 +84,8 @@ async function start(tv, reach) {
   await until(() => reach.state?.stage === 'play', 'play to begin');
 }
 /** Push the stick to the left and see the clerk walk there on the host. */
-async function walks(phone, reach) {
+async function walks(phone, reach, meanwhile) {
+  await phone.locator('.nc-cover').waitFor({ state: 'hidden' });
   const jon = state => state.players.find(({ name }) => name === 'Jon');
   const from = jon(reach.state).x;
   const pad = await phone.locator('.nc-stick').boundingBox();
@@ -93,6 +94,12 @@ async function walks(phone, reach) {
   await phone.mouse.down();
   await phone.mouse.move(x - 50, y, { steps: 2 });
   await until(() => Math.abs(jon(reach.state).x - from) > 0.3, 'the clerk to walk');
+  if (meanwhile) {
+    await meanwhile();
+    reach.change(next => { jon(next).x = from; });
+    await until(() => Math.abs(jon(reach.state).x - from) < 0.2, 'the clerk to be put back');
+    await until(() => Math.abs(jon(reach.state).x - from) > 0.3, 'the clerk to walk on');
+  }
   await phone.mouse.up();
   reach.change(next => { jon(next).x = from; });
 }
@@ -224,11 +231,13 @@ test('a phone comes back by itself from a dead connection and from a long sleep'
   let cut = false;
   let links = 0;
   const hosts = [];
+  let drop;
   const cutOff = async () => { cut = true; await hosts.at(-1).close(); };
   await phone.routeWebSocket(/realtime\/party/, link => {
     links++;
     if (cut) return;
     const mine = links;
+    drop = () => link.close({ code: 4000 });
     const host = link.connectToServer();
     hosts.push(host);
     link.onMessage(message => { if (!cut && mine === links) host.send(message); });
@@ -241,6 +250,15 @@ test('a phone comes back by itself from a dead connection and from a long sleep'
   await walks(phone, reach);
   const jon = () => tv.view.players.find(({ name }) => name === 'Jon');
   const { id } = jon();
+  // A connection that drops for an instant does not even make him lift his thumb or lose sight of the room.
+  await walks(phone, reach, async () => {
+    const before = links;
+    await phone.evaluate(() => { window.blinks = 0; new MutationObserver(() => { window.blinks++; }).observe(document.querySelector('[data-controls]'), { attributes: true, attributeFilter: ['hidden'] }); });
+    await drop();
+    await hosts.at(-1).close();
+    await until(() => links > before && jon().connected, 'the next connection');
+  });
+  assert.equal(await phone.evaluate(() => window.blinks), 0);
 
   const sleep = () => phone.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
   const wake = () => phone.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
@@ -265,9 +283,20 @@ test('a phone comes back by itself from a dead connection and from a long sleep'
   await wake();
   await until(() => jon()?.connected && reach.state.players.length === 2, 'Jon to come back');
   assert.notEqual(jon().id, id);
-  assert.deepEqual([jon().look, jon().style], [look, style]);
+  assert.equal(jon().look, look);
+  await until(() => jon().style === style, 'his own clothes');
   await phone.locator('.nc-stick').waitFor();
   await walks(phone, reach);
+
+  // The browser put the page away, then showed it again without starting it afresh.
+  const seat = jon().id;
+  await Promise.all([
+    phone.waitForEvent('load'),
+    phone.evaluate(() => { window.dispatchEvent(new Event('pagehide')); document.dispatchEvent(new Event('visibilitychange')); }),
+  ]);
+  await phone.locator('.nc-stick').waitFor();
+  await walks(phone, reach);
+  assert.equal(jon().id, seat);
 
   // Someone the TV sends away stays away.
   tv.send({ type: 'kick', playerId: jon().id });

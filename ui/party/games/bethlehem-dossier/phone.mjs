@@ -325,7 +325,9 @@ export function mountPhone(root, { input }) {
   return {
     update(next, active, { paused: waiting = false } = {}) {
       paused = waiting;
-      if (enabled && !active) { thumb.lose(); sent = { x: 0, y: 0 }; }
+      // A thumb that is still down when a dropped connection returns goes on walking.
+      if (!active && !waiting) thumb.lose();
+      if (enabled && !active) sent = { x: 0, y: 0 };
       enabled = active;
       if (!next) return;
       state = next;

@@ -38,6 +38,7 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code 
 - `walkers.mjs` is only for the tests: clerks who really walk through Bethlehem, past the patrols.
 - `world.mjs` and `town-map.mjs` in the folder below hold the two maps. Hosts and phones both move people with them.
 - `ui/party/games/bethlehem-dossier/` draws the palace, clerks, lobby and phone puzzles.
+- In that folder, `studio.mjs` draws every small picture of a clerk with one shared 3D context, because phones close the oldest when a page opens many. `steady-stage.mjs` builds the palace again when a phone takes its 3D away.
 - `art/` holds the full-size comics and `soundtrack.ts` holds *Thread of Light*. After changing either, run `npm run build:dossier`.
 
 This replaced the three-act case shipped in desktop v0.3.7. That version remains in the Git history.
