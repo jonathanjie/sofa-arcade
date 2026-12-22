@@ -77,6 +77,8 @@
 
 /* The TV turns the pages. Beside Herod’s order the buttons stand one above the other, clear of the paper. */
 .nc-tv[data-page=reread] .nc-pages { flex-direction: column; }
+/* The last page waits for nobody but the TV, so phones that have been put away do not matter. */
+.party-stage:has(.nc-tv[data-last]) .party-stage-waiting { display: none; }
 .nc-pages { position: absolute; top: 2.4vh; right: var(--nc-side, 3vw); z-index: 9; display: flex; gap: .8vw; pointer-events: auto; }
 .party .nc-pages button { position: relative; overflow: hidden; min-height: 44px; padding: .35em 1em .5em; border: 0; border-radius: 8px; background: #0b1628e0; color: var(--cream); box-shadow: inset 0 0 0 2px #f0b03c90, 0 2px 12px #000a; font: 700 clamp(17px, 1.45vw, 31px)/1.15 var(--nc-hand); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .party .nc-pages button[data-next] { background: linear-gradient(#f3c465, #b87321); color: #26120a; }
