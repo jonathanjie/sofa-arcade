@@ -1,9 +1,10 @@
 import { LOOKS } from '../../looks.mjs';
-import { ACTIVITIES, TITLES, paintClues } from './activities.mjs';
+import { ACTIVITIES, paintClues } from './activities.mjs';
 import { ESCAPE_GOAL, GOAL, LOCKS, clockText } from './copy.mjs';
 import { icon } from './icons.mjs';
 import { createStage } from './stage.mjs';
 import { createTags } from './tags.mjs';
+import { localPoint } from './turn.mjs';
 import { STATIONS, moveClerk } from './world.mjs';
 
 const SEND_MS = 60;
@@ -24,9 +25,9 @@ function mountThumbstick(pad, onChange) {
   }
   const steer = event => {
     if (event.pointerId !== pointer) return;
-    const box = pad.getBoundingClientRect();
-    const reach = box.width * 0.36;
-    set((event.clientX - box.left - box.width / 2) / reach, (event.clientY - box.top - box.height / 2) / reach);
+    const at = localPoint(event, pad);
+    const reach = at.width * 0.36;
+    set((at.x - at.width / 2) / reach, (at.y - at.height / 2) / reach);
   };
   const release = event => { if (event.pointerId === pointer) { pointer = null; set(0, 0); } };
   pad.addEventListener('pointerdown', event => { if (pointer === null) { pointer = event.pointerId; pad.setPointerCapture(pointer); steer(event); } });
@@ -53,17 +54,16 @@ function mountThumbstick(pad, onChange) {
 export function mountPhone(root, { input }) {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  root.innerHTML = `<link rel="stylesheet" href="${new URL('./night-clerks.css', import.meta.url).href}">
+  root.innerHTML = `<link rel="stylesheet" href="${new URL('./night-clerks.css', import.meta.url).href}"><link rel="stylesheet" href="${new URL('./activities.css', import.meta.url).href}">
   <div class="nc-phone" data-stage="intro">
     <canvas class="nc-canvas" aria-label="The palace around your clerk"></canvas>
     <div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div>
-    <header><ul>${LOCKS.map(lock => `<li aria-label="${lock.name}">${icon(lock.icon)}</li>`).join('')}</ul><strong data-left></strong><button type="button" data-notes>Clues <b>0</b></button></header>
-    <p class="nc-goal-line"></p>
+    <header><ul>${LOCKS.map(lock => `<li aria-label="${lock.name}">${icon(lock.icon)}</li>`).join('')}</ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes>Clues <b>0</b></button></div></header>
     <p class="nc-alarm" role="alert" hidden>${icon('boots')}<span>Boots! Look at the TV</span></p>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
-    <section class="nc-panel" hidden><div class="nc-panel-head"><h2></h2><button type="button" data-leave>Step away</button></div><div class="nc-body"></div></section>
-    <section class="nc-panel" data-clues hidden><div class="nc-panel-head"><h2>Clues so far</h2><button type="button" data-close>Close</button></div><p class="nc-lead">What the hidden letters say about the scroll:</p><div class="nc-clues"></div></section>
+    <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button></section>
+    <section class="nc-panel nc-note-sheet" data-clues hidden><h2>Clues so far</h2><button type="button" data-close>Close</button><p>What the hidden letters say about the scroll:</p><div class="nc-clues"></div></section>
     <section class="nc-cover"><div data-icon></div><h2></h2><p></p><button type="button" class="nc-go" data-next>Next page</button></section>
   </div>`;
   const find = selector => root.querySelector(selector);
@@ -116,6 +116,10 @@ export function mountPhone(root, { input }) {
   function resize() {
     if (stage && canvas.clientWidth) stage.resize(canvas.clientWidth, canvas.clientHeight, Math.min(2, view.devicePixelRatio || 1));
   }
+  /** An iPhone cannot be asked to rotate, so an upright page lays itself on its side. */
+  function turn() { phone.toggleAttribute('data-turned', view.innerHeight > view.innerWidth); }
+  view.addEventListener('resize', turn);
+  turn();
   const observer = new view.ResizeObserver(resize);
   observer.observe(canvas);
 
@@ -129,7 +133,12 @@ export function mountPhone(root, { input }) {
     const mark = part === 'intro' ? 'letter' : done && !won ? 'sun' : 'open';
     if (cover.dataset.mark !== mark) { cover.dataset.mark = mark; cover.querySelector('[data-icon]').innerHTML = icon(mark); }
     text(cover.querySelector('h2'), part === 'intro' ? 'Watch the TV' : done ? (won ? 'You got out!' : 'Dawn came too soon') : 'You’re out!');
-    text(cover.querySelector('p'), part === 'intro' ? 'The story starts there. You’re one of the clerks.' : done ? 'Look at the TV' : 'Cheer the others through the door!');
+    text(cover.querySelector('p'), part === 'intro' ? 'Then hold your phone sideways, like this.' : done ? 'Look at the TV' : 'Cheer the others through the door!');
+  }
+
+  function closeActivity() {
+    activity?.dispose?.();
+    activity = activityKey = undefined;
   }
 
   function paint() {
@@ -154,13 +163,13 @@ export function mountPhone(root, { input }) {
     }
     paintClues(notes.querySelector('.nc-clues'), clues);
     const open = act && act.kind !== 'desk' && state.stage === 'play';
-    if (!open) { panel.hidden = true; activity = activityKey = undefined; return; }
+    if (!open) { panel.hidden = true; closeActivity(); return; }
     if (activityKey !== act.kind) {
+      closeActivity();
       activityKey = act.kind;
       const body = find('.nc-body');
       body.replaceChildren();
       body.dataset.kind = act.kind;
-      text(panel.querySelector('h2'), TITLES[act.kind]);
       panel.hidden = false;
       notes.hidden = true;
       thumb.lose();
@@ -171,9 +180,8 @@ export function mountPhone(root, { input }) {
 
   function drawFrame(now) {
     frame = view.requestAnimationFrame(drawFrame);
-    const seconds = Math.min(0.1, (now - last) / 1000);
+    const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
-    flush(now);
     if (!state || !stage || state.stage !== 'play' || state.you.out) return;
     const { you } = state;
     // Walk at once on this phone, then settle onto the host's position.
@@ -202,6 +210,8 @@ export function mountPhone(root, { input }) {
     tags.end();
   }
   frame = view.requestAnimationFrame(drawFrame);
+  // Steering has its own timer, so a phone that draws slowly still walks smoothly on the TV.
+  const steering = view.setInterval(() => flush(performance.now()), 30);
 
   return {
     update(next, active) {
@@ -213,8 +223,11 @@ export function mountPhone(root, { input }) {
     },
     dispose() {
       view.cancelAnimationFrame(frame);
+      view.clearInterval(steering);
       observer.disconnect();
+      view.removeEventListener('resize', turn);
       thumb.dispose();
+      closeActivity();
       stage?.dispose();
       root.replaceChildren();
     },

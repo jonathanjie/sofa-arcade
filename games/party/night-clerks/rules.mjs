@@ -1,13 +1,14 @@
+import { STYLE } from '../../../ui/party/games/night-clerks/wardrobe.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import {
-  CAPTAIN_DOOR, CAPTAIN_ROUTES, DESKS, DOOR, HALL_SPOTS, STATIONS, STORE_SPOTS, deskSeat, heightAt, moveClerk,
+  CAPTAIN_DOOR, CAPTAIN_ROUTES, DESKS, DESK_SEATS, DOOR, HALL_SPOTS, STATIONS, STORE_SPOTS, deskSeat, heightAt, moveClerk,
 } from '../../../ui/party/games/night-clerks/world.mjs';
 import { createArchive, createRack, shuffle } from './puzzles.mjs';
 
 export const NIGHT_MS = 12 * 60_000;
 export const CAUGHT_COST_MS = 10_000;
-const FIRST_VISIT_MS = 50_000;
-const BETWEEN_VISITS_MS = 42_000;
+const FIRST_VISIT_MS = 75_000;
+const BETWEEN_VISITS_MS = 65_000;
 const BOOTS_MS = 5_000;
 const CAPTAIN_SPEED = 3.1;
 const SIGHT = 6;
@@ -22,6 +23,10 @@ export const INTRO_CARDS = 3;
 const CARD_MS = 9_000;
 const ENDING_MS = 8_000;
 const QUIET_WEIGHINGS = 2;
+/** A wrong bag or scroll jams that lock, so trying everything is slower than working it out. */
+const JAM_MS = 30_000;
+/** A letter goes home when the phone holding it has been put down. */
+const FORGOTTEN_MS = 30_000;
 const PICKUP_RADIUS = 1.2;
 const BAGS = 9;
 const byId = new Map(STATIONS.map(station => [station.id, station]));
@@ -43,16 +48,16 @@ function createRound(players, seed) {
   return {
     stage: 'intro', card: 0, cardMs: CARD_MS,
     elapsedMs: 0, lostMs: 0, over: false, won: false,
-    players: players.map(({ id, name, look }, i) => ({
-      id, name, look, x: 10 + (i % 4) * 1.1, z: 5.2 + Math.floor(i / 4) * 0.62, dir: 2.35, walking: false,
+    players: players.map(({ id, name, look, style }, i) => ({
+      id, name, look, style, x: 10 + (i % 4) * 1.1, z: 5.2 + Math.floor(i / 4) * 0.62, dir: 2.35, walking: false,
       stick: { x: 0, y: 0 }, stickAt: 0, release: false, item: null, at: null, side: 0,
-      seenMs: 0, stunMs: 0, freeMs: 0, out: false, caught: 0, clues: 0, locks: 0,
+      seenMs: 0, stunMs: 0, freeMs: 0, inputAt: 0, out: false, caught: 0, clues: 0, locks: 0,
     })),
     archive, clues: [null, null, null],
     letters, floor: letters.map(({ id, home }) => ({ id, x: home[0], z: home[1] })),
     scales: { heavy: Math.floor(random() * BAGS), put: Array(BAGS).fill(0), log: [], quiet: QUIET_WEIGHINGS },
     racks: [createRack(random), createRack(random)], pulled: null,
-    locks: { gold: false, scroll: false, racks: false }, openedMs: null,
+    locks: { gold: false, scroll: false, racks: false }, jammedUntil: { bag: 0, scroll: 0 }, openedMs: null,
     storeLit: false,
     captain: { phase: 'away', ms: FIRST_VISIT_MS, x: CAPTAIN_DOOR.x, z: CAPTAIN_DOOR.z, dir: Math.PI / 2, route: [], visits: 0 },
     routes: Array.from({ length: 24 }, (_, i) => (i === 0 ? 'hall' : i === 1 ? 'store' : ['hall', 'store', 'both'][Math.floor(random() * 3)])),
@@ -103,9 +108,9 @@ const stationOpen = (state, station) => {
   if (station.kind === 'door') return state.openedMs === null;
   return true;
 };
-/** Desks seat two and everyone can look at the door. Other stations hold one clerk. */
+/** Desks seat three and everyone can look at the door. Other stations hold one clerk. */
 const roomAt = (state, station) => station.kind === 'door'
-  || state.players.filter(player => player.at === station.id).length < (station.kind === 'desk' ? 2 : 1);
+  || state.players.filter(player => player.at === station.id).length < (station.kind === 'desk' ? DESK_SEATS : 1);
 
 function target(state, player) {
   if (player.at || player.stunMs || player.out) return null;
@@ -148,10 +153,14 @@ function openLock(state, player, lock, text) {
 function tryDoor(state, player) {
   const [, kind, n] = /^(bag|scroll)(\d+)$/.exec(player.item) ?? [];
   if (!kind) { player.at = 'door'; return; }
+  if (state.jammedUntil[kind] > state.elapsedMs) return;
   player.item = null;
   const right = kind === 'bag' ? Number(n) === state.scales.heavy : Number(n) === state.archive.answer;
   if (right) openLock(state, player, kind === 'bag' ? 'gold' : 'scroll', `${player.name} opened the ${kind === 'bag' ? 'gold' : 'scroll'} lock!`);
-  else noise(state, `CLANG! ${player.name} brought the wrong ${kind}.`);
+  else {
+    state.jammedUntil[kind] = state.elapsedMs + JAM_MS;
+    noise(state, `CLANG! ${player.name} brought the wrong ${kind}. That lock is jammed.`);
+  }
 }
 
 function press(state, player) {
@@ -164,9 +173,13 @@ function press(state, player) {
     if (!roomAt(state, found.station)) return;
     if (found.station.kind === 'door') { tryDoor(state, player); return; }
     player.at = found.station.id;
-    player.release = true;
+    // Carrying a spare bag or scroll back to where it came from puts it away.
+    if ((found.station.kind === 'scales' && player.item?.startsWith('bag')) || (found.station.kind === 'archive' && player.item?.startsWith('scroll'))) player.item = null;
+    // A stick already held must be let go first, so nobody bounces straight out of their seat.
+    player.release = state.elapsedMs - player.stickAt < STICK_TIMEOUT_MS && Math.hypot(player.stick.x, player.stick.y) > 0.3;
     if (found.station.kind === 'desk') {
-      player.side = state.players.some(other => other !== player && other.at === found.station.id && other.side === 0) ? 1 : 0;
+      const taken = state.players.filter(other => other !== player && other.at === found.station.id).map(({ side }) => side);
+      player.side = [1, 0, 2].find(side => !taken.includes(side));
       Object.assign(player, deskSeat(DESKS.find(desk => desk.id === found.station.id), player.side), { dir: Math.PI });
     }
   } else if (player.item && !player.at && !player.stunMs) {
@@ -238,6 +251,7 @@ function walkCaptain(state, dt) {
     const route = state.openedMs !== null ? 'hall' : state.routes[captain.visits % state.routes.length];
     Object.assign(captain, {
       phase: 'walk', ms: 0, ...CAPTAIN_DOOR, dir: Math.PI / 2, visits: captain.visits + 1,
+      costly: true,
       route: [...CAPTAIN_ROUTES[route], [CAPTAIN_DOOR.x, CAPTAIN_DOOR.z]],
     });
   }
@@ -281,7 +295,9 @@ function watch(state, dt) {
     if (player.seenMs < NOTICE_MS) continue;
     if (player.item) sendHome(state, player.item);
     Object.assign(player, { item: null, at: null, seenMs: 0, stunMs: STUN_MS, caught: player.caught + 1, walking: false });
-    if (state.openedMs === null) state.lostMs += CAUGHT_COST_MS;
+    // One visit costs the group once, however many people he catches.
+    if (state.openedMs === null && captain.costly) state.lostMs += CAUGHT_COST_MS;
+    captain.costly = false;
     tell(state, 'caught', `The captain caught ${player.name}!`);
   }
 }
@@ -310,6 +326,7 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
   for (const { playerId, input } of inputs) {
     const player = state.players.find(({ id }) => id === playerId);
     if (!player || player.out) continue;
+    player.inputAt = state.elapsedMs;
     if (input.kind === 'move') {
       player.stick = { x: input.x, y: input.y };
       player.stickAt = state.elapsedMs;
@@ -323,6 +340,10 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
     else operate(state, player, input);
   }
   for (const player of state.players) {
+    if (player.item?.startsWith('letter') && player.at !== 'lamp' && state.elapsedMs - player.inputAt > FORGOTTEN_MS) {
+      sendHome(state, player.item);
+      player.item = null;
+    }
     if (player.freeMs) player.freeMs = Math.max(0, player.freeMs - dt);
     if (player.stunMs) {
       player.stunMs = Math.max(0, player.stunMs - dt);
@@ -363,7 +384,12 @@ function prompt(state, player) {
       const user = state.players.find(({ at }) => at === station.id);
       return { label: station.kind === 'desk' ? 'This desk is full' : `Busy: help ${user.name}!`, id: station.id, busy: true };
     }
-    if (station.kind === 'door' && /^(bag|scroll)/.test(player.item)) return { label: `Try the ${player.item.startsWith('bag') ? 'bag' : 'scroll'} in the lock`, id: station.id };
+    const carried = /^(bag|scroll)/.exec(player.item)?.[1];
+    if (station.kind === 'door' && state.jammedUntil[carried] > state.elapsedMs) {
+      return { label: `Jammed for ${Math.ceil((state.jammedUntil[carried] - state.elapsedMs) / 1000)} s`, id: station.id, busy: true };
+    }
+    if ((station.kind === 'scales' && carried === 'bag') || (station.kind === 'archive' && carried === 'scroll')) return { label: `Put the ${carried} back`, id: station.id };
+    if (station.kind === 'door' && carried) return { label: `Try the ${player.item.startsWith('bag') ? 'bag' : 'scroll'} in the lock`, id: station.id };
     return { label: station.label, id: station.id };
   }
   return player.item && !player.at && !player.stunMs ? { label: 'Put it down', id: null } : null;
@@ -399,7 +425,7 @@ function badge(state, player) {
 }
 
 const publicPlayer = (state, player) => ({
-  look: player.look, x: round2(player.x), z: round2(player.z), d: round2(player.dir),
+  look: player.look, ...(player.style ? { style: player.style } : {}), x: round2(player.x), z: round2(player.z), d: round2(player.dir),
   w: Number(player.walking), b: badge(state, player), i: player.item?.replace(/\d+$/, '') ?? null,
 });
 const publicItems = state => state.floor.map(({ id, x, z }) => ({ id, x: round2(x), z: round2(z) }));
@@ -413,6 +439,7 @@ export const nightClerks = {
   // A camera that follows each clerk needs quicker and larger phone packets.
   phoneSnapshotMs: 50, phoneSnapshotBytes: 3_072,
   createRound, normalizeInput, step,
+  isStyle: value => typeof value === 'string' && STYLE.test(value),
   isRoundOver: state => state.over,
   scores: state => state.players.map(({ id }) => ({ playerId: id, score: Number(state.won) })),
   projectForPhone(state, playerId) {

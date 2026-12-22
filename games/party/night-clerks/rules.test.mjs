@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DOOR, SOLIDS, STATIONS, HALL_SPOTS, STORE_SPOTS, CLERK_RADIUS, deskSeat, DESKS, heightAt, moveClerk } from '../../../ui/party/games/night-clerks/world.mjs';
+import { DOOR, SOLIDS, STATIONS, HALL_SPOTS, STORE_SPOTS, CLERK_RADIUS, deskSeat, DESKS, DESK_SEATS, heightAt, moveClerk } from '../../../ui/party/games/night-clerks/world.mjs';
 import { ORDERS, createArchive, createRack } from './puzzles.mjs';
 import { CAUGHT_COST_MS, NIGHT_MS, nightClerks as game } from './rules.mjs';
 
@@ -49,7 +49,7 @@ test('clerks can walk to every station, seat and letter, and never through walls
   const reached = (x, z, r) => [...seen].some(key => { const [a, b] = key.split(',').map(v => v / 4); return Math.hypot(a - x, b - z) <= r && Math.abs(heightAt(a, b) - heightAt(x, z)) < 1; });
   for (const { id, x, z, r } of STATIONS) assert.ok(reached(x, z, r * 0.8), id);
   for (const [x, z] of [...HALL_SPOTS, ...STORE_SPOTS]) assert.ok(reached(x, z, 0.8), `spot ${x},${z}`);
-  for (const desk of DESKS) for (const side of [0, 1]) { const seat = deskSeat(desk, side); assert.ok(reached(seat.x, seat.z, 0.5), desk.id); }
+  for (const desk of DESKS) for (let side = 0; side < DESK_SEATS; side++) { const seat = deskSeat(desk, side); assert.ok(reached(seat.x, seat.z, 0.5), desk.id); }
   assert.ok(reached(DOOR.x, 0.5, 0.4), 'door');
 });
 
@@ -120,7 +120,7 @@ test('a wrong bag, a third weighing or a wrong pull brings the captain', () => {
 
 test('the captain catches clerks he sees unless they are at a desk', () => {
   const s = start(2);
-  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1 };
+  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
   s.players[0].item = 'letter0';
   s.floor = s.floor.filter(({ id }) => id !== 'letter0');
   put(s, 6, 6.6);
@@ -133,22 +133,56 @@ test('the captain catches clerks he sees unless they are at a desk', () => {
   assert.equal(next.lostMs, CAUGHT_COST_MS);
 });
 
-test('one clerk holds a station, two share a desk and the stick leaves it', () => {
-  let s = calm(start(3));
+test('one clerk holds a station, three share a desk and the stick leaves it', () => {
+  let s = calm(start(4));
   for (const n of [0, 1]) s = send(at(s, 'scales', n), `p${n + 1}`, { kind: 'act' });
-  assert.deepEqual(s.players.map(({ at: station }) => station), ['scales', null, null]);
+  assert.deepEqual(s.players.map(({ at: station }) => station), ['scales', null, null, null]);
   assert.match(game.projectForPhone(s, 'p2').prompt.label, /help Clerk 1/);
   s = send(s, 'p1', { kind: 'leave' });
-  for (const n of [0, 1, 2]) s = send(at(s, 'desk2', n), `p${n + 1}`, { kind: 'act' });
-  assert.deepEqual(s.players.map(({ at: station }) => station), ['desk2', 'desk2', null]);
+  for (const n of [0, 1, 2, 3]) s = send(at(s, 'desk2', n), `p${n + 1}`, { kind: 'act' });
+  assert.deepEqual(s.players.map(({ at: station }) => station), ['desk2', 'desk2', 'desk2', null]);
+  assert.equal(new Set(s.players.slice(0, 3).map(({ x }) => x)).size, 3, 'nobody sits on a lap');
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
-  assert.equal(s.players[0].at, 'desk2', 'a thumb already on the stick stays seated');
+  assert.equal(s.players[0].at, null, 'the first push gets up');
+  s = send(at(send(at(s, 'door'), 'p1', { kind: 'move', x: 1, y: 0 }), 'desk4'), 'p1', { kind: 'act' });
+  s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
+  assert.equal(s.players[0].at, 'desk4', 'a thumb already on the stick stays seated');
   s = send(send(s, 'p1', { kind: 'move', x: 0, y: 0 }), 'p1', { kind: 'move', x: 1, y: 0 });
   assert.equal(s.players[0].at, null);
 });
 
+test('one visit costs the group once, a wrong bag jams its lock, and items find their way home', () => {
+  let s = start(3);
+  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  for (const n of [0, 1, 2]) put(s, 6 + n * 0.8, 6.6, n);
+  for (let i = 0; i < 20; i++) s = game.step(s, [], 50);
+  assert.deepEqual(s.players.map(({ caught }) => caught), [1, 1, 1]);
+  assert.equal(s.lostMs, CAUGHT_COST_MS);
+
+  s = calm(start());
+  const [wrong, next] = [0, 1, 2].filter(n => n !== s.scales.heavy);
+  s.players[0].item = `bag${wrong}`;
+  s = calm(send(at(s, 'door'), 'p1', { kind: 'act' }));
+  s.players[0].item = `bag${next}`;
+  s = send(s, 'p1', { kind: 'act' });
+  assert.equal(s.players[0].item, `bag${next}`, 'a jammed lock takes nothing');
+  assert.match(game.projectForPhone(s, 'p1').prompt.label, /Jammed for \d+ s/);
+  assert.equal(game.projectForPhone(at(s, 'scales'), 'p1').prompt.label, 'Put the bag back');
+  s = send(s, 'p1', { kind: 'act' });
+  assert.deepEqual([s.players[0].item, s.players[0].at], [null, 'scales']);
+
+  // A phone put down with a letter in hand cannot hold up everyone else.
+  s = put(calm(start()), 11, 6);
+  s.floor = s.floor.filter(({ id }) => id !== 'letter0');
+  s.players[0].item = 'letter0';
+  for (let i = 0; i < 620; i++) s = game.step(s, [], 50);
+  assert.equal(s.players[0].item, null);
+  assert.ok(s.floor.some(({ id }) => id === 'letter0'));
+});
+
 test('projections hide answers and stay inside the packet limit with 16 clerks', () => {
   const s = calm(start(16));
+  for (const player of s.players) player.style = '12345670';
   s.clues = [...s.archive.letters];
   for (const station of ['scales', 'archive', 'rackA', 'lamp', 'desk0', 'door']) {
     s.players[0].at = station;

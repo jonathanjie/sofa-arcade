@@ -18,7 +18,9 @@ export function advancePartyClock(elapsed, previousRemainder) {
 export function startRound(room, now, seed) {
   const players = [...room.seats.values()].filter(seat => seat.ready && seat.connection);
   if (players.length < room.game.minPlayers) return false;
-  const roster = players.slice(0, room.game.maxPlayers).map(({ id, name, look }) => ({ id, name, look }));
+  const roster = players.slice(0, room.game.maxPlayers).map(({ id, name, look, style }) => ({
+    id, name, look, ...(room.game.isStyle && style ? { style } : {}),
+  }));
   room.round++;
   room.gameRound++;
   const startsAt = now + PARTY_COUNTDOWN_MS;

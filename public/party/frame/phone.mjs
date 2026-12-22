@@ -1,6 +1,6 @@
 import { DOSSIER_GAME_ID, getGame } from '/games/catalog.mjs?v=5';
 import { createLookArt, LOOKS } from '../looks.mjs';
-import { partyGameView } from '../games/registry.mjs';
+import { loadGameStyles, partyGameView } from '../games/registry.mjs';
 import { cleanCode, newRequestId, partyRequest, partySession } from '../client.mjs';
 
 const STATUS = {
@@ -70,6 +70,22 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     error.hidden = !message;
   }
 
+  /** A game can show its own characters instead of the arcade's badges. */
+  function dressLooks(gameId) {
+    find('.party-phone').dataset.game = gameId;
+    loadGameStyles(document, gameId);
+    const draw = partyGameView(gameId)?.portrait;
+    // Portraits need 3D. A phone without it keeps the badges and can still join.
+    if (!draw) return;
+    // One at a time, so the form is ready to use while they appear.
+    const next = look => {
+      if (look >= radios.length || find('.party-phone')?.dataset.game !== gameId) return;
+      try { draw(radios[look].nextElementSibling, look); } catch { return; }
+      setTimeout(next, 0, look + 1);
+    };
+    setTimeout(next, 0, 0);
+  }
+
   function updateLooks(occupied) {
     for (const [look, radio] of radios.entries()) radio.disabled = occupied.includes(look);
     if (!radios.some(radio => radio.checked && !radio.disabled)) {
@@ -104,6 +120,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
       updateLooks(room.occupiedLooks);
       history.replaceState({}, '', `/?party=join&code=${code}`);
       setText(title, getGame(room.gameId)?.title ?? 'Join the party');
+      dressLooks(room.gameId);
       codeForm.hidden = true;
       joinForm.hidden = false;
       nameInput.focus();
@@ -218,6 +235,7 @@ export function mountPartyPhone(root, { credential, actions }) {
       </div>
       <p data-status role="status"></p>
       <p class="party-error" role="alert" hidden></p>
+      <button class="party-primary" type="button" data-dress hidden>Change your character</button>
       <button class="party-secondary" type="button" data-ready hidden></button>
       <div data-controls hidden></div>
       <a class="party-secondary" data-rejoin hidden>Choose a seat</a>
@@ -227,7 +245,9 @@ export function mountPartyPhone(root, { credential, actions }) {
   const statusLabel = find('[data-status]');
   const errorLabel = find('.party-error');
   const readyButton = find('[data-ready]');
+  const dressButton = find('[data-dress]');
   const controls = find('[data-controls]');
+  let wardrobe;
   const art = createLookArt(root.ownerDocument);
   const phone = find('.party-phone');
   const wakeLock = screenWakeLock(root.ownerDocument);
@@ -248,7 +268,7 @@ export function mountPartyPhone(root, { credential, actions }) {
     wakeLock.setPlaying(active);
     if (connection !== 'connected' || !previous) {
       setText(statusLabel, STATUS[connection] ?? 'Connecting…');
-      readyButton.hidden = true;
+      readyButton.hidden = dressButton.hidden = true;
       controls.hidden = true;
       renderer?.update(previous?.state, false);
       return;
@@ -264,6 +284,9 @@ export function mountPartyPhone(root, { credential, actions }) {
       : view.self.ready ? 'Ready for the TV' : 'Tap Ready when you’re set';
     setText(statusLabel, status);
     readyButton.hidden = !lobby || Boolean(autoReady);
+    dressButton.hidden = !lobby || !partyGameView(view.gameId)?.mountWardrobe;
+    if (wardrobe && (dressButton.hidden || wardrobe.gameId !== view.gameId)) closeWardrobe();
+    wardrobe?.view.update(view.self);
     setText(readyButton, view.self.ready ? 'Not ready' : 'Ready');
     controls.hidden = !practice && (view.waiting || (!active && view.phase !== 'countdown'));
     renderer?.update(view.state, active, { practice, round: view.round });
@@ -272,20 +295,45 @@ export function mountPartyPhone(root, { credential, actions }) {
   readyButton.addEventListener('click', () => {
     if (previous) actions.send({ type: 'ready', value: !previous.self.ready });
   });
+  function closeWardrobe() {
+    wardrobe?.view.dispose();
+    wardrobe = null;
+  }
+  const dress = choice => actions.send({ type: 'dress', ...choice });
+  dressButton.addEventListener('click', () => {
+    const { gameId, self } = previous;
+    wardrobe = {
+      gameId,
+      view: partyGameView(gameId).mountWardrobe(phone, {
+        self, dress, close: closeWardrobe,
+        taken: async () => (await partyRequest('/' + credential.code)).occupiedLooks,
+      }),
+    };
+  });
   find('[data-rejoin]').href = `/?party=join&code=${credential.code}`;
 
   return {
     update(view) {
-      if (!previous || previous.self.look !== view.self.look) {
-        art.portrait(find('canvas'), view.self.look);
+      if (!previous || previous.self.look !== view.self.look || previous.self.style !== view.self.style || previous.gameId !== view.gameId) {
+        phone.dataset.game = view.gameId;
+        loadGameStyles(root.ownerDocument, view.gameId);
+        const picture = find('.party-phone-identity canvas');
+        picture.width = picture.height = 64;
+        picture.className = '';
+        try { (partyGameView(view.gameId)?.portrait ?? art.portrait)(picture, view.self.look, view.self.style); } catch { art.portrait(picture, view.self.look); }
         phone.style.setProperty('--phone-look', LOOKS[view.self.look].colour);
       }
       if (!previous || previous.gameId !== view.gameId) {
         renderer?.dispose();
         renderer = partyGameView(view.gameId).mountPhone(controls, { input: actions.input, serverNow: actions.serverNow });
-        setText(find('[data-game]'), getGame(view.gameId)?.title ?? 'Party');
+        setText(find('h1[data-game]'), getGame(view.gameId)?.title ?? 'Party');
       }
       setText(find('[data-you]'), view.self.name);
+      // Wear what this phone chose last time.
+      if (!previous && !view.self.style) {
+        const style = partyGameView(view.gameId).rememberedStyle?.();
+        if (style) dress({ look: view.self.look, style });
+      }
       if (autoReady && view.self.ready) {
         autoReady = null;
         partySession('player', credential.code, { ...credential, autoReady: false });
@@ -306,6 +354,7 @@ export function mountPartyPhone(root, { credential, actions }) {
     error: showError,
     dispose() {
       wakeLock.dispose();
+      closeWardrobe();
       renderer?.dispose();
     },
   };

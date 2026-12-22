@@ -20,7 +20,10 @@ const generateCode = () => Array.from({ length: 6 }, () => CODE_ALPHABET[randomI
 const digest = value => createHash('sha256').update(value).digest();
 const retryKey = value => typeof value === 'string' && CREDENTIAL.test(value);
 const isLook = value => Number.isInteger(value) && value >= 0 && value < MAX_PLAYERS;
-const publicSeat = seat => ({ id: seat.id, name: seat.name, look: seat.look, ready: seat.ready });
+// Only games with a wardrobe carry a style, so other games' small phone packets stay small.
+const publicSeat = (seat, game) => ({
+  id: seat.id, name: seat.name, look: seat.look, ready: seat.ready, ...(game.isStyle && seat.style ? { style: seat.style } : {}),
+});
 const fail = (status, code, message) => { throw new PartyError(status, code, message); };
 
 export class PartyError extends Error {
@@ -149,7 +152,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     const token = tokenFor('player', room, key);
     const previous = authorize(room, token);
     if (previous) {
-      if (previous.name !== name || previous.look !== body.look) fail(409, 'retry_mismatch', 'This request has already been used.');
+      if (previous.name !== name || previous.joinLook !== body.look) fail(409, 'retry_mismatch', 'This request has already been used.');
       return { code: room.code, token, playerId: previous.id };
     }
     // Keep bounded tombstones so a kicked or expired join cannot revive by replay.
@@ -163,7 +166,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     if (room.seats.size >= MAX_PLAYERS) fail(409, 'party_full', 'This party is full.');
     if ([...room.seats.values()].some(seat => seat.look === body.look)) fail(409, 'look_taken', 'That look is taken. Choose another.');
     const id = `p${room.nextPlayer++}`;
-    room.seats.set(id, newSeat(id, token, time, { name, look: body.look, retryKey: key, peer }));
+    room.seats.set(id, newSeat(id, token, time, { name, look: body.look, joinLook: body.look, retryKey: key, peer }));
     if (peer) room.peerJoins.set(peer, previousJoins + 1);
     room.touchedAt = time;
     return { code: room.code, token, playerId: id };
@@ -197,6 +200,16 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     const time = now();
     room.touchedAt = time;
     if (seat !== room.host) {
+      if (exactFields(message, 'type', 'look', 'style') && message.type === 'dress') {
+        if (!room.game.isStyle?.(message.style) || !isLook(message.look)) fail(400, 'invalid_style', 'Choose from the wardrobe.');
+        if (isActive(room.phase)) fail(409, 'round_changed', 'Change clothes between rounds.');
+        if ([...room.seats.values()].some(other => other !== seat && other.look === message.look)) {
+          fail(409, 'look_taken', 'Someone just took that colour. Choose another.');
+        }
+        seat.look = message.look;
+        seat.style = message.style;
+        return;
+      }
       if (!exactFields(message, 'type', 'value') || message.type !== 'ready' || typeof message.value !== 'boolean') {
         fail(403, 'forbidden', 'Only the TV can control the party.');
       }
@@ -261,7 +274,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
       phase: room.phase, round: room.round, ms: Math.ceil(remainingMs(room, time)), notice: room.notice, gameId: room.game.id,
     };
     if (seat === room.host) {
-      const players = [...room.seats.values()].map(player => ({ ...publicSeat(player), connected: Boolean(player.connection) }));
+      const players = [...room.seats.values()].map(player => ({ ...publicSeat(player, room.game), connected: Boolean(player.connection) }));
       return {
         ...common, players, minPlayers: room.game.minPlayers,
         mode: room.mode ?? null,
@@ -274,7 +287,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     const waiting = isActive(room.phase) && !round.players.has(seat.id);
     const inRound = round?.players.has(seat.id);
     return {
-      ...common, self: publicSeat(seat), waiting,
+      ...common, self: publicSeat(seat, room.game), waiting,
       state: inRound ? room.game.projectForPhone(round.state, seat.id, {
         now: time,
         // Use the wall-clock position of the last applied tick, including after catch-up drops ticks.

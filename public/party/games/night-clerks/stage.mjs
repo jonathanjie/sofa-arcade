@@ -10,41 +10,62 @@ import { STATIONS, heightAt } from './world.mjs';
 const VIEW = new THREE.Vector3(1, 0.86, 1).normalize();
 const turnTowards = (from, to, amount) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount;
 
-export function createStage(canvas, { follow = false } = {}) {
+function glowTexture(document) {
+  const picture = document.createElement('canvas');
+  picture.width = picture.height = 128;
+  const context = picture.getContext('2d');
+  const fade = context.createRadialGradient(64, 64, 4, 64, 64, 64);
+  fade.addColorStop(0, '#ffc873');
+  fade.addColorStop(0.35, '#a9671f');
+  fade.addColorStop(1, '#000');
+  context.fillStyle = fade;
+  context.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(picture);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** `follow` tracks one clerk for a phone. `lineup` stands at eye level before the great door for the lobby. */
+export function createStage(canvas, { follow = false, lineup = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = follow ? 0.85 : 0.95;
+  renderer.toneMappingExposure = follow ? 1.15 : 1.25;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(C.night);
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
+  scene.background = new THREE.Color('#05080f');
+  const camera = lineup ? new THREE.PerspectiveCamera(27, 1, 1, 80) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
   const palace = createPalace({ close: follow });
   const furniture = createFurniture({ close: follow });
   scene.add(palace.group, furniture.group);
 
-  scene.add(new THREE.HemisphereLight('#a9c1f0', '#3b2a35', follow ? 0.95 : 1.35));
-  const moon = new THREE.DirectionalLight('#ffe9c4', follow ? 1.15 : 1.75);
-  moon.position.set(20, 22, 10);
+  // Night: a dim cold fill, moonlight raking in from the open side, and small fierce flames doing the rest.
+  scene.add(new THREE.HemisphereLight('#7f9cd6', '#1a1420', follow ? 0.75 : 1.05));
+  const moon = new THREE.DirectionalLight('#9db8f2', follow ? 1.05 : 1.45);
+  moon.position.set(27, 17, 19);
   moon.target.position.set(11, 0, 8);
   moon.castShadow = true;
   moon.shadow.mapSize.set(follow ? 1024 : 2048, follow ? 1024 : 2048);
-  Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 50 });
+  Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 1, far: 60 });
   moon.shadow.bias = -0.002;
   moon.shadow.normalBias = 0.03;
   scene.add(moon, moon.target);
-  const lantern = new THREE.PointLight('#ffc46b', follow ? 22 : 0, 8.5, 1.5);
+  const lantern = new THREE.PointLight('#ffb45c', follow ? 26 : 0, 8, 1.6);
   if (follow) scene.add(lantern);
+  // On the TV each clerk gets a faint pool of light on the floor, cheaper than sixteen real lamps.
+  const glow = follow || lineup ? null : glowTexture(canvas.ownerDocument);
 
   const ringGeometry = new THREE.RingGeometry(0.52, 0.66, 28).rotateX(-Math.PI / 2);
   const ringMaterial = (colour, opacity) => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
+  const poolGeometry = new THREE.PlaneGeometry(4.2, 4.2).rotateX(-Math.PI / 2);
+  const poolMaterial = new THREE.MeshBasicMaterial({ map: glow, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false });
   const target = new THREE.Mesh(ringGeometry, ringMaterial('#ffffff', 0.9));
   target.visible = false;
   scene.add(target);
   // Gaze: a flat fan on the floor in front of the captain.
   const gaze = new THREE.Mesh(new THREE.CircleGeometry(6, 24, Math.PI / 2 - 50 * Math.PI / 180, 100 * Math.PI / 180).rotateX(-Math.PI / 2).rotateY(Math.PI),
     ringMaterial('#ff5a3c', 0.32));
-  const officer = createCaptain();
+  const officer = createCaptain({ close: follow });
   const captain = officer.group;
   captain.add(gaze);
   gaze.position.y = 0.06;
@@ -65,7 +86,8 @@ export function createStage(canvas, { follow = false } = {}) {
 
   /** Older phones and TVs trade sharpness, then shadows, for smooth walking. */
   function keepUp(seconds) {
-    slow = Math.max(0, slow + (seconds > 0.03 ? 1 : -1));
+    // A device far behind gets relief within a dozen frames. One stutter changes nothing.
+    slow = Math.max(0, slow + (seconds >= 0.09 ? 4 : seconds > 0.03 ? 1 : -1));
     if (slow < 45 || steps >= 3) return;
     slow = 0;
     steps++;
@@ -77,20 +99,36 @@ export function createStage(canvas, { follow = false } = {}) {
     }
   }
 
+  function removeClerk(look, clerk) {
+    scene.remove(clerk.group);
+    clerk.person.dispose();
+    clerk.ring.material.dispose();
+    clerks.delete(look);
+  }
+
   function placeClerks(list, seconds) {
     const present = new Set();
     for (const data of list) {
       present.add(data.look);
       let clerk = clerks.get(data.look);
+      if (clerk && clerk.style !== data.style) {
+        removeClerk(data.look, clerk);
+        clerk = null;
+      }
       if (!clerk) {
-        const person = createClerk(data.look, { close: follow });
+        const person = createClerk(data.look, { close: follow, style: data.style });
         const { group } = person;
         const ring = new THREE.Mesh(ringGeometry, ringMaterial(LOOKS[data.look].colour, 0.85));
         ring.position.y = 0.04;
         group.add(ring);
+        if (glow) {
+          const pool = new THREE.Mesh(poolGeometry, poolMaterial);
+          pool.position.y = 0.03;
+          group.add(pool);
+        }
         group.scale.setScalar(follow ? 1 : 1.18);
         scene.add(group);
-        clerk = { group, person, ring, x: data.x, z: data.z, d: data.d };
+        clerk = { group, person, ring, style: data.style, x: data.x, z: data.z, d: data.d };
         clerks.set(data.look, clerk);
       }
       const jump = Math.hypot(data.x - clerk.x, data.z - clerk.z) > 2.5;
@@ -103,12 +141,7 @@ export function createStage(canvas, { follow = false } = {}) {
       clerk.group.rotation.y = clerk.d;
       clerk.person.update({ walking: Boolean(data.w), badge: data.b, item: data.i }, seconds, clock, still);
     }
-    for (const [look, clerk] of clerks) if (!present.has(look)) {
-      scene.remove(clerk.group);
-      clerk.person.dispose();
-      clerk.ring.material.dispose();
-      clerks.delete(look);
-    }
+    for (const [look, clerk] of clerks) if (!present.has(look)) removeClerk(look, clerk);
   }
 
   function placeItems(list) {
@@ -140,6 +173,14 @@ export function createStage(canvas, { follow = false } = {}) {
   function frameCamera(focus, zoom) {
     // World units across the picture. A phone held sideways shows about eighteen.
     const aspect = width / height;
+    if (lineup) {
+      camera.aspect = aspect;
+      camera.position.set(18.6, 4.7, 20.5);
+      camera.lookAt(18.6, 4.45, 4);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      return;
+    }
     const tall = follow ? Math.max(9.5 / aspect, 8.2) : Math.max(20.4, 30.6 / aspect);
     camera.top = tall / 2;
     camera.bottom = -tall / 2;
@@ -162,7 +203,9 @@ export function createStage(canvas, { follow = false } = {}) {
       renderer.setSize(width, height, false);
     },
     /** `view` is the merged picture for this frame: clerks, items, captain, locks, open, lit. */
-    draw(view, seconds, { self, prompt, zoom = 1 } = {}) {
+    draw(view, elapsed, { self, prompt, zoom = 1 } = {}) {
+      // A first frame can be stamped before the palace finished building. Time never runs backwards here.
+      const seconds = Math.max(0, elapsed);
       clock += seconds;
       keepUp(seconds);
       placeClerks(view.clerks, seconds);
@@ -188,7 +231,8 @@ export function createStage(canvas, { follow = false } = {}) {
       if (follow && self) {
         const y = heightAt(self.x, self.z);
         lantern.position.set(self.x + 0.4, y + 2.1, self.z + 0.4);
-        point.set(self.x, y + 0.6, self.z);
+        // Near an edge the clerk leaves the middle, so the picture stays full of palace.
+        point.set(Math.min(18, Math.max(6, self.x)), y + 0.6, Math.min(12, Math.max(3.2, self.z)));
         centre.lerp(point, centre.distanceTo(point) > 6 ? 1 : smooth(9, seconds));
       }
       frameCamera(centre, zoom);

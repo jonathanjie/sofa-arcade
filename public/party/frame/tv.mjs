@@ -1,7 +1,7 @@
 import { GAME_CATALOG, getGame } from '/games/catalog.mjs?v=5';
 import { createLookArt, LOOKS } from '../looks.mjs';
 import { createSoundHooks } from '../kit/animation.mjs';
-import { partyGameView } from '../games/registry.mjs';
+import { loadGameStyles, partyGameView } from '../games/registry.mjs';
 
 const FINISH_DISPLAY_MS = 640;
 const OVERSCAN_FRACTION = 0.03;
@@ -26,21 +26,26 @@ function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
 
-function portrait(document, art, look, scale = 8) {
+function portrait(document, art, look, gameId, scale = 8, style) {
   const canvas = document.createElement('canvas');
   canvas.width = 16 * scale;
   canvas.height = 16 * scale;
   canvas.setAttribute('aria-hidden', 'true');
-  art.portrait(canvas, look);
+  const draw = partyGameView(gameId)?.portrait ?? art.portrait;
+  try { draw(canvas, look, style); } catch { art.portrait(canvas, look); }
   return canvas;
 }
 
 function lobbyWall(container, art, actions) {
   const document = container.ownerDocument;
   const cards = new Map();
-  return players => {
+  let dressedFor;
+  /** `describe` replaces the ready line, such as with what a player did in a cooperative game. */
+  return (players, gameId, describe) => {
+    const redress = dressedFor !== gameId;
+    dressedFor = gameId;
     for (const [id, card] of cards) {
-      if (players.some(player => player.id === id)) continue;
+      if (!redress && players.some(player => player.id === id)) continue;
       card.node.remove();
       cards.delete(id);
     }
@@ -49,7 +54,7 @@ function lobbyWall(container, art, actions) {
       if (!card) {
         const node = document.createElement('article');
         node.className = 'party-player';
-        const mouse = portrait(document, art, player.look);
+        const picture = portrait(document, art, player.look, gameId, 8, player.style);
         const identity = document.createElement('div');
         const name = document.createElement('strong');
         name.textContent = player.name;
@@ -62,15 +67,22 @@ function lobbyWall(container, art, actions) {
         remove.textContent = '×';
         remove.addEventListener('click', () => actions.send({ type: 'kick', playerId: player.id }));
         node.style.setProperty('--look', LOOKS[player.look].colour);
-        node.append(mouse, identity, remove);
+        node.append(picture, identity, remove);
         container.append(node);
-        card = { node, status };
+        card = { node, status, picture, look: player.look, style: player.style };
         cards.set(player.id, card);
+      }
+      if (card.look !== player.look || card.style !== player.style) {
+        const picture = portrait(document, art, player.look, gameId, 8, player.style);
+        card.picture.replaceWith(picture);
+        Object.assign(card, { picture, look: player.look, style: player.style });
+        card.node.style.setProperty('--look', LOOKS[player.look].colour);
       }
       const ready = String(player.ready && player.connected);
       if (card.node.dataset.ready !== ready) card.node.dataset.ready = ready;
-      setText(card.status, player.connected ? (player.ready ? 'Ready' : 'Choosing') : 'Away · seat held');
+      setText(card.status, describe?.(player.id) || (player.connected ? (player.ready ? 'Ready' : 'Choosing') : 'Away · seat held'));
     }
+    return players.map(player => ({ look: player.look, style: player.style, ready: player.ready && player.connected, node: cards.get(player.id).node }));
   };
 }
 
@@ -112,7 +124,7 @@ function showPodium(container, view, art) {
     node.style.setProperty('--look', LOOKS[result.look].colour);
     node.dataset.place = result.place;
     if (index < 3) {
-      node.append(place, portrait(document, art, result.look, 10), name, score);
+      node.append(place, portrait(document, art, result.look, view.gameId, 10), name, score);
       podium.append(node);
     } else {
       node.append(place, name, score);
@@ -124,6 +136,7 @@ function showPodium(container, view, art) {
 
 export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPreference }) {
   root.innerHTML = `<main class="party party-tv">
+    <div class="party-lobby-scene" hidden></div>
     <header class="party-bar">
       <a class="party-back" href="/?shelf=1#party">‹ Game shelf</a>
       <div class="party-tools">
@@ -216,6 +229,10 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
   let secureJoinUrl;
   let showingSecureLink = false;
   const playCue = createSoundHooks(sound, { count: 'move', go: 'bank', join: 'join' });
+  const lobbyLayer = find('.party-lobby-scene');
+  let lobbyScene;
+  let lobbyGame;
+  let lobbyFailed;
   let renderer;
   let previous;
   let playingGame;
@@ -307,10 +324,12 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
   motion.addEventListener('change', () => {
     storedMotion(motion.checked);
     renderer?.setReducedMotion(motion.checked);
+    lobbyScene?.setReducedMotion(motion.checked);
     if (motion.checked && finishTimer) finishDisplay();
   });
   const motionChanged = () => {
     renderer?.setReducedMotion(motion.checked);
+    lobbyScene?.setReducedMotion(motion.checked);
     if (motionPreference.matches && finishTimer) finishDisplay();
   };
   motionPreference.addEventListener('change', motionChanged);
@@ -335,7 +354,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
   }
 
   function showRoundPanel() {
-    const hasResults = previous?.phase === 'results';
+    const hasResults = previous?.phase === 'results' && !partyGameView(previous.gameId)?.mountLobby;
     lobby.hidden = hasResults && !showingPlayers;
     results.hidden = !hasResults || showingPlayers;
     togglePlayers.hidden = !hasResults;
@@ -351,6 +370,35 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     canvas.replaceWith(replacement);
     canvas = replacement;
     stage.removeAttribute('data-adaptive');
+  }
+
+  /** Some games stage their own lobby, and show results there instead of on a podium. */
+  function showLobbyScene(view, players) {
+    const mount = partyGameView(view.gameId)?.mountLobby;
+    const wanted = mount && lobbyFailed !== view.gameId && stage.hidden && connection !== 'seat-lost' && connection !== 'replaced';
+    if (lobbyScene && (!wanted || lobbyGame !== view.gameId)) {
+      lobbyScene.dispose();
+      lobbyScene = null;
+    }
+    lobbyLayer.hidden = !wanted;
+    main.toggleAttribute('data-lobby-scene', Boolean(wanted));
+    if (!wanted) return;
+    if (!lobbyScene) {
+      try {
+        lobbyScene = mount(lobbyLayer);
+      } catch (error) {
+        // A TV browser without 3D still gets the plain lobby.
+        console.warn('The staged lobby could not open.', error);
+        lobbyFailed = view.gameId;
+        main.removeAttribute('data-lobby-scene');
+        lobbyLayer.replaceChildren();
+        lobbyLayer.hidden = true;
+        return;
+      }
+      lobbyGame = view.gameId;
+      lobbyScene.setReducedMotion(motion.checked);
+    }
+    lobbyScene.update({ players, results: view.phase === 'results', won: view.phase === 'results' && Boolean(view.scene?.won) });
   }
 
   function finishDisplay() {
@@ -370,7 +418,10 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     setText(title, game?.title ?? 'Party lobby');
     if (nextGame.value !== view.gameId) nextGame.value = view.gameId;
     const gameView = partyGameView(view.gameId);
-    if (main.dataset.game !== view.gameId) main.dataset.game = view.gameId;
+    if (main.dataset.game !== view.gameId) {
+      main.dataset.game = view.gameId;
+      loadGameStyles(document, view.gameId);
+    }
     const roundName = gameView?.roundName ?? 'round';
     const roundTitle = roundName[0].toUpperCase() + roundName.slice(1);
     modeMenu.hidden = !Array.isArray(view.modes) || view.modes.length < 2;
@@ -381,7 +432,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       }
       if (modeSelect.value !== view.mode) modeSelect.value = view.mode;
     }
-    const hint = gameView?.playHintForMode?.(view.mode)
+    const outcome = gameView?.mountLobby && view.phase === 'results' ? gameView.resultSummary(view) : null;
+    const hint = outcome?.label ?? gameView?.playHintForMode?.(view.mode)
       ?? view.modes?.find(entry => entry.id === view.mode)?.hint ?? gameView?.playHint ?? '';
     setText(playHint, hint);
     playHint.hidden = !hint;
@@ -392,7 +444,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     setText(timer, showRoundTimer ? `${roundTitle} ${view.round} · ${clockLabel(count)}`
       : view.round ? `${roundTitle} ${view.round}` : 'Party lobby');
     updateActions(view);
-    updateWall(view.players);
+    const wall = updateWall(view.players, view.gameId, outcome && (id => gameView.describeResult(id, view)));
     if (view.players.length > (prior?.players.length ?? 0)) playCue('join');
     if (view.notice === 'host_stall') showError('The host paused. Start the round again when ready.');
     else if (view.phase !== prior?.phase) showError('');
@@ -401,6 +453,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       finishTimer = undefined;
       showStage(true);
       stage.hidden = false;
+      showLobbyScene(view, wall);
       grid.hidden = true;
       if (!renderer || playingGame !== view.gameId) {
         disposeRenderer();
@@ -442,7 +495,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     }
     if (finishTimer) return;
     finishDisplay();
-
+    showLobbyScene(view, wall);
   }
 
   return {
@@ -463,6 +516,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
         stage.hidden = true;
         showStage(false);
         grid.hidden = true;
+        if (previous) showLobbyScene(previous, []);
       }
     },
     dispose() {
@@ -470,6 +524,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       stageObserver.disconnect();
       motionPreference.removeEventListener('change', motionChanged);
       disposeRenderer();
+      lobbyScene?.dispose();
     },
   };
 }

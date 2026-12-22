@@ -94,7 +94,7 @@ export function mountTv(canvas, { sound }) {
 
   function drawFrame(now) {
     frame = requestAnimationFrame(drawFrame);
-    const seconds = Math.min(0.1, (now - last) / 1000);
+    const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
     if (!scene || ending || scene.stage === 'intro') return;
     stage.draw({ clerks: scene.players, items: scene.items, captain: scene.captain, locks: scene.locks, open: scene.open, lit: scene.lit }, seconds);

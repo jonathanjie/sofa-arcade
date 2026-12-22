@@ -136,6 +136,14 @@ The figure renderer and drawing helpers adapt [goofyfish](https://github.com/nil
 5. Call `runPartyRounds(t,{gameId,drive,assertResults})` from [the shared harness](../tests/party/harness.mjs). Provide a legal per-tick driver and scoring assertions. Exercise 2, 8, and the game's maximum supported seats where applicable. Use `launchPartyHarness` directly if the game needs a different round flow.
 6. Verify that phone packets exclude every other player's private fields and remain below the bandwidth cap. Run Chromium at 1920×1080 for the TV and 390×844 for the phone. Inspect countdown, play and podium screenshots. Check reduced motion, console output, CSP, route responses, and frame time.
 
+### Optional game settings
+
+- A rules module may set `phoneSnapshotMs` and `phoneSnapshotBytes` to replace the shared phone snapshot rate and size. The Night Clerks uses 50 ms and 3,072 bytes because each phone has a camera that follows its player.
+- A view may set `describeResult(playerId, view)` for a cooperative game. Results then show that line for each player instead of ranks and points.
+- A view may set `mountLobby(layer)` to stage its own TV lobby and results behind the shared controls. It returns `update({players, results, won})`, `setReducedMotion(value)` and `dispose()`. Each player has `{look, ready, node}`, where `node` is the name card to position.
+- A view may set `portrait(canvas, look, style)` to replace the arcade mouse on name cards, the look picker and the phone, and `stylesheet` to style those pages.
+- A game may offer a wardrobe. Its rules set `isStyle(value)` to check a short style string. Its view sets `mountWardrobe(root, {self, dress, taken, close})` and `rememberedStyle()`. A phone sends `{type:'dress', look, style}` between rounds. The host refuses a style the rules reject and a look someone else holds. The style then travels with the player in TV snapshots, the phone's `self` and the round roster. Other games carry no style.
+
 ### Use the shared round harness
 
 `runPartyRounds` uses real LAN sockets and an injected clock. It connects and replaces every seat, disconnects and restores a phone, then kicks the last phone and adds a late guest. It checks that the late guest waits for round two. The optional `playerCount` defaults to 16. Supply a value in your game's supported range. `drive(phones, tick, round, tvView)` runs before each 50 ms tick of play. Use `phone.input(gameInput)` to send a game input with the correct round and sequence. `assertResults(tvView, phones, round)` runs after each round. Use each phone's `view` and `packets` to check projections and downstream size.

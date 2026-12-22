@@ -434,3 +434,26 @@ test('the next game step reports each kicked or expired round seat once', () => 
   assert.equal(departures.length, 2);
   assert.equal(room.activeRound.roster.length, 3);
 });
+
+test('a guest can change clothes and colour between rounds, but never into a taken colour', () => {
+  const rooms = createPartyRooms({ now: () => 0 });
+  const { code } = rooms.create({ gameId: 'night-clerks', requestId: 'w'.repeat(32) });
+  const room = rooms.find(code);
+  const [ana] = [0, 1].map(look => rooms.authorize(room, rooms.join(room, { look, name: 'Clerk', requestId: String(look).repeat(32) }).token));
+  rooms.command(room, ana, { type: 'dress', look: 5, style: '01234501' });
+  assert.deepEqual(rooms.project(room, ana).self, { id: 'p1', name: 'Clerk', look: 5, ready: false, style: '01234501' });
+  assert.throws(() => rooms.command(room, ana, { type: 'dress', look: 1, style: '01234501' }), { code: 'look_taken' });
+  for (const style of ['', '0123450', 'abcdefgh', 12345678, null]) {
+    assert.throws(() => rooms.command(room, ana, { type: 'dress', look: 5, style }), { code: 'invalid_style' });
+  }
+  // The original join can still be retried after changing colour.
+  assert.equal(rooms.join(room, { look: 0, name: 'Clerk', requestId: '0'.repeat(32) }).playerId, 'p1');
+  Object.assign(ana, { ready: true, connection: {} });
+  rooms.command(room, room.host, { type: 'start', round: 0 });
+  assert.equal(room.activeRound.roster[0].style, '01234501');
+  assert.throws(() => rooms.command(room, ana, { type: 'dress', look: 6, style: '01234501' }), { code: 'round_changed' });
+  // Games without a wardrobe refuse it and never send it.
+  const plain = rooms.find(rooms.create({ gameId: 'tap-race', requestId: 'x'.repeat(32) }).code);
+  const pip = rooms.authorize(plain, rooms.join(plain, { look: 0, name: 'Pip', requestId: 'y'.repeat(32) }).token);
+  assert.throws(() => rooms.command(plain, pip, { type: 'dress', look: 2, style: '01234501' }), { code: 'invalid_style' });
+});

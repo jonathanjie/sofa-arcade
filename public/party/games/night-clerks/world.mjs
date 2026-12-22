@@ -20,8 +20,9 @@ export const DESKS = Object.freeze([
   { x: 5, z: 13.9 }, { x: 8.6, z: 13.9 }, { x: 14.2, z: 13.9 }, { x: 17.6, z: 13.9 },
 ].map((desk, i) => Object.freeze({ ...desk, id: `desk${i}` })));
 
-/** Two clerks fit behind each desk, on the side facing the viewer. */
-export const deskSeat = (desk, side) => ({ x: desk.x + (side ? 0.45 : -0.45), z: desk.z + 0.85 });
+/** Three clerks fit behind each desk, on the side facing the viewer. */
+export const DESK_SEATS = 3;
+export const deskSeat = (desk, side) => ({ x: desk.x + (side - 1) * 0.62, z: desk.z + 0.85 });
 
 export const STATIONS = Object.freeze([
   { id: 'archive', kind: 'archive', x: 5.5, z: 1.6, r: 2.7, label: 'Search the scrolls' },
