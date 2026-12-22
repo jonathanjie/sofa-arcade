@@ -47,8 +47,8 @@ The first runner checks Odd Laws in WKWebView. The second checks the Gravity Orc
 
 Use the desktop workflow for the intended commit. Match the artifact and acceptance evidence to the same SHA.
 
-Choose `aarch64-apple-darwin` for an Apple Silicon Mac or
-`x86_64-apple-darwin` for an Intel Mac. The desktop workflow's artifact name is
+The desktop workflow builds and tests `aarch64-apple-darwin`, for Apple Silicon
+Macs only. Intel Macs are not tested. The artifact name is
 `sofa-arcade-<target>-<tested-commit>`. It retains artifacts for 14 days. Extract
 the downloaded GitHub artifact archive, then inspect these files within it:
 
@@ -180,6 +180,6 @@ when Jon and Lydia run physical acceptance. Native CI evidence does not test
 their Mac, home Wi-Fi, phone browsers, television or speakers. The remaining
 checks include a Mac app launch, two physical phones and all three local games. For Gravity Orchard, check touch over HTTP, certificate trust on iOS Safari and Android Chrome, motion permission, finite tilt readings, rotation, recenter and recovery after locking a phone. Record phone-to-Mac response and the additional TV casting delay separately.
 
-Check fullscreen and casting, sound after a gesture, saved preferences, reduced motion, WAN-disconnected cold start, physical sleep/wake, quit/relaunch, and Gatekeeper behavior for a downloaded app. Evaluate actual playtime, balance and seated comfort with both players. Report Apple Silicon and Intel results separately.
+Check fullscreen and casting, sound after a gesture, saved preferences, reduced motion, WAN-disconnected cold start, physical sleep/wake, quit/relaunch, and Gatekeeper behavior for a downloaded app. Evaluate actual playtime, balance and seated comfort with both players.
 
 During a LAN address change, verify the refreshed address on the Mac and follow the [seat recovery procedure](#player-setup-and-reconnection) on each phone. Keep private databases and browser stores out of screenshots and reports.

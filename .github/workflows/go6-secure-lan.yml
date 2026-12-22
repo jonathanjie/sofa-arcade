@@ -55,8 +55,6 @@ jobs:
             node: '24.22.3'
           - os: macos-15
             node: '24.22.3'
-          - os: macos-15-intel
-            node: '24.22.3'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
