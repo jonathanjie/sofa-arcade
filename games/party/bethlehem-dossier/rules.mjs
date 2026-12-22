@@ -3,7 +3,7 @@
  * Each part runs in its own module. core.mjs holds what they share.
  */
 import { STYLE } from '../../../ui/party/games/bethlehem-dossier/wardrobe.mjs';
-import { SEATED, moveClerk, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
+import { SEATED, walk, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { PRINT_AT } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
@@ -57,7 +57,7 @@ function randomFrom(seed) {
 /** Everything about a clerk that a new part, or another try, clears. */
 const fresh = () => ({
   walking: false, stick: { x: 0, y: 0 }, stickAt: 0, release: false, item: null, at: null, side: 0,
-  seenMs: 0, stunMs: 0, freeMs: FREE_MS, out: false, holding: false, sketch: null, ring: null,
+  seenMs: 0, stunMs: 0, freeMs: FREE_MS, out: false, holding: false, sketch: null, ring: null, lookedAt: 0,
 });
 const newClerk = ({ id, name, look, style }, spot) => ({ id, name, look, style, ...fresh(), ...spot, inputAt: 0, shifts: {}, caught: 0, clues: 0, keys: 0, lambs: 0, torches: 0, rings: 0, led: 0 });
 
@@ -183,6 +183,9 @@ function normalizeInput(input) {
   if (input.kind === 'hold' && hasOnly(input, 'kind', 'on') && typeof input.on === 'boolean') return { kind: 'hold', on: input.on };
   if (input.kind === 'bead' && hasOnly(input, 'kind', 'rod', 'n') && isInt(input.rod, 2) && isInt(input.n, 9)) return { kind: 'bead', rod: input.rod, n: input.n };
   if (input.kind === 'grab' && hasOnly(input, 'kind', 'ring') && isInt(input.ring, 3)) return { kind: 'grab', ring: input.ring };
+  if (input.kind === 'crank' && hasOnly(input, 'kind', 'axis', 'by') && isInt(input.axis, 1) && (input.by === 1 || input.by === -1)) return { kind: 'crank', axis: input.axis, by: input.by };
+  if (input.kind === 'lay' && hasOnly(input, 'kind', 'n', 'cell', 'turn') && isInt(input.n, 7) && isInt(input.cell, 6) && isInt(input.turn, 3)) return { kind: 'lay', n: input.n, cell: input.cell, turn: input.turn };
+  if (input.kind === 'pour' && hasOnly(input, 'kind')) return { kind: 'pour' };
   if (input.kind === 'ring' && hasOnly(input, 'kind', 'by') && (input.by === 1 || input.by === -1)) return { kind: 'ring', by: input.by };
   return null;
 }
@@ -235,7 +238,7 @@ function moveAll(state, dt, part) {
     }
     player.walking = pushing(state, player, 0.12) && !player.release && !player.at && !player.stunMs && !player.out;
     if (!player.walking) continue;
-    const next = moveClerk(player, player.stick, dt / 1000, undefined, map);
+    const next = walk(player, player.stick, dt / 1000, map, player.item);
     if (Math.hypot(next.x - player.x, next.z - player.z) > 0.01) player.dir = Math.atan2(next.x - player.x, next.z - player.z);
     Object.assign(player, next);
     part.walked?.(state, player);

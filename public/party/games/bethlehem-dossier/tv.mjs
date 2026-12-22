@@ -9,7 +9,7 @@ import { mountTvHeave, mountTvPress } from './together.mjs';
 import { mapOf } from './town-map.mjs';
 
 /** Where a name hangs when its place is not against the back wall. */
-const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5] };
+const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5], mosaic: [8.5, 4.6], rim: [11.4, 15], kiln: [19.35, 10.7] };
 /** Which of the Dossier's own sounds plays for each piece of news. */
 const EFFECTS = {
   take: 'slide', drop: 'detent', weigh: 'balance', clue: 'pin', lock: 'beacon', noise: 'error', boots: 'twist',

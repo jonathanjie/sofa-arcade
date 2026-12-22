@@ -2,7 +2,7 @@
 import { CAPTAIN_ROUTES } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
   JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, give, isCrowd, itemsOut, kindOf, nearest, noise as clatter, progress, publicCaptain, round2,
-  stationOf, tell, usersOf, walkCaptain,
+  sendBack, stationOf, tell, usersOf, walkCaptain,
 } from './core.mjs';
 import { STREET_MARKS } from './puzzles-new.mjs';
 import { HINTS, NOTCHES, ROADS, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
@@ -65,8 +65,7 @@ export function carryOver(state) {
 
 /** Fewer clerks never have more left to do. Bags beyond their share go back to the scales. */
 export function shrink(state) {
-  let spare = state.floor.filter(({ id }) => kindOf(id) === 'bag').length - bagsAway(Math.min(state.size, state.players.length));
-  state.floor = state.floor.filter(({ id }) => kindOf(id) !== 'bag' || spare-- <= 0);
+  sendBack(state, 'bag', bagsAway(Math.min(state.size, state.players.length)));
 }
 
 export function stationOpen(state, { kind }) {

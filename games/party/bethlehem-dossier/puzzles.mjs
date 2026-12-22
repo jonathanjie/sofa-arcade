@@ -147,6 +147,7 @@ export const HINTS = Object.freeze({
   scroll: ['The sealed letters know which scroll.', 'Find three sealed letters, warm each at the lamp, and take the one scroll that fits them all.'],
   mosaic: ['The floor hates a bare tile.', 'Join each pair of pegs and cover every tile. Some threads must go the long way round.'],
   well: ['The hook is blind. Someone at the rim is not.', 'One person looks down the well and calls the way. The others turn the cranks. Three bumps and the hook slips.'],
+  wellAlone: ['The hook is blind. Your phone remembers what you saw.', 'Look down the well, then go and turn a crank while your phone still shows the way. Three bumps and the hook slips.'],
   mould: ['Not every piece came from this pot.', 'Smooth edges go round the outside. Every seam must match. Two pieces are left over.'],
   rings: ['Watch what the chain drags with it.', 'Start with the first ring and work along. The first word is HEROD.'],
   latch: ['The press gave up more than a message.', 'It printed a key. Carry it to the small door between the lamp and the great door.'],

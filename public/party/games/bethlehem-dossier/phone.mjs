@@ -7,7 +7,7 @@ import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
 import { mapOf } from './town-map.mjs';
 import { arrowTo, frameAll } from './view.mjs';
-import { SEATED, moveClerk, sameFloor } from './world.mjs';
+import { SEATED, sameFloor, walk } from './world.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
@@ -225,9 +225,9 @@ export function mountPhone(root, { input }) {
       panel.hidden = false;
       notes.hidden = true;
       thumb.lose();
-      activity = ACTIVITIES[act.kind](body, send);
+      activity = ACTIVITIES[act.kind]?.(body, send);
     }
-    activity.update(act, state);
+    activity?.update(act, state);
   }
 
   /** A gold arrow leads to the next job until its gold ring can be seen. */
@@ -251,7 +251,7 @@ export function mountPhone(root, { input }) {
     if (!me || part !== state.part || Math.hypot(me.x - you.x, me.z - you.z) > 1.6 || !sameFloor(me, you, map) || state.act || you.stun) me = { x: you.x, z: you.z, d: you.d };
     part = state.part;
     if (walking) {
-      const next = moveClerk(me, stick, seconds, undefined, map);
+      const next = walk(me, stick, seconds, map, you.item);
       if (Math.hypot(next.x - me.x, next.z - me.z) > 0.002) me.d = Math.atan2(next.x - me.x, next.z - me.z);
       me.x = next.x;
       me.z = next.z;

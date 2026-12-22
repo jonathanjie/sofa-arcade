@@ -20,8 +20,8 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code 
 | --- | --- |
 | Herod’s report | Three lines: the star dial and window name a street, the abacus and lookouts count his soldiers, and the scales and scattered bags name a house sign. Carry each report to his press, then pull it together. |
 | The betrayal | The press prints the three lines with the names of everyone who helped, then one more in red. Nothing stops it. The clerks change sides. |
-| Iron keys | One lies in the hall and one in the scrolls, which the sealed letters choose between. The mosaic, the well and the broken mould will hide more. |
-| Herod’s press | Four chained rings. Each ring drags the next, so solve them from the first to the last. |
+| Iron keys | There are five, and the press needs four, or three for one or two clerks. One lies in the hall. The sealed letters choose between the scrolls. Three threads must cover every tile of the mosaic. Someone at the rim of the well calls the way to whoever turns its cranks. Six of eight scattered shards mend the mould at the kiln. |
+| Herod’s press | Four chained rings. Each ring drags the next, so solve them from the first to the last. Meanwhile a larger group brings the scattered weighing stones back to the scales. |
 | Herod’s study | Creep in and take the great keys. Only the TV shows him stir, and anyone who moves while he is awake is thrown out. |
 | The sealed box | It holds the last great key. The hall lamp shows six signs from lightest to heaviest. Balance the box on the scales with the matching stones. |
 | The great door | Everyone lifts the bar on the beat, then runs. |

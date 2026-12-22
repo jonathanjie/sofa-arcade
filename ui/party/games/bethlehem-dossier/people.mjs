@@ -1188,7 +1188,7 @@ export function createClerk(look, { close = false, style } = {}) {
       pose.lean += stoop * (action ? 0.4 : 1);
       pose.nod -= stoop * 0.7;
       if (kind && !(kind === 'letter' && badge === 'lamp' && action) && !(badge === 'caught' && action)) {
-        const { roll = 0, ...rest } = CARRY[kind];
+        const { roll = 0, ...rest } = CARRY[kind] ?? CARRY.letter;
         Object.assign(pose, rest);
         pose.roll += roll;
         if (kind === 'bag') pose.lean -= 0.06;
@@ -1423,7 +1423,7 @@ function itemMesh(kind, floorPiece = false, close = false) {
   const name = `${kind}-${floorPiece}-${close}`;
   if (!itemShapes.has(name)) {
     const s = sculpt(close);
-    ITEMS[kind](s, floorPiece);
+    ITEMS[kind]?.(s, floorPiece);
     itemShapes.set(name, s.geometry());
   }
   const mesh = new THREE.Mesh(itemShapes.get(name), living);
