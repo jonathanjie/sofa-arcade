@@ -305,3 +305,45 @@ test('a phone comes back by itself from a dead connection and from a long sleep'
   assert.equal(jon(), undefined);
   assert.deepEqual(errors, []);
 });
+
+test('clothes chosen while the connection is down reach the TV, and two quick drops still count as one blink', { timeout: 118_000 }, async t => {
+  const { tv, phone, errors, join } = await launch(t);
+  let refuse = 0;
+  let cut = false;
+  const links = [];
+  await phone.routeWebSocket(/realtime\/party/, link => {
+    if (refuse-- > 0) { void link.close({ code: 4000 }); return; }
+    const host = link.connectToServer();
+    links.push([link, host]);
+    link.onMessage(message => { if (!cut) host.send(message); });
+    host.onMessage(message => { if (!cut) link.send(message); });
+  });
+  await join();
+  const me = () => tv.view.players[0];
+  const sheet = phone.locator('.nc-wardrobe');
+  const tap = name => sheet.getByRole('button', { name, exact: true }).click();
+  const drop = async () => { for (const end of links.at(-1)) await end.close({ code: 4000 }); };
+
+  // The first try to come back fails as well. The screen stays as it was.
+  await phone.evaluate(() => { window.said = []; new MutationObserver(() => { window.said.push(document.querySelector('[data-status]').textContent); }).observe(document.querySelector('[data-status]'), { childList: true, characterData: true, subtree: true }); });
+  refuse = 1;
+  await drop();
+  await until(() => links.length === 2 && me().connected, 'the next connection');
+  await phone.waitForTimeout(300);
+  assert.deepEqual(await phone.evaluate(() => window.said.filter(text => text === 'Reconnecting…')), []);
+
+  // Nothing reaches the host any more, and the phone has not been told.
+  await phone.getByRole('button', { name: 'Change your character' }).click();
+  await tap('Clothes');
+  await tap('Tunic');
+  await until(() => me().style?.[6] === '0', 'the tunic');
+  cut = true;
+  await tap('Work apron');
+  await phone.waitForTimeout(500);
+  await tap('Done');
+  assert.notEqual(me().style[6], '4');
+  await drop();
+  cut = false;
+  await until(() => me().style[6] === '4', 'the apron to reach the TV');
+  assert.deepEqual(errors, []);
+});

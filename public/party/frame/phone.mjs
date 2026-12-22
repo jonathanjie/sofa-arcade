@@ -393,7 +393,15 @@ export function mountPartyPhone(root, { credential, actions }) {
     wardrobe = null;
     try { open?.view.dispose(); } catch (error) { report(error); }
   }
-  const dress = choice => actions.send({ type: 'dress', ...choice });
+  /** Clothes the host has not shown yet. A connection that died without a word may have lost them. */
+  let wanted = null;
+  const dress = choice => { wanted = choice; actions.send({ type: 'dress', ...choice }); };
+  function dressAgain() {
+    if (!wanted) return;
+    // Nobody changes clothes in the middle of a round.
+    if (previous?.phase === 'lobby' || previous?.phase === 'results' || previous?.waiting) dress(wanted);
+    else wanted = null;
+  }
   dressButton.addEventListener('click', () => {
     if (!previous) return;
     const { gameId, self } = previous;
@@ -440,14 +448,16 @@ export function mountPartyPhone(root, { credential, actions }) {
         autoReady = null;
         partySession('player', credential.code, { ...credential, autoReady: false });
       } else if (autoReady === 'pending' && actions.send({ type: 'ready', value: true })) autoReady = 'sent';
+      if (wanted && wanted.look === view.self.look && wanted.style === view.self.style) wanted = null;
       previous = view;
       paint();
     },
     /** Who sits here now, to sit down again after a long sleep. */
-    person: () => ({ look: previous?.self.look, style: previous?.self.style ?? credential.style }),
+    person: () => ({ look: wanted?.look ?? previous?.self.look, style: wanted?.style ?? previous?.self.style ?? credential.style }),
     status(value) {
-      clearTimeout(blip);
-      blip = value === 'reconnecting' && connection === 'connected' && previous ? setTimeout(() => { blip = null; paint(); }, BLIP_MS) : null;
+      // The next try may fail too. The same pause goes on.
+      if (value !== 'reconnecting') { clearTimeout(blip); blip = null; }
+      else if (connection === 'connected' && previous) blip = setTimeout(() => { blip = null; paint(); }, BLIP_MS);
       connection = value;
       if (value === 'reconnecting' && autoReady === 'sent') autoReady = 'pending';
       if (value === 'seat-lost') {
@@ -455,9 +465,14 @@ export function mountPartyPhone(root, { credential, actions }) {
         find('[data-rejoin]').hidden = false;
         controls.hidden = true;
       }
+      if (value === 'connected') dressAgain();
       paint();
     },
-    error: showError,
+    error(message) {
+      // The host has said no, so don't ask again.
+      wanted = null;
+      showError(message);
+    },
     dispose() {
       clearTimeout(blip);
       wakeLock.dispose();
