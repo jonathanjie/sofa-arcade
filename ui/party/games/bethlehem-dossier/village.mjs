@@ -287,13 +287,19 @@ function paintDoor(ctx, w, h, { door, sign }) {
 }
 
 /** A clay lamp. A short knock leaves a spark, and a long one a tall flame. */
-const lampArt = html`<svg viewBox="-24 -64 48 84" aria-hidden="true"><circle class="nv-halo" cx="0" cy="-16" r="26"/><g class="nv-short"><g transform="translate(0 -4) scale(.4)">${flameArt}</g></g><g class="nv-long"><g transform="translate(0 -4) scale(.86 1.120)">${flameArt}</g></g>
+const lampArt = html`<svg viewBox="-24 -64 48 84" aria-hidden="true"><circle class="nv-halo" cx="0" cy="-16" r="26"/><path d="M-1-2C-3-7 2-9 0-15" fill="none" stroke="#1b0d07" stroke-width="6" stroke-linecap="round"/><path d="M-1-2C-3-7 2-9 0-15" fill="none" stroke="#d8c39a" stroke-width="3.200" stroke-linecap="round"/><circle class="nv-wick" cx="0" cy="-15" r="2.800"/><g class="nv-short"><g transform="translate(0 -4) scale(.4)">${flameArt}</g></g><g class="nv-long"><g transform="translate(0 -4) scale(.86 1.120)">${flameArt}</g></g>
   <path d="M-19-3C-8 1 8 1 19-3 18 9 10 14 0 14S-18 9-19-3Z" fill="#a5642f" stroke="#1b0d07" stroke-width="2"/><ellipse cx="0" cy="-3" rx="19" ry="4.500" fill="#2a130a" stroke="#c98a4e" stroke-width="1.400"/><path d="M-13 4Q-8 10 0 10.500" fill="none" stroke="#e0a266" stroke-width="2" stroke-linecap="round"/><path d="M-8 14H8L11 18H-11Z" fill="#6d3f20" stroke="#1b0d07" stroke-width="1.600"/></svg>`;
+
+/** An iron ring to knock with. It lifts and falls by itself until someone takes it. */
+const ironArt = html`<svg class="nv-iron" viewBox="0 0 80 100" aria-hidden="true"><ellipse class="nv-lure" cx="40" cy="56" rx="40" ry="44"/>
+  <path d="M27 82H53V96H27Z" fill="#20242c" stroke="#08090c" stroke-width="2"/><path d="M29 84H51" stroke="#8d97a8" stroke-width="1.600"/>
+  <g class="nv-hoop" fill="none"><circle cx="40" cy="55" r="27" stroke="#08090c" stroke-width="14"/><circle cx="40" cy="55" r="27" stroke="#4a515e" stroke-width="10"/><path d="M15 47A27 27 0 0 1 32 29M20 72A27 27 0 0 0 58 74" stroke="#b9c4d2" stroke-width="3" stroke-linecap="round"/><path d="M29 81A27 27 0 0 0 51 81" stroke="#d6a55c" stroke-width="10"/></g>
+  <path d="M40 3 57 12V29L40 40 23 29V12Z" fill="#3c424d" stroke="#08090c" stroke-width="2.500"/><path d="M26 13 40 6 54 13" fill="none" stroke="#a5afbf" stroke-width="2"/><circle cx="40" cy="21" r="7" fill="#c9985c" stroke="#1b0d07" stroke-width="2"/><circle cx="38" cy="19" r="2" fill="#fff0c0"/></svg>`;
 
 const SAID = { knock: 'Nobody trusts that knock.', house: 'A stranger answers.' };
 
 function knock(body, send) {
-  const { root, find } = panel(body, 'knock', html`<canvas class="nc-stone"></canvas><div class="nv-door" role="button" tabindex="0"><i class="nv-glow"></i><i class="nv-dent"></i>
+  const { root, find } = panel(body, 'knock', html`<canvas class="nc-stone"></canvas><div class="nv-door" role="button" tabindex="0"><i class="nv-glow"></i>${ironArt}<i class="nv-dent"></i>
       <div class="nv-hatch" aria-hidden="true"><svg viewBox="0 0 100 40"><path d="M0 0H100V40H0Z" fill="#070304"/><g class="nv-eyes"><path d="M20 21Q32 8 45 21 32 31 20 21ZM55 21Q68 8 80 21 68 31 55 21Z" fill="#f1dfb4"/><circle cx="33" cy="20" r="5" fill="#241008"/><circle cx="67" cy="20" r="5" fill="#241008"/><path d="M16 14 46 11M84 14 54 11" stroke="#1d0d08" stroke-width="7" stroke-linecap="round"/></g></svg><i></i></div></div>
     <div class="nv-lamps" role="img">${lampArt.repeat(BEATS)}</div><p class="nc-riddle">Friends don’t shout.</p><p class="nv-said" role="status"></p>`);
   const door = find('.nv-door');
@@ -301,6 +307,7 @@ function knock(body, send) {
   let act;
   let beats = [];
   let downAt = null;
+  let thumb = null;
   let grew;
   let forget;
   let resting;
@@ -309,7 +316,7 @@ function knock(body, send) {
   const opened = performance.now();
 
   function show() {
-    lamps.forEach((lamp, n) => setAttr(lamp, 'data-beat', n < beats.length ? (beats[n] ? 'long' : 'short') : n === beats.length && downAt !== null ? 'held' : ''));
+    lamps.forEach((lamp, n) => setAttr(lamp, 'data-beat', n < beats.length ? (beats[n] ? 'long' : 'short') : n > beats.length || act.jam ? '' : downAt === null ? 'next' : 'held'));
     setAttr(find('.nv-lamps'), 'aria-label', beats.length ? `Knocked: ${beats.map(long => (long ? 'long' : 'short')).join(', ')}` : 'Five small lamps, unlit');
   }
   function clear() { clearTimeout(forget); beats = []; show(); }
@@ -320,7 +327,9 @@ function knock(body, send) {
     door.style.setProperty('--x', `${x}px`);
     door.style.setProperty('--y', `${y}px`);
     door.toggleAttribute('data-held', true);
+    root.toggleAttribute('data-tried', true);
     buzz(14);
+    if (!calm()) find('.nv-hoop').animate([{ transform: 'scaleY(.7)' }, { transform: 'scaleY(1)' }], 90);
     if (!calm()) door.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(2.500px) scale(.997)' }, { transform: 'translateY(0)' }], 130);
     // Feel the moment when the beat turns long.
     grew = setTimeout(() => { buzz(26); const lamp = lamps[beats.length]; if (lamp) setAttr(lamp, 'data-beat', 'long'); }, HOLD);
@@ -343,9 +352,20 @@ function knock(body, send) {
     resting = setTimeout(() => { resting = undefined; clear(); }, 900);
     send({ kind: 'knock', n });
   }
-  oneFinger(door, {
-    start(event) { if (!act) return false; const { x, y } = localPoint(event, door); return strike(x, y); },
-    end: lifted => lift(lifted),
+  // Two thumbs may drum: a new touch ends the beat before it, even if the other thumb is still down.
+  door.addEventListener('pointerdown', event => {
+    if (!act || event.button) return;
+    if (thumb !== null) lift(true);
+    thumb = null;
+    const { x, y } = localPoint(event, door);
+    if (!strike(x, y)) return;
+    thumb = event.pointerId;
+    door.setPointerCapture(thumb);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) door.addEventListener(type, event => {
+    if (event.pointerId !== thumb) return;
+    thumb = null;
+    lift(type === 'pointerup');
   });
   const isKnock = event => event.key === ' ' || event.key === 'Enter';
   door.addEventListener('keydown', event => { if (isKnock(event)) { event.preventDefault(); if (!event.repeat && act) strike(door.clientWidth / 2, door.clientHeight * 0.62); } });
@@ -362,7 +382,7 @@ function knock(body, send) {
         unpaint = still(find('.nc-stone'), (ctx, w, h) => {
           const box = { x: door.offsetLeft, y: door.offsetTop, w: door.offsetWidth, h: door.offsetHeight };
           const r = Math.min(box.h * 0.21, 74);
-          const middle = [box.x + box.w / 2, box.y + box.h * 0.36, r];
+          const middle = [box.x + box.w / 2, box.y + box.h * 0.31, r];
           paintDoor(ctx, w, h, { door: box, sign: middle });
           carve(ctx, sign, middle[0], middle[1], r * 1.36, { groove: '#3a1410', lit: '#fff4d6' });
         });

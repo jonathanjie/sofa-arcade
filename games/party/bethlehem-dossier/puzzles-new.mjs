@@ -22,20 +22,26 @@ export const factFits = (house, [kind, value, is]) => (house[kind] === value) ==
  */
 export function createCase(random, size = 3) {
   const deal = kinds => shuffle(kinds.flatMap(kind => Array(4).fill(kind)), random);
-  const fact = (kind, kinds, truth) => { const value = kinds[below(3, random)]; return [kind, value, Number(value === truth)]; };
+  // In a third of cases one shepherd says what the house has. Left to chance, nearly every fact would be a "not".
+  const sure = random() < 1 / 3 ? below(2, random) : null;
+  const facts = (kind, kinds, truth, is) => shuffle(kinds, random).filter(value => (value === truth) === is).map(value => [kind, value, Number(is)]);
   for (;;) {
     const [signs, roofs, yards] = [SIGNS, ROOFS, YARDS].map(deal);
     const homes = signs.map((sign, n) => ({ sign, roof: roofs[n], yard: yards[n] }));
     if (new Set(homes.map((house, n) => `${streetOf(n)}${Object.values(house)}`)).size < 12) continue;
-    const home = HOMES[below(HOMES.length, random)];
-    const { sign, roof, yard } = homes[home];
-    const street = streetOf(home);
-    const facts = [fact('roof', ROOFS, roof), fact('yard', YARDS, yard)];
-    const tests = [n => streetOf(n) === street, n => homes[n].sign === sign, ...facts.map(each => n => factFits(homes[n], each))];
-    const left = set => homes.filter((_, n) => set.every(test => test(n))).length;
-    if (left(tests) !== 1 || left(tests.slice(0, 2)) !== 3 || tests.some(test => left(tests.filter(other => other !== test)) < 2)) continue;
-    const [spear, torch, horse] = shuffle(size < 3 ? [3, 4, 5, 6] : [4, 5, 6, 7, 8, 9], random);
-    return { homes, home, street, sign, counts: { spear, torch, horse }, facts };
+    for (const home of shuffle(HOMES, random)) {
+      const { sign, roof, yard } = homes[home];
+      const street = streetOf(home);
+      const known = [n => streetOf(n) === street, n => homes[n].sign === sign];
+      const left = set => homes.filter((_, n) => set.every(test => test(n))).length;
+      if (left(known) !== 3) continue;
+      for (const about of facts('roof', ROOFS, roof, sure === 0)) for (const beside of facts('yard', YARDS, yard, sure === 1)) {
+        const tests = [...known, n => factFits(homes[n], about), n => factFits(homes[n], beside)];
+        if (left(tests) !== 1 || tests.some(test => left(tests.filter(other => other !== test)) < 2)) continue;
+        const [spear, torch, horse] = shuffle(size < 3 ? [3, 4, 5, 6] : [4, 5, 6, 7, 8, 9], random);
+        return { homes, home, street, sign, counts: { spear, torch, horse }, facts: [about, beside] };
+      }
+    }
   }
 }
 
@@ -60,7 +66,8 @@ const TILES = SIDE * SIDE;
 /** Tiles are written as letters, a to y, row by row. */
 export const tileLetter = cell => String.fromCharCode(97 + cell);
 const BESIDE = Array.from({ length: TILES }, (_, n) => [n >= SIDE && n - SIDE, n % SIDE < SIDE - 1 && n + 1, n < TILES - SIDE && n + SIDE, n % SIDE > 0 && n - 1].filter(cell => cell !== false));
-const apart = (a, b) => Math.abs(a % SIDE - b % SIDE) + Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE));
+/** Steps between two tiles, along rows and columns. */
+export const apart = (a, b) => Math.abs(a % SIDE - b % SIDE) + Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE));
 
 /** A walk through every tile, taking the tightest corners first. */
 function wander(random) {

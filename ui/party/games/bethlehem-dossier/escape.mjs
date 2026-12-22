@@ -333,6 +333,8 @@ const HAUL = 120;
 const TICK = 40;
 /** The host takes one move each way every 150 ms. */
 const HAUL_MS = 165;
+/** After a bump the wheel ignores the hand for this long. */
+const NUMB_MS = 350;
 
 /** An old windlass wheel, painted once and then only turned. */
 function paintWheel(ctx, w) {
@@ -471,18 +473,22 @@ function mountWheel(slot, axis, send) {
   const angleOf = event => {
     const at = localPoint(event, node);
     const [x, y] = [at.x - at.width / 2, at.y - at.height / 2];
-    return { angle: Math.atan2(y, x) * 180 / Math.PI, reach: Math.hypot(x, y) / (at.width / 2) };
+    return { angle: Math.atan2(y, x) * 180 / Math.PI, reach: Math.hypot(x, y) / (at.width / 2), x: x / (at.width / 2), y: y / (at.width / 2) };
   };
   const ease = () => { if (calm()) wheel.jump(grip ? grip.raw : rest); motion.run(); };
   oneFinger(node, {
     start(event) {
-      const { angle } = angleOf(event);
-      grip = { last: angle, raw: wheel.at, tick: Math.round(wheel.at / TICK) };
+      const { angle, reach, x, y } = angleOf(event);
+      // A tap on an arrow, on a plate or on the hub, turns the wheel for you. A tap on the rim only rocks it.
+      const arrow = reach < 0.36 ? [x, y][axis] : reach > 0.85 && y < -0.5 && Math.abs(x) > 0.5 ? x : 0;
+      grip = { last: angle, raw: wheel.at, tick: Math.round(wheel.at / TICK), tap: Math.sign(arrow), from: [event.clientX, event.clientY], still: true, numb: 0 };
       node.toggleAttribute('data-held', true);
     },
     move(event) {
-      if (!grip) return;
       const { angle, reach } = angleOf(event);
+      grip.still &&= Math.hypot(event.clientX - grip.from[0], event.clientY - grip.from[1]) < 8;
+      if (performance.now() < grip.numb) { grip.last = angle; return; }
+      node.toggleAttribute('data-held', true);
       // Near the hub the angle jumps about.
       if (reach > 0.2) grip.raw += shortest(grip.last, angle);
       grip.last = angle;
@@ -491,23 +497,26 @@ function mountWheel(slot, axis, send) {
       while (Math.abs(grip.raw - rest) >= HAUL) { const by = Math.sign(grip.raw - rest); rest += by * HAUL; step(by); }
       ease();
     },
-    end() {
+    end(up) {
+      const { tap, still: tapped } = grip;
       grip = null;
       node.removeAttribute('data-held');
+      if (up && tapped && tap) turn(tap);
+      else if (up && tapped && !calm()) wheel.jump(rest + 16);
       ease();
     },
   });
+  function turn(by) { rest += by * HAUL; step(by); ease(); }
   return {
     node,
-    turn(by) { rest += by * HAUL; step(by); ease(); },
-    /** The hook struck a wall, so the wheel jumps back out of the hand that did it. */
+    turn,
+    /** The hook struck a wall, so the wheel jumps out of the hand that did it. A hand that stays on takes hold again. */
     kick() {
       const mine = performance.now() - sentAt < 700;
       queue = 0;
       if (!mine) return;
-      if (grip) { grip = null; node.removeAttribute('data-held'); }
+      if (grip) { Object.assign(grip, { raw: rest, tick: Math.round(rest / TICK), still: false, numb: performance.now() + NUMB_MS }); node.removeAttribute('data-held'); }
       wheel.jump(wheel.at - 34 * Math.sign(wheel.at - rest || 1));
-      rest = Math.round(rest / HAUL) * HAUL;
       motion.run();
     },
     dispose() { clearTimeout(timer); motion.stop(); unpaint(); node.remove(); },
@@ -521,9 +530,9 @@ function sketchArt({ cells, hook, key, ledges }) {
   const lines = open.flatMap((sides, cell) => { const [x, y] = at(cell); return [`M${x} ${y}h.010`, sides & 2 ? `M${x} ${y}h20` : '', sides & 4 ? `M${x} ${y}v20` : '']; }).join('') + `M${at(TOP).join(' ')}v-14`;
   const [[hx, hy], [kx, ky]] = [at(hook), at(key)];
   return html`<svg viewBox="-8 -8 156 156" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${lines}" stroke="#3b1b0c" stroke-width="14.500"/><path d="${lines}" stroke="#ecd29c" stroke-width="11"/></g>
-    ${ledges.map(at).map(([x, y]) => `<path d="M${x - 5} ${y + 4}h10" stroke="#3b1b0c" stroke-width="2.600"/><path d="M${x} ${y + 2}c-4-3 0-5 0-8 3 3 4 6 0 8Z" fill="#b8402a"/>`).join('')}
-    <g transform="translate(${kx} ${ky}) rotate(30) scale(.42)"><path d="M-8-10a8 8 0 1 1 16 0a8 8 0 1 1-16 0M0-2V20M0 13H8M0 18H6" fill="none" stroke="#7d1216" stroke-width="5"/></g>
-    <g data-hook style="transform:translate(${hx}px, ${hy}px)"><circle r="7.500" fill="#b8282e" opacity=".28"/><path d="M0-6V1C0 3 3 2.500 3 5 3 8-4 8-3 3.500" fill="none" stroke="#7d1216" stroke-width="2.600" stroke-linecap="round"/></g></svg>`;
+    ${ledges.map(at).map(([x, y]) => `<path d="M${x - 5.5} ${y + 4.5}h11" stroke="#3b1b0c" stroke-width="3"/><path d="M${x} ${y + 3}c-6-4 0-7 0-10.500 4 4 6 7.500 0 10.500Z" fill="#c9421f"/>`).join('')}
+    <g transform="translate(${kx} ${ky}) rotate(30) scale(.56)">${[['#3b1b0c', 9], ['#ffb52e', 4.5]].map(([ink, wide]) => `<path d="M-8-10a8 8 0 1 1 16 0a8 8 0 1 1-16 0M0-2V20M0 13H8M0 18H6" fill="none" stroke="${ink}" stroke-width="${wide}"/>`).join('')}</g>
+    <g data-hook style="transform:translate(${hx}px, ${hy}px)"><circle class="ne-here" r="9"/><circle r="8.500" fill="#b3161f" stroke="#fff3d0" stroke-width="1.800"/><path d="M0-5.500V.5C0 2.500 3 2 3 4.500 3 7.500-4 7.500-3 3" fill="none" stroke="#fff3d0" stroke-width="2.200" stroke-linecap="round"/></g></svg>`;
 }
 
 /** The mouth of the well, far overhead. Faces lean over it when someone is there to see. */
@@ -802,6 +811,9 @@ const ladleArt = html`<svg viewBox="0 0 200 72" preserveAspectRatio="xMinYMid me
   <path d="M4 26H70C70 54 54 66 37 66S4 54 4 26Z" fill="url(#ne-iron)" stroke="#0a0b0e" stroke-width="2.500"/><ellipse cx="37" cy="26" rx="33" ry="11" fill="#101116" stroke="#8b95a6" stroke-width="2.400"/><ellipse class="ne-melt" cx="37" cy="26.500" rx="28" ry="8" fill="url(#ne-melt)"/>
   <path d="M14 42Q22 58 38 61" fill="none" stroke="#c5cedb" stroke-opacity=".5" stroke-width="2.500" stroke-linecap="round"/></svg>`;
 
+/** A curved arrow, over a shard that is asking to be turned. */
+const turnArt = html`<svg class="ne-turn" viewBox="-30 -30 60 60" aria-hidden="true">${[['#1c0a07', 11], ['#ffe09a', 5]].map(([colour, wide]) => `<path d="M-15 11A19 19 0 1 1 15 11M23 7 14 13 8 3" fill="none" stroke="${colour}" stroke-width="${wide}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
+
 /** The hollow the shards make once every seam has closed, and the crack that ruins it. */
 const CAST = html`<svg viewBox="0 0 300 200"><g class="ne-hollow"><path d="M52 100a34 34 0 1 1 66 11H238V142H222V126H208V146H190V126H116A34 34 0 0 1 52 100ZM70 100a16 16 0 1 0 32 0a16 16 0 1 0-32 0" fill="#160604" fill-rule="evenodd" stroke="#ffc05a" stroke-width="3"/><path d="M118 114H236" stroke="#ff7a1c" stroke-width="2"/></g>
   <path class="ne-crack" d="M22-4 48 42 34 66 92 88 104 128 160 112 188 150 246 138 262 176 300 190M92 88 130 52 122 20 146-4M160 112 196 70 240 78 268 40 304 34M104 128 78 160 86 204" fill="none" stroke="#050202" stroke-width="6" stroke-linejoin="bevel"/></svg>`;
@@ -822,6 +834,16 @@ function mould(body, send) {
   let plan;
   let matched = '';
   let lifted = null;
+  /** Until someone turns a shard, one on the bench keeps showing how. */
+  let turned = false;
+  const coax = [setTimeout(show, 700), setInterval(show, 5000)];
+  function show() {
+    const n = pieces.findIndex((_, i) => where(i) === BENCH && !act.gone.includes(i));
+    if (turned || n < 0 || full() || act.jam || lifted !== null) return;
+    const { art, arrow } = pieces[n];
+    arrow.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 1800);
+    if (!calm()) art.animate([{ rotate: '0deg' }, { rotate: '0deg', offset: 0.15 }, { rotate: '94deg', offset: 0.36 }, { rotate: '90deg', offset: 0.42 }, { rotate: '90deg', offset: 0.7 }, { rotate: '0deg' }], 1800);
+  }
   const tray = () => JSON.parse(hope.over(JSON.stringify(act.tray)));
   const where = n => { const at = tray().findIndex(piece => piece?.[0] === n); return at < 0 ? BENCH : at; };
   const turnOf = n => tray()[where(n)]?.[1] ?? lie[n];
@@ -864,6 +886,7 @@ function mould(body, send) {
     paint();
   }
   function rotate(n) {
+    turned = true;
     buzz(8);
     lay(n, where(n), (turnOf(n) + 1) % 4);
     if (!calm()) pieces[n].art.animate([{ rotate: '-90deg' }, { rotate: '4deg', offset: 0.75 }, { rotate: '0deg' }], 200);
@@ -872,7 +895,7 @@ function mould(body, send) {
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'ne-shard';
-    node.innerHTML = '<canvas></canvas>';
+    node.innerHTML = `<canvas></canvas>${turnArt}`;
     shards.append(node);
     const art = node.firstElementChild;
     let grip = null;
@@ -881,13 +904,14 @@ function mould(body, send) {
         if (!act || !plan || act.jam || act.gone.includes(n)) return false;
         const at = localPoint(event, root);
         grip = { from: at, home: [node.offsetLeft, node.offsetTop], moved: false };
+        node.toggleAttribute('data-pressed', true);
         return true;
       },
       move(event) {
         const at = localPoint(event, root);
         grip.moved ||= Math.hypot(at.x - grip.from.x, at.y - grip.from.y) > 8;
         if (!grip.moved) return;
-        if (lifted !== n) { lifted = n; node.toggleAttribute('data-held', true); buzz(8); }
+        if (lifted !== n) { lifted = n; node.removeAttribute('data-pressed'); node.toggleAttribute('data-held', true); buzz(8); }
         // Hold it a little above the finger, where it can be seen.
         grip.at = [grip.home[0] + at.x - grip.from.x, grip.home[1] + at.y - grip.from.y - 10];
         node.style.translate = `${at.x - grip.from.x}px ${at.y - grip.from.y - 10}px`;
@@ -897,6 +921,7 @@ function mould(body, send) {
       end(up) {
         const { moved, at } = grip;
         grip = null;
+        node.removeAttribute('data-pressed');
         if (!moved) { if (up) rotate(n); return; }
         lifted = null;
         node.removeAttribute('data-held');
@@ -919,7 +944,7 @@ function mould(body, send) {
       event.stopPropagation();
       if (cell !== at) lay(n, cell, turnOf(n));
     });
-    return { node, art, drawn: '' };
+    return { node, art, arrow: node.lastElementChild, drawn: '' };
   }
   function over([x, y]) {
     const { tray: area, cell } = plan;
@@ -957,6 +982,12 @@ function mould(body, send) {
       ladle.removeAttribute('data-held');
       slide(0);
       if (up && share > 0.8) pour();
+      // A tap shows the way it goes.
+      else if (up && share < 0.1 && !calm()) {
+        const [spoon, words] = ladle.children;
+        spoon.animate([{ translate: '0' }, { translate: '40% 0', offset: 0.55, easing: 'ease-in-out' }, { translate: '0' }], 700);
+        words.animate([{ opacity: 1 }, { opacity: 0, offset: 0.15 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }], 700);
+      }
     },
   });
   ladle.addEventListener('click', event => { if (event.detail === 0) pour(); });
@@ -997,14 +1028,15 @@ function mould(body, send) {
     root.toggleAttribute('data-ready', ready);
     root.toggleAttribute('data-whole', key === '1111111');
     root.toggleAttribute('data-jam', Boolean(act.jam));
-    setText(ladle.querySelector('em'), act.jam ? `Cracked. Cooling: ${act.jam}` : ready ? 'Pour' : '');
+    setText(ladle.querySelector('em'), act.jam ? `Cracked. Cooling: ${act.jam}` : ready ? 'Slide to pour' : '');
   }
   return {
     update(next) {
       const before = act;
       act = next;
       if (!pieces.length) pieces = act.shards.map((_, n) => mountShard(n));
-      act.tray.forEach(piece => { if (piece) [, lie[piece[0]]] = piece; });
+      // Not from act.tray: a slow host may still list a shard that has gone back to the bench and been turned there.
+      tray().forEach(piece => { if (piece) [, lie[piece[0]]] = piece; });
       if (before && act.jam > before.jam) {
         hope.clear();
         shake(root, 9);
@@ -1015,7 +1047,7 @@ function mould(body, send) {
     },
     dispose() {
       hope.clear();
-      clearTimeout(poured);
+      for (const timer of [poured, ...coax]) clearTimeout(timer);
       unkiln();
       root.remove();
     },

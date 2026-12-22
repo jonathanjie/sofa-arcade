@@ -24,6 +24,7 @@ function each(make, check, slowest = 400) {
 }
 
 test('four reports leave one house, and every report is needed', () => {
+  let sure = 0;
   each((random, n) => createCase(random, n % 2 ? 2 : 3), ({ homes, home, street, sign, counts, facts }, n) => {
     for (const [kind, values] of [['sign', SIGNS], ['roof', ROOFS], ['yard', YARDS]]) {
       for (const value of values) assert.equal(homes.filter(house => house[kind] === value).length, 4, `four of ${value}`);
@@ -32,6 +33,7 @@ test('four reports leave one house, and every report is needed', () => {
     assert.ok(HOMES.includes(home));
     assert.deepEqual([streetOf(home), homes[home].sign], [street, sign]);
     assert.deepEqual(facts.map(([kind]) => kind), ['roof', 'yard']);
+    sure += facts.filter(([, , is]) => is).length;
     const left = skip => homes.map((_, i) => i).filter(i => (skip === 0 || streetOf(i) === street) && (skip === 1 || homes[i].sign === sign)
       && facts.every((fact, f) => skip === f + 2 || factFits(homes[i], fact)));
     assert.deepEqual(left(), [home]);
@@ -42,6 +44,7 @@ test('four reports leave one house, and every report is needed', () => {
     const [least, most] = n % 2 ? [3, 6] : [4, 9];
     assert.ok(numbers.every(number => number >= least && number <= most), String(numbers));
   });
+  assert.ok(sure > SEEDS / 5 && sure < SEEDS / 2, `${sure} facts say what the house has`);
 });
 
 test('the last gold star names the street, and the march matches the counts', () => {
