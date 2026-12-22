@@ -1,0 +1,127 @@
+/* The well, its cranks and the kiln, on a phone. They share the instruments' root (.nc-i), so --l, --r, --t and --b clear the edges.
+   The bottom left 56px belongs to the hint button and the top right corner to Step away. */
+
+/* What holds the hook, and who moves it */
+.party .ne-strands > svg { width: auto; height: 100%; }
+.ne-torn, [data-torn] > .ne-whole { display: none; }
+[data-torn] > .ne-torn { display: block; }
+
+/* The shaft */
+.ne-shaft { --side: min(100cqh - var(--t) - var(--b) - 6px, 100cqw - 216px - var(--left, 0px) - var(--right, 0px)); }
+.ne-cut { position: absolute; left: calc(66px + var(--left, 0px)); top: calc(50% - var(--side) / 2); width: var(--side); height: var(--side); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 2px #120b08, 0 0 0 5px #7b5a3a, 0 0 0 6.5px #e0b36c, 0 0 0 9px #1b100b, 0 10px 26px #000; }
+.ne-cut > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ne-cut[data-won]::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 90%, #ffe9a8c0, #ffb83a50 40%, #0000 75%); animation: ne-flare .7s ease-out both; }
+@keyframes ne-flare { from { opacity: 0; } }
+.ne-shaft aside { position: absolute; left: calc(66px + var(--left, 0px) + var(--side) + 18px); right: var(--r); top: calc(62px + var(--top, 0px)); bottom: var(--b); display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 8px; }
+.party .ne-shaft .nc-riddle { text-align: center; }
+.ne-shaft .nc-riddle span { white-space: nowrap; }
+.ne-rig { display: flex; align-items: center; justify-content: center; gap: clamp(6px, 2cqw, 22px); }
+.ne-shaft .ne-strands { height: clamp(84px, 34cqh, 132px); }
+.ne-crew { display: grid; gap: 6px; }
+.party .ne-crew svg { width: clamp(44px, 17cqh, 68px); height: auto; }
+.ne-hand { fill: none; stroke: #b98a55; stroke-width: 1.6; stroke-dasharray: 3 2.4; }
+.ne-crew [data-on] .ne-hand { fill: #ffc65c; stroke: #2a1307; stroke-width: 2; stroke-dasharray: none; filter: drop-shadow(0 0 4px #ff9a2e); }
+.ne-crew span:not([data-on]) { opacity: .62; }
+
+/* The cranks. On a wide phone the sketch goes beside the wheels, on a tall one above them. */
+.ne-crank { --wheel: min(250px, 100cqh - 78px, 50cqw - 46px); }
+.ne-wheels { position: absolute; left: calc(46px + var(--left, 0px)); right: var(--r); bottom: var(--b); display: flex; justify-content: center; gap: 30px; }
+.ne-wheel { position: relative; width: var(--wheel); height: var(--wheel); touch-action: none; cursor: grab; border-radius: 50%; filter: drop-shadow(0 7px 6px #000c); }
+.ne-wheel[data-held] { cursor: grabbing; }
+/* The round edge keeps a turned wheel's corners off its neighbour. */
+.ne-wheel > canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; will-change: rotate; }
+.ne-wheel[data-held] > canvas { filter: brightness(1.14); }
+.party .ne-wheel > .ne-hub { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.party .ne-wheel > .ne-corner { position: absolute; top: -4px; left: -4px; width: max(30%, 44px); height: max(30%, 44px); cursor: pointer; }
+.party .ne-wheel > .ne-corner[data-way="1"] { left: auto; right: -4px; }
+.ne-corner > path { fill: #ffd98a; stroke: #1c0e06; stroke-width: 2; }
+.ne-hub [data-way] { fill: #f0c474; }
+.ne-watch { position: absolute; left: var(--l); top: calc(4px + var(--top, 0px)); }
+.party .ne-watch > svg { width: 116px; height: auto; filter: drop-shadow(0 4px 5px #000); }
+.ne-sky { fill: #16263c; transition: fill .4s; }
+.ne-faces { opacity: 0; translate: 0 26px; transition: opacity .4s, translate .4s; }
+.ne-watch[data-on] .ne-sky { fill: #7ba1c4; }
+.ne-watch[data-on] .ne-faces { opacity: 1; translate: 0; }
+.party .ne-watch[data-on] > svg { filter: drop-shadow(0 6px 14px #7fa6c890); }
+.party .ne-crank .nc-riddle { position: absolute; left: calc(150px + var(--left, 0px)); right: calc(138px + var(--right, 0px)); top: calc(14px + var(--top, 0px)); text-align: center; white-space: nowrap; }
+.ne-crank > .ne-strands { position: absolute; right: calc(var(--r) + 8px); bottom: calc(var(--b) + 10px); height: 84px; }
+.ne-sketch { position: absolute; padding: 7px; background: linear-gradient(130deg, #f0d9a8, #d8b678 70%, #b98d50); clip-path: polygon(2% 3%, 30% 0, 52% 2%, 80% 0, 98% 4%, 97% 32%, 100% 58%, 97% 80%, 98% 98%, 70% 100%, 44% 98%, 20% 100%, 1% 97%, 3% 66%, 0 38%); rotate: 1.5deg; }
+.ne-sketch[hidden] { display: none; }
+.party .ne-sketch > svg { width: 100%; height: 100%; }
+.ne-sketch [data-hook] { transition: transform .14s; }
+.ne-here { fill: #b3161f; animation: ne-here 1.2s ease-out infinite; }
+@keyframes ne-here { from { opacity: .7; } to { opacity: 0; r: 17px; } }
+@container (max-width: 700px) {
+  .ne-crank[data-wheels="2"] > .ne-strands { right: auto; bottom: auto; left: calc(138px + var(--left, 0px)); top: calc(9px + var(--top, 0px)); height: 50px; }
+  .party .ne-crank[data-wheels="2"] .nc-riddle { left: calc(178px + var(--left, 0px)); }
+}
+@container (max-width: 520px) { .party .ne-crank .nc-riddle { font-size: 17px; } }
+@container (max-width: 700px) and (min-aspect-ratio: 17/10) {
+  /* The corner the wheels leave free is wide enough for the strands. */
+  .ne-crank[data-wheels="2"]:not([data-sketch]) > .ne-strands { left: auto; top: auto; right: calc(var(--r) + 2px); bottom: calc(var(--b) + 10px); height: 78px; }
+  .ne-crank[data-wheels="2"]:not([data-sketch]) .ne-wheels { right: calc(var(--r) + 54px); }
+  .party .ne-crank[data-wheels="2"]:not([data-sketch]) .nc-riddle { left: calc(150px + var(--left, 0px)); }
+}
+@container (min-aspect-ratio: 17/10) {
+  .ne-crank[data-sketch] { --paper: min(230px, 100cqh - 80px, 30cqw); }
+  .ne-crank[data-sketch] .ne-wheels { right: calc(var(--r) + var(--paper) + 14px); }
+  .ne-crank[data-sketch][data-wheels="2"] { --wheel: min(230px, 100cqh - 90px, (100cqw - var(--paper) - 130px - var(--left, 0px) - var(--right, 0px)) / 2); }
+  .ne-crank[data-sketch] > .ne-sketch { right: var(--r); bottom: var(--b); width: var(--paper); height: var(--paper); }
+  .ne-crank[data-sketch][data-wheels="1"] > .ne-strands { right: calc(var(--r) + var(--paper) + 20px); }
+}
+@container (max-aspect-ratio: 17/10) {
+  .ne-crank[data-sketch] { --paper: clamp(160px, 100cqh - 206px, 230px); --wheel: min(182px, 50cqw - 46px, 100cqh - var(--paper) - 20px); }
+  .ne-crank[data-sketch] > .ne-sketch { right: calc(142px + var(--right, 0px)); top: calc(4px + var(--top, 0px)); width: var(--paper); height: var(--paper); z-index: 1; }
+  .party .ne-crank[data-sketch] .ne-watch > svg { width: 84px; }
+  .ne-crank[data-sketch][data-wheels="2"] > .ne-strands { left: var(--l); top: calc(56px + var(--top, 0px)); height: 54px; }
+  .party .ne-crank[data-sketch] .nc-riddle { display: none; }
+}
+
+/* The kiln */
+.ne-mould { --cell: max(74px, min((100cqh - 118px) / 2, 13cqw)); --melt: 1; }
+.ne-tray { position: absolute; left: var(--l); top: var(--t); width: calc(var(--cell) * 3 + 20px); height: calc(var(--cell) * 2 + 20px); pointer-events: none; }
+.ne-bench { position: absolute; left: calc(var(--l) + var(--cell) * 3 + 42px); right: calc(var(--r) + 4px); top: calc(68px + var(--top, 0px)); bottom: calc(var(--b) + 6px); }
+.party .nc-i button.ne-shard { position: absolute; translate: 0; margin: 0; padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; transform: translate(-50%, -50%); touch-action: none; cursor: grab; border-radius: 8px; opacity: 1; transition: left .16s, top .16s; }
+.party .nc-i button.ne-shard:active { translate: 0; filter: none; }
+.ne-shard > canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); transform-origin: 0 0; transition: scale .16s; pointer-events: none; }
+.party .nc-i button.ne-shard[data-held] { transition: none; filter: drop-shadow(0 12px 8px #000b) brightness(1.12); cursor: grabbing; }
+.party .nc-i button.ne-shard[data-under] { filter: brightness(.6); }
+.party .ne-shard > .ne-turn { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; translate: -50% -50%; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.party .ne-shard[data-pressed] > .ne-turn { opacity: 1; }
+.ne-shard[data-pressed] > canvas { filter: brightness(1.18); }
+.ne-seam { position: absolute; z-index: 3; width: 26px; translate: -50% -50%; opacity: 0; pointer-events: none; rotate: 90deg; background: radial-gradient(ellipse 50% 50%, #fff6c8 0, #ffb43cc0 22%, #ff7a1c50 55%, #ff7a1c00 100%); mix-blend-mode: screen; }
+.ne-seam[data-upright] { rotate: 0deg; }
+.ne-seam[data-fits] { opacity: 1; animation: ne-click .34s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes ne-click { from { scale: 3 1.15; } }
+.party .nc-i button.ne-ladle { position: absolute; left: calc(60px + var(--left, 0px)); top: calc(var(--t) + var(--cell) * 2 + 24px); width: calc(var(--l) + var(--cell) * 3 + 20px - 60px - var(--left, 0px)); height: clamp(64px, 100cqh - var(--t) - var(--cell) * 2 - 32px - var(--bottom, 0px), 78px); padding: 0; border: 0; border-radius: 12px; background: linear-gradient(#0a0b10d0, #1c1714d0); box-shadow: inset 0 3px 8px #000, 0 0 0 1px #6f5640; touch-action: none; cursor: grab; opacity: 1; overflow: hidden; }
+.party .nc-i button.ne-ladle:active { translate: 0; filter: none; }
+.ne-ladle > span { position: absolute; left: 4px; top: 0; height: 100%; width: 61%; transform: translateX(calc(var(--slide, 0) * 70%)) rotate(calc(var(--slide, 0) * -13deg)); transform-origin: 20% 50%; transition: transform .3s cubic-bezier(.3, 1.5, .5, 1), filter .3s, opacity .3s; }
+.ne-ladle[data-held] > span { transition: none; }
+.party .ne-ladle svg { width: 100%; height: 100%; }
+.ne-ladle > em { position: absolute; right: 10px; top: 45%; translate: 0 -50%; width: 66px; text-align: center; font-style: normal; font-size: 19px; line-height: 1.05; color: #ffcf6a; }
+.ne-ladle[data-held] > em { opacity: 0; }
+/* The rail the ladle slides along, and the glowing end it has to reach. */
+.ne-ladle:not(:disabled)::before { content: ""; position: absolute; left: 40px; right: 14px; bottom: 9px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #3a1a0c, #ff8a1c 80%, #ffe09a); box-shadow: 0 0 9px #ff7a1c90, 0 0 0 1px #000; }
+.ne-ladle:disabled > span { filter: brightness(.55) saturate(.4); }
+.ne-ladle:disabled .ne-melt { opacity: .25; }
+.ne-ladle:not(:disabled) .ne-melt { animation: ne-simmer .9s ease-in-out infinite alternate; filter: drop-shadow(0 0 7px #ff9a2e); }
+@keyframes ne-simmer { from { opacity: .82; } }
+.ne-mould[data-jam] .ne-ladle > span { opacity: .3; }
+.ne-mould[data-jam] .ne-ladle > em { right: 0; left: 0; top: 50%; width: auto; font-size: 19px; color: #f0dcb4; }
+.ne-mould[data-jam] .ne-shard[data-laid] { filter: brightness(.5) saturate(.5); }
+.ne-ladle:not(:disabled) > em::after { content: " \203a\203a"; white-space: nowrap; color: #ff9a2e; animation: ne-simmer .6s ease-in-out infinite alternate; }
+.ne-cast { position: absolute; z-index: 3; left: calc(var(--l) + 10px); top: calc(var(--t) + 10px); width: calc(var(--cell) * 3); height: calc(var(--cell) * 2); overflow: hidden; pointer-events: none; }
+.party .ne-cast > svg { width: 100%; height: 100%; overflow: hidden; }
+.ne-hollow, .ne-crack { opacity: 0; transition: opacity .6s .25s; }
+.ne-mould[data-whole]:not([data-jam]) .ne-hollow { opacity: .92; }
+.ne-mould[data-jam] .ne-crack { opacity: 1; transition: none; }
+.ne-mould[data-jam] .ne-seam { opacity: 0; }
+.ne-mould[data-pouring] .ne-hollow path { fill: #ffd75e; transition: fill .3s; }
+.ne-mould[data-pouring] .ne-tray { animation: ne-pour .9s ease-out; z-index: 4; }
+@keyframes ne-pour { 0% { box-shadow: 0 0 0 #ff8a1c00, inset 0 0 0 #ffd05a00; } 40% { box-shadow: 0 0 60px #ff8a1c, inset 0 0 90px #ffd05a; } }
+.party .ne-mould .nc-riddle { position: absolute; left: calc(var(--l) + var(--cell) * 3 + 30px); right: calc(142px + var(--right, 0px)); top: calc(20px + var(--top, 0px)); text-align: center; text-wrap: balance; line-height: 1.1; }
+@container (max-width: 640px) { .party .ne-mould .nc-riddle { top: calc(11px + var(--top, 0px)); } }
+@container (max-width: 560px) { .party .ne-mould .nc-riddle { left: calc(60px + var(--left, 0px)); right: auto; width: calc(var(--cell) * 3 - 28px); top: auto; bottom: calc(10px + var(--bottom, 0px)); } }
+
+@media (prefers-reduced-motion: reduce) { .ne-cut::after, .ne-seam, .ne-here { animation: none !important; } }
+@container (max-width: 520px) { .ne-shaft aside { left: calc(66px + var(--left, 0px) + var(--side) + 14px); right: calc(10px + var(--right, 0px)); } .ne-shaft .ne-strands { height: 78px; } .ne-rig { gap: 4px; } }

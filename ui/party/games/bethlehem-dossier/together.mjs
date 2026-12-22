@@ -1200,3 +1200,6 @@ export function mountTvHeave(root) {
 }
 
 export const TOGETHER = { press, heave };
+
+/** The other panels are built from the same metal, timber and rope. */
+export { PLATE, RAIL, rail, ramp, rope, screw, stud, tarnish, timber };

@@ -1653,3 +1653,8 @@ export function mountTvDial(root) {
 }
 
 export const INSTRUMENTS = { dial, window: windowPanel, abacus, lookout };
+
+/** The other panels are painted with the same brushes. */
+export {
+  DARK_STONE, animator, calm, clamp, cobweb, figure, flameArt, gloom, glow, grain, masonry, mod, oneFinger, seeded, setAttr, sharpen, shortest, still, strikeCoin, trust, weight,
+};
