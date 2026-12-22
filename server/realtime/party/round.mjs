@@ -48,6 +48,31 @@ export function startRound(room, now, seed) {
   return true;
 }
 
+/** Long games can stop and carry on later. Short rounds go back to the lobby instead. */
+export const canResume = room => Number.isInteger(room.game.resumeVersion);
+
+/** Stop the clock for a while, so nobody loses time they could not play. */
+export function shiftRound(round, ms) {
+  round.startsAt += ms;
+  round.endsAt += ms;
+  round.previousAt += ms;
+}
+
+/** Let someone who joined during a long game walk straight in. */
+export function admitLatecomers(room) {
+  const round = room.activeRound;
+  if (room.phase !== 'playing' || !room.game.addPlayer) return;
+  for (const { id, name, look, style, ready, connection } of room.seats.values()) {
+    if (!ready || !connection || round.players.has(id) || round.players.size >= room.game.maxPlayers) continue;
+    const player = { id, name, look, ...(room.game.isStyle && style ? { style } : {}) };
+    const state = room.game.addPlayer(round.state, player);
+    if (!state) continue;
+    round.state = state;
+    round.players.add(id);
+    round.roster.push(player);
+  }
+}
+
 function finishRound(room, notice) {
   const round = room.activeRound;
   const ranked = room.game.scores(round.state).filter(entry => room.seats.has(entry.playerId));
@@ -67,6 +92,11 @@ export function tickRound(room, now) {
   if (!isActive(room.phase)) return;
   const round = room.activeRound;
   const elapsed = now - round.previousAt;
+  if (elapsed > INTERRUPT_MS && canResume(room)) {
+    shiftRound(round, elapsed);
+    round.inputs.length = 0;
+    return;
+  }
   round.previousAt = now;
   if (elapsed > INTERRUPT_MS) {
     round.inputs.length = 0;

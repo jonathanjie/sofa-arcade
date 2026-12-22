@@ -19,7 +19,7 @@ No `npm install`, framework build, cloud account, or database setup is required 
 
 Cast the Mac browser to the TV as usual. The phone-to-Mac traffic stays on the LAN; casting itself can still add display delay. A direct cable or running the local page in the TV browser avoids a separate screencast step where supported.
 
-To stop, press **Control+C** in Terminal. Two-seat rooms and The Bethlehem Dossier are saved in `.sofa-lan/rooms.sqlite`; keep this folder to resume within the normal 24-hour room lifetime. Phone credentials remain in each browser. These local rooms are separate from rooms created on the public Site.
+To stop, press **Control+C** in Terminal. Two-seat rooms are saved in `.sofa-lan/rooms.sqlite`; keep this folder to resume within the normal 24-hour room lifetime. Phone credentials remain in each browser. These local rooms are separate from rooms created on the public Site.
 
 ## Connecting the phones
 
@@ -41,7 +41,9 @@ This is a local HTTP host for a trusted home network. It does not expose a publi
 
 Open **Party → Tap Race → Host on the TV** for 2–16 phones. Guests can scan the QR code or choose **Join a party** and enter the TV code. Each guest chooses a name and look, then taps **Ready**. On the TV, select **Start** once at least two guests are ready. The podium has **Next round** and a **Players** button for managing seats.
 
-Select **End party** on the TV to close the room and release its seats. Stopping the host also closes its parties. If a phone disconnects, its seat stays reserved for 30 seconds after the host detects the disconnect.
+Select **End party** on the TV to close the room and release its seats. Rooms are saved in `.sofa-lan/rooms.sqlite`, so refreshing a page, restarting the app or changing networks keeps the room for 12 hours. The Bethlehem Dossier waits and carries on where it stopped. Shorter games return to their lobby. If a phone disconnects while others keep playing, its seat stays reserved for 30 seconds after the host detects the disconnect.
+
+During a game, hover over **Join** and the room code at the top of the TV to show the QR code. Click it to keep the code up. A phone that opens the address shown under the QR code finds the open room by itself.
 
 The Mac app can show a second phone link when trusted local access is ready. Select **Show phone link with tilt** on the TV to use the HTTPS QR code. Games that offer tilt keep touch controls available until the phone sends a valid sensor sample.
 
@@ -49,35 +51,7 @@ See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authori
 
 ## The Bethlehem Dossier
 
-Choose **Party → The Bethlehem Dossier → Host on the TV**. Leave the TV in classic mode for 2–6 phones or enable **Shared table** for 1–16 phones before seating the group. Each phone scans the QR code or enters the six-character code under **Join a party**. Enter a clerk name and tap **Sit Down**. The host can cycle through **The Star Reader**, **The Linen Thread** and **The Clay Sparrow** with **Next watch**. Select **Open the Dossier** once the players are seated. Shared table can start with one phone. Compare phone clues out loud and watch the TV for the next step.
-
-**Puzzle guidance** starts at **Escape Room** in new rooms. The host can choose **Guided** for explicit directions or **Master Detective** for fewer clues before opening the case. This choice works with either seating arrangement and carries over to the next watch. Tap **Hint** on a phone for a private nudge, then ask to see how the clues connect. A worked answer requires a separate confirmation. The watch keeps running, with no hint penalty.
-
-On a phone, use **Practice** while everyone joins. Tap a page name or swipe across the paper. Tap your name for sound and player settings.
-
-After a scene closes, select **Story so far** on the TV or tap your name and **Story so far** on a phone. Browse earlier pages with Previous and Next. This leaves the timer running and keeps everyone else on their own screen.
-
-During play, hover over **Join case** on the TV to show the QR code. Click the code to pin it and press Escape to hide it. A new phone on the same Wi-Fi can scan in while a seat is free. To leave, tap your name on the phone and choose **Leave case & free my seat**. Held items return to the table. To take a short break, keep the tab open instead. The host can free abandoned seats under **Host → Seated clerks**.
-
-**Shared table.** Each phone can hold one clue and one tool. Picking something up opens **My desk**. Each object has one holder. Tap **Table** to swap a held item for a free one or **Return** to set it down. Ask a holder for an occupied item, or offer yours to a player with a free hand. The other person has 20 seconds to accept. The Gate and Wax readers can tap **Packets** to compare and mark matches while others restore missing entries or investigate the copied seal.
-
-At the ledgers, use the page and tool together or split them between two phones. The operator can sign a reading and the reader can file it later. Pin the loose references for everyone. With three or more players, guided mode suggests a question for each free phone. Tap **Leads** to find investigations anyone can take on. **Notes** keeps the evidence together. On a ledger, choose **File**, review the entry and tap **Log**.
-
-In **The Porter’s Appeal**, pass the gate log after lighting just one mark. Only the current reader sees the revealed passage until they pin it. Balance a chest and tap **Pin weighing** to share a signed slip. Pin the customs rule and at least two weighings before the fourth finding. Any clerk can then sign the petition through the cipher. The group can skip it without affecting the escape.
-
-A phone that stops checking in returns its items automatically after 30 seconds during active play. Pauses and story panels give everyone time to read. The TV host can recall an item from **Host** without removing the player. Shared readings and pinned notes survive a return. During the cipher, up to four phones can turn rings. Other players can compare the three roads under **The night post**. Check the stops, recipients, patrols and escorts.
-
-During the escape, pick up the route pencil, signal lamp or provision scales. In **The Last Dispatches**, verify the stops and recipient to make an optional letter available. Only the route pencil holder can commit the letter with a matching route. At dawn look for a reply alongside the six letters anyone can open.
-
-**Classic mode.** The opening needs a Gate report and a Wax report. Each group picks two envelopes from the TV. At the ledgers, use **Take desk** to work an instrument. You can read any other ledger without claiming it. The fifth and sixth phones suggest two different Archive puzzles, which anyone can try until the escape ends. At the cipher, swipe a drum up or down or tap its arrows. The TV shows who last moved each ring. You can tackle the beacon, route and provisions in any order.
-
-Each restored record earns a pass for a different road. Check **Patrol schedule** for tonight’s two stops. Plot the route on a phone, then tap the paper pass at the border to travel with its guides. **Send escape route** travels without a guide. There is always a clear road, even if the table skips the Archive. Once a clerk locks the route, later archive finds still count in the closing account.
-
-At the last crossing, advance the TV one page to see the road you chose. In classic mode, tap the wax on each phone to open a different letter. **Your letter** in the discussion lets you read it again if the host has already turned the page.
-
-Press **H** for host controls or **Space** to pause and resume during puzzles. The clock starts at 55 minutes. You can finish in overtime. Reload the same browser tab to reconnect to a saved case. Filed work is shared. Unsubmitted notes stay on the phone while you switch tasks, but a reload clears those drafts. If a phone loses its session, the TV host can free its seat for a replacement.
-
-**Reset Table** clears puzzle progress after confirmation. It keeps the seated players and advances to the next watch. Check the evidence again. The tariff, star chart, arrival hour, cargo, archive solutions and patrols can all change.
+This is a party game, so it uses the setup and reconnect rules above. Hold each phone sideways. See [how to play](../games/party/bethlehem-dossier/README.md).
 
 ## Implementation and tests
 

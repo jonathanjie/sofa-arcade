@@ -1,7 +1,7 @@
-import { DOSSIER_GAME_ID, getGame } from '/games/catalog.mjs?v=5';
+import { getGame } from '/games/catalog.mjs?v=5';
 import { createLookArt, LOOKS } from '../looks.mjs';
 import { loadGameStyles, partyGameView } from '../games/registry.mjs';
-import { cleanCode, newRequestId, partyRequest, partySession } from '../client.mjs';
+import { cleanCode, inUse, lastParty, newRequestId, openParties, partyRequest, partySession } from '../client.mjs';
 
 const STATUS = {
   connecting: 'Connecting…', reconnecting: 'Reconnecting…', 'seat-lost': 'Your seat has closed.',
@@ -23,6 +23,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
         <input id="party-code" name="code" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
         <button class="party-primary" type="submit">Find party</button>
       </form>
+      <div class="party-open" data-open-parties hidden></div>
       <form data-join-form hidden>
         <label for="party-name">Your name</label>
         <input id="party-name" name="name" maxlength="24" autocomplete="nickname" required>
@@ -46,6 +47,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
   let code;
   let receipt;
   let busy = false;
+  let watching;
 
   const radios = LOOKS.map((look, index) => {
     const label = document.createElement('label');
@@ -97,7 +99,38 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     if (full) showError('This party is full.');
   }
 
-  async function lookup(value, fromLink = false) {
+  /** This phone is already on the host's network, so it can see which TVs are open. */
+  async function watchParties(pickOnlyOne) {
+    clearTimeout(watching);
+    if (!root.contains(codeForm) || codeForm.hidden) return;
+    const rooms = (await openParties().catch(() => [])).filter(room => room.tv);
+    if (!root.contains(codeForm) || codeForm.hidden || busy) return;
+    const typing = codeInput.value && !rooms.some(room => room.code === codeInput.value);
+    if (rooms.length === 1 && !typing && pickOnlyOne) {
+      const last = lastParty('player');
+      codeInput.value = rooms[0].code;
+      if (last?.code === rooms[0].code && !inUse(last)) { location.replace(`/?party=join&code=${last.code}`); return; }
+      await lookup(rooms[0].code);
+      if (codeForm.hidden) return;
+    }
+    const list = find('[data-open-parties]');
+    const key = rooms.map(room => room.code).join();
+    if (list.dataset.key !== key) {
+      list.dataset.key = key;
+      list.hidden = !rooms.length;
+      list.replaceChildren(...rooms.map(room => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'party-secondary';
+        button.textContent = `${getGame(room.gameId)?.title ?? 'Party'} · ${room.code}`;
+        button.addEventListener('click', () => { codeInput.value = room.code; void lookup(room.code); });
+        return button;
+      }));
+    }
+    watching = setTimeout(watchParties, 2500, pickOnlyOne);
+  }
+
+  async function lookup(value) {
     const requested = cleanCode(value);
     if (!requested) { showError('Enter the six-character room code.'); return; }
     if (busy) return;
@@ -106,15 +139,6 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     button.disabled = true;
     showError('');
     try {
-      // A scanned party link already identifies its room service. Typed codes
-      // can also belong to the escape room on this shelf.
-      if (!fromLink) {
-        const response = await fetch(`/api/rooms/${requested}?lookup=1`);
-        if (response.ok && (await response.json())?.gameId === DOSSIER_GAME_ID) {
-          location.replace('/?dossier=join&code=' + requested);
-          return;
-        }
-      }
       const room = await partyRequest('/' + requested);
       code = requested;
       updateLooks(room.occupiedLooks);
@@ -123,6 +147,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
       dressLooks(room.gameId);
       codeForm.hidden = true;
       joinForm.hidden = false;
+      nameInput.value ||= lastParty('player')?.name ?? '';
       nameInput.focus();
     } catch (failure) {
       showError(failure.status ? failure.message : 'Could not reach the host. Try again.');
@@ -149,7 +174,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     showError('');
     try {
       const credential = await partyRequest(`/${code}/join`, receipt);
-      const session = { ...credential, autoReady: true };
+      const session = { ...credential, name, autoReady: true };
       partySession('player', code, session);
       onJoin(session);
     } catch (failure) {
@@ -174,11 +199,16 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     showError('');
     setText(title, 'Join the party');
     codeInput.focus();
+    // They asked for another room, so list what is open and let them choose.
+    void watchParties(false);
   });
   if (initialCode) {
     codeInput.value = initialCode;
-    void lookup(initialCode, true);
-  } else codeInput.focus();
+    void lookup(initialCode).then(() => watchParties(false));
+  } else {
+    codeInput.focus();
+    void watchParties(true);
+  }
 }
 
 function screenWakeLock(document) {
@@ -289,7 +319,7 @@ export function mountPartyPhone(root, { credential, actions }) {
     wardrobe?.view.update(view.self);
     setText(readyButton, view.self.ready ? 'Not ready' : 'Ready');
     controls.hidden = !practice && (view.waiting || (!active && view.phase !== 'countdown'));
-    renderer?.update(view.state, active, { practice, round: view.round });
+    renderer?.update(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
   }
 
   readyButton.addEventListener('click', () => {

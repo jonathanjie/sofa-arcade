@@ -1,5 +1,5 @@
 import { GAME_CATALOG } from '/games/catalog.mjs?v=5';
-import { cleanCode, connectParty, newRequestId, partyRequest, partySession } from './client.mjs';
+import { cleanCode, connectParty, inUse, keepParty, lastParty, newRequestId, partyRequest, partySession } from './client.mjs';
 import { mountPartyTv } from './frame/tv.mjs';
 import { mountPartyPhone, mountPhoneJoin } from './frame/phone.mjs';
 
@@ -12,6 +12,8 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
 
   function connect(credential) {
     let client;
+    let seated = false;
+    const kept = keepParty(role, credential);
     const actions = {
       send: command => client?.send(command),
       input: input => client?.input(input),
@@ -27,16 +29,25 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
       }).catch(() => {});
     }
     const onStatus = value => {
-      if (value === 'seat-lost' && role === 'host') partySession('host', credential.code, null);
+      if (value === 'connected') seated = true;
+      if (value === 'seat-lost') {
+        kept.forget();
+        partySession(role, credential.code, null);
+        // This phone came back too late for its old seat, so offer a new one.
+        if (role === 'player' && !seated) { location.replace(`/?party=join&code=${credential.code}`); return; }
+      }
       presentation.status(value);
     };
     client = connectParty({ credential, onView: presentation.update, onStatus, onError: presentation.error });
     // A bfcache restore reconnects from the same private session.
-    window.addEventListener('pagehide', () => { client.dispose(); presentation.dispose(); }, { once: true });
+    window.addEventListener('pagehide', () => { kept.leave(); client.dispose(); presentation.dispose(); }, { once: true });
     window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); }, { once: true });
   }
 
-  const credential = code && partySession(role, code);
+  const last = lastParty(role);
+  const returning = code && last?.code === code && (role === 'host' || !inUse(last)) ? last : null;
+  const credential = code && (partySession(role, code) ?? returning);
+  if (credential && credential === returning) partySession(role, code, credential);
   if (credential?.token) { connect(credential); return; }
   if (role === 'player') { mountPhoneJoin(root, code, connect); return; }
 

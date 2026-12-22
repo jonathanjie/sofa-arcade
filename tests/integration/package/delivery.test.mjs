@@ -175,7 +175,7 @@ test('isolated ZIP runs its host and serves the complete local browser graph wit
     const extracted = path.join(temp, prefix);
     const { startLanServer } = await import(pathToFileURL(path.join(extracted, 'server/lan.mjs')).href);
     server = await startLanServer({ root: extracted, databasePath: ':memory:', host: '127.0.0.1', port: 0 });
-    const pending = ['/', '/?dossier=join'];
+    const pending = ['/', '/?party=join'];
     const visited = new Set();
     // Check both reachable graph and intentional lazy entry points.
     pending.push(...BROWSER_FILES.map(file => file.url));
@@ -199,7 +199,7 @@ test('isolated ZIP runs its host and serves the complete local browser graph wit
     assert.ok(visited.has('/'), 'Rendered document entry crawled');
     for (const pathname of [
       '/server/rooms.mjs', '/server/lan.mjs', '/games/registry.mjs',
-      '/games/bethlehem-dossier/engine.mjs', '/games/bethlehem-dossier/shared/validation.ts',
+      '/games/party/bethlehem-dossier/rules.mjs', '/games/party/bethlehem-dossier/puzzles.mjs',
       '/games/odd-laws-society/engine.mjs', '/games/odd-laws-society/projection.mjs', '/games/odd-laws-society/fixtures/private.json',
       '/games/odd-laws-society/harness/private-state.json',
       '/assets/odd-laws-society/sources/characters/generation-prompts.json',

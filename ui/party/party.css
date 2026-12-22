@@ -329,6 +329,13 @@ html:has(.party-phone[data-playing]), body:has(.party-phone[data-playing]) {
   font: 800 clamp(14px, 1.15vw, 22px)/1.1 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
+.party-room { position: relative; }
+.party-tv[data-stage] .party-room > button { min-height: 0; padding: 5px 12px; border-radius: 6px; line-height: 1.3; }
+.party-room b { letter-spacing: .12em; }
+.party-room-card { position: absolute; top: 100%; right: 0; z-index: 20; width: clamp(200px, 19vw, 420px); padding: 14px; border-radius: 10px; background: #fff; color: #14131c; text-align: center; box-shadow: 0 12px 40px #0009; }
+.party-room-card p { margin: 6px 0 0; color: inherit; font-size: clamp(15px, 1.15vw, 24px); font-weight: 700; }
+.party-open { display: grid; gap: 10px; margin-top: 14px; }
+.party-open[hidden] { display: none; }
 .party-tv[data-stage] .party-round-label { font-size: clamp(14px, 1.25vw, 24px); }
 .party-tv[data-stage] .party-tools { justify-self: end; gap: 8px; }
 .party-tv[data-stage] .party-settings summary { padding: 5px 10px; }
@@ -366,3 +373,5 @@ html:has(.party-phone[data-playing]), body:has(.party-phone[data-playing]) {
   box-shadow: 0 0 0 100vmax #162b2a48;
 }
 
+.party-room-card .party-qr { width: 100%; }
+.party [data-party-address] { font-family: system-ui, sans-serif; font-variant-numeric: lining-nums; letter-spacing: .02em; }

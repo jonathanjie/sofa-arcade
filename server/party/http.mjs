@@ -8,6 +8,7 @@ export async function handlePartyRequest(request, pathname, rooms, peer) {
     if (pathname === PARTY_ROOMS_PATH && request.method === 'POST') {
       return { status: 201, body: rooms.create(await request.json(), peer) };
     }
+    if (pathname === PARTY_ROOMS_PATH && request.method === 'GET') return { status: 200, body: { rooms: rooms.list() } };
     const [, codePart, operation] = /^\/api\/party\/rooms\/([^/]+)(?:\/(join))?$/.exec(pathname) ?? [];
     const code = codePart?.toUpperCase();
     if (code && ROOM_CODE.test(code) && operation === undefined && request.method === 'GET') {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPartyRooms } from './rooms.mjs';
+import { PARTY_ROOM_LIMITS, createPartyRooms } from './rooms.mjs';
 import { getPartyGame } from '../../games/party/registry.mjs';
 import { advancePartyClock } from '../realtime/party/round.mjs';
 
@@ -282,8 +282,8 @@ test('an explicit host end releases seats, credentials, and the room slot', () =
 test('idle rooms release the create receipt and seat holds', () => {
   const { rooms, host, room, join, at } = fixture();
   const credential = join(0);
-  at(1_800_000);
-  rooms.tick(1_800_000);
+  at(PARTY_ROOM_LIMITS.idleRoomMs);
+  rooms.tick(PARTY_ROOM_LIMITS.idleRoomMs);
   assert.equal(rooms.find(host.code), undefined);
   assert.equal(room.seats.size, 0);
   assert.equal(rooms.authorize(room, credential.token), null);
@@ -437,7 +437,7 @@ test('the next game step reports each kicked or expired round seat once', () => 
 
 test('a guest can change clothes and colour between rounds, but never into a taken colour', () => {
   const rooms = createPartyRooms({ now: () => 0 });
-  const { code } = rooms.create({ gameId: 'night-clerks', requestId: 'w'.repeat(32) });
+  const { code } = rooms.create({ gameId: 'bethlehem-dossier', requestId: 'w'.repeat(32) });
   const room = rooms.find(code);
   const [ana] = [0, 1].map(look => rooms.authorize(room, rooms.join(room, { look, name: 'Clerk', requestId: String(look).repeat(32) }).token));
   rooms.command(room, ana, { type: 'dress', look: 5, style: '01234501' });
@@ -456,4 +456,113 @@ test('a guest can change clothes and colour between rounds, but never into a tak
   const plain = rooms.find(rooms.create({ gameId: 'tap-race', requestId: 'x'.repeat(32) }).code);
   const pip = rooms.authorize(plain, rooms.join(plain, { look: 0, name: 'Pip', requestId: 'y'.repeat(32) }).token);
   assert.throws(() => rooms.command(plain, pip, { type: 'dress', look: 2, style: '01234501' }), { code: 'invalid_style' });
+});
+
+/** A night in the palace with a store that survives the authority, like the host's database. */
+function savedNight() {
+  const saved = new Map();
+  const store = {
+    load: () => [...saved].map(([code, value]) => ({ code, ...value })),
+    save: (code, record, savedAt) => saved.set(code, { record, savedAt }),
+    remove: code => saved.delete(code),
+  };
+  let time = 5_000;
+  let wall = 1_000_000;
+  const open = () => createPartyRooms({ now: () => time, wallClock: () => wall, seed: () => 'night', store });
+  let rooms = open();
+  const host = rooms.create({ gameId: 'bethlehem-dossier', requestId: 'host'.repeat(8) });
+  const join = (name, look) => rooms.join(rooms.find(host.code), { name, look, requestId: String(look).repeat(32) });
+  const connect = credential => {
+    const room = rooms.find(host.code);
+    const seat = rooms.authorize(room, credential.token);
+    const connection = { lastSeq: -1, closed: null, terminate(code) { connection.closed = code; } };
+    rooms.attach(seat, connection);
+    if (seat !== room.host) rooms.command(room, seat, { type: 'ready', value: true });
+    return { seat, connection, view: () => rooms.project(room, seat) };
+  };
+  return {
+    host, join, connect, saved, room: () => rooms.find(host.code),
+    run(ms) { for (const end = time + ms; time < end;) { time += 50; wall += 50; rooms.tick(time); } },
+    drop: ({ seat, connection }) => rooms.detach(seat, connection, rooms.find(host.code)),
+    start: tv => rooms.command(rooms.find(host.code), tv.seat, { type: 'start', round: 0 }),
+    restart(awayMs) { rooms.close(); time = 100; wall += awayMs; rooms = open(); rooms.restore(); return rooms; },
+    list: () => rooms.list(),
+  };
+}
+
+test('a saved night comes back after a restart and waits for its TV and phones', () => {
+  const night = savedNight();
+  const [jon, lydia] = [night.join('Jon', 0), night.join('Lydia', 1)];
+  const before = [night.host, jon, lydia].map(night.connect);
+  night.start(before[0]);
+  night.run(60_000);
+  const { ms, scene } = before[0].view();
+  assert.equal(scene.stage, 'play');
+  const secrets = [night.host, jon, lydia].map(({ token }) => token);
+  night.restart(20 * 60_000);
+  assert.deepEqual(before.map(({ connection }) => connection.closed), [null, null, null], 'nobody is told that the room has closed');
+  for (const { record } of night.saved.values()) for (const token of secrets) assert.equal(Buffer.from(record).includes(token), false);
+
+  night.run(5_000);
+  const tv = night.connect(night.host);
+  night.connect(jon);
+  night.run(5_000);
+  assert.equal(tv.view().paused, true, 'one phone is still missing');
+  assert.equal(tv.view().scene.left, scene.left);
+  night.connect(lydia);
+  night.run(100);
+  assert.equal(tv.view().paused, undefined);
+  assert.ok(Math.abs(tv.view().ms - ms) < 500);
+  assert.deepEqual(tv.view().scene.players.map(({ name }) => name), ['Jon', 'Lydia']);
+});
+
+test('a night carries on without a phone that never returns, and old rooms are forgotten', () => {
+  const night = savedNight();
+  const [jon, lydia] = [night.join('Jon', 0), night.join('Lydia', 1)];
+  night.start([night.host, jon, lydia].map(night.connect)[0]);
+  night.run(60_000);
+  night.restart(0);
+  const tv = night.connect(night.host);
+  night.connect(jon);
+  night.run(PARTY_ROOM_LIMITS.regroupMs + 1_000);
+  assert.equal(tv.view().paused, undefined);
+  night.restart(PARTY_ROOM_LIMITS.idleRoomMs);
+  assert.equal(night.room(), undefined);
+  assert.equal(night.saved.size, 0);
+});
+
+test('a long night stops while its TV or every phone is away', () => {
+  const night = savedNight();
+  const tv = night.connect(night.host);
+  const credential = night.join('Jon', 0);
+  let jon = night.connect(credential);
+  night.start(tv);
+  night.run(60_000);
+  night.drop(jon);
+  const { left } = tv.view().scene;
+  night.run(120_000);
+  assert.equal(tv.view().paused, true);
+  assert.equal(tv.view().scene.left, left);
+  jon = night.connect(credential);
+  night.run(2_000);
+  assert.ok(tv.view().scene.left < left);
+  night.drop(tv);
+  night.run(120_000);
+  assert.equal(jon.view().paused, true);
+  assert.equal(night.list()[0].tv, false);
+});
+
+test('someone who scans the code mid-night walks straight in', () => {
+  const night = savedNight();
+  const tv = night.connect(night.host);
+  night.connect(night.join('Jon', 0));
+  night.start(tv);
+  night.run(60_000);
+  assert.deepEqual(night.list(), [{ code: night.host.code, gameId: 'bethlehem-dossier', tv: true, players: 1 }]);
+  const lydia = night.connect(night.join('Lydia', 1));
+  night.run(100);
+  assert.equal(lydia.view().waiting, false);
+  assert.equal(lydia.view().state.stage, 'play');
+  assert.deepEqual(tv.view().scene.players.map(({ name }) => name), ['Jon', 'Lydia']);
+  assert.deepEqual(tv.view().roster.map(({ name }) => name), ['Jon', 'Lydia']);
 });

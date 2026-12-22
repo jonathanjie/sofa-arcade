@@ -159,7 +159,7 @@ test('the six Dossier cues share a pulse, play complete loops and keep music off
   t.mock.method(globalThis, 'clearInterval', fn => env.intervals.delete(fn));
   const { audio } = await import(`../../ui/audio.js?integration=dossier-${Date.now()}`);
   t.after(() => audio.dispose());
-  const source = await readFile(new URL('../../games/bethlehem-dossier/src/lib/soundtrack.ts', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../games/party/bethlehem-dossier/soundtrack.ts', import.meta.url), 'utf8');
   const { code } = await transform(source, { loader: 'ts', format: 'esm' });
   const { bindAudio, setCue, previewMovement, movements } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
   let current;

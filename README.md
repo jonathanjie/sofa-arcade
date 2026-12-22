@@ -9,7 +9,7 @@ Play on one Mac with a shared TV board and phone controllers. Party play support
 | Sofa Kingdoms | Playable | A crumb-collecting rivalry on a board rearranged by Lala |
 | Borrowed Minutes | Planned | A cooperative time-loop heist with echoes of earlier attempts |
 | Party arcade | Playable on the local Mac host | Eleven short games with one TV and up to 16 phones |
-| [The Bethlehem Dossier](games/bethlehem-dossier/README.md) | Playable on the local host | Solve a three-act escape room on 2–6 phones in classic mode or 1–16 in the Shared table beta |
+| [The Bethlehem Dossier](games/party/bethlehem-dossier/README.md) | Playable on the local Mac host | A cooperative escape room for up to 16 clerks in Herod’s palace |
 | Gravity Orchard | Playable on the local Mac host | Tilt your garden and pass fruit across the bridge to fill picnic orders together |
 | Afterglow Market | Planned | Build and trade at an unpredictable night market |
 | The Odd Laws Society | Playable on the local host | Build a nine-plot borough through six sealed councils, finite markets and changing laws |
@@ -37,7 +37,7 @@ Open a Mac app build from this source or run `start-sofa.command` from the porta
 
 ### The Bethlehem Dossier
 
-Use [Sofa Arcade for Mac](https://github.com/jonathanjie/sofa-arcade/releases/latest) v0.3.7 or newer, or the [portable ZIP](public/downloads/sofa-arcade-local.zip). Choose **Party → The Bethlehem Dossier → Host on the TV**. Click or press a key on the TV to start the lobby music. Keep classic mode for 2–6 phones or select **Shared table** in the TV lobby for 1–16 phones. On each phone, scan the QR code, enter a clerk name and tap **Sit Down**. Select **Open the Dossier** on the TV. Allow 45–60 minutes for the case. See [host controls and reconnects](docs/LAN.md#the-bethlehem-dossier).
+Use [Sofa Arcade for Mac](https://github.com/jonathanjie/sofa-arcade/releases/latest) v0.4.0 or newer, or the [portable ZIP](public/downloads/sofa-arcade-local.zip). Host it from the Party shelf like any other party game, and hold the phones sideways. Allow 15–20 minutes for a night. See [how to play](games/party/bethlehem-dossier/README.md).
 
 ## Sound and motion
 
@@ -45,7 +45,7 @@ The collection menu welcomes you with **Make Yourself at Home**, an original 32-
 
 Sofa Kingdoms has **Lala’s Little Waltz**, an original 32-bar composition in G major and 3/4 time at 104 BPM. A rounded woodwind melody repeats in an AABA form over a gentle bass-and-pizzicato accompaniment, with a contrasting middle section, held phrase endings, and written breaths. Its game detail screen retains the melody with a quieter accompaniment. The score is in `ui/score.mjs`; Web Audio synthesizes it locally without external audio services.
 
-Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier has [six movements](games/bethlehem-dossier/docs/PLAYTEST.md#listening-pass) in **Thread of Light**. Open **Audio** in its TV lobby to listen. As clerks file evidence, new instruments join without restarting the tune. The games share one audio engine and saved controls. Switching games stops the previous score.
+Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier plays **Thread of Light**, which changes with the captain, Herod and the escape. The games share one audio engine and saved controls. Switching games stops the previous score.
 
 Music and effects have separate toggles and a saved volume setting. A direct click, tap, or Enter/Space interaction unlocks menu audio. Music follows the collection, TV/host, or practice screen through one audio engine; phone controllers start quiet, with their own optional effects toggle. Leaving a controller or Join screen keeps that session's menu quiet until explicitly hosting or starting practice. Background tabs pause their soundtrack.
 

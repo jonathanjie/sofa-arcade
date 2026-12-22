@@ -11,7 +11,6 @@ import { getGame } from '../games/catalog.mjs';
 import { createGravityOrchardHost } from './gravity-orchard-host.mjs';
 import { GRAVITY_BROWSER_FILES, GRAVITY_ASSET_FILES } from './gravity-orchard-delivery.mjs';
 import { createRequestPolicy } from './runtime/gravity-orchard-dependencies.mjs';
-import { DOSSIER_ASSET_FILES, DOSSIER_BROWSER_FILES, DOSSIER_PHONE_HTML } from './bethlehem-delivery.mjs';
 import { PARTY_BROWSER_FILES } from './party-delivery.mjs';
 import { PARTY_ROOMS_PATH, handlePartyRequest } from './party/http.mjs';
 import { PARTY_ROOM_LIMITS } from './party/rooms.mjs';
@@ -97,7 +96,7 @@ function createPeerBudget(budget, windowMs) {
 
 const ROOM_CODE = '[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}';
 const SOURCES = new Map([
-  ...[...GRAVITY_BROWSER_FILES, ...PARTY_BROWSER_FILES, ...DOSSIER_BROWSER_FILES].map(({ url, source }) => [url, source]),
+  ...[...GRAVITY_BROWSER_FILES, ...PARTY_BROWSER_FILES].map(({ url, source }) => [url, source]),
   ['/app.js', 'ui/app.js'], ['/styles.css', 'ui/styles.css'],
   ['/shelf.mjs', 'ui/shelf.mjs'],
   ['/audio.js', 'ui/audio.js'], ['/score.mjs', 'ui/score.mjs'],
@@ -123,7 +122,7 @@ const SOURCES = new Map([
 ]);
 // Only declared delivery assets are public; authoring sources remain in the checkout.
 const ASSETS = new Set([
-  ...[...GRAVITY_ASSET_FILES, ...DOSSIER_ASSET_FILES].map(file => file.replace(/^public/, '')),
+  ...GRAVITY_ASSET_FILES.map(file => file.replace(/^public/, '')),
   '/assets/sofa-room.png',
   '/assets/odd-laws-cover.webp',
   '/assets/characters.png',
@@ -328,6 +327,19 @@ function observeRealtimeClock(clock, onRuntimeTiming) {
       }, delayMs);
     },
     clearTimeout: handle => source.clearTimeout(handle),
+  };
+}
+
+/** Saved party rooms, so a restart or an update does not end the night. */
+function partyStore(sqlite) {
+  sqlite.exec('CREATE TABLE IF NOT EXISTS sofa_party_rooms (code TEXT PRIMARY KEY NOT NULL, record BLOB NOT NULL, saved_at INTEGER NOT NULL)');
+  const load = sqlite.prepare('SELECT code, record, saved_at AS savedAt FROM sofa_party_rooms ORDER BY saved_at DESC');
+  const save = sqlite.prepare('INSERT INTO sofa_party_rooms (code, record, saved_at) VALUES (?, ?, ?) ON CONFLICT (code) DO UPDATE SET record = excluded.record, saved_at = excluded.saved_at');
+  const remove = sqlite.prepare('DELETE FROM sofa_party_rooms WHERE code = ?');
+  return {
+    load: () => load.all(),
+    save: (code, record, savedAt) => { save.run(code, record, savedAt); },
+    remove: code => { remove.run(code); },
   };
 }
 
@@ -542,7 +554,7 @@ export async function startLanServer({
   const effectiveRoomApi = roomApi || orchard.authority;
   const partySockets = socketAdmission(PARTY_LIMITS.sockets, PARTY_LIMITS.localSocketReserve, PARTY_LIMITS.socketsPerPeer);
   const party = createPartyRealtime({
-    clock: partyClock, seed: partySeed, admitSocket: partySockets.admit,
+    clock: partyClock, seed: partySeed, store: partyStore(sqlite), admitSocket: partySockets.admit,
     validateUpgrade: request => !closed && requestPolicy?.validateUpgrade(request, true) === true,
   });
 
@@ -659,8 +671,7 @@ export async function startLanServer({
     if (!['GET', 'HEAD'].includes(request.method)) return respondJson(response, 405, { error: 'Use GET to open the game.' });
     let filename;
     if (url.pathname === '/') {
-      const dossierPhone = url.searchParams.get('dossier') === 'join';
-      if (request.method === 'GET' && dossierPhone) {
+      if (request.method === 'GET' && url.searchParams.get('party') === 'join') {
         const now = performance.now();
         const start = Math.min(now + 1000, Math.max(now, nextJoinPage.shift()));
         nextJoinPage.push(start + 250);
@@ -678,7 +689,7 @@ export async function startLanServer({
       const joinOrigin = url.protocol === 'https:' ? url.origin : `http://${joinHost}:${actualPort}`;
       const meta = `<meta name="sofa-transport" content="lan"><meta name="sofa-party" content="enabled"><meta name="sofa-join-origin" content="${escapeAttribute(joinOrigin)}">`
         + (enableGravityOrchard ? '<meta name="sofa-gravity-orchard" content="candidate">' : '');
-      const shell = dossierPhone ? DOSSIER_PHONE_HTML : await readFile(path.join(root, 'ui/index.html'), 'utf8');
+      const shell = await readFile(path.join(root, 'ui/index.html'), 'utf8');
       const html = shell.replace('</head>', meta + '</head>');
       const webSocketOrigin = `${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}`;
       const csp = [
@@ -850,6 +861,7 @@ export async function startLanServer({
     refreshPolicy();
     // Only the process that owns the port may advance saved orchard checkpoints.
     await orchard.restoreExisting();
+    party.rooms.restore();
     ready = true;
   } catch (error) {
     party.close();

@@ -13,8 +13,8 @@ const realClock = {
 const OPEN = 1;
 const CLOSE_GRACE_MS = 150;
 
-export function createPartyRealtime({ validateUpgrade, admitSocket, clock = realClock, seed }) {
-  const rooms = createPartyRooms({ now: () => clock.now(), seed, onRoomCountChange });
+export function createPartyRealtime({ validateUpgrade, admitSocket, clock = realClock, seed, store }) {
+  const rooms = createPartyRooms({ now: () => clock.now(), seed, store, onRoomCountChange });
   const server = new WebSocketServer({
     noServer: true, clientTracking: false, perMessageDeflate: false, autoPong: false,
     maxPayload: limits.frameBytes, maxFragments: limits.maxFragments, maxBufferedChunks: limits.maxBufferedChunks,

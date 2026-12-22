@@ -23,20 +23,20 @@ import { mountTimberPhone } from './timber-rush/phone.mjs';
 
 import { mountTv as hopTv, instruction } from './head-hop/tv.mjs';
 import { mountPhone as hopPhone } from './head-hop/phone.mjs';
-import { describeClerk, mountTv as clerksTv, playHint as clerksHint, resultSummary as clerksSummary } from './night-clerks/tv.mjs';
-import { mountPhone as clerksPhone } from './night-clerks/phone.mjs';
-import { mountLobby as clerksLobby } from './night-clerks/lobby.mjs';
-import { mountWardrobe as clerksWardrobe, rememberedStyle as clerksStyle } from './night-clerks/dressing.mjs';
-import { drawPortrait as clerkPortrait } from './night-clerks/portraits.mjs';
+import { describeClerk, mountTv as clerksTv, playHint as clerksHint, resultSummary as clerksSummary } from './bethlehem-dossier/tv.mjs';
+import { mountPhone as clerksPhone } from './bethlehem-dossier/phone.mjs';
+import { mountLobby as clerksLobby } from './bethlehem-dossier/lobby.mjs';
+import { mountWardrobe as clerksWardrobe, rememberedStyle as clerksStyle } from './bethlehem-dossier/dressing.mjs';
+import { drawPortrait as clerkPortrait } from './bethlehem-dossier/portraits.mjs';
 import { mountPaperSkiesTv, paperSkiesPlayHintForMode, paperSkiesResultSummary } from './paper-skies/tv.mjs';
 import { mountPaperSkiesPhone } from './paper-skies/phone.mjs';
 
 const views = new Map([
-  ['night-clerks', {
+  ['bethlehem-dossier', {
     mountTv: clerksTv, mountPhone: clerksPhone, roundName: 'night', showRoundTimer: false,
     playHint: clerksHint, resultSummary: clerksSummary, describeResult: describeClerk,
     mountLobby: clerksLobby, portrait: clerkPortrait, mountWardrobe: clerksWardrobe, rememberedStyle: clerksStyle,
-    stylesheet: new URL('./night-clerks/night-clerks.css', import.meta.url).href,
+    stylesheet: new URL('./bethlehem-dossier/dossier.css', import.meta.url).href,
   }],
   ['head-hop', { mountTv: hopTv, mountPhone: hopPhone, playHint: instruction }],
   ['timber-rush', { mountTv: mountTimberTv, mountPhone: mountTimberPhone, playHint: 'Tap the side clear of the lowest branch.' }],

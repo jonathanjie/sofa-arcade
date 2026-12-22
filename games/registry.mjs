@@ -1,8 +1,7 @@
 import * as sofa from '../game/engine.mjs';
 import { engine as oddLaws } from './odd-laws-society/engine.mjs';
 import { RuleError } from './odd-laws-society/errors.mjs';
-import { bethlehemEngine } from './bethlehem-dossier/engine.mjs';
-import { SOFA_GAME_ID, ODD_LAWS_GAME_ID, DOSSIER_GAME_ID, getGame } from './catalog.mjs';
+import { SOFA_GAME_ID, ODD_LAWS_GAME_ID, getGame } from './catalog.mjs';
 
 // The component engine uses typed uppercase codes; the room platform owns the
 // fixed public messages for these lowercase codes. Never copy engine text or
@@ -55,7 +54,7 @@ const engines = new Map([[SOFA_GAME_ID, Object.freeze({
   playerIds: sofa.PLAYER_IDS,
   create: options => sofa.createGame({ ...options, maxRounds: 10 }),
   apply: sofa.applyAction,
-})], [ODD_LAWS_GAME_ID, oddLawsRoomEngine], ['gravity-orchard', gravityOrchardRoomEngine], [DOSSIER_GAME_ID, bethlehemEngine]]);
+})], [ODD_LAWS_GAME_ID, oddLawsRoomEngine], ['gravity-orchard', gravityOrchardRoomEngine]]);
 
 export function getGameEngine(id = SOFA_GAME_ID) {
   return ['playable', 'local-only'].includes(getGame(id)?.status) ? engines.get(id) ?? null : null;

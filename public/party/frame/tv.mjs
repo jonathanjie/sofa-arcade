@@ -140,6 +140,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     <header class="party-bar">
       <a class="party-back" href="/?shelf=1#party">‹ Game shelf</a>
       <div class="party-tools">
+        <div class="party-room" data-room-chip hidden><button type="button" class="party-secondary" aria-expanded="false">Join <b></b></button>
+          <div class="party-room-card" hidden><div data-card-qr class="party-qr" role="img" aria-label="Scan to join"></div><p>Scan to join</p><p data-party-address></p></div></div>
         <span data-party-connection role="status"></span>
         <button type="button" class="party-secondary" data-end disabled>End party</button>
         <details class="party-settings"><summary>Settings</summary>
@@ -170,6 +172,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
         <h2>Join the party</h2>
         <div data-party-qr class="party-qr" aria-label="Scan to join"></div>
         <strong class="party-code" data-party-code></strong>
+        <p class="party-address" data-party-address></p>
         <a data-phone-link>Open phone link</a>
         <button type="button" class="party-secondary" data-secure-link hidden>Show phone link with tilt</button>
         <div class="party-host-controls">
@@ -248,6 +251,9 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     back.hidden = visible;
     menuSettings.hidden = !visible;
     titleRow.hidden = visible;
+    chip.hidden = !visible;
+    pinned = false;
+    showCard(false);
     main.toggleAttribute('data-stage', visible);
     setText(menuLabel, visible ? 'Menu' : 'Settings');
     if (visible) {
@@ -278,14 +284,30 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
   const cat = find('.party-lala');
   art.cat(cat.getContext('2d'), 0, 0, 6);
   find('[data-party-code]').textContent = code;
+  // During a game, the code at the top opens the QR code. Hover to peek, or click to keep it up.
+  const chip = find('[data-room-chip]');
+  const chipButton = chip.querySelector('button');
+  chipButton.querySelector('b').textContent = code;
+  let pinned = false;
+  function showCard(open) {
+    chip.querySelector('.party-room-card').hidden = !open;
+    chipButton.setAttribute('aria-expanded', String(open));
+  }
+  chip.addEventListener('pointerenter', () => showCard(true));
+  chip.addEventListener('pointerleave', () => showCard(pinned));
+  chipButton.addEventListener('click', () => { pinned = !pinned; showCard(pinned); });
+  const closeCard = event => { if (event.key === 'Escape') { pinned = false; showCard(false); } };
+  document.addEventListener('keydown', closeCard);
   function showJoinLink(url) {
     phoneLink.href = url;
     if (typeof window.qrcode === 'function') {
       const qr = window.qrcode(0, 'M');
       qr.addData(url);
       qr.make();
-      find('[data-party-qr]').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+      for (const place of root.querySelectorAll('.party-qr')) place.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
     }
+    // On this address a phone finds the open room by itself.
+    for (const place of root.querySelectorAll('[data-party-address]')) place.textContent = `or open ${new URL(url).host}`;
   }
   showJoinLink(joinUrl);
   secureLink.addEventListener('click', () => {
@@ -468,8 +490,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       const waiting = view.players.filter(player => player.ready && player.connected && !locked.has(player.id));
       const names = waiting.slice(0, 3).map(player => player.name).join(', ');
       const more = waiting.length > 3 ? ` + ${waiting.length - 3} more` : '';
-      setText(waitingLabel, waiting.length ? `Next ${roundName} · ${names}${more}` : '');
-      waitingLabel.hidden = waiting.length === 0;
+      setText(waitingLabel, view.paused ? 'Paused. Waiting for the phones to come back…' : waiting.length ? `Next ${roundName} · ${names}${more}` : '');
+      waitingLabel.hidden = !view.paused && waiting.length === 0;
       countdown.hidden = view.phase !== 'countdown';
       if (view.phase === 'countdown' && count !== displayedCountdown) {
         displayedCountdown = count;
@@ -522,6 +544,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     dispose() {
       clearTimeout(finishTimer);
       stageObserver.disconnect();
+      document.removeEventListener('keydown', closeCard);
       motionPreference.removeEventListener('change', motionChanged);
       disposeRenderer();
       lobbyScene?.dispose();

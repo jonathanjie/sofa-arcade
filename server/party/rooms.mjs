@@ -1,13 +1,18 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { getPartyGame } from '../../games/party/registry.mjs';
 import { CREDENTIAL, MAX_PLAYERS, PARTY_LIMITS, exactFields, takeBudget, validSequence } from '../realtime/party/protocol.mjs';
-import { isActive, remainingMs, startRound, tickRound } from '../realtime/party/round.mjs';
+import { deserialize, serialize } from 'node:v8';
+import { admitLatecomers, canResume, isActive, remainingMs, shiftRound, startRound, tickRound } from '../realtime/party/round.mjs';
 
 export const PARTY_ROOM_LIMITS = Object.freeze({
   rooms: 8,
   joinsPerRoom: 256,
   seatHoldMs: 30_000,
-  idleRoomMs: 30 * 60_000,
+  // Closing the TV or the app for the evening keeps the room.
+  idleRoomMs: 12 * 60 * 60_000,
+  saveMs: 2_000,
+  restoredSeatHoldMs: 10 * 60_000,
+  regroupMs: 15_000,
   nameLength: 12,
   bodyBytes: 1024,
   roomsPerPeer: 2,
@@ -48,8 +53,14 @@ function newSeat(id, token, time, extra = {}) {
   };
 }
 
-/** Process-local authority. No party records use the two-seat database. */
-export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () => randomBytes(16).toString('hex'), onRoomCountChange = () => {} }) {
+/** Saved rooms use this shape. A room saved by a different version is left behind. */
+const SAVE_VERSION = 1;
+
+/**
+ * Party authority. Rooms run in memory. With a `store`, each room is also saved so it outlives a restart.
+ * Saved rooms hold digests of the credentials, never the credentials.
+ */
+export function createPartyRooms({ now, wallClock = Date.now, store = null, resolveGame = getPartyGame, seed = () => randomBytes(16).toString('hex'), onRoomCountChange = () => {} }) {
   const rooms = new Map();
   const createReceipts = new Map();
   const secret = randomBytes(32);
@@ -58,7 +69,79 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
   const tokenFor = (purpose, room, key) => createHmac('sha256', secret)
     .update(`${purpose}:${room.nonce}:${key}`).digest('base64url');
 
+  function saveRoom(room, time) {
+    if (!store) return;
+    const resumable = canResume(room) && room.activeRound;
+    const { code, nonce, initialGameId, createKey, creatorPeer, nextPlayer, round, gameRound, previousResults, mode } = room;
+    const seat = ({ id, tokenHash, name, look, style, joinLook, ready, retryKey, peer }) => (
+      { id, tokenHash, name, look, style, joinLook, ready, retryKey, peer });
+    let active = null;
+    if (resumable) {
+      const { roster, players, state, startsAt, endsAt, results } = room.activeRound;
+      active = { resumeVersion: room.game.resumeVersion, roster, players, state, results, startsIn: startsAt - time, endsIn: endsAt - time };
+    }
+    const record = serialize({
+      version: SAVE_VERSION, code, nonce, initialGameId, createKey, creatorPeer, nextPlayer, round, gameRound, previousResults, mode,
+      gameId: room.game.id, phase: resumable ? room.phase : 'lobby', active,
+      host: seat(room.host), seats: [...room.seats.values()].map(seat), revoked: room.revoked,
+    });
+    room.savedAt = time;
+    // An idle lobby has nothing new to write.
+    if (room.saved?.equals(record)) return;
+    room.saved = record;
+    store.save(code, record, wallClock());
+  }
+
+  function restoreRoom(record, time) {
+    const saved = deserialize(record);
+    const game = saved.version === SAVE_VERSION && resolveGame(saved.gameId);
+    if (!game) return null;
+    const { host, seats, active, phase, ...rest } = saved;
+    const seat = value => ({ ...newSeat(value.id, '', time), ...value, tokenHash: Buffer.from(value.tokenHash) });
+    const room = {
+      ...rest, game, host: seat(host), seats: new Map(seats.map(value => [value.id, seat(value)])),
+      peerJoins: new Map(), notice: null, touchedAt: time, phase: 'lobby', activeRound: null,
+    };
+    for (const player of room.seats.values()) player.expiresAt = time + PARTY_ROOM_LIMITS.restoredSeatHoldMs;
+    if (active && active.resumeVersion === game.resumeVersion) {
+      room.activeRound = {
+        roster: active.roster, players: active.players, state: active.state, results: active.results,
+        inputs: [], departures: [], previousAt: time, remainder: 0, startsAt: time + active.startsIn, endsAt: time + active.endsIn,
+      };
+      room.phase = phase;
+      // Wait for the TV, then give the phones a moment to find their way back.
+      if (isActive(phase)) room.regroupBy = Infinity;
+    }
+    // A saved game this build can no longer draw must not take the host down.
+    for (const viewer of [room.host, ...room.seats.values()]) project(room, viewer);
+    return room;
+  }
+
+  /** Long games wait while the TV or every phone is away. */
+  function isPaused(room, time) {
+    if (!isActive(room.phase) || !canResume(room)) return false;
+    if (!room.host.connection) return true;
+    const seats = [...room.activeRound.players].map(id => room.seats.get(id));
+    if (!seats.some(seat => seat?.connection)) return true;
+    if (room.regroupBy === Infinity) room.regroupBy = time + PARTY_ROOM_LIMITS.regroupMs;
+    if (room.regroupBy > time && !seats.every(seat => seat?.connection)) return true;
+    room.regroupBy = null;
+    return false;
+  }
+
+  function updatePause(room, time) {
+    const paused = isPaused(room, time);
+    if (paused) {
+      shiftRound(room.activeRound, time - room.activeRound.previousAt);
+      room.activeRound.inputs.length = 0;
+    } else if (room.paused) {
+      for (const seat of room.seats.values()) seat.expiresAt = Math.max(seat.expiresAt, time + PARTY_ROOM_LIMITS.seatHoldMs);
+    }
+    room.paused = paused;
+  }
+
   function sweepRoom(room, time) {
+    if (room.paused) return;
     for (const seat of room.seats.values()) {
       if (!seat.connection && time >= seat.expiresAt) forgetSeat(room, seat, 'expired');
     }
@@ -66,6 +149,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
 
   function endRoom(room) {
     rooms.delete(room.code);
+    store?.remove(room.code);
     createReceipts.delete(room.createKey);
     for (const seat of [room.host, ...room.seats.values()]) {
       const connection = seat.connection;
@@ -79,11 +163,12 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     onRoomCountChange(rooms.size);
   }
 
+  const isOccupied = room => Boolean(room.host.connection) || [...room.seats.values()].some(seat => seat.connection);
+
   function sweep(time) {
     for (const room of rooms.values()) {
       sweepRoom(room, time);
-      if (!room.host.connection && ![...room.seats.values()].some(seat => seat.connection)
-        && time - room.touchedAt >= PARTY_ROOM_LIMITS.idleRoomMs) {
+      if (!isOccupied(room) && time - room.touchedAt >= PARTY_ROOM_LIMITS.idleRoomMs) {
         endRoom(room);
       }
     }
@@ -106,6 +191,11 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     if (peer && [...rooms.values()].filter(room => room.creatorPeer === peer).length >= PARTY_ROOM_LIMITS.roomsPerPeer) {
       fail(429, 'party_peer_capacity', 'This device has too many open parties.');
     }
+    if (rooms.size >= PARTY_ROOM_LIMITS.rooms) {
+      // Make space by closing the room that has been empty the longest.
+      const [empty] = [...rooms.values()].filter(room => !isOccupied(room)).sort((a, b) => a.touchedAt - b.touchedAt);
+      if (empty && time - empty.touchedAt >= PARTY_ROOM_LIMITS.seatHoldMs) endRoom(empty);
+    }
     if (rooms.size >= PARTY_ROOM_LIMITS.rooms) fail(503, 'party_capacity', 'The host has too many open parties.');
     let code;
     do { code = generateCode(); } while (rooms.has(code));
@@ -120,6 +210,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     createReceipts.set(key, room);
     rooms.set(code, room);
     onRoomCountChange(rooms.size);
+    saveRoom(room, time);
     return { code, token };
   }
 
@@ -169,6 +260,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     room.seats.set(id, newSeat(id, token, time, { name, look: body.look, joinLook: body.look, retryKey: key, peer }));
     if (peer) room.peerJoins.set(peer, previousJoins + 1);
     room.touchedAt = time;
+    saveRoom(room, time);
     return { code: room.code, token, playerId: id };
   }
 
@@ -202,7 +294,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     if (seat !== room.host) {
       if (exactFields(message, 'type', 'look', 'style') && message.type === 'dress') {
         if (!room.game.isStyle?.(message.style) || !isLook(message.look)) fail(400, 'invalid_style', 'Choose from the wardrobe.');
-        if (isActive(room.phase)) fail(409, 'round_changed', 'Change clothes between rounds.');
+        if (isActive(room.phase) && room.activeRound.players.has(seat.id)) fail(409, 'round_changed', 'Change clothes between rounds.');
         if ([...room.seats.values()].some(other => other !== seat && other.look === message.look)) {
           fail(409, 'look_taken', 'Someone just took that colour. Choose another.');
         }
@@ -272,6 +364,7 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     const time = now();
     const common = {
       phase: room.phase, round: room.round, ms: Math.ceil(remainingMs(room, time)), notice: room.notice, gameId: room.game.id,
+      ...(room.paused ? { paused: true } : {}),
     };
     if (seat === room.host) {
       const players = [...room.seats.values()].map(player => ({ ...publicSeat(player, room.game), connected: Boolean(player.connection) }));
@@ -297,16 +390,46 @@ export function createPartyRooms({ now, resolveGame = getPartyGame, seed = () =>
     };
   }
 
+  function restore() {
+    const time = now();
+    for (const { code, record, savedAt } of store?.load() ?? []) {
+      let room = null;
+      try {
+        if (rooms.size < PARTY_ROOM_LIMITS.rooms && wallClock() - savedAt < PARTY_ROOM_LIMITS.idleRoomMs) room = restoreRoom(record, time);
+      } catch (error) { console.warn('A saved party could not be reopened.', error?.message); }
+      if (room) rooms.set(code, room);
+      else store.remove(code);
+    }
+    onRoomCountChange(rooms.size);
+  }
+
   return {
+    restore,
+    /** Rooms with their TV on, so a phone can offer them without anyone typing a code. */
+    list() {
+      sweep(now());
+      return [...rooms.values()].map(room => ({ code: room.code, gameId: room.game.id, tv: Boolean(room.host.connection), players: room.seats.size }));
+    },
     create, find, join, authorize, attach, detach, command, acceptInput, project,
     lookup: room => ({ code: room.code, gameId: room.game.id, occupiedLooks: [...room.seats.values()].map(seat => seat.look) }),
     tick(time) {
       sweep(time);
-      for (const room of rooms.values()) tickRound(room, time);
+      for (const room of rooms.values()) {
+        admitLatecomers(room);
+        updatePause(room, time);
+        if (!room.paused) tickRound(room, time);
+        if (time - (room.savedAt ?? -Infinity) >= PARTY_ROOM_LIMITS.saveMs) saveRoom(room, time);
+      }
     },
     close() {
       closed = true;
-      for (const room of rooms.values()) endRoom(room);
+      // Without a store the rooms end here. With one, the TV and phones reconnect to them after the restart.
+      for (const room of rooms.values()) {
+        if (store) saveRoom(room, now());
+        else endRoom(room);
+      }
+      rooms.clear();
+      onRoomCountChange(0);
     },
   };
 }

@@ -76,8 +76,8 @@ test('TV and three phone browsers play Tap Race with thirteen socket controllers
   const joinStartedAt = performance.now();
   await phones[0].goto(`${fixture.origin}${qrLink.pathname}${qrLink.search}`);
   await phones[1].goto(`${fixture.origin}/?party=join`);
-  await phones[1].getByLabel('Room code').fill(code);
-  await phones[1].getByRole('button', { name: 'Find party' }).click();
+  // The only open party is found without typing its code.
+  await phones[1].waitForURL(`**/?party=join&code=${code}`);
   await phones[2].goto(`${fixture.origin}/?party=join&code=${code}`);
   await phones[0].getByLabel('Your name').waitFor();
   await phones[0].screenshot({ path: output + 'phone-join.png' });

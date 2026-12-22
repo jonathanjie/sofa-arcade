@@ -2,12 +2,10 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { GRAVITY_BROWSER_FILES, GRAVITY_ASSET_FILES, GRAVITY_HOST_FILES } from '../server/gravity-orchard-delivery.mjs';
-import { DOSSIER_ASSET_FILES, DOSSIER_BROWSER_FILES, DOSSIER_HOST_FILES } from '../server/bethlehem-delivery.mjs';
 import { PARTY_BROWSER_FILES, PARTY_HOST_FILES } from '../server/party-delivery.mjs';
 
 export const BROWSER_FILES = Object.freeze([
   ...GRAVITY_BROWSER_FILES,
-  ...DOSSIER_BROWSER_FILES,
   ...PARTY_BROWSER_FILES,
   { url: '/app.js', source: 'ui/app.js' },
   { url: '/shelf.mjs', source: 'ui/shelf.mjs' },
@@ -44,7 +42,6 @@ export const BROWSER_FILES = Object.freeze([
 
 export const SERVER_FILES = Object.freeze([
   ...GRAVITY_HOST_FILES,
-  ...DOSSIER_HOST_FILES,
   ...PARTY_HOST_FILES,
   'server/lan.mjs',
   'server/rooms.mjs',
@@ -58,7 +55,6 @@ export const SERVER_FILES = Object.freeze([
 
 export const ASSET_FILES = Object.freeze([
   ...GRAVITY_ASSET_FILES,
-  ...DOSSIER_ASSET_FILES,
   'public/assets/sofa-room.png',
   'public/assets/odd-laws-cover.webp',
   'public/assets/characters.png',

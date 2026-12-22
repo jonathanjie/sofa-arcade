@@ -87,10 +87,8 @@ test('the TV plays Wall of Paddles with sixteen and two seats and a waiting phon
   for (const [look, name] of names.entries()) {
     const phone = await page({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, name);
     await phone.goto(fixture.origin + (look === 0 ? url : '/?party=join'));
-    if (look === 1) {
-      await phone.getByLabel('Room code').fill(code);
-      await phone.getByRole('button', { name: 'Find party' }).tap();
-    }
+    // The second phone finds the only open party without its code.
+    if (look === 1) await phone.waitForURL(`**/?party=join&code=${code}`);
     await phone.getByLabel('Your name').fill(name);
     await phone.getByRole('radio').nth(look).check();
     await phone.getByRole('button', { name: 'Ready', exact: true }).tap();

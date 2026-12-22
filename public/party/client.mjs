@@ -38,6 +38,39 @@ export function partySession(role, code, value) {
   return null;
 }
 
+const LAST_KEY = 'sofa-party:last:';
+const IN_USE_MS = 5000;
+
+/** The last party this browser was in. It outlives the tab, so a closed page or app can go back. */
+export function lastParty(role, value) {
+  try {
+    if (value === null) localStorage.removeItem(LAST_KEY + role);
+    else if (value !== undefined) localStorage.setItem(LAST_KEY + role, JSON.stringify(value));
+    else {
+      const last = JSON.parse(localStorage.getItem(LAST_KEY + role));
+      return cleanCode(last?.code ?? '') && typeof last.token === 'string' ? last : null;
+    }
+  } catch { /* Rooms still work if the browser disables storage. */ }
+  return null;
+}
+
+/** True while another tab of this browser holds the seat. */
+export const inUse = last => Date.now() - (last.at ?? 0) < IN_USE_MS;
+
+/** Mark the seat as taken by this tab until the page goes away. */
+export function keepParty(role, credential) {
+  const { code, token, playerId, name } = credential;
+  const mark = at => lastParty(role, { code, token, playerId, name, at });
+  mark(Date.now());
+  const timer = setInterval(() => mark(Date.now()), 2000);
+  return {
+    leave() { clearInterval(timer); if (lastParty(role)?.token === token) mark(0); },
+    forget() { clearInterval(timer); if (lastParty(role)?.token === token) lastParty(role, null); },
+  };
+}
+
+export const openParties = async () => (await partyRequest('')).rooms;
+
 export function createPartyClockSync(send, now = () => performance.now()) {
   let timer;
   let pending;

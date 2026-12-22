@@ -1,6 +1,6 @@
 # Party arcade implementation contract v0.1
 
-Party play runs on the portable LAN host and the Mac host. The TV hosts a room for 2–16 phone controllers. The hosted collection lists party games as **Local host only**. A party room uses a separate in-memory authority. Stopping the host ends its parties. The two-seat API and SQLite store have their own lifetime and credentials.
+Party play runs on the portable LAN host and the Mac host. The TV hosts a room for 2–16 phone controllers. The hosted collection lists party games as **Local host only**. A party room uses a separate in-memory authority, saved to the host's database every two seconds and when the host stops. A restarted host reopens rooms saved in the last 12 hours. The two-seat API and SQLite store have their own lifetime and credentials.
 
 ## Join and round flow
 
@@ -19,13 +19,14 @@ Tap Race starts each runner at zero. Each accepted tap moves the mouse one step.
 | GET | `/?party=join&code=ABCDEF` | Phone entry. Omit `code` to type one. This is the QR URL. |
 | GET | `/?party=host&game=tap-race` | Start the TV flow. The client replaces this URL with `/?party=host&code=ABCDEF` after create. |
 | POST | `/api/party/rooms` | Create a room. Body `{"gameId":"tap-race","requestId":"<random-retry-key>"}`. |
+| GET | `/api/party/rooms` | List open rooms for phones on this network. Reply `{"rooms":[{"code":"ABCDEF","gameId":"tap-race","tv":true,"players":2}]}`. `tv` is true while the TV is connected. |
 | GET | `/api/party/rooms/ABCDEF` | Look up one room. Reply `{"code":"ABCDEF","gameId":"tap-race","occupiedLooks":[0,4]}`. |
 | POST | `/api/party/rooms/ABCDEF/join` | Create a seat. Body `{"name":"Pip","look":1,"requestId":"<random-retry-key>"}`. |
 | GET upgrade | `/api/realtime/party` | Authenticated WebSocket on the same HTTP or HTTPS host. No query or subprotocol. |
 
-Create and join return HTTP 201 with `{"code":"ABCDEF","token":"<opaque-token>"}`. Join includes `"playerId":"p1"`. The browser keeps these credentials in the private tab session. Put no credential or retry key in URLs, QR codes, logs, error messages, or game state. The first socket message carries the bearer. Reconnect sends that message with the same bearer. A room code alone grants only the public lookup.
+Create and join return HTTP 201 with `{"code":"ABCDEF","token":"<opaque-token>"}`. Join includes `"playerId":"p1"`. The browser keeps these credentials in the private tab session, and the latest one for each role in local storage so a closed page can return. Put no credential or retry key in URLs, QR codes, logs, error messages, or game state. The first socket message carries the bearer. Reconnect sends that message with the same bearer. A room code alone grants only the public lookup.
 
-Use 32–64 base64url characters for each random request key. The client generates 24 random bytes. Reuse the same key and normalized body if a response is lost. Identical requests return the same credential while the room or seat exists. A changed body returns `retry_mismatch`. Kicked or expired joins return `seat_lost` for the original key. The server retains hashed credentials and retry identifiers in memory. Names are normalized to NFC, stripped of Unicode control and format characters and line/paragraph separators, trimmed, and limited to 12 Unicode code points. Looks are exclusive integers 0–15.
+Use 32–64 base64url characters for each random request key. The client generates 24 random bytes. Reuse the same key and normalized body if a response is lost. Identical requests return the same credential while the room or seat exists. A changed body returns `retry_mismatch`. Kicked or expired joins return `seat_lost` for the original key. The server retains hashed credentials and retry identifiers in memory and in saved rooms. Names are normalized to NFC, stripped of Unicode control and format characters and line/paragraph separators, trimmed, and limited to 12 Unicode code points. Looks are exclusive integers 0–15.
 
 POST requests use the host's existing LAN policy. Send exactly one same-origin `Origin` and one `Content-Type: application/json` header. The scheme, host, and port must match the listener's configured authority. WebSocket upgrades require that same exact Origin. Forwarding headers grant no authority. HTTP errors use `{"code":"look_taken","error":"That look is taken. Choose another."}` or the shared LAN error shape. Party routes reject queries.
 
@@ -68,7 +69,7 @@ Close code 4403 means the credential or seat is gone. Close code 4409 means a ne
 
 | Limit | Value and reason |
 | --- | --- |
-| Seats and storage | 16 seats per room, 8 party rooms per process. Idle rooms with no connections are reclaimed after 30 minutes. 256 seat assignments per room bound revoked retry records. |
+| Seats and storage | 16 seats per room, 8 party rooms per process. Rooms with no connections are reclaimed after 12 hours, or sooner when a new room needs the space. 256 seat assignments per room bound revoked retry records. |
 | Create attempts | Uses the LAN six-per-peer limit per 60-second window, with its own budget and up to 1,024 tracked peers. Loopback is exempt. |
 | Transport admission | Uses the existing HTTP cap of 64 sockets with 8 reserved for loopback. The HTTPS listener has a 64-socket cap. A second shared admission gate allows 40 party upgrades across HTTP and HTTPS, with 4 reserved for loopback. It covers 17 active connections, 17 replacements, and 6 spare slots. There is one current connection per credential. |
 | HTTP writes | 1,024 bytes for create and join. No game inputs over HTTP. |
@@ -77,7 +78,7 @@ Close code 4403 means the credential or seat is gone. Close code 4409 means a ne
 | Clock replies | Each phone credential gets one clock reply per second with a burst of three. The host ignores invalid or excess probes. The reply uses the host's monotonic clock and the usual socket send limits. |
 | Presence | The host pings every 5 seconds and disconnects after 10 seconds without a pong. After disconnect or initial unclaimed join, reserve that seat for 30 seconds. Replaced or closing sockets get 150 ms for the close frame before termination. |
 | Send bounds | TV snapshots at up to 20 Hz. Phone snapshots at up to 5 Hz and 320 JSON bytes each. Close a sender with more than 16 KiB queued. The integration harness measures rolling 1-second phone traffic and asserts below 2,000 B/s during racing. |
-| Simulation | One fixed 50 ms tick. For scheduler gaps through 1 second, run at most 5 catch-up ticks and discard any extra whole ticks. The round still uses its wall-clock deadline. A gap above 1 second returns active rounds to the lobby with `host_stall`. Clear queued input on that boundary. |
+| Simulation | One fixed 50 ms tick. For scheduler gaps through 1 second, run at most 5 catch-up ticks and discard any extra whole ticks. The round still uses its wall-clock deadline. A gap above 1 second returns active rounds to the lobby with `host_stall`. Clear queued input on that boundary. A game with a `resumeVersion` keeps its round and shifts its clock instead. |
 
 Limits live in [LAN admission](../server/lan.mjs), [party room authority](../server/party/rooms.mjs), [protocol](../server/realtime/party/protocol.mjs) and [round timing](../server/realtime/party/round.mjs).
 
@@ -93,6 +94,8 @@ Register one object in [the server registry](../games/party/registry.mjs). Use a
 | `step(state, inputs, dt, context)` | Return next state. `inputs` contains ordered `{playerId,input,receivedMs}` records. `receivedMs` is the host’s time since the start of play when it accepted the input. `dt` is 50 ms. Optional `context.departures` lists permanent seat removals for this tick. `context.elapsedMs` is the host’s time since the start of play at this tick, rounded to the 50 ms grid. It can advance by more than one tick after a short stall. |
 | `projectForPhone(state, playerId)` | Return only that player's safe JSON state. Fit it inside the 320-byte packet limit, including the envelope and a maximum-length name. |
 | `projectForTv(state)` | Return the complete scene the TV may show. Exclude hidden information even if it would be convenient for rendering. |
+| `resumeVersion` | Optional integer for long games. The round pauses while the TV or every phone is away, and is saved so it carries on after a restart. State must survive `structuredClone` and hold no host-clock times. Raise the number when the state's shape changes. Views carry `paused: true` while waiting. |
+| `addPlayer(state, player)` | Optional. Return the state with a latecomer added, or null to refuse. Without it, latecomers wait for the next round. |
 | `isRoundOver(state)` | Return true when the game ends by its own rules. The platform can also end at the wall-clock deadline. |
 | `scores(state)` | Return `[{playerId,score}]` in best-first order. Use finite numeric scores. Equal scores share a place. |
 
@@ -138,7 +141,7 @@ The figure renderer and drawing helpers adapt [goofyfish](https://github.com/nil
 
 ### Optional game settings
 
-- A rules module may set `phoneSnapshotMs` and `phoneSnapshotBytes` to replace the shared phone snapshot rate and size. The Night Clerks uses 50 ms and 3,072 bytes because each phone has a camera that follows its player.
+- A rules module may set `phoneSnapshotMs` and `phoneSnapshotBytes` to replace the shared phone snapshot rate and size. The Bethlehem Dossier uses 50 ms and 3,072 bytes because each phone has a camera that follows its player.
 - A view may set `describeResult(playerId, view)` for a cooperative game. Results then show that line for each player instead of ranks and points.
 - A view may set `mountLobby(layer)` to stage its own TV lobby and results behind the shared controls. It returns `update({players, results, won})`, `setReducedMotion(value)` and `dispose()`. Each player has `{look, ready, node}`, where `node` is the name card to position.
 - A view may set `portrait(canvas, look, style)` to replace the arcade mouse on name cards, the look picker and the phone, and `stylesheet` to style those pages.
