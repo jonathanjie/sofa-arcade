@@ -16,7 +16,7 @@
     "predev": "npm run build:dossier && node scripts/prepare-game.mjs",
     "prebuild": "npm run build:dossier && node scripts/prepare-game.mjs",
     "test": "node scripts/run-unit-tests.mjs",
-    "test:browser": "node --test server/room-browser.test.mjs server/realtime/gravity-orchard/tests/fixture-browser.test.mjs tests/party/tap-race.browser.test.mjs tests/party/bethlehem-dossier.browser.test.mjs tests/party/party-return.browser.test.mjs",
+    "test:browser": "node --test server/room-browser.test.mjs server/realtime/gravity-orchard/tests/fixture-browser.test.mjs tests/party/tap-race.browser.test.mjs tests/party/bethlehem-dossier.browser.test.mjs tests/party/party-return.browser.test.mjs tests/party/phone-recovery.browser.test.mjs",
     "lan": "node scripts/lan-server.mjs",
     "package:lan": "node scripts/package-lan.mjs",
     "test:integration": "node tests/integration/run.mjs",

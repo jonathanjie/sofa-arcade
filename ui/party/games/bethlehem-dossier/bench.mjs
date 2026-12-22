@@ -657,7 +657,9 @@ export function openBench(body, { lost }) {
     let moving;
     try { moving = render(seconds); } catch (error) {
       console.error('A close-up could not be drawn.', error);
-      gear.lost?.();
+      const { lost: tell } = gear;
+      if (shared === gear) freeShared();
+      tell?.();
       return;
     }
     if (moving) frame = view.requestAnimationFrame(tick);

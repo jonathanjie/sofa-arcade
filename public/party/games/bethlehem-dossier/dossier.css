@@ -6,7 +6,7 @@
 .nc-tv, .nc-phone { --night: #0b1628; --cream: #f4e7ce; --gold: #f0b03c; --red: #b8282e; color: var(--cream); font-family: var(--nc-hand); font-weight: 500; }
 .party .nc-tv h2, .party .nc-tv h3, .party .nc-phone h2, .party .nc-phone h3 { font-family: var(--nc-hand); font-weight: 700; letter-spacing: 0; line-height: 1.12; margin: 0; }
 .nc-tv svg, .nc-phone svg { width: 1.25em; height: 1.25em; flex: none; display: block; }
-.nc-nopicture { display: none; position: absolute; inset: 0; place-content: center; margin: 0; padding: 0 22%; text-align: center; font: 400 22px/1.25 var(--nc-hand); color: #f4e7ce; animation: nc-nopicture 1.5s; }
+.nc-nopicture { display: none; position: absolute; inset: 0; place-content: center; margin: 0; padding: 0 172px; text-align: center; font: 400 20px/1.25 var(--nc-hand); color: #f4e7ce; animation: nc-nopicture 1.5s; }
 .nc-phone[data-flat][data-stage=play] > .nc-nopicture { display: grid; }
 @keyframes nc-nopicture { from, 95% { opacity: 0; } }
 .nc-tags { isolation: isolate; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -119,7 +119,7 @@
 .party .nc-wardrobe button canvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; pointer-events: none; }
 /* Without 3D to spare, a button says its name where its picture would be. */
 .party .nc-wardrobe button[data-named] canvas { display: none; }
-.party .nc-wardrobe button[data-named]::after { content: attr(aria-label); font-size: clamp(11px, 2.1vmin + 5px, 15px); line-height: 1; overflow-wrap: anywhere; }
+.party .nc-wardrobe button[data-named]::after { content: attr(aria-label); color: #26120a; text-shadow: none; font-size: clamp(11px, 2.1vmin + 5px, 15px); line-height: 1; overflow-wrap: anywhere; }
 .nc-tabs i { display: block; width: 30px; height: 30px; margin: auto; border-radius: 50%; box-shadow: inset 0 0 0 2px #0005; }
 .party .nc-wardrobe .nc-tabs button { height: 60px; padding: 4px; background: #a8946e; box-shadow: none; }
 .party .nc-wardrobe .nc-tabs button[aria-pressed=true] { background: #f4e7ce; outline: 3px solid #f0b03c; outline-offset: -1px; }

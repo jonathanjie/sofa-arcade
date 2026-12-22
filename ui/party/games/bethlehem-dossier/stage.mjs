@@ -325,7 +325,12 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       }
       zoomed += (zoom - zoomed) * (still ? 1 : smooth(5, seconds));
       frameCamera(centre, zoomed);
-      renderer.render(scene, camera);
+      try { renderer.render(scene, camera); } catch (error) {
+        // It may have stopped half way through the shadows, and would paint every later picture there too.
+        renderer.setRenderTarget(null);
+        renderer.resetState();
+        throw error;
+      }
     },
     /** Build the town and send it to the graphics card while something else covers the picture. */
     prepare() {

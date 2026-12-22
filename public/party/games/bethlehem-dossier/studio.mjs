@@ -44,7 +44,8 @@ export function takePicture(scene, camera, width, height, toneMapping = THREE.AC
   }
   renderer.toneMapping = toneMapping;
   renderer.setViewport(0, 0, width, height);
-  renderer.render(scene, camera);
+  // One that failed half way is not to be trusted with the next picture.
+  try { renderer.render(scene, camera); } catch (error) { close(); throw error; }
   if (renderer.getContext().isContextLost()) {
     close();
     throw new Error('The device took its 3D away.');
