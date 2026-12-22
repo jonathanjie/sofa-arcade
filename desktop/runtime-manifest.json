@@ -24,6 +24,7 @@
     {"path": "games/party/paper-skies/modes.mjs"},
     {"path": "games/party/paper-skies/rules.mjs"},
     {"path": "games/party/bethlehem-dossier/puzzles.mjs"},
+    {"path": "games/party/bethlehem-dossier/hints.mjs"},
     {"path": "games/party/bethlehem-dossier/core.mjs"},
     {"path": "games/party/bethlehem-dossier/part1.mjs"},
     {"path": "games/party/bethlehem-dossier/part2.mjs"},

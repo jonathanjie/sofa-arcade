@@ -5,9 +5,9 @@
 import { CAPTAIN_DOOR, PALACE, hidden, sameFloor } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { TOWN, mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { foundText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
-import { HINTS } from './puzzles.mjs';
+import { FULL_HINT, HINTS } from './hints.mjs';
 
-export const CAUGHT_COST_MS = 10_000;
+/** Being caught costs a clerk this long, and costs the group nothing else. */
 export const STUN_MS = 30_000;
 /** The last run of a part is as long as a full freeze, so nobody is held longer than this once it starts. */
 export const DASH_STUN_MS = 4_000;
@@ -20,8 +20,10 @@ export const CARD_MS = 10_000;
 export const JAM_MS = 30_000;
 /** A phone left alone this long is forgotten. In a seat it takes twice as long, because people there stop to think. */
 const FORGOTTEN_MS = 30_000;
-/** The first hint. The second comes after twice as long. */
-const HINT_MS = 60_000;
+/** When each hint is ready, for a goal without progress. The last one says plainly what to do. */
+export const HINT_AT = [60_000, 120_000, 240_000];
+/** The night grows harder until this much has been played, and then no harder. Nothing ever ends because of it. */
+export const LATE_MS = 40 * 60_000;
 const STICK_TIMEOUT_MS = 700;
 const PICKUP_RADIUS = 1.2;
 const CAPTAIN_SPEED = 3.1;
@@ -61,15 +63,14 @@ export function turnPage(state, page) {
   for (const player of state.players) player.walking = false;
 }
 
-/** The final dash of a part costs no time. */
-export function loseTime(state) {
-  if (state.openedMs === null) state.partLostMs += CAUGHT_COST_MS;
-}
+/** How late it is, from 0 to 1. The sky pales and the guards hurry with it, but it stays a night that any group can win. */
+export const lateness = ({ elapsedMs }) => Math.min(1, elapsedMs / LATE_MS);
+/** What guards wait for comes up to a quarter sooner. How long their boots are heard never changes. */
+export const sooner = (state, ms) => ms * (1 - 0.25 * lateness(state));
 
 /* Hints. Each open goal has its own timer, so one stubborn puzzle never spoils another. */
 
-/** A second try starts with the first hint showing. */
-const stuckFor = (state, goal) => state.stuckMs[goal] ?? (state.tries[state.part - 1] ? HINT_MS : 0);
+const stuckFor = (state, goal) => state.stuckMs[goal] ?? 0;
 export function progress(state, ...goals) {
   for (const goal of goals) state.stuckMs[goal] = 0;
 }
@@ -77,9 +78,21 @@ export function progress(state, ...goals) {
 export function runHints(state, goals, dt) {
   for (const [goal, busy] of Object.entries(goals)) state.stuckMs[goal] = stuckFor(state, goal) + (busy ? dt : dt / 2);
 }
-export function hintFor(state, goal, lines = HINTS[goal]) {
-  const level = Math.min(2, Math.floor(stuckFor(state, goal) / HINT_MS));
-  return lines && level ? lines[level - 1] : null;
+const hintLevel = (state, goal) => HINT_AT.filter(ms => stuckFor(state, goal) >= ms).length;
+/** What the "?" says to this clerk, or null while there is nothing to say. `words` is for a goal with other words in some places. */
+export function hintFor(state, player, [goal, words = goal]) {
+  const level = hintLevel(state, goal);
+  if (!level || !HINTS[words]) return null;
+  return level < HINT_AT.length ? HINTS[words][level - 1] : FULL_HINT[words](state, player);
+}
+/** Somebody opened the "?". The same hint on two phones, or read twice, counts once. */
+export function readHint(state, [goal]) {
+  const level = hintLevel(state, goal);
+  if (!level) return;
+  const id = `${goal}${level}`;
+  if (state.hinted.includes(id)) return;
+  state.hinted.push(id);
+  state.hints[state.part - 1]++;
 }
 
 /* Items and seats. */
@@ -215,7 +228,7 @@ export function follow(walker, speed, dt) {
   }
 }
 
-export const createCaptain = ms => ({ phase: 'away', ms, ...CAPTAIN_DOOR, dir: Math.PI / 2, route: [], visits: 0, costly: true });
+export const createCaptain = ms => ({ phase: 'away', ms, ...CAPTAIN_DOOR, dir: Math.PI / 2, route: [], visits: 0 });
 
 /** The captain is away, then his boots sound, then he walks `route` and leaves. Returns true as he goes. */
 export function walkCaptain(state, dt, { route, boots, rest }) {
@@ -225,7 +238,7 @@ export function walkCaptain(state, dt, { route, boots, rest }) {
     if (captain.ms > 0) return false;
     if (captain.phase === 'away') { Object.assign(captain, { phase: 'boots', ms: boots }); tell(state, 'boots', ''); return false; }
     Object.assign(captain, {
-      phase: 'walk', ms: 0, ...CAPTAIN_DOOR, dir: Math.PI / 2, visits: captain.visits + 1, costly: true, route: [...route, [CAPTAIN_DOOR.x, CAPTAIN_DOOR.z]],
+      phase: 'walk', ms: 0, ...CAPTAIN_DOOR, dir: Math.PI / 2, visits: captain.visits + 1, route: [...route, [CAPTAIN_DOOR.x, CAPTAIN_DOOR.z]],
     });
   }
   follow(captain, CAPTAIN_SPEED, dt);
@@ -257,7 +270,7 @@ export function freeze(state, player) {
   Object.assign(player, { seenMs: 0, stunMs: state.openedMs === null ? STUN_MS : DASH_STUN_MS, caught: player.caught + 1, walking: false });
 }
 
-/** Freeze anyone these guards have looked at for long enough. Returns the clerks just caught. The part decides what that costs. */
+/** Freeze anyone these guards have looked at for long enough. Returns the clerks just caught. */
 export function watch(state, dt, guards, eyes) {
   const map = mapOf(state.part);
   const caught = [];
@@ -272,12 +285,10 @@ export function watch(state, dt, guards, eyes) {
   return caught;
 }
 
-/** The captain freezes whoever he sees. One visit costs the group once, however many people he catches. */
+/** The captain freezes whoever he sees. */
 export function captainWatches(state, dt) {
   const { captain } = own(state);
   for (const player of watch(state, dt, captain.phase === 'walk' ? [captain] : [])) {
-    if (captain.costly) loseTime(state);
-    captain.costly = false;
     tell(state, 'caught', `The captain caught ${player.name}!`);
   }
 }

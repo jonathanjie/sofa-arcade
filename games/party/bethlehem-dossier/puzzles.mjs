@@ -133,31 +133,3 @@ export function createBox(random) {
 }
 /** 1 when the stones are too heavy, -1 when they are too light, 0 when the box opens. */
 export const boxTilt = ({ order, weight, put }) => Math.sign(put.reduce((sum, on, stone) => sum + on * 2 ** order.indexOf(stone), 0) - weight);
-
-/** One pair for each goal, shown only when a clerk opens the hint. The first nudges and the second tells. The window shares the star's timer. */
-export const HINTS = Object.freeze({
-  jobs: ['Three jobs, three reports.', 'Go to a gold ring on the floor and finish the job there. Carry each report to Herod’s press.'],
-  keys: ['Every puzzle in these two rooms hides an iron key.', 'Go to a gold ring on the floor and solve what stands there. Carry each key to Herod’s press.'],
-  star: ['Someone should be looking at the real sky.', 'Turn the ring until each beast stands over the same landmark as in the window. Then both press the seal together.'],
-  window: ['Someone is waiting at the star dial for what you can see.', 'Tell the dial which beast stands over which landmark. Then both press the seal together.'],
-  starAlone: ['Look out of the window first. Your phone remembers the sky.', 'Turn the ring until the beast stands over the same landmark as in the window, then hold the seal.'],
-  soldiers: ['Who passes the gate? Who passes the road?', 'Look out through the barred arches downstairs. Set each rod to how many of that soldier go by.'],
-  tribute: ['Eight of these weigh the same.', 'Weigh three bags against three. The heavy bag is on the side that drops. If they balance, it is in the rest.'],
-  pull: ['The page is ready. The press won’t move by itself.', 'Half of you must pull the press together, and never more than four.'],
-  scroll: ['The sealed letters know which scroll.', 'Find three sealed letters, warm each at the lamp, and take the one scroll that fits them all.'],
-  mosaic: ['The floor hates a bare tile.', 'Join each pair of pegs and cover every tile. Some threads must go the long way round.'],
-  well: ['The hook is blind. Someone at the rim is not.', 'One person looks down the well and calls the way. The others turn the cranks. Three bumps and the hook slips.'],
-  wellAlone: ['The hook is blind. Your phone remembers what you saw.', 'Look down the well, then go and turn a crank while your phone still shows the way. Three bumps and the hook slips.'],
-  mould: ['Not every piece came from this pot.', 'Tap a piece to turn it. Smooth edges go outside and every seam must match. Two are left over.'],
-  rings: ['Watch what the chain drags with it.', 'Start with the first ring and work along. The first word is HEROD.'],
-  latch: ['The press gave up more than a message.', 'It printed a key. Carry it to the small door between the lamp and the great door.'],
-  study: ['Only the TV shows when he stirs.', 'Someone watches the TV and calls out. Everyone in the study stands still until he sleeps again.'],
-  great: ['A great key is no use until it is in the great door.', 'Carry every great key to the great door and fit it.'],
-  stones: ['The stones are not equal. A light upstairs knows their order.', 'Warm the box at the hall lamp to see the signs from lightest to heaviest. Try the heaviest stone first, and take back any that is too much.'],
-  find: ['His order names a street and a sign. That still leaves three houses.', 'Two shepherds each know one more thing about the house. Bring them their lost lambs, then match every clue to what you see on the TV.'],
-  lambs: ['Full stride scares a lamb.', 'Carry each lamb to a shepherd. Push the stick only half way and it stays quiet.'],
-  knock: ['The hills are talking.', 'Climb a ladder and find the fire with the same sign as the door. Copy its long and short flashes.'],
-  lead: ['They won’t cross torchlight. You needn’t put out every torch.', 'Two torches on one road are enough. Stand at a torch to put it out, then walk ahead with the lantern.'],
-  bell: ['Each patrol answers to its own number.', 'Look at Herod’s order. Ring once for each soldier, and that patrol comes to the bell.'],
-  heave: ['The drum keeps time for the rope.', 'At least half of you must take the rope. Pull together every time the drum beats.'],
-});

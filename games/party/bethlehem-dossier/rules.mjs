@@ -8,7 +8,7 @@ import { mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { ENDING, PRINT_AT, STORY } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import {
-  CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, forgotten, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, standUp, stationOf, tell, turnPage,
+  CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, forgotten, hintFor, kindOf, lateness, letGo, near, press, prompt, pushing, readHint, round2, runHints, standUp, stationOf, tell, turnPage,
 } from './core.mjs';
 import * as part1 from './part1.mjs';
 import * as part2 from './part2.mjs';
@@ -20,8 +20,6 @@ const PARTS = [null, part1, part2, part3];
 /** The night runs from one of these to the other. */
 export const FIRST_PART = 1;
 export const LAST_PART = 3;
-/** Minutes for three or more clerks, then for one or two. */
-const PART_MINUTES = [null, [10, 12], [17, 20], [12, 14]];
 /** Everyone gets a moment to look round. The town is more dangerous. */
 const SAFE_MS = [null, FREE_MS, FREE_MS, 20_000];
 /** The part's title stays up this long over live play. */
@@ -50,7 +48,7 @@ function randomFrom(seed) {
   };
 }
 
-/** Everything about a clerk that a new part, or another try, clears. */
+/** Everything about a clerk that a new part clears. */
 const fresh = () => ({
   walking: false, stick: { x: 0, y: 0 }, stickAt: 0, release: false, item: null, at: null, side: 0,
   seenMs: 0, stunMs: 0, freeMs: FREE_MS, out: false, holding: false, sketch: null, ring: null, lookedAt: 0, loudMs: 0,
@@ -63,8 +61,9 @@ function createRound(players, seed) {
     stage: 'intro', card: 0, cardMs: CARD_MS, page: null, pages: [], turn: 0,
     // The kinds of thing someone has picked up, and whether a shepherd has told the clerks what the angel said.
     shown: [], heard: false,
-    // elapsedMs counts all play. The part's own clock stops for the final dash.
-    part: FIRST_PART, size: players.length, elapsedMs: 0, partElapsedMs: 0, partLostMs: 0, openedMs: null, tries: [0, 0, 0],
+    // Only play is counted: no comic, no press at work, no burning order, no pause. `partMs` and `hints` have one entry for each part.
+    // Nothing ends when they grow. They are kept for the last screen, and for comparing nights later.
+    part: FIRST_PART, size: players.length, elapsedMs: 0, partMs: [0, 0, 0], hints: [0, 0, 0], hinted: [], openedMs: null,
     phase: null, players: players.map(player => newClerk(player)), floor: [], stuckMs: {}, news: { n: 0, kind: 'start', text: '' },
     seeds: [1, 2, 3].map(part => hashSeed(`${seed}:${part}`)), won: false, over: false, p1: null, p2: null, p3: null,
     // The clerks work out this case for Herod, see it printed as his order, and use it to reach the family first. `work` is who helped.
@@ -74,29 +73,18 @@ function createRound(players, seed) {
   return state;
 }
 
-/** Begin a part with a full clock. `kept` is what stays finished from the last try at it. */
-export function startPart(state, part, kept = null) {
+export function startPart(state, part) {
   const { spawn } = mapOf(part);
   // Clerks are already standing in the palace when they turn against Herod.
   const stay = state.part === 1 && part === 2;
-  const present = state.players.length;
   Object.assign(state, {
-    part, size: kept ? Math.min(state.size, present) : present, partElapsedMs: 0, partLostMs: 0, openedMs: null, stuckMs: {}, floor: [], p1: null, p2: null, p3: null,
+    part, size: state.players.length, openedMs: null, stuckMs: {}, hinted: [], floor: [], p1: null, p2: null, p3: null,
   });
   state.players.forEach((player, i) => Object.assign(player, {
     // A thumb still on the stick must lift before it walks again.
     ...fresh(), release: pushing(state, player), freeMs: SAFE_MS[part], inputAt: state.elapsedMs, ...(stay ? {} : spawn(i)),
   }));
-  PARTS[part].create(state, randomFrom(state.seeds[part - 1]), kept);
-}
-
-/** Dawn came too soon. Only this part starts again, and what was finished stays finished. */
-function tryAgain(state) {
-  const kept = PARTS[state.part].carryOver(state);
-  state.tries[state.part - 1]++;
-  tell(state, 'dawn', '');
-  turnPage(state, `again${state.part}`);
-  startPart(state, state.part, kept);
+  PARTS[part].create(state, randomFrom(state.seeds[part - 1]));
 }
 
 /** What follows the running part. The next part waits behind its story pages. */
@@ -155,9 +143,6 @@ function runBurn(state, inputs, dt) {
 const handsOn = ({ players }) => players.filter(({ holding }) => holding).length;
 const handsNeeded = ({ players }) => Math.ceil(players.length / 2);
 
-const partMs = ({ part, size }) => PART_MINUTES[part][Number(!isCrowd(size))] * 60_000;
-const timeLeft = state => Math.max(0, partMs(state) - state.partElapsedMs - state.partLostMs);
-
 /** Someone who scans the code during the night slips in where this part began. */
 function addPlayer(previous, player) {
   if (previous.over || previous.stage === 'end') return null;
@@ -178,7 +163,7 @@ function normalizeInput(input) {
     if (![x, y].every(axis => Number.isFinite(axis) && Math.abs(axis) <= 1)) return null;
     return { kind: 'move', x, y };
   }
-  if (['act', 'leave', 'weigh', 'read', 'pull', 'heave', 'stop', 'ring'].includes(input.kind) && hasOnly(input, 'kind')) return { kind: input.kind };
+  if (['act', 'leave', 'hint', 'weigh', 'read', 'pull', 'heave', 'stop', 'ring'].includes(input.kind) && hasOnly(input, 'kind')) return { kind: input.kind };
   if (input.kind === 'take' && hasOnly(input, 'kind', 'n') && isInt(input.n, 11)) return { kind: 'take', n: input.n };
   if (input.kind === 'put' && hasOnly(input, 'kind', 'n', 'pan') && isInt(input.n, part1.BAGS - 1) && isInt(input.pan, 2)) return { kind: 'put', n: input.n, pan: input.pan };
   if (input.kind === 'turn' && hasOnly(input, 'kind', 'n') && isInt(input.n, NOTCHES - 1)) return { kind: 'turn', n: input.n };
@@ -249,6 +234,7 @@ function takeInput(state, player, input, part) {
     if (pushing(state, player) && !player.release && SEATED.includes(stationOf(player.at)?.kind)) standUp(player);
   } else if (player.stunMs) return;
   else if (input.kind === 'act') press(state, player, part);
+  else if (input.kind === 'hint') readHint(state, part.goalOf(state, player));
   else if (input.kind === 'leave') standUp(player);
   else if (player.at) part.operate(state, player, input);
 }
@@ -293,7 +279,7 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
     return state;
   }
   state.elapsedMs += dt;
-  if (state.openedMs === null) state.partElapsedMs += dt;
+  state.partMs[state.part - 1] += dt;
   for (const { playerId, input } of inputs) {
     const player = state.players.find(({ id }) => id === playerId);
     if (player && !player.out) takeInput(state, player, input, part);
@@ -304,7 +290,6 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
   const done = part.step(state, dt);
   runHints(state, part.goals(state), dt);
   if (done) finishPart(state);
-  else if (state.openedMs === null && !timeLeft(state)) tryAgain(state);
   return state;
 }
 
@@ -328,19 +313,21 @@ const mineOf = ({ who, pulled }, id) => who.reduce((bits, names, n) => bits | na
 const ash = ({ ms, totalMs }) => round2(Math.min(1, Math.max(ms / BURN_HOLD_MS, totalMs / BURN_MS)));
 /** What both screens show whichever part is running. */
 const shared = state => ({
-  stage: state.stage, won: state.won, part: state.part, phase: state.phase, title: Number(state.partElapsedMs < TITLE_MS),
-  places: PARTS[state.part].places(state), ...(state.report ? { order: orderOf(state.report) } : {}), open: Number(state.openedMs !== null), left: Math.ceil(timeLeft(state) / 1000),
+  stage: state.stage, won: state.won, part: state.part, phase: state.phase, title: Number(state.partMs[state.part - 1] < TITLE_MS),
+  places: PARTS[state.part].places(state), ...(state.report ? { order: orderOf(state.report) } : {}), open: Number(state.openedMs !== null),
+  // Whole seconds of play so far, and how late the night looks.
+  time: Math.floor(state.elapsedMs / 1000), late: round2(lateness(state)),
 });
 
 export const bethlehemDossier = {
   id: 'bethlehem-dossier', minPlayers: 1, maxPlayers: 16,
-  // Each part has its own clock and can be tried again. This is only a backstop for a night left running.
+  // No clock ends the game. This only closes a night that somebody left running.
   durationMs: 3 * 3_600_000,
   // A camera that follows each clerk needs quicker and larger phone packets.
   phoneSnapshotMs: 50, phoneSnapshotBytes: 3_072,
   createRound, normalizeInput, normalizeHostInput, step, addPlayer,
   // A saved night carries on after a restart. Raise this whenever the shape of the state changes.
-  resumeVersion: 3,
+  resumeVersion: 4,
   isStyle: value => typeof value === 'string' && STYLE.test(value),
   isRoundOver: state => state.over,
   scores: state => state.players.map(({ id }) => ({ playerId: id, score: Number(state.won) })),
@@ -350,7 +337,7 @@ export const bethlehemDossier = {
     const part = PARTS[state.part];
     const { act, ...view } = part.project(state, player);
     // One "?" serves both. A panel shows the hint for its puzzle, and a clerk on foot the hint for what they carry.
-    const text = hintFor(state, ...part.goalOf(state, player));
+    const text = hintFor(state, player, part.goalOf(state, player));
     const hint = text ? { hint: text } : {};
     const panel = act && !SEATED.includes(act.kind);
     const target = player.at || player.stunMs || player.out ? null : part.aim(state, player);
@@ -377,7 +364,7 @@ export const bethlehemDossier = {
       players: state.players.filter(({ out }) => !out).map(player => ({ ...publicPlayer(state, player), id: player.id, name: player.name })),
       items: publicItems(state.floor),
       escape: state.openedMs === null ? null : Math.max(0, Math.ceil((ESCAPE_MS - state.elapsedMs + state.openedMs) / 1000)),
-      night: partMs(state) / 1000, news: state.news,
+      times: state.partMs.map(ms => Math.floor(ms / 1000)), news: state.news,
       deeds: state.players.map(({ id, caught, clues, keys, lambs, torches, rings, led }) => ({ id, caught, clues, keys, lambs, torches, rings, led })),
     };
   },
