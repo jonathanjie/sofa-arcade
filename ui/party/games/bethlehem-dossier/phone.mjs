@@ -162,7 +162,7 @@ export function mountPhone(root, { input }) {
     }
     text(find('[data-left]'), state.open ? 'Run!' : clockText(state.left));
     text(find('[data-notes] b'), String(clues.filter(Boolean).length));
-    text(find('.nc-goal-line'), paused ? 'Waiting for the TV and the other clerks…' : you.stun ? 'Caught! Wait a moment…' : act?.kind === 'desk' ? 'Looking busy. Push the stick to get up.' : CARRYING[you.i] ?? PARTS[state.phase]);
+    text(find('.nc-goal-line'), paused ? 'Waiting for the TV and the other clerks…' : you.stun ? `Caught! Frozen for ${Math.ceil(you.stun / 1000)}…` : act?.kind === 'desk' ? 'Looking busy. Push the stick to get up.' : CARRYING[you.i] ?? PARTS[state.phase]);
     find('.nc-alarm').hidden = !boots || state.stage !== 'play';
     phone.style.setProperty('--seen', Math.min(1, you.seen));
     const kind = STATIONS.find(({ id }) => id === prompt?.id)?.kind ?? prompt?.id?.replace(/\d+$/, '') ?? 'put';

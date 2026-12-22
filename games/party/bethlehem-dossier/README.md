@@ -1,13 +1,13 @@
 # The Bethlehem Dossier
 
-A cooperative escape room for one TV and 1–16 phones. You are clerks in Herod’s palace, and you have read his secret order. Steal his keys and get out before dawn to warn the family. Allow 15–20 minutes.
+A cooperative escape room for one TV and 1–16 phones. You are clerks in Herod’s palace, and you have read his secret order. Steal his keys and get out before dawn to warn the family. Allow 20–30 minutes.
 
 ## Play
 
 Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code on each phone, choose a name, clothes, hair and colour, then tap **Ready**. Select **Start** on the TV. Hold the phones sideways.
 
 - Walk with the stick and press the round button to use whatever is nearby. Opening a puzzle shows it on your phone. The TV shows the whole palace.
-- When the captain’s boots sound, look busy at a desk. If he sees you anywhere else, you are caught and the group loses ten seconds.
+- When the captain’s boots sound, look busy at a desk. If he sees you anywhere else, you are caught: you freeze for 30 seconds and the group loses ten seconds. Herod does the same in his study.
 - Puzzles give a riddle instead of instructions. A **?** appears once a puzzle has been stuck for a minute, and offers a clearer hint after two.
 - Show each other your phones and shout across the room. Several puzzles split what one person sees from what another can touch.
 

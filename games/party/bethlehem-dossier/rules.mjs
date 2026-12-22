@@ -8,7 +8,7 @@ import {
   HINTS, NOTCHES, ROADS, STONES, boxTilt, createArchive, createBox, createMarch, createRings, createStar, printed, shuffle, skyOf, turnRing,
 } from './puzzles.mjs';
 
-export const NIGHT_MS = 15 * 60_000;
+export const NIGHT_MS = 25 * 60_000;
 export const CAUGHT_COST_MS = 10_000;
 const FIRST_VISIT_MS = 75_000;
 const BETWEEN_VISITS_MS = 65_000;
@@ -17,7 +17,9 @@ const CAPTAIN_SPEED = 3.1;
 const SIGHT = 6;
 const SIGHT_COS = Math.cos(50 * Math.PI / 180);
 const NOTICE_MS = 450;
-const STUN_MS = 4_000;
+export const STUN_MS = 30_000;
+/** The run for the door is as long as a full freeze, so nobody is held longer than this once it opens. */
+const RUN_STUN_MS = 4_000;
 const FREE_MS = 5_000;
 const ESCAPE_MS = 30_000;
 const STICK_TIMEOUT_MS = 700;
@@ -482,7 +484,7 @@ function watchHerod(state, dt) {
   for (const player of inside) {
     if (!player.walking) continue;
     letGo(state, player);
-    Object.assign(player, { x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1] + 0.6, stunMs: 2_000, walking: false, caught: player.caught + 1 });
+    Object.assign(player, { x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1] + 0.6, stunMs: STUN_MS, walking: false, caught: player.caught + 1 });
     if (herod.costly) state.lostMs += CAUGHT_COST_MS;
     herod.costly = false;
     tell(state, 'caught', `HEROD SAW ${player.name.toUpperCase()}!`);
@@ -508,6 +510,7 @@ function runHeave(state, dt) {
   if (heave.bar < BAR) return;
   Object.assign(state, { phase: 'run', openedMs: state.elapsedMs });
   closeStations(state);
+  for (const player of state.players) player.stunMs = Math.min(player.stunMs, RUN_STUN_MS);
   tell(state, 'open', 'The door is open. Everybody out!');
   if (state.captain.phase === 'away') Object.assign(state.captain, { phase: 'boots', ms: BOOTS_MS + 2000 });
 }
@@ -564,7 +567,7 @@ function watch(state, dt) {
     player.seenMs = seen ? player.seenMs + dt : Math.max(0, player.seenMs - dt);
     if (player.seenMs < NOTICE_MS) continue;
     letGo(state, player);
-    Object.assign(player, { at: null, holding: false, ring: null, seenMs: 0, stunMs: STUN_MS, caught: player.caught + 1, walking: false });
+    Object.assign(player, { at: null, holding: false, ring: null, seenMs: 0, stunMs: state.openedMs === null ? STUN_MS : RUN_STUN_MS, caught: player.caught + 1, walking: false });
     // One visit costs the group once, however many people he catches.
     if (state.openedMs === null && captain.costly) state.lostMs += CAUGHT_COST_MS;
     captain.costly = false;

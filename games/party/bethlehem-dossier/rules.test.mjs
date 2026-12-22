@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DOOR, SOLIDS, STATIONS, GREAT_KEYS, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, CLERK_RADIUS, deskSeat, DESKS, DESK_SEATS, heightAt, moveClerk } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
-import { BAR, CAUGHT_COST_MS, NIGHT_MS, bethlehemDossier as game } from './rules.mjs';
+import { BAR, CAUGHT_COST_MS, NIGHT_MS, STUN_MS, bethlehemDossier as game } from './rules.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
 const start = (count = 1, seed = 'test') => ({ ...game.createRound(roster(count), seed), stage: 'play' });
@@ -309,6 +309,26 @@ test('the captain catches clerks he sees unless they are at a desk', () => {
   assert.equal(next.players[0].item, null);
   assert.ok(next.floor.some(({ id }) => id === 'letter0'));
   assert.equal(next.lostMs, CAUGHT_COST_MS);
+
+  // Frozen for the full half minute, then free again.
+  next = calm(next);
+  const push = () => send(next, 'p1', { kind: 'move', x: 1, y: 0 });
+  const { x } = next.players[0];
+  next = idle(next, STUN_MS - 2_000);
+  next = push();
+  assert.equal(next.players[0].x, x);
+  next = idle(next, 2_000);
+  next = push();
+  assert.ok(next.players[0].x > x);
+});
+
+test('nobody stays frozen for the whole run to the door', () => {
+  let s = put(start(2), 6, 6.6);
+  Object.assign(s, { phase: 'run', openedMs: 0 });
+  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s = idle(s, 1_000);
+  assert.equal(s.players[0].caught, 1);
+  assert.ok(s.players[0].stunMs <= 4_000);
 });
 
 test('one clerk holds a station, three share a desk and the stick leaves it', () => {

@@ -74,8 +74,13 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
     await phones[1].mouse.up();
     await phones[1].waitForTimeout(250);
   }
-  await search.dispatchEvent('pointerdown');
-  await phones[1].getByRole('button', { name: 'Step away' }).waitFor();
+  // Software rendering can take many seconds to draw the first close-up, and can swallow a tap.
+  const away = phones[1].getByRole('button', { name: 'Step away' });
+  for (let taps = 0; taps < 3 && !await away.isVisible(); taps++) {
+    if (await search.isVisible()) await search.dispatchEvent('pointerdown', {}, { timeout: 2_000 }).catch(() => {});
+    await away.waitFor({ timeout: 15_000 }).catch(() => {});
+  }
+  await away.waitFor();
   await tv.locator('.nc-clerk i[data-badge="archive"]').waitFor();
   await phones[1].getByRole('button', { name: 'Step away' }).click();
   await tv.locator('.nc-clerk i[data-badge="archive"]').waitFor({ state: 'detached' });
