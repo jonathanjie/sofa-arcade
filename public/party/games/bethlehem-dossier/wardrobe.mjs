@@ -23,5 +23,7 @@ export function readStyle(look, style) {
   return Object.fromEntries(WARDROBE.map(({ id, options }, n) => [id, Math.min(Number(text[n]), options.length - 1)]));
 }
 export const writeStyle = choices => WARDROBE.map(({ id }) => choices[id]).join('');
+/** Beards are not offered to players, so nobody is left with one they cannot take off. */
+export const plainStyle = style => writeStyle({ ...readStyle(0, style), beard: 0 });
 /** Mix every choice, for the "Surprise me" button. */
-export const randomStyle = () => WARDROBE.map(({ options }) => Math.floor(Math.random() * options.length)).join('');
+export const randomStyle = () => plainStyle(WARDROBE.map(({ options }) => Math.floor(Math.random() * options.length)).join(''));

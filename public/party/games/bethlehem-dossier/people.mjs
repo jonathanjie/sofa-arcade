@@ -1105,6 +1105,34 @@ const JOBS = {
 };
 
 /** Everything moves inside `group`. The stage places and turns the group itself. `style` is what the player chose to wear. */
+/** One hairstyle, outfit or accessory by itself, with nobody in it, for the little pictures on the buttons. */
+export function sculptItem(part, look, style) {
+  const wardrobe = readStyle(look, style);
+  const s = sculpt(false);
+  const kind = choice(part, wardrobe[part]);
+  if (part === 'hair') {
+    const tone = blend(choice('hairColour', wardrobe.hairColour, 'swatches'), '#7a625c', 0.3);
+    s.use(STRANDS);
+    if (kind !== 'Shaved') HAIR[kind](s, tone, {});
+    else for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) place(s, 'pea', tone, mix(-1.4, 1.5, (i + (j % 2) / 2) / 6), mix(0.35, 0.95, j / 2), 0, 0.011);
+    return s.geometry();
+  }
+  const colours = { robe: shade(LOOKS[look].colour, 0.86), second: SECONDS[look], cream: '#eadcc0', seed: look };
+  const body = bodyOf(FIGURES[wardrobe.figure]);
+  s.use(CLOTH);
+  if (part !== 'clothes') {
+    if (part === 'head') WEAR[kind](s, colours, 'Short'); else EXTRAS[kind](s, body, colours);
+    return s.geometry();
+  }
+  const arms = CLOTHES[kind](s, body, colours);
+  // The sleeves without the hands, legs and sandals.
+  let hidden = false;
+  const cloth = { ...s, use(next) { hidden = next === SKIN || next === LEATHER; s.use(next); } };
+  for (const method of ['add', 'sheet', 'tube']) cloth[method] = (...details) => { if (!hidden) s[method](...details); };
+  limbs(cloth, { tone: '#000000', ...arms });
+  return s.geometry();
+}
+
 export function createClerk(look, { close = false, style } = {}) {
   const wardrobe = readStyle(look, style);
   const { height, stoop = 0 } = FIGURES[wardrobe.figure];

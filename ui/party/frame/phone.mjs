@@ -28,6 +28,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
         <label for="party-name">Your name</label>
         <input id="party-name" name="name" maxlength="24" autocomplete="nickname" required>
         <fieldset><legend>Pick your look</legend><div class="party-looks"></div></fieldset>
+        <div data-maker hidden></div>
         <button class="party-primary" type="submit">Ready</button>
         <button type="button" class="party-secondary" data-different>Change room code</button>
       </form>
@@ -48,6 +49,8 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
   let receipt;
   let busy = false;
   let watching;
+  let maker;
+  let style;
 
   const radios = LOOKS.map((look, index) => {
     const label = document.createElement('label');
@@ -72,10 +75,36 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     error.hidden = !message;
   }
 
+  function closeMaker() {
+    maker?.dispose();
+    maker = style = undefined;
+    find('[data-maker]').hidden = true;
+    find('fieldset').hidden = false;
+  }
+
+  /** Games with a wardrobe let players build one character here. The hidden radios still hold the colour. */
+  function openMaker(gameId) {
+    const mount = partyGameView(gameId)?.mountWardrobe;
+    const place = find('[data-maker]');
+    if (!mount) return false;
+    try {
+      maker = mount(place, {
+        self: { look: Math.max(0, radios.findIndex(radio => radio.checked)) },
+        dress: choice => { radios[choice.look].checked = true; style = choice.style; },
+        taken: async () => (await partyRequest('/' + code)).occupiedLooks,
+      });
+    } catch { return false; } // Without 3D, the plain looks still work.
+    place.hidden = false;
+    find('fieldset').hidden = true;
+    return true;
+  }
+
   /** A game can show its own characters instead of the arcade's badges. */
   function dressLooks(gameId) {
+    closeMaker();
     find('.party-phone').dataset.game = gameId;
     loadGameStyles(document, gameId);
+    if (openMaker(gameId)) return;
     const draw = partyGameView(gameId)?.portrait;
     // Portraits need 3D. A phone without it keeps the badges and can still join.
     if (!draw) return;
@@ -94,6 +123,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
       const next = radios.find(radio => !radio.disabled);
       if (next) next.checked = true;
     }
+    maker?.update({ look: radios.findIndex(radio => radio.checked) });
     const full = occupied.length >= LOOKS.length;
     joinButton.disabled = full;
     if (full) showError('This party is full.');
@@ -161,6 +191,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
   joinForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;
+    maker?.flush();
     const name = nameInput.value.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim();
     const selected = radios.find(radio => radio.checked && !radio.disabled);
     if (!name || [...name].length > 12 || !selected) {
@@ -174,7 +205,8 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     showError('');
     try {
       const credential = await partyRequest(`/${code}/join`, receipt);
-      const session = { ...credential, name, autoReady: true };
+      const session = { ...credential, name, style, autoReady: true };
+      closeMaker();
       partySession('player', code, session);
       onJoin(session);
     } catch (failure) {
@@ -191,6 +223,7 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
   });
   find('[data-different]').addEventListener('click', () => {
     if (busy) return;
+    closeMaker();
     receipt = null;
     code = null;
     history.replaceState({}, '', '/?party=join');
@@ -361,7 +394,8 @@ export function mountPartyPhone(root, { credential, actions }) {
       setText(find('[data-you]'), view.self.name);
       // Wear what this phone chose last time.
       if (!previous && !view.self.style) {
-        const style = partyGameView(view.gameId).rememberedStyle?.();
+        const { mountWardrobe, rememberedStyle } = partyGameView(view.gameId);
+        const style = mountWardrobe && (credential.style ?? rememberedStyle?.());
         if (style) dress({ look: view.self.look, style });
       }
       if (autoReady && view.self.ready) {

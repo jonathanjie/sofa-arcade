@@ -4,7 +4,7 @@
 .party .nc-i svg { display: block; overflow: visible; }
 .nc-stone, .nc-frame, .nc-scene, .nc-march, .nc-slit { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nc-frame, .nc-march, .nc-slit { pointer-events: none; }
-.party .nc-i .nc-riddle { margin: 0; font: 700 20px/1.2 var(--nc-carved, "NC Title"), Cinzel, serif; color: #d9b272; text-shadow: 0 -1.5px 0 #0a0605, 0 1px 0 #fff0c050, 0 0 9px #000; }
+.party .nc-i .nc-riddle { margin: 0; font: 500 21px/1.25 var(--nc-hand), Georgia, serif; color: #d9b272; text-shadow: 0 -1.5px 0 #0a0605, 0 1px 0 #fff0c050, 0 0 9px #000; }
 .nc-i :focus { outline: none; }
 .nc-i :focus-visible { outline: 3px solid #ffd77c; outline-offset: 2px; }
 

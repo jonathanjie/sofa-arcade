@@ -29,11 +29,16 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
     const phone = await page({ viewport: { width, height }, hasTouch: true, isMobile: true }, name);
     await phone.goto(`${fixture.origin}/?party=join&code=${code}`);
     await phone.getByLabel('Your name').fill(name);
-    await phone.locator('canvas.nc-portrait').first().waitFor();
+    // One clerk to build, piece by piece, rather than a row of people to choose from.
+    await phone.getByRole('button', { name: name === 'Jon' ? 'Bolt' : 'Heart', exact: true }).click();
+    await phone.getByRole('button', { name: 'Hair', exact: true }).click();
+    await phone.getByRole('button', { name: 'Braids', exact: true }).click();
+    assert.equal(await phone.getByText('Pick your look').isVisible(), false);
     await phone.getByRole('button', { name: 'Ready', exact: true }).click();
     phones.push(phone);
   }
   await tv.getByText('2 of 16 ready').waitFor();
+  assert.deepEqual(await phones[0].evaluate(() => localStorage.getItem('sofa-night-clerk')[2]), '4');
   await tv.getByRole('button', { name: 'Start', exact: true }).click();
 
   await tv.getByText('Herod has heard').waitFor();

@@ -2,7 +2,8 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { LOOKS } from '../../looks.mjs';
 import { createClerk } from './people.mjs';
-import { STYLE, WARDROBE, randomStyle, readStyle, writeStyle } from './wardrobe.mjs';
+import { drawItem } from './portraits.mjs';
+import { STYLE, WARDROBE, plainStyle, randomStyle, readStyle, writeStyle } from './wardrobe.mjs';
 
 const KEY = 'sofa-night-clerk';
 const SEND_MS = 250;
@@ -69,26 +70,52 @@ function createMirror(canvas) {
   };
 }
 
+/** Without `close`, the wardrobe sits inside the page, such as on the join form. */
 export function mountWardrobe(root, { self, dress, taken, close }) {
   const document = root.ownerDocument;
   const sheet = document.createElement('section');
-  sheet.className = 'nc-wardrobe';
-  sheet.setAttribute('aria-label', 'Change your character');
+  sheet.className = close ? 'nc-wardrobe' : 'nc-wardrobe nc-maker';
+  sheet.setAttribute('aria-label', close ? 'Change your character' : 'Make your clerk');
   sheet.innerHTML = `<canvas aria-label="Your clerk. Drag to turn them round."></canvas>
     <div class="nc-tabs" role="group" aria-label="What to change"></div><div class="nc-options"></div>
     <footer><button type="button" data-random>Surprise me</button><button type="button" data-done>Done</button></footer>`;
   root.append(sheet);
   const tabs = sheet.querySelector('.nc-tabs');
   const options = sheet.querySelector('.nc-options');
-  const mirror = createMirror(sheet.querySelector('canvas'));
+  let mirror;
+  try { mirror = createMirror(sheet.querySelector('canvas')); } catch (error) { sheet.remove(); throw error; }
   const colours = { id: 'look', name: 'Colour', options: LOOKS.map(({ name }) => name), swatches: LOOKS.map(({ colour }) => colour) };
   let look = self.look;
-  let style = writeStyle(readStyle(look, self.style));
+  let style = plainStyle(self.style ?? (close ? writeStyle(readStyle(look)) : rememberedStyle() ?? randomStyle()));
+  const part = id => WARDROBE.find(entry => entry.id === id);
+  // Hats and carried things share one tab. Each goes on with a tap and comes off with another.
+  const extras = { id: 'accessories', name: 'Accessories' };
+  const TABS = [colours, part('hair'), part('clothes'), extras];
   let tab = colours;
   let occupied = [];
   let timer;
   let sentAt = -Infinity;
   let waiting = false;
+
+  // Pictures are taken one per frame, so tapping stays quick. Whatever is on show goes before the row of tabs.
+  let shots = [];
+  let shooting;
+  const view = document.defaultView;
+  function shoot() {
+    const [canvas, part, wearing] = shots.shift();
+    if (canvas.isConnected) drawItem(canvas, part, look, wearing);
+    shooting = shots.length ? view.requestAnimationFrame(shoot) : null;
+  }
+  const tabButtons = TABS.map(entry => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', entry.name);
+    button.title = entry.name;
+    button.append(document.createElement(entry === colours ? 'i' : 'canvas'));
+    button.addEventListener('click', () => { tab = entry; paint(); });
+    return button;
+  });
+  tabs.append(...tabButtons);
 
   /** Quick taps are gathered, so the TV gets the latest outfit without a flood of messages. */
   function send() {
@@ -101,55 +128,76 @@ export function mountWardrobe(root, { self, dress, taken, close }) {
     }, Math.max(0, sentAt + SEND_MS - performance.now()));
     try { localStorage.setItem(KEY, style); } catch { /* It still works for tonight. */ }
   }
-  function paint() {
-    tabs.replaceChildren(...[colours, ...WARDROBE].map(part => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = part.name;
-      button.setAttribute('aria-pressed', String(part.id === tab.id));
-      button.addEventListener('click', () => { tab = part; paint(); });
-      return button;
-    }));
-    tabs.querySelector('[aria-pressed=true]').scrollIntoView({ inline: 'center', block: 'nearest' });
+  function choose(change) {
+    const at = [...options.children].indexOf(document.activeElement);
+    change();
+    mirror.wear(look, style);
+    send();
+    paint();
+    options.children[at]?.focus({ preventScroll: true });
+  }
+  function optionsFor(entry, removable = false) {
     const choices = readStyle(look, style);
-    options.toggleAttribute('data-swatches', Boolean(tab.swatches));
-    options.replaceChildren(...tab.options.map((name, n) => {
+    return entry.options.map((name, n) => {
       const button = document.createElement('button');
       button.type = 'button';
-      const chosen = tab === colours ? n === look : n === choices[tab.id];
+      const chosen = n === (entry === colours ? look : choices[entry.id]);
       button.setAttribute('aria-pressed', String(chosen));
-      if (tab.swatches) {
-        button.style.background = tab.swatches[n];
-        button.setAttribute('aria-label', name);
-        button.title = name;
-      } else button.textContent = name;
-      button.disabled = tab === colours && !chosen && occupied.includes(n);
-      button.addEventListener('click', () => {
-        if (tab === colours) look = n; else style = writeStyle({ ...choices, [tab.id]: n });
-        mirror.wear(look, style);
-        send();
-        paint();
-        options.children[n].focus({ preventScroll: true });
-      });
+      button.setAttribute('aria-label', name);
+      button.title = name;
+      if (entry.swatches) button.style.background = entry.swatches[n];
+      else if (n || !removable) {
+        const canvas = document.createElement('canvas');
+        button.append(canvas);
+        shots.push([canvas, entry.id, writeStyle({ ...choices, [entry.id]: n })]);
+      }
+      button.disabled = entry === colours && !chosen && occupied.includes(n);
+      button.addEventListener('click', () => choose(() => {
+        if (entry === colours) look = n; else style = writeStyle({ ...choices, [entry.id]: removable && chosen ? 0 : n });
+      }));
       return button;
-    }));
+    }).slice(removable ? 1 : 0);
+  }
+  function paint() {
+    shots = [];
+    options.toggleAttribute('data-swatches', tab === colours);
+    // Robe colours, then a row of skin tones.
+    options.toggleAttribute('data-many', tab === extras);
+    options.replaceChildren(...(tab === colours ? [...optionsFor(colours), ...optionsFor(part('skin'))]
+      : tab === extras ? [...optionsFor(part('head'), true), ...optionsFor(part('extra'), true)] : optionsFor(tab)));
+    const { head, extra } = readStyle(look, style);
+    TABS.forEach((entry, n) => {
+      const picture = tabButtons[n].firstChild;
+      tabButtons[n].setAttribute('aria-pressed', String(entry === tab));
+      if (entry === colours) picture.style.background = LOOKS[look].colour;
+      else if (entry !== extras) shots.push([picture, entry.id, style]);
+      else if (extra) shots.push([picture, 'extra', style]);
+      else shots.push([picture, 'head', head ? style : writeStyle({ ...readStyle(look, style), head: 2 })]);
+    });
+    shooting ??= view.requestAnimationFrame(shoot);
   }
   const refresh = () => taken().then(value => { occupied = value; paint(); }).catch(() => {});
   sheet.querySelector('[data-random]').addEventListener('click', () => { style = randomStyle(); mirror.wear(look, style); send(); paint(); });
-  sheet.querySelector('[data-done]').addEventListener('click', close);
+  if (close) sheet.querySelector('[data-done]').addEventListener('click', close);
+  else {
+    sheet.querySelector('[data-done]').remove();
+    send();
+  }
   mirror.wear(look, style);
   paint();
   void refresh();
   return {
     /** The host has the last word, such as when two people reach for one colour. */
     update(next) {
-      if (waiting || performance.now() - sentAt < 900 || next.look === look) return;
+      if ((close && (waiting || performance.now() - sentAt < 900)) || next.look === look) return;
       look = next.look;
       mirror.wear(look, style);
       void refresh();
     },
+    flush() { if (waiting) { clearTimeout(timer); waiting = false; dress({ look, style }); } },
     dispose() {
-      if (waiting) { clearTimeout(timer); dress({ look, style }); }
+      this.flush();
+      view.cancelAnimationFrame(shooting);
       mirror.dispose();
       sheet.remove();
     },
