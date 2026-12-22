@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { bethlehemDossier as game, finishPart, startPart } from '../../games/party/bethlehem-dossier/rules.mjs';
+import { stationOf } from '../../games/party/bethlehem-dossier/core.mjs';
 import { launchPartyHarness } from './harness.mjs';
 
-test('a TV and two phones start the night, walk sideways or upright, and open an activity', { timeout: 110_000 }, async t => {
+/** A host, a browser and the pages opened in it. Software rendering is slow, so the tests keep the TV small. */
+async function launch(t) {
   const fixture = await launchPartyHarness(t, { gameId: 'bethlehem-dossier', manual: false });
   const browser = await chromium.launch({
     executablePath: process.env.SOFA_CHROMIUM_EXECUTABLE, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -13,13 +16,17 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   const packets = [];
   async function page(options, name) {
     const tab = await (await browser.newContext(options)).newPage();
-    tab.setDefaultTimeout(12_000);
+    tab.setDefaultTimeout(20_000);
     tab.on('console', message => { if (message.type() === 'error') issues.push(`${name}: ${message.text()}`); });
     tab.on('pageerror', error => issues.push(`${name}: ${error.message}`));
     if (name !== 'TV') tab.on('websocket', socket => socket.on('framereceived', ({ payload }) => packets.push(payload.length)));
     return tab;
   }
-  // Software rendering is slow, so the test keeps the TV small.
+  return { fixture, page, issues, packets };
+}
+
+test('a TV and two phones start the night, walk sideways or upright, and open an activity', { timeout: 110_000 }, async t => {
+  const { fixture, page, issues, packets } = await launch(t);
   const tv = await page({ viewport: { width: 640, height: 360 } }, 'TV');
   await tv.goto(`${fixture.origin}/?party=host&game=bethlehem-dossier`);
   await tv.locator('.party-lobby-scene canvas').waitFor();
@@ -79,10 +86,84 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
     await away.waitFor({ timeout: 15_000 }).catch(() => {});
   }
   await away.waitFor();
-  await tv.locator('.nc-clerk i[data-badge="dial"]').waitFor();
+  // Nobody is at the window to tell her what the star does, so the TV shows a raised hand over the dial.
+  await tv.locator('.nc-clerk i[data-badge="help"]').waitFor();
   await phones[1].getByRole('button', { name: 'Step away' }).click();
-  await tv.locator('.nc-clerk i[data-badge="dial"]').waitFor({ state: 'detached' });
+  await tv.locator('.nc-clerk i[data-badge="help"]').waitFor({ state: 'detached' });
 
   assert.ok(Math.max(...packets) <= 3_072 + 200, `largest phone packet ${Math.max(...packets)}`);
+  assert.deepEqual(issues, []);
+});
+
+test('the press prints the order, nobody can stop it, and the clerks reach Bethlehem', { timeout: 110_000 }, async t => {
+  // The night is long, so the host skips to the moments that matter.
+  const { step } = game;
+  let state;
+  const changes = [];
+  game.step = (previous, ...rest) => {
+    state = structuredClone(previous);
+    for (const change of changes.splice(0)) change(state);
+    state = step(state, ...rest);
+    return state;
+  };
+  t.after(() => { game.step = step; });
+  const sit = (n, id) => changes.push(next => { const { x, z } = stationOf(id); Object.assign(next.players[n], { x, z, at: id, release: false }); });
+  const until = async (check, what) => {
+    for (const end = Date.now() + 30_000; !(state && check(state)); await new Promise(done => { setTimeout(done, 50); })) assert.ok(Date.now() < end, `waited too long for ${what}`);
+  };
+
+  const { fixture, page, issues } = await launch(t);
+  const tv = await page({ viewport: { width: 480, height: 270 } }, 'TV');
+  await tv.goto(`${fixture.origin}/?party=host&game=bethlehem-dossier`);
+  const code = await tv.locator('[data-party-code]').textContent();
+  const phone = await page({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true }, 'Lydia');
+  await phone.goto(`${fixture.origin}/?party=join&code=${code}`);
+  await phone.getByLabel('Your name').fill('Lydia');
+  await phone.getByRole('button', { name: 'Ready', exact: true }).click();
+  await tv.getByText('1 of 16 ready').waitFor();
+  await tv.getByRole('button', { name: 'Start', exact: true }).click();
+  const button = name => phone.getByRole('button', { name, exact: true });
+
+  // The report is finished, so all that is left of part one is the press.
+  await until(({ stage }) => stage === 'intro', 'the round');
+  changes.push(next => { Object.assign(next, { stage: 'play', phase: 'pull', floor: [] }); next.p1.reports = [2, 2, 2]; });
+  await tv.getByText('Everyone on the press!').waitFor();
+  changes.push(next => { next.work.star = [{ id: next.players[0].id, name: 'Lydia', look: next.players[0].look }]; finishPart(next); });
+  await tv.getByRole('img', { name: /The star stands over .* Read by Lydia.*Find him before dawn/ }).waitFor();
+  await phone.getByRole('img', { name: /^The star stands over/ }).waitFor();
+  assert.equal(await button('Step away').isVisible(), false);
+  await button('Stop the press').waitFor();
+  assert.equal(await button('Step away').isVisible(), false);
+  await button('Stop the press').tap();
+  await until(({ print }) => print?.taps > 0, 'the tap');
+  await phone.getByText('Too late.').waitFor();
+  await until(({ page: turned }) => turned === 'seal', 'the seal');
+  await tv.getByText('You told him where to look.').waitFor();
+
+  // Out of the palace. Both screens show the order again, and any phone turns the page.
+  changes.push(next => { Object.assign(next, { stage: 'play', page: null, pages: [], print: null }); startPart(next, 2); finishPart(next); });
+  await tv.getByText('Get to Bethlehem first.').waitFor();
+  await phone.getByText('You told him this.').waitFor();
+  await phone.waitForTimeout(1_000);
+  await button('Next page').click();
+  await tv.getByRole('heading', { name: 'Get the family out of Bethlehem' }).waitFor();
+  await tv.locator('.nc-street').first().waitFor();
+  assert.deepEqual(await tv.locator('.nc-street').allTextContents(), ['Palm Street', 'Well Street', 'Tower Street']);
+  await button('Order').click();
+  assert.match(await phone.locator('.nc-order-sheet').textContent(), /(Palm|Well|Tower) Street.*The sign of the (fish|jar|sun)/s);
+  await button('Close').click();
+
+  // Lydia rings a bell as the soldiers would.
+  sit(0, 'bell0');
+  const rope = await phone.getByRole('button', { name: 'Pull the rope to ring the bell' }).boundingBox();
+  await phone.waitForTimeout(500);
+  await phone.mouse.move(rope.x + rope.width / 2, rope.y + rope.height / 2);
+  await phone.mouse.down();
+  await phone.mouse.move(rope.x + rope.width / 2, rope.y + rope.height / 2 + 90, { steps: 4 });
+  await phone.mouse.up();
+  await until(({ players }) => players[0].rings === 1, 'the bell');
+  await tv.locator('.nc-clerk i[data-badge="bell"]').waitFor();
+  await button('Step away').click();
+  await until(({ players }) => players[0].at === null, 'her to step away');
   assert.deepEqual(issues, []);
 });
