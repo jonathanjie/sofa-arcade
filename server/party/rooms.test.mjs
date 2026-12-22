@@ -540,7 +540,7 @@ test('a saved night comes back after a restart and waits for its TV and phones',
   night.connect(jon);
   night.run(5_000);
   assert.equal(tv.view().paused, true, 'one phone is still missing');
-  assert.equal(tv.view().scene.left, scene.left);
+  assert.equal(tv.view().scene.time, scene.time);
   night.connect(lydia);
   night.run(100);
   assert.equal(tv.view().paused, undefined);
@@ -571,13 +571,14 @@ test('a long night stops while its TV or every phone is away', () => {
   night.start(tv);
   night.run(60_000);
   night.drop(jon);
-  const { left } = tv.view().scene;
+  const { time } = tv.view().scene;
+  assert.ok(time > 0);
   night.run(120_000);
   assert.equal(tv.view().paused, true);
-  assert.equal(tv.view().scene.left, left);
+  assert.equal(tv.view().scene.time, time);
   jon = night.connect(credential);
   night.run(2_000);
-  assert.ok(tv.view().scene.left < left);
+  assert.ok(tv.view().scene.time > time);
   night.drop(tv);
   night.run(120_000);
   assert.equal(jon.view().paused, true);
