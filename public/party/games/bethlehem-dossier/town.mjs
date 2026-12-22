@@ -8,7 +8,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { smooth } from './kit.mjs';
 import { INK, cards, courses, dice, drawing, flamePicture, markSheet, mason, mix, once, skin, step, stoneSkin, times } from './palace.mjs';
 import { T, amphora, basket, carver, jar, sack, wellHead, wornMaterial } from './furniture.mjs';
-import { createFamily, createFlock, createPatrol, createShepherd } from './people.mjs';
+import { createFamily, createFlock, createPatrol, createShape, createShepherd } from './people.mjs';
 import { VIEW } from './view.mjs';
 import { HOUSES, PALM, PLINTHS, TOWER, TOWN, WELL } from './town-map.mjs';
 
@@ -30,11 +30,33 @@ export const behindHouse = (x, z) => [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], 
   return enters > 0 && enters * VIEW[1] / VIEW[0] < (box === TOWER ? 3.1 : 1.5) && enters < min(x1 - x - dx, z1 - z - dz);
 }));
 
+const [SIGHT, SPREAD] = [5, 40 / 180 * PI];
+const EDGES = [0, 0, WIDE, DEEP];
+const cornersOf = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x0, z1], [x1, z1]];
+/** What a patrol sees from here, as [angle, distance] from left to right. Houses and the tower stop it, just as they do in the rules. */
+export function sightFrom(x, z, turn) {
+  const near = TOWN.blockers.filter(([x0, z0, x1, z1]) => hypot(max(x0 - x, 0, x - x1), max(z0 - z, 0, z - z1)) < SIGHT);
+  const angles = Array.from({ length: 17 }, (_, k) => SPREAD * (k / 8 - 1));
+  // Rays to either side of every corner keep the edges of the shadows still while he walks.
+  for (const [cx, cz] of [...near, EDGES].flatMap(cornersOf)) {
+    const off = Math.atan2(sin(Math.atan2(cx - x, cz - z) - turn), cos(Math.atan2(cx - x, cz - z) - turn));
+    if (abs(off) < SPREAD - 0.002 && hypot(cx - x, cz - z) < SIGHT) angles.push(off - 0.001, off + 0.001);
+  }
+  return angles.sort((a, b) => a - b).map(angle => {
+    const [dx, dz] = [sin(turn + angle), cos(turn + angle)];
+    const across = ([x0, z0, x1, z1]) => {
+      const [a, b, c, d] = [(x0 - x) / dx, (x1 - x) / dx, (z0 - z) / dz, (z1 - z) / dz];
+      return [max(min(a, b), min(c, d)), min(max(a, b), max(c, d))];
+    };
+    return [angle, near.reduce((far, box) => { const [enters, leaves] = across(box); return enters < leaves && leaves > 0 ? min(far, max(0, enters)) : far; }, min(SIGHT, across(EDGES)[1]))];
+  });
+}
+
 /** Each house is a tall room and a lower one: which side the low one is on (1 is right), its width and both heights. */
 const SHAPES = [[1, 1.15, 1.5, 1.12], [-1, 1.05, 1.56, 1.16], [1, 0, 1.5, 0], [1, 1.2, 1.46, 1.1], [1, 1.3, 1.52, 1.14], [-1, 1.1, 1.48, 1.08], [1, 1, 1.55, 1.16], [-1, 1.15, 1.5, 1.1],
   [1, 1.35, 1.5, 1.12], [-1, 1.3, 1.52, 1.1], [1, 0.95, 1.46, 1.08], [1, 1.2, 1.5, 1.14]];
-/** Where there is room beside each door for a yard, clear of hay, bells, torches and the well. */
-const YARD_X = [2.85, 8.75, 15.3, 20.8, 3.62, 8.85, 14.75, 21.15, 3.62, 11.8, 15.72, 20.8];
+/** Where there is room beside each door for a yard, clear of hay and bells. Nothing may stand between one and the camera. */
+export const YARD_SPOTS = [2.85, 8.75, 15.3, 20.8, 1.95, 8.85, 14.75, 21.15, 1.95, 11.8, 15.72, 20.8].map((x, i) => [x, HOUSES[i].box[3] + (i === 4 ? 0.2 : 0.03)]);
 const LEAVES = ['#3f6a78', '#6b4630', '#50694f', '#6d3a32'];
 
 /** Shepherd, fire and where delivered lambs stand, at each fold. */
@@ -42,8 +64,15 @@ const FOLDS = [
   { man: [0.62, 0.5, 0.75], fire: [1.5, 0.42], lambs: [[-0.35, 0.75, 1.2], [-0.95, 0.2, 0.5], [-0.3, -0.35, 2.2], [0.35, -0.6, 0.1]] },
   { man: [18.42, 11.66, 0.9], fire: [18.42, 12.5], lambs: [[18.95, 12.95, 2.4], [18.4, 13.15, 0.6], [19.5, 13.12, 3.6], [18.75, 13.6, 1.4]] },
 ];
-/** Flame, then the place its light hangs from, clear of the wall. */
-const TORCHES = PLINTHS.map(([x0, , x1, z1]) => { const [x, z] = [(x0 + x1) / 2, z1 - 0.27]; return { x, z, top: 0.86, light: [x + 0.3, 2.1, z + 0.55] }; });
+/**
+ * How high each flame stands, then the place its light hangs from, clear of the wall.
+ * Three torches are behind a house from here, so they stand on poles that lift them over its roof.
+ */
+const TORCHES = PLINTHS.map(([x0, , x1, z1]) => {
+  const [x, z] = [(x0 + x1) / 2, z1 - 0.27];
+  const pole = behindHouse(x, z) ? 1 : 0;
+  return { x, z, pole, top: 0.86 + pole, light: [x + 0.3, 2.1 + pole * 0.4, z + 0.55] };
+});
 const BELLS = [[14.6, 2.52, 2.2], [20.3, 8.12, 7.8]];
 
 /* ----------------------------------------------------------------- surfaces */
@@ -272,6 +301,7 @@ function house(crew, i) {
   const split = side > 0 ? x1 - low : x0 + low;
   const rooms = low ? [side > 0 ? [x0, split, tall] : [split, x1, tall], side > 0 ? [split, x1, short] : [x0, split, short]] : [[x0, x1, tall]];
   const front = (a, h, d) => [a, h, z1 + d];
+  const frontAt = [x0 + 0.62, x1 - 0.62].filter(a => abs(a - door) > 0.85);
   for (const [l, r, h] of rooms) {
     const right = (a, y, d) => [r + d, y, z1 - a];
     lime.within(front); wall(lime, i + l, tint, l, r, h - 0.05);
@@ -288,7 +318,11 @@ function house(crew, i) {
     rim(lime, pale, [r - a, z1 - b], [l + a, z1 - b], h, floor);
     // Beam ends, a footing of field stones, and the corner stones the limewash no longer covers.
     const beams = Math.round((r - l) / 0.5);
-    for (let k = 0; k < beams; k++) props.tube(k % 3 ? T.walnut : T.olive, 0.042, 0.046, 0.2, [l + (r - l) * (k + 0.5) / beams + roll(-0.05, 0.05), h - 0.27, z1 + 0.06], [PI / 2, 0, 0], 'wood');
+    for (let k = 0; k < beams; k++) {
+      const x = l + (r - l) * (k + 0.5) / beams + roll(-0.05, 0.05);
+      // A low room has its window where the beams would come through.
+      if (h > 1.3 || frontAt.every(a => abs(a - x) > 0.3)) props.tube(k % 3 ? T.walnut : T.olive, 0.042, 0.046, 0.2, [x, h - 0.27, z1 + 0.06], [PI / 2, 0, 0], 'wood');
+    }
     for (const [frame, from, to] of [[front, l, r], [right, 0, z1 - z0]]) {
       stone.within(frame);
       const count = Math.round((to - from) / 0.42);
@@ -323,7 +357,6 @@ function house(crew, i) {
   // Windows and what stands about. Every other house has one window dark.
   const right = (a, h, d) => [x1 + d, h, z1 - a];
   const rightTop = rooms.find(([, r]) => r === x1)[2];
-  const frontAt = [x0 + 0.62, x1 - 0.62].filter(a => abs(a - door) > 0.85);
   frontAt.forEach((a, n) => slit(crew, props, glow, front, a, 0.62, n || i % 3));
   slit(crew, props, glow, right, 0.62, rightTop > 1.3 ? 0.68 : 0.52, i % 2 === 0);
   if (rightTop > 1.3) slit(crew, props, glow, right, 1.52, 0.68, i % 4 !== 0);
@@ -383,14 +416,15 @@ const GREENS = ['#5f7f52', '#4c6c4c', '#74905a', '#566f45'];
 
 function palm(props) {
   const [x, z] = [(PALM[0] + PALM[2]) / 2, (PALM[1] + PALM[3]) / 2];
-  const trunk = t => [x - 0.62 * t * t, 2.75 * t, z - 0.5 * t * t];
+  // It leans along the street, so its crown hangs beside the house and hides neither the sign nor the roof.
+  const trunk = t => [x + 1.45 * t ** 1.6, 2.6 * t, z + 0.3 * t * t];
   props.limb('#6f5a47', [0, 0.3, 0.6, 1].map(trunk), t => 0.15 - t * 0.05 + (t < 0.08 ? 0.05 : 0), { rings: 26, band: 'wood' });
-  for (let k = 1; k < 15; k++) props.ring('#54422f', 0.148 - k / 15 * 0.045, 0.014, trunk(k / 15), [PI / 2 + 0.2 * k / 15, 0.2 * k / 15, 0]);
+  for (let k = 1; k < 15; k++) props.ring('#54422f', 0.148 - k / 15 * 0.045, 0.014, trunk(k / 15), [PI / 2, 0.55 * (k / 15) ** 0.6, 0]);
   const [cx, cy, cz] = trunk(1);
   const count = props.detail < 0.5 ? 11 : 15;
   for (let k = 0; k < count; k++) {
     const layer = k % 3;
-    props.add(frond(1.35 - layer * 0.14, [0.95, 0.55, 0.12][layer], props.detail < 0.5 ? 8 : 13), GREENS[k % 4], [cx, cy, cz], [[0.1, -0.25, -0.75][layer], k * 2.4, 0], 'plain', undefined, 0.72);
+    props.add(frond(1.15 - layer * 0.12, [0.95, 0.55, 0.12][layer], props.detail < 0.5 ? 8 : 13), GREENS[k % 4], [cx, cy, cz], [[0.1, -0.25, -0.75][layer], k * 2.4, 0], 'plain', undefined, 0.72);
   }
   for (let k = 0; k < 6; k++) props.ball('#8c4a22', 0.075, [cx + cos(k * 1.1) * 0.13, cy - 0.14 - (k % 2) * 0.07, cz + sin(k * 1.1) * 0.13]);
 }
@@ -451,7 +485,7 @@ function egyptArch({ stone, marks, props }) {
 function hay(props, { x, z }, n) {
   const roll = dice(90 + n);
   const rough = (a, y) => 1 + 0.07 * sin(a * 5 + n) + 0.06 * sin(a * 11 + y * 9);
-  const heap = new THREE.SphereGeometry(1, props.detail < 0.5 ? 16 : 26, props.detail < 0.5 ? 7 : 11, 0, TAU, 0, PI / 2);
+  const heap = new THREE.SphereGeometry(1, props.detail < 0.5 ? 20 : 26, props.detail < 0.5 ? 9 : 11, 0, TAU, 0, PI / 2);
   const { position } = heap.attributes;
   for (let i = 0; i < position.count; i++) {
     const [px, py, pz] = [position.getX(i), position.getY(i), position.getZ(i)];
@@ -459,21 +493,28 @@ function hay(props, { x, z }, n) {
     position.setXYZ(i, px * 0.88 * swell, py ** 0.8 * 0.66 * swell, pz * 0.47 * swell);
   }
   heap.computeVertexNormals();
-  props.add(heap, '#c39a48', [x, -0.01, z - 0.06], undefined, 'weave', undefined, 0.5);
-  const straws = [];
-  for (let k = 0; k < (props.detail < 0.5 ? 70 : 190); k++) {
-    const [a, up] = [roll(0, TAU), roll(0.02, 1) ** 1.3 * PI / 2];
-    const [px, py, pz] = [cos(a) * cos(up) * 0.86, sin(up) ** 0.8 * 0.66, sin(a) * cos(up) * 0.46];
-    const [lean, long] = [roll(-1, 1), roll(0.12, 0.3)];
-    const [dx, dy, dz] = [cos(a + lean) * long, roll(-0.6, 0.7) * long, sin(a + lean) * long];
-    straws.push(px - 0.012, py, pz + 0.012, px + 0.012, py + 0.01, pz - 0.012, px + dx, py + dy, pz + dz);
+  props.add(heap, '#94702f', [x, -0.01, z - 0.06], undefined, 'plain', undefined, 0.5);
+  // Most straws lie along the slope, some stick out, and more have slipped to the ground.
+  for (const [tint, count] of [['#efcf82', 200], ['#c99c45', 170], ['#a87c33', 90]]) {
+    const straws = [];
+    for (let k = 0; k < count; k++) {
+      const [a, low] = [roll(0, TAU), k % 4 === 0];
+      const up = low ? roll(0, 0.12) : roll(0.05, 1) ** 1.2 * PI / 2;
+      const [rx, ry, rz] = [cos(a) * cos(up), sin(up), sin(a) * cos(up)];
+      const out = rough(a, ry) * (low ? roll(0.98, 1.12) : 1.06);
+      const [px, py, pz] = [rx * 0.88 * out, max(0.02, ry ** 0.8 * 0.66 * out), rz * 0.47 * out];
+      const [lean, long, stray] = [roll(-1.5, 1.5), roll(0.18, 0.4), k % 8 === 0 ? 0.45 : 0.06];
+      const [dx, dy, dz] = [-sin(a) * sin(lean) * long + cos(a) * stray * long, (low ? 0.05 : -cos(up) * cos(lean) + stray) * long, cos(a) * sin(lean) * long + sin(a) * stray * long];
+      const wide = roll(0.012, 0.022);
+      const [from, side, tip] = [[px - wide, py, pz + wide], [px + wide, py + 0.015, pz - wide], [px + dx, max(0.012, py + dy), pz + dz]];
+      straws.push(...from, ...side, ...tip, ...from, ...tip, ...side);
+    }
+    const loose = new THREE.BufferGeometry();
+    loose.setAttribute('position', new THREE.Float32BufferAttribute(straws, 3));
+    loose.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(straws.length / 3 * 2), 2));
+    loose.computeVertexNormals();
+    props.add(loose, tint, [x, 0, z - 0.06], undefined, 'plain', undefined, 0.65);
   }
-  const loose = new THREE.BufferGeometry();
-  const both = straws.concat(...Array.from({ length: straws.length / 9 }, (_, k) => [...straws.slice(k * 9, k * 9 + 3), ...straws.slice(k * 9 + 6, k * 9 + 9), ...straws.slice(k * 9 + 3, k * 9 + 6)]));
-  loose.setAttribute('position', new THREE.Float32BufferAttribute(both, 3));
-  loose.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(both.length / 3 * 2), 2));
-  loose.computeVertexNormals();
-  props.add(loose, '#e6c270', [x, 0, z - 0.06], undefined, 'plain', undefined, 0.75);
 }
 
 function ladder(props, { x, z }) {
@@ -487,16 +528,20 @@ function ladder(props, { x, z }) {
 
 /** A lamp plinth and its iron basket. The flame is drawn apart, because it can be put out. */
 function plinth({ stone, props }, [x0, z0, x1, z1], n) {
-  const { x, z, top } = TORCHES[n];
+  const { x, z, pole, top } = TORCHES[n];
   const roll = dice(140 + n);
   stone.within((a, h, d) => [a, h, d]);
   stone.block('#6c758c', x0, 0, z0, x1, 0.16, z1, 0.03);
   if (z1 - z0 > 0.6) stone.block(times('#838ca2', roll(0.9, 1.05)), x0 + 0.04, 0.15, z0, x1 - 0.04, 0.5, z1 - 0.5, 0.04);
   for (let k = 0; k < 2; k++) stone.block(times('#9aa3b8', roll(0.85, 1.05)), x - 0.2, 0.16 + k * 0.25, z - 0.2, x + 0.2, 0.4 + k * 0.25, z + 0.2, 0.035);
   stone.block('#aab2c6', x - 0.25, 0.65, z - 0.25, x + 0.25, 0.74, z + 0.25, 0.03);
-  props.turned(T.iron, [[0.1, 0.74], [0.05, 0.79], [0.08, 0.83], [0.19, 0.9], [0.23, 1.02], [0.2, 1.02], [0.16, 0.93]], [x, 0, z], { crisp: true });
-  for (let k = 0; k < 7; k++) props.rod(T.iron, [x + cos(k * 0.9) * 0.2, 0.92, z + sin(k * 0.9) * 0.2], [x + cos(k * 0.9) * 0.25, 1.13, z + sin(k * 0.9) * 0.25], 0.013);
-  props.ring(T.iron, 0.24, 0.014, [x, 1.08, z], [PI / 2, 0, 0]);
+  if (pole) {
+    props.rod(T.walnut, [x, 0.7, z], [x, 0.78 + pole, z], 0.045);
+    for (const y of [0.86, 1.3, 1.7]) props.ring(T.iron, 0.05, 0.014, [x, y, z], [PI / 2, 0, 0]);
+  }
+  props.turned(T.iron, [[0.1, 0.74], [0.05, 0.79], [0.08, 0.83], [0.19, 0.9], [0.23, 1.02], [0.2, 1.02], [0.16, 0.93]], [x, pole, z], { crisp: true });
+  for (let k = 0; k < 7; k++) props.rod(T.iron, [x + cos(k * 0.9) * 0.2, pole + 0.92, z + sin(k * 0.9) * 0.2], [x + cos(k * 0.9) * 0.25, pole + 1.13, z + sin(k * 0.9) * 0.25], 0.013);
+  props.ring(T.iron, 0.24, 0.014, [x, pole + 1.08, z], [PI / 2, 0, 0]);
   for (let k = 0; k < 5; k++) props.tube(T.walnutDark, 0.03, 0.035, 0.28, [x + cos(k * 1.3) * 0.07, top + 0.12, z + sin(k * 1.3) * 0.07], [cos(k) * 0.5, 0, sin(k) * 0.5], 'wood');
 }
 
@@ -634,15 +679,16 @@ const FEATURES = {
     });
   },
   goat(p) {
-    p.nest([-0.02, 0, 0.27], [0, 0, 0], 1.12, () => {
-      const [coat, dark] = ['#e6dcca', '#4c3a30'];
+    // Dark, so that lambs are the only white animals in town.
+    p.nest([-0.02, 0, 0.3], [0, 0, 0], 1.38, () => {
+      const [coat, dark] = ['#5b3522', '#2a1b18'];
       p.limb(coat, [[-0.27, 0.36, 0], [-0.12, 0.39, 0], [0.08, 0.37, 0], [0.22, 0.4, 0]], t => 0.115 + 0.03 * sin(t * PI), { rings: 12, band: 'weave' });
       p.ball(dark, 0.125, [-0.2, 0.39, 0.01], [1.1, 0.95, 1], 'weave');
       p.limb(coat, [[0.2, 0.42, 0], [0.29, 0.54, 0.02], [0.33, 0.64, 0.05]], t => 0.085 - t * 0.025, { rings: 8, band: 'weave' });
       p.limb(coat, [[0.31, 0.69, 0.03], [0.37, 0.65, 0.1], [0.4, 0.59, 0.17]], t => 0.07 - t * 0.03, { rings: 8 });
       p.limb(dark, [[0.38, 0.57, 0.14], [0.385, 0.5, 0.14], [0.375, 0.43, 0.13]], t => 0.03 * (1 - t) + 0.005, { rings: 5 });
       for (const s of [-1, 1]) {
-        p.limb('#8a7a63', [[0.3 + s * 0.03, 0.73, 0.02 - s * 0.03], [0.25 + s * 0.06, 0.85, -0.02 - s * 0.05], [0.14 + s * 0.08, 0.9, -0.06 - s * 0.05], [0.06 + s * 0.09, 0.84, -0.07 - s * 0.05]], t => 0.027 * (1 - t) + 0.006, { rings: 9 });
+        p.limb('#f0e2c0', [[0.3 + s * 0.03, 0.72, 0.02 - s * 0.03], [0.25 + s * 0.08, 0.87, -0.02 - s * 0.07], [0.12 + s * 0.12, 0.94, -0.06 - s * 0.09], [0.01 + s * 0.14, 0.87, -0.07 - s * 0.09]], t => 0.036 * (1 - t) + 0.008, { rings: 9 });
         p.ball(dark, 0.05, [0.3 + s * 0.075, 0.67, 0.02 - s * 0.075], [1.3, 0.45, 0.6], undefined, [0, 0.8, s * 0.4]);
         p.ball(T.ink, 0.011, [0.385 + s * 0.032, 0.665, 0.105 - s * 0.03]);
         for (const x of [-0.24, 0.17]) { p.rod(x < 0 ? dark : coat, [x, 0.32, s * 0.065], [x + 0.01, 0.05, s * 0.07], 0.027); p.tube(T.ink, 0.026, 0.032, 0.05, [x + 0.01, 0.025, s * 0.07]); }
@@ -699,7 +745,7 @@ function dress(homes, kind, detail) {
     place(SIGNS[sign], [x, tall + 0.02, z1 + 0.16], 0.42);
     const [l, r] = low ? (side > 0 ? [x0, x1 - low] : [x0 + low, x1]) : [x0, x1 - 1.1];
     place(ROOFS[roof], [(l + r) / 2, tall - 0.15, (z0 + z1) / 2 - 0.05]);
-    place(YARDS[yard], [YARD_X[i], 0, z1 + 0.03]);
+    place(YARDS[yard], [YARD_SPOTS[i][0], 0, YARD_SPOTS[i][1]]);
   });
   return join(pieces);
 }
@@ -735,6 +781,65 @@ function build(close) {
   const props = crew.props.geometry(flames);
   const cut = Object.fromEntries(['lime', 'lane', 'stone', 'glow', 'marks'].map(name => [name, crew[name].geometry()]));
   return { ...cut, props, halos: crew.halos, lamps };
+}
+
+/**
+ * What the patrols can see, drawn flat on the ground: a deep red wash inside a pale line with a dark one round it, so it
+ * reads by torchlight and in the dark. Where a house hides that ground from the camera, only the line shows, and faintly.
+ */
+function createSight() {
+  const group = new THREE.Group();
+  const layer = (room, options) => {
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'color']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(room * 9), 3).setUsage(THREE.DynamicDrawUsage));
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false, ...options });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return mesh;
+  };
+  const wash = layer(400, { opacity: 0.5 });
+  const line = layer(2000, { opacity: 0.95 });
+  line.renderOrder = 1;
+  // Blended by hand, so it is drawn among the solid things: after the houses and before the people.
+  const through = new THREE.Mesh(line.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, opacity: 0.4, blending: THREE.CustomBlending, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false }));
+  through.frustumCulled = false;
+  through.renderOrder = 1;
+  group.add(through);
+  const [red, pale, dark] = ['#a80f2c', '#fff0ea', '#1c0006'].map(tint => new THREE.Color(tint).toArray());
+  const [EDGE, WIDTH] = [0.06, 0.12];
+  return {
+    group,
+    draw(patrols) {
+      let count = 0;
+      let mesh = wash;
+      const put = (tint, ...corners) => {
+        const { position, color } = mesh.geometry.attributes;
+        if (count + corners.length > position.count) return;
+        for (const [x, z] of corners) { position.setXYZ(count, x, 0.06, z); color.setXYZ(count++, ...tint); }
+      };
+      const done = () => { mesh.geometry.setDrawRange(0, count); for (const name of ['position', 'color']) mesh.geometry.attributes[name].needsUpdate = true; count = 0; };
+      const views = patrols.map(({ position: { x, z }, rotation: { y: turn } }) => ({ x, z, rays: sightFrom(x, z, turn).map(([angle, far]) => ({ far, dx: sin(turn + angle), dz: cos(turn + angle) })) }));
+      for (const { x, z, rays } of views) for (let n = 1; n < rays.length; n++) put(red, [x, z], ...[rays[n - 1], rays[n]].map(({ far, dx, dz }) => [x + dx * far, z + dz * far]));
+      done();
+      mesh = line;
+      for (const { x, z, rays } of views) {
+        // A spot `far` along a ray and `across` from it, towards the right-hand end of the fan.
+        const at = ({ dx, dz }, far, across = 0) => [x + dx * far + dz * across, z + dz * far - dx * across];
+        const quad = (tint, a, b, c, d) => put(tint, a, b, c, b, d, c);
+        const side = (ray, from, to, way) => { if (to > from) for (const [tint, p, q] of [[dark, 0, EDGE], [pale, EDGE, EDGE + WIDTH]]) quad(tint, at(ray, from, way * p), at(ray, to, way * p), at(ray, from, way * q), at(ray, to, way * q)); };
+        side(rays[0], 0.5, rays[0].far, 1);
+        side(rays.at(-1), 0.5, rays.at(-1).far, -1);
+        for (let n = 1; n < rays.length; n++) {
+          const [a, b] = [rays[n - 1], rays[n]];
+          // Where a corner cuts his view short, the line runs back along it.
+          if (abs(a.far - b.far) > 0.25 && a.dx * b.dx + a.dz * b.dz > 0.99999) side(a.far > b.far ? a : b, min(a.far, b.far), max(a.far, b.far), a.far > b.far ? -1 : 1);
+          else for (const [tint, p, q] of [[dark, 0, EDGE], [pale, EDGE, EDGE + WIDTH]]) quad(tint, at(a, max(0, a.far - p)), at(b, max(0, b.far - p)), at(a, max(0, a.far - q)), at(b, max(0, b.far - q)));
+        }
+      }
+      done();
+    },
+  };
 }
 
 /**
@@ -787,11 +892,11 @@ export function createTown({ close = false } = {}) {
   const rung = BELLS.map(() => ({ count: 0, swing: 0 }));
 
   // As many lights as the palace has, so crossing over never makes the graphics card rebuild its materials.
-  const torches = TORCHES.map(({ x, z, light: hang }) => {
+  const torches = TORCHES.map(({ x, z, top, light: hang }) => {
     const light = new THREE.PointLight('#ff9438', 0, 6.5, 1.35);
     light.position.set(...hang);
     group.add(light);
-    return { at: [x, 1.0, z], light, lit: 1 };
+    return { at: [x, top + 0.14, z], light, lit: 1 };
   });
   const FIRES = [...torches.map(({ at }) => ({ at, size: 1.05 })), ...made.lamps.map(at => ({ at, size: 0.3 })), ...FOLDS.map(({ fire: [x, z] }) => ({ at: [x, 0.12, z], size: 0.72 }))];
   const instanced = (geometry, count, order) => {
@@ -804,7 +909,9 @@ export function createTown({ close = false } = {}) {
   };
   const flames = instanced(cards([[-1.1, -0.9, 1.1, 1.4, 0, 0, 0, 0.5, 1], [-0.34, -0.09, 0.34, 0.62, 0.3, 0.5, 0, 1, 1]]), FIRES.length, 2);
   // Pools of firelight on the ground: the torches', which the family won't cross, the patrols', the shepherds' and the lantern's.
-  const POOLS = torches.length + FOLDS.length + 3 + 2;
+  // Smoke over a dead torch is the same soft card, stood up to face the camera.
+  const PUFFS = 4;
+  const POOLS = torches.length * (1 + PUFFS) + FOLDS.length + 3 + 2;
   const pools = instanced(cards([[-1, -1, 1, 1, 0, 0, 0, 0.5, 1, (a, h, d) => [a, d, -h]]]), POOLS, 1);
   const lamplight = new THREE.PointLight('#ffc074', 0, 7, 1.4);
   group.add(lamplight);
@@ -821,11 +928,18 @@ export function createTown({ close = false } = {}) {
   const family = createFamily({ close });
   family.group.visible = false;
   group.add(family.group);
+  const familyShape = createShape(family.group, '#ffd98a');
+  // Everybody is drawn after the houses, and after anything that shows through a house.
+  for (const { group: people } of shepherds) people.traverse(node => { node.renderOrder = 2; });
+  flock.mesh.renderOrder = 2;
   const patrols = new Map();
+  const sight = createSight();
+  group.add(sight.group);
 
   const pose = new THREE.Object3D();
   const tone = new THREE.Color();
   const facing = new THREE.Quaternion();
+  const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(PI / 2, 0, 0));
   flames.onBeforeRender = (renderer, stage, camera) => facing.copy(camera.quaternion);
   const turnTowards = (from, to, amount) => from + Math.atan2(sin(to - from), cos(to - from)) * amount;
   /** Ease something towards where the host says it is, or put it there if it is far off or was hidden. */
@@ -850,9 +964,10 @@ export function createTown({ close = false } = {}) {
       const beat = (n, slow = 1) => (still ? 0 : sin(clock * 11 * slow + n * 2.1) * 0.6 + sin(clock * 17.3 * slow + n) * 0.4);
 
       let pool = 0;
-      const lay = (x, z, wide, red, green, blue) => {
+      const lay = (x, z, wide, red, green, blue, y) => {
         pose.position.set(x, 0.025 + pool * 0.001, z);
         pose.quaternion.identity();
+        if (y) { pose.position.y = y; pose.quaternion.copy(facing).multiply(upright); }
         pose.scale.setScalar(max(0.001, wide));
         pose.updateMatrix();
         pools.setMatrixAt(pool, pose.matrix);
@@ -864,6 +979,11 @@ export function createTown({ close = false } = {}) {
         torch.light.intensity = torch.lit * 17 * (1 + beat(n) * 0.06);
         const strong = torch.lit * (0.42 + beat(n) * 0.03);
         lay(torch.at[0], torch.at[2], 3.4, strong, strong * 0.72, strong * 0.4);
+        for (let k = 0; k < PUFFS; k++) {
+          const age = ((still ? 0.4 : clock * 0.22 + n * 0.37) + k / PUFFS) % 1;
+          const thick = (1 - torch.lit) * sin(min(1, age * 3 + 0.25) * PI / 2) * (1 - age);
+          lay(torch.at[0] + sin(age * 5 + n) * 0.12 * age, torch.at[2], thick > 0.01 ? 0.3 + age * 0.55 : 0, thick * 0.2, thick * 1.1, thick * 7, torch.at[1] + 0.05 + age * 1.1);
+        }
       });
       FOLDS.forEach(({ fire: [x, z] }, n) => { const strong = 0.6 + beat(n + 7, 0.6) * 0.06; lay(x, z, 1.9, strong, strong * 0.7, strong * 0.4); });
       FIRES.forEach(({ at: [x, y, z], size }, n) => {
@@ -905,15 +1025,23 @@ export function createTown({ close = false } = {}) {
         const [name, x, z, turn] = patrol;
         seen.add(name);
         let shown = patrols.get(name);
-        if (!shown) { shown = createPatrol(name, { close }); shown.group.visible = false; patrols.set(name, shown); group.add(shown.group); }
+        if (!shown) {
+          shown = createPatrol(name, { close });
+          shown.shape = createShape(shown.group, '#ff7a66');
+          shown.group.visible = false;
+          patrols.set(name, shown);
+          group.add(shown.group);
+        }
         follow(shown.group, x, z, turn, ease);
         shown.update(seconds, clock, still);
+        shown.shape.show(behindHouse(shown.group.position.x, shown.group.position.z));
         const strong = !self || patrol === near ? 0.8 + beat(pool) * 0.05 : 0.3;
         lay(shown.group.position.x, shown.group.position.z, 2.5, strong, strong * 0.62, strong * 0.34);
       }
       for (const [name, shown] of patrols) if (!seen.has(name)) shown.group.visible = false;
+      sight.draw([...patrols.values()].map(({ group: patrol }) => patrol).filter(({ visible }) => visible));
 
-      if (view.family) { follow(family.group, view.family[0], view.family[1], view.family[2], ease); family.update({ walking: Boolean(view.family[3]) }, seconds, clock, still); } else family.group.visible = false;
+      if (view.family) { follow(family.group, view.family[0], view.family[1], view.family[2], ease); family.update({ walking: Boolean(view.family[3]) }, seconds, clock, still); familyShape.show(behindHouse(family.group.position.x, family.group.position.z)); } else family.group.visible = false;
 
       const carried = view.clerks?.find(({ i }) => i === 'lantern') ?? view.items?.find(({ id }) => id === 'lantern' || id === 'lantern0');
       lamplight.intensity = carried ? 12 * (1 + beat(1, 0.7) * 0.04) : 0;

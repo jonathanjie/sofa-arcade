@@ -1609,13 +1609,21 @@ const BLOOD = '#560b16';
 // The stage looks from equal parts x and z. This is how far along each the captain's light stands from him.
 const CAMERA_SIDE = 1.6;
 
-function buildCaptain(close) {
+/** What each soldier wears. Patrols are told apart by colour and by what they carry, and their banners match. */
+const UNIFORMS = {
+  captain: { cloak: BLOOD, tunic: '#5a0f18', crest: '#8f1522' },
+  spear: { cloak: '#8f1420', tunic: '#6d1019', crest: '#c22a30' },
+  torch: { cloak: '#1d1b26', tunic: '#2b2833', crest: '#d9742a' },
+  horse: { cloak: '#1f52a0', tunic: '#173a70', crest: '#dbe4f6' },
+};
+function buildSoldier(kind, close) {
+  const { cloak, tunic, crest } = UNIFORMS[kind];
   const s = sculpt(close);
   const leather = '#2a1712';
   const body = bodyOf({ girth: 0.98, shoulders: 1.32, waist: 0.92 });
 
   // Tunic, then two rows of leather strips tipped with metal.
-  drape(s, body, { folds: 9, rows: 5, top: 0.54, hem: 0.27, tint: '#5a0f18', bone: skirt, tatter: 0.05 });
+  drape(s, body, { folds: 9, rows: 5, top: 0.54, hem: 0.27, tint: tunic, bone: skirt, tatter: 0.05 });
   for (const [count, high, low, off, tint] of [[18, 0.56, 0.32, 0.04, leather], [18, 0.57, 0.43, 0.056, '#321a11']]) {
     for (let n = 0; n < count; n++) {
       const middle = (n + (low > 0.4 ? 0.5 : 0)) / count * TAU;
@@ -1624,7 +1632,7 @@ function buildCaptain(close) {
       s.sheet(2, 3, at, (i, j, vi, vj) => (j === 2 ? EDGE : shade(tint, 0.6 + 0.2 * vj)), skirt);
     }
   }
-  limbs(s, { tone: '#1d110d', sleeve: '#5a0f18', cuff: leather, short: true, thick: 1.25, shoe: leather });
+  limbs(s, { tone: '#1d110d', sleeve: tunic, cuff: leather, short: true, thick: 1.25, shoe: leather });
 
   // A muscled cuirass, dented and dull.
   s.use(METAL);
@@ -1638,7 +1646,7 @@ function buildCaptain(close) {
     return body(angle, y, 0.032 + muscle * front + (j === rows ? 0.02 : 0));
   }, (i, j) => (j < 1 || j > rows - 3 ? EDGE : BRONZE), torso);
   s.add('rod', EDGE, body(0, 0.86, 0.045), [0.052, 0.024, 0.052], B.chest, [PI / 2 - 0.12, 0, 0]);
-  sash(s, body, BLOOD, { y: 0.61, wide: 0.06, off: 0.06, ends: 0.26 });
+  sash(s, body, cloak, { y: 0.61, wide: 0.06, off: 0.06, ends: 0.26 });
 
   for (const [side, out] of [['L', 1], ['R', -1]]) {
     // Layered shoulder plates, bracers and greaves.
@@ -1670,13 +1678,13 @@ function buildCaptain(close) {
 
   // A heavy cloak, torn along the bottom.
   s.use(CLOTH);
-  drape(s, body, { from: 0.98, to: TAU - 0.98, folds: 11, rows: 16, top: 0.985, hem: 0.03, off: 0.085, flare: 0.17, depth: 0.05, tint: BLOOD, bone: trailing, seed: 2, tatter: 0.2, grime: 0.75 });
+  drape(s, body, { from: 0.98, to: TAU - 0.98, folds: 11, rows: 16, top: 0.985, hem: 0.03, off: 0.085, flare: 0.17, depth: 0.05, tint: cloak, bone: trailing, seed: 2, tatter: 0.2, grime: 0.75 });
   const round_ = close ? 20 : 28;
   s.sheet(round_, 5, (i, row) => {
     const j = row * 1.6;
     const angle = -PI + (i % round_) / round_ * TAU;
     return body(angle, 1.02 - j * 0.013 - 0.05 * max(0, cos(angle)) * j / 8, 0.035 + 0.045 * sin(j / 8 * PI * 0.85) + 0.008 * sin(j * 2.2 + angle * 2));
-  }, (i, j, vi, vj) => shade(BLOOD, 0.55 + 0.45 * abs(sin(vj * 1.76 + 0.4))), B.chest);
+  }, (i, j, vi, vj) => shade(cloak, 0.55 + 0.45 * abs(sin(vj * 1.76 + 0.4))), B.chest);
   s.use(METAL);
   s.add('rod', EDGE, body(-0.8, 0.93, 0.1), [0.044, 0.024, 0.044], B.chest, [PI / 2, -0.8, 0]);
 
@@ -1721,7 +1729,14 @@ function buildCaptain(close) {
     const long = (0.16 + 0.05 * sin(clamp((t - 0.66) / 2.94) * PI)) * (1 - 0.16 * abs(sin(i * 1.9)) * v - 0.12 * max(0, sin(i * 0.7)) * v);
     const [y, z] = arc(t, 0.25 + v * long);
     return [side * 0.036 * sin(PI * (0.25 + 0.75 * v)) * (1 + 0.25 * sin(i * 1.5)), y, z - 0.02 * v];
-  }, (i, j, vi, vj) => shade('#8f1522', (0.5 + 0.6 * abs(sin(vi * 0.75))) * (0.45 + 0.18 * vj)), B.head);
+  }, (i, j, vi, vj) => shade(crest, (0.5 + 0.6 * abs(sin(vi * 0.75))) * (0.45 + 0.18 * vj)), B.head);
+  if (kind === 'spear') {
+    // A spear half as tall again as he is. It stands on the ground, so it doesn't move with his hand.
+    s.use(LEATHER);
+    s.tube([[-0.42, 0, 0.24, 0.02], [-0.42, 1, 0.24, 0.022], [-0.42, 1.86, 0.24, 0.018]], '#b98a55', B.hips, { sides: 6, steps: 1 });
+    s.use(METAL);
+    s.tube([[-0.42, 1.84, 0.24, 0.026], [-0.42, 1.93, 0.24, 0.028], [-0.42, 1.98, 0.24, 0.062], [-0.42, 2.22, 0.24, 0.002]], '#cfd8ea', B.hips, { sides: 6, steps: 1, flat: 0.6 });
+  }
   return s.geometry();
 }
 
@@ -1752,28 +1767,30 @@ function buildFlame(close) {
 }
 
 const officers = new Map();
-/** Patrols are dressed and drilled like the captain, so everything he is made of is sculpted once. */
-function officer(close) {
-  if (!officers.has(close)) officers.set(close, { body: buildCaptain(close), torch: buildTorch(close), flame: buildFlame(close) });
-  return officers.get(close);
+/** Sculpted once and kept. */
+function officer(name, build) {
+  if (!officers.has(name)) officers.set(name, build());
+  return officers.get(name);
 }
 
-/** `lit` is off for patrols, who would be too many real lights. The town gives them pools of light instead. */
-export function createCaptain({ close = false, lit = true, material = looming } = {}) {
-  const made = officer(close);
+/** `kind` is captain, spear, torch or horse. `lit` is off for patrols, who would be too many real lights. The town gives them pools of light instead. */
+export function createCaptain({ close = false, kind = 'captain', lit = true, material = looming } = {}) {
+  // Only the captain and the torch patrol carry fire.
+  const burns = kind === 'captain' || kind === 'torch';
   const group = new THREE.Group();
   const person = new THREE.Group();
   // Longer and leaner than the clerks, with a small helmet on wide shoulders.
   person.scale.set(1.24, 1.48, 1.24);
   const { bones, skeleton } = createRig();
   bones.head.scale.setScalar(0.8);
-  person.add(bones.hips, skin(made.body, material, skeleton));
-  const torch = new THREE.Mesh(made.torch, material);
+  person.add(bones.hips, skin(officer(`${kind} ${close}`, () => buildSoldier(kind, close)), material, skeleton));
+  const torch = new THREE.Mesh(officer(`torch pole ${close}`, () => buildTorch(close)), material);
   torch.castShadow = true;
-  const flame = new THREE.Mesh(made.flame, glowing);
+  const flame = new THREE.Mesh(officer(`flame ${close}`, () => buildFlame(close)), glowing);
   const light = new THREE.PointLight('#ff8038', 18, 8, 1.4);
   torch.scale.setScalar(1.3);
-  group.add(person, torch, flame);
+  group.add(person);
+  if (burns) group.add(torch, flame);
   if (lit) group.add(light);
 
   const pose = { ...NEUTRAL };
@@ -1783,6 +1800,10 @@ export function createCaptain({ close = false, lit = true, material = looming } 
   let stride = 0;
   return {
     group,
+    /** The man himself, apart from what he carries or rides. */
+    person,
+    /** How far through his stride he is, and how briskly he walks from 0 to 1. */
+    step: () => [stride, gait],
     update(seconds, clock, still) {
       // His pace comes from the ground he covers, so his boots land where they should.
       const moved = min(0.3, hypot(group.position.x - last.x, group.position.z - last.z));
@@ -1803,14 +1824,21 @@ export function createCaptain({ close = false, lit = true, material = looming } 
         shinL: gait * 0.7 * max(0, -cos(stride + 0.5)), shinR: gait * 0.7 * max(0, cos(stride + 0.5)),
         cloak: 0.03 + gait * 0.2 + (still ? 0 : 0.025 * sin(clock * 1.3) + gait * 0.05 * sin(stride * 2)),
       });
+      // The torch patrol hold theirs low and wide, so the flame never hides a face.
+      if (kind === 'torch') Object.assign(pose, { rx: -0.52, ry: 0.68, rz: 0.12 });
+      // A rider sits with his knees out and the reins in one hand.
+      if (kind === 'horse') Object.assign(pose, { y: 0, lean: 0.04 + gait * 0.05, roll: 0, twist: 0, rx: -0.1, ry: 0.66, rz: 0.36, legL: -0.95, legR: -0.95, shinL: 0.95, shinR: 0.95 });
       applyPose(bones, pose);
+      for (const [leg, out] of [['legL', 1], ['legR', -1]]) bones[leg].rotation.z = kind === 'horse' ? out * 0.5 : 0;
       bones.tail.rotation.z = still ? 0 : 0.05 * sin(clock * 1.1) + gait * 0.1 * sin(stride - 0.7);
+      if (!burns) return;
       person.updateMatrixWorld(true);
       bones.foreR.localToWorld(hand.set(0, 0.42 - REST.foreR[1], 0.01));
       group.worldToLocal(hand);
       torch.position.copy(hand);
-      torch.rotation.set(0.16, 0, 0.12);
-      flame.position.set(hand.x - 0.07, hand.y + 0.53, hand.z + 0.09);
+      const tip = kind === 'torch' ? 0.55 : 0.12;
+      torch.rotation.set(0.16, 0, tip);
+      flame.position.set(hand.x - 0.54 * sin(tip), hand.y + 0.54 * cos(tip), hand.z + 0.09);
       // The light leans from the flame to the side the camera sees, so that he is lit whichever way he faces.
       const [towards, away] = [cos(group.rotation.y), sin(group.rotation.y)];
       light.position.set(mix(CAMERA_SIDE * (towards - away), flame.position.x, 0.35), flame.position.y + 0.5, mix(CAMERA_SIDE * (towards + away), flame.position.z, 0.35));
@@ -2018,20 +2046,22 @@ export function createHerod({ close = false } = {}) {
 const marching = createMaterial(0.3, '#5a6fa6', 1.1);
 /** A flat emblem for each patrol, built from pieces so its outline reads from across a room. */
 const EMBLEMS = {
+  /** Two long shafts crossed, with small sharp points. */
   spear(s, gold) {
-    s.add('box', gold, [0, -0.06, 0], [0.045, 0.34, 0.02]);
-    s.add('ball', gold, [0, 0.14, 0], [0.062, 0.13, 0.014]);
     for (const side of [-1, 1]) {
-      s.add('box', gold, [side * 0.11, -0.06, 0], [0.03, 0.27, 0.02], 0, [0, 0, side * -0.3]);
-      s.add('ball', gold, [side * 0.158, 0.1, 0], [0.036, 0.085, 0.012], 0, [0, 0, side * -0.3]);
+      const [c, n] = [cos(0.62), side * sin(0.62)];
+      const at = (x, y) => [x * c + y * n, y * c - x * n, side * 0.004];
+      s.sheet(1, 1, (i, j) => at((i - 0.5) * 0.034, mix(0.15, -0.29, j)), gold, 0);
+      s.sheet(2, 2, (i, j) => at((i - 1) * [0.001, 0.056, 0.001][j], [0.3, 0.17, 0.12][j]), '#f4f6ff', 0);
     }
-    s.add('box', gold, [0, -0.12, 0.004], [0.22, 0.035, 0.02]);
   },
+  /** A short thick handle under a big red flame. */
   torch(s, gold) {
-    s.sheet(2, 4, (i, j) => [(i - 1) * mix(0.085, 0.028, j / 4), mix(-0.01, -0.26, j / 4), 0.005], gold, 0);
-    s.add('box', gold, [0, -0.01, 0], [0.21, 0.035, 0.02]);
-    const flame = [[0.02, 0.035], [0.05, 0.085], [0.1, 0.1], [0.15, 0.075], [0.2, 0.035], [0.25, 0.001]];
-    for (const [dx, size] of [[0, 1], [-0.075, 0.62], [0.075, 0.62]]) s.sheet(2, 5, (i, j) => { const [y, w] = flame[5 - j]; return [dx + (i - 1) * w * size * 0.8 + 0.03 * sin(y * 14) * size, y * size, 0.006]; }, gold, 0);
+    s.sheet(1, 1, (i, j) => [(i - 0.5) * mix(0.075, 0.05, j), mix(-0.06, -0.28, j), 0.005], gold, 0);
+    s.add('box', gold, [0, -0.055, 0], [0.19, 0.045, 0.02]);
+    const flame = (size, tint, lift) => s.sheet(2, 6, (i, j) => { const v = 1 - j / 6; return [(i - 1) * size * 0.135 * max(0.004, sin((v * 0.8 + 0.2) ** 0.7 * PI)) + 0.03 * size * sin(v * 5), v * 0.33 * size - 0.03, lift]; }, tint, 0);
+    flame(1, new THREE.Color('#ff5a1c').multiplyScalar(2), 0.006);
+    flame(0.58, new THREE.Color('#ffd257').multiplyScalar(2), 0.012);
   },
   horse(s, gold) {
     s.add('ball', gold, [-0.01, -0.02, 0], [0.15, 0.075, 0.013]);
@@ -2041,57 +2071,92 @@ const EMBLEMS = {
     for (const [x, knee, foot] of [[-0.11, -0.13, -0.18], [-0.07, -0.05, -0.1], [0.08, 0.07, 0.03], [0.11, 0.2, 0.17]]) s.tube([[x, -0.06, 0, 0.03], [knee, -0.13, 0, 0.018], [foot, -0.23, 0, 0.018]], gold, 0, { flat: 0.4, steps: 1 });
   },
 };
-const COLOURS = { spear: '#8f1420', torch: '#26242e', horse: '#1c4a86' };
 const banners = new Map();
 /** A square flag hung from a crossbar, as the legions carried them, with a gilded eagle's claw for a tip. */
 function banner(kind, close) {
   const name = `${kind}-${close}`;
   if (!banners.has(name)) {
     const s = sculpt(close);
+    // Bigger on the TV, and the cloth starts as high above his crest.
+    const size = close ? 1.1 : 1.45;
+    const top = 2.15 + 0.68 * size;
     s.use(LEATHER);
-    s.tube([[0, 0, 0, 0.022], [0, 1.2, 0, 0.024], [0, 2.62, 0, 0.02]], '#4a3020', 0, { steps: 1 });
-    s.add('rod', '#6d4a2c', [0, 2.5, 0.035], [0.022, 0.86, 0.022], 0, [0, 0, PI / 2]);
+    s.tube([[0, 0, 0, 0.022], [0, 1.2, 0, 0.024], [0, top + 0.12, 0, 0.02]], '#4a3020', 0, { steps: 1 });
+    s.add('rod', '#6d4a2c', [0, top, 0.035], [0.022, 0.86 * size, 0.022], 0, [0, 0, PI / 2]);
     s.use(CLOTH);
     const [columns, rows] = close ? [12, 7] : [18, 10];
-    s.sheet(columns, rows, (i, j) => { const [u, v] = [i / columns, j / rows]; return [(u - 0.5) * 0.76, 2.49 - v * 0.68, 0.06 + 0.018 * sin(u * 14) * (0.3 + v)]; },
-      (i, j) => (i === 0 || i === columns - 1 || j === rows - 1 || j === 0 ? '#d9952b' : COLOURS[kind]), 0);
-    for (let n = 0; n < 9; n++) s.tube([[-0.36 + n * 0.09, 1.82, 0.06, 0.02], [-0.36 + n * 0.09, 1.73, 0.065, 0.024]], '#d9952b', 0, { sides: 5, steps: 1, flat: 0.4 });
+    s.sheet(columns, rows, (i, j) => { const [u, v] = [i / columns, j / rows]; return [(u - 0.5) * 0.76 * size, top - 0.01 - v * 0.68 * size, 0.06 + 0.018 * sin(u * 14) * (0.3 + v)]; },
+      (i, j) => (i === 0 || i === columns - 1 || j === rows - 1 || j === 0 ? '#d9952b' : UNIFORMS[kind].cloak), 0);
+    for (let n = 0; n < 9; n++) s.tube([[(n - 4) * 0.09 * size, 2.15, 0.06, 0.02], [(n - 4) * 0.09 * size, 2.06, 0.065, 0.024]], '#d9952b', 0, { sides: 5, steps: 1, flat: 0.4 });
     s.use(GILT);
-    for (const side of [-1, 1]) s.add('ball', '#ffc648', [side * 0.45, 2.5, 0.035], 0.036);
-    s.add('ball', '#ffc648', [0, 2.66, 0], [0.05, 0.05, 0.05]);
-    s.tube([[0, 2.68, 0, 0.034], [0, 2.8, 0, 0.055], [0, 2.92, 0, 0.004]], '#ffdb70', 0, { flat: 0.4 });
+    for (const side of [-1, 1]) s.add('ball', '#ffc648', [side * 0.45 * size, top, 0.035], 0.036);
+    s.add('ball', '#ffc648', [0, top + 0.16, 0], [0.05, 0.05, 0.05]);
+    s.tube([[0, top + 0.18, 0, 0.034], [0, top + 0.3, 0, 0.055], [0, top + 0.42, 0, 0.004]], '#ffdb70', 0, { flat: 0.4 });
     // The emblem is drawn round its own middle and moved onto the cloth afterwards.
     const from = s.count();
     s.use(WAX);
     EMBLEMS[kind](s, new THREE.Color('#ffd257').multiplyScalar(1.5));
-    s.shift(from, 1.16, [0, 2.15, 0.105]);
+    s.shift(from, 1.2 * size, [0, top - 0.34 * size, 0.105]);
     banners.set(name, s.geometry());
   }
   return banners.get(name);
 }
 
-const fan = new THREE.CircleGeometry(5, 20, PI / 2 - 40 / 180 * PI, 80 / 180 * PI).rotateX(-PI / 2).rotateY(PI);
-/** One of the three patrols: `kind` is spear, torch or horse. Its banner always faces the viewer. */
+/** One of the three patrols: `kind` is spear, torch or horse. Its banner always faces the viewer. The town draws what it can see. */
 export function createPatrol(kind, { close = false } = {}) {
-  const soldier = createCaptain({ close, lit: false, material: marching });
-  const { group } = soldier;
+  const soldier = createCaptain({ close, kind, lit: false, material: marching });
+  const { group, person } = soldier;
   const flag = new THREE.Mesh(banner(kind, close), marching);
   flag.castShadow = !close;
-  // What he can see, drawn over the houses so nobody is caught by a gaze they couldn't find.
-  const gaze = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: '#ff5a3c', transparent: true, opacity: 0.26, depthWrite: false, depthTest: false }));
-  gaze.position.y = 0.06;
-  gaze.renderOrder = 2;
-  group.add(flag, gaze);
+  group.add(flag);
+  let horse = null;
+  if (kind === 'horse') {
+    horse = createRig(DONKEY);
+    const mesh = skin(once(`horse ${close}`, () => buildDonkey(close, HORSE)), marching, horse.skeleton);
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 1.3);
+    const mount = new THREE.Group();
+    mount.scale.setScalar(1.5);
+    mount.add(horse.bones.spine, mesh);
+    group.add(mount);
+  }
+  const lift = horse ? 0.62 : 0;
   return {
     group,
     update(seconds, clock, still) {
       soldier.update(seconds, clock, still);
       const turn = PI / 4 - group.rotation.y;
-      // In his left hand, whichever way he walks.
-      flag.position.set(0.42, 0, 0.26);
+      if (horse) {
+        const [stride, gait] = soldier.step();
+        person.position.y = lift + amble(horse.bones, stride * 0.8, gait, still ? 0 : clock) * 1.5;
+      }
+      // In his left hand, whichever way he goes.
+      flag.position.set(0.42, lift, 0.26);
       flag.rotation.set(0, turn, still ? 0 : 0.02 * sin(clock * 2.3 + kind.length));
     },
   };
+}
+
+/**
+ * The flat shape of someone or something, drawn only where a house stands in the way. Returns what to show and hide.
+ * It is striped by where it falls on the screen, so its own parts never show and it reads on dark roofs and pale ones.
+ */
+export function createShape(group, colour) {
+  const material = new THREE.MeshBasicMaterial({ color: colour, side: THREE.DoubleSide, depthFunc: THREE.GreaterDepth, depthWrite: false, toneMapped: false });
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= mod(floor((gl_FragCoord.x + gl_FragCoord.y) * 0.25), 2.0) < 1.0 ? 1.0 : 0.3;\n#include <opaque_fragment>');
+  };
+  const shapes = [];
+  group.traverse(node => { if (node.isMesh) shapes.push(node); });
+  for (const [n, node] of shapes.entries()) {
+    const shape = node.isSkinnedMesh ? new THREE.SkinnedMesh(node.geometry, material) : new THREE.Mesh(node.geometry, material);
+    if (node.isSkinnedMesh) { shape.bind(node.skeleton, node.bindMatrix); shape.boundingSphere = node.boundingSphere; }
+    // After the houses and before everybody, so nobody is covered by their own shape.
+    shape.renderOrder = 1;
+    node.renderOrder = 2;
+    node.add(shape);
+    shapes[n] = shape;
+  }
+  return { show(on) { for (const shape of shapes) shape.visible = on; }, dispose() { material.dispose(); } };
 }
 
 const LINEN = '#cfc3aa';
@@ -2161,9 +2226,11 @@ const DONKEY = [['spine', null, 0, 0.66, 0], ['neck', 'spine', 0, 0.76, 0.3], ['
   ...[['FL', 1, 0.26], ['FR', -1, 0.26], ['BL', 1, -0.36], ['BR', -1, -0.36]].flatMap(([name, side, z]) => [[`top${name}`, 'spine', side * 0.105, 0.58, z], [`low${name}`, `top${name}`, side * 0.105, 0.32, z]])];
 const D = numbered(DONKEY);
 
-function buildDonkey(close) {
+/** The patrol's horse has the same bones, with a bigger mane and tail, small ears and a soldier's blanket. */
+const HORSE = { coat: '#8a4a26', pale: '#7a3f20', dark: '#1d1518', cloth: '#1f52a0', ears: 0.45, mane: 1.7 };
+function buildDonkey(close, { coat = '#7f7880', pale = '#cfc4b6', dark = '#38333d', cloth = '#23406e', ears = 1, mane: thick = 1 } = {}) {
   const s = sculpt(close);
-  const [coat, pale, dark] = ['#7f7880', '#cfc4b6', '#38333d'];
+  const ear = y => 1.13 + (y - 1.13) * ears;
   s.use(STRANDS);
   const trunk = [[0, 0.7, -0.555, 0.004], [0, 0.71, -0.54, 0.09], [0, 0.705, -0.47, 0.165], [0, 0.69, -0.34, 0.2], [0, 0.665, -0.1, 0.208], [0, 0.665, 0.12, 0.2], [0, 0.69, 0.27, 0.178], [0, 0.71, 0.36, 0.13], [0, 0.71, 0.4, 0.004]];
   // A pale belly, and a dark stripe along the back.
@@ -2174,10 +2241,10 @@ function buildDonkey(close) {
   for (const side of [-1, 1]) {
     s.add('bead', '#0f0c10', [side * 0.078, 1.05, 0.62], [0.012, 0.017, 0.017], D.neck);
     s.add('bead', dark, [side * 0.026, 0.862, 0.843], 0.011, D.neck);
-    s.tube([[side * 0.05, 1.15, 0.49, 0.024], [side * 0.075, 1.24, 0.47, 0.043], [side * 0.09, 1.34, 0.45, 0.034], [side * 0.092, 1.42, 0.45, 0.003]], (turn, stop) => (stop > 2.4 ? dark : cos(turn * TAU) > 0.4 ? pale : coat), D.neck, { sides: 7, flat: 0.45 });
+    s.tube([[side * 0.05, ear(1.15), 0.49, 0.024], [side * 0.075, ear(1.24), 0.47, 0.043], [side * 0.09, ear(1.34), 0.45, 0.034], [side * 0.092, ear(1.42), 0.45, 0.003]], (turn, stop) => (stop > 2.4 ? dark : cos(turn * TAU) > 0.4 ? pale : coat), D.neck, { sides: 7, flat: 0.45 });
   }
   const mane = close ? 7 : 12;
-  for (let n = 0; n < mane; n++) { const t = n / (mane - 1); s.add('box', dark, [0, mix(0.9, 1.19, t), mix(0.25, 0.47, t)], [0.03, 0.09, 0.055], D.neck, [-0.95, 0, 0]); }
+  for (let n = 0; n < mane; n++) { const t = n / (mane - 1); s.add('box', dark, [0, mix(0.9, 1.19, t), mix(0.25, 0.47, t)], [0.03 * thick, 0.09 * thick, 0.055 * thick], D.neck, [-0.95, 0, 0]); }
   for (const name of ['FL', 'FR', 'BL', 'BR']) {
     const [x, z, back] = [name[1] === 'L' ? 0.105 : -0.105, name[0] === 'F' ? 0.26 : -0.36, name[0] === 'B'];
     const bone = (px, y) => { const t = ramp(0.38, 0.27, y); const up = ramp(0.7, 0.56, y); return [D.spine, 1 - up, D[`top${name}`], up * (1 - t), D[`low${name}`], up * t]; };
@@ -2185,19 +2252,35 @@ function buildDonkey(close) {
       : [[x * 0.8, 0.7, z, 0.1], [x, 0.56, z, 0.082], [x, 0.42, z, 0.052], [x, 0.32, z + 0.006, 0.044], [x, 0.2, z, 0.03], [x, 0.08, z, 0.033], [x, 0.055, z + 0.008, 0.034]], (turn, stop) => (stop > 3.2 ? pale : coat), bone, { sides: close ? 7 : 9 });
     s.add('rod', '#2a2430', [x, 0.03, z + (back ? -0.008 : 0.012)], [0.043, 0.06, 0.05], D[`low${name}`]);
   }
-  s.tube([[0, 0.77, -0.52, 0.026], [0, 0.72, -0.59, 0.022], [0, 0.56, -0.62, 0.018], [0, 0.45, -0.61, 0.042], [0, 0.32, -0.6, 0.03], [0, 0.29, -0.6, 0.003]], (turn, stop, cell) => (cell > 2.4 ? dark : coat), D.tail, { sides: 6 });
+  s.tube([[0, 0.77, -0.52, 0.026], [0, 0.72, -0.59, 0.022], [0, 0.56, -0.62, 0.018 * thick ** 2], [0, 0.45, -0.61, 0.042 * thick], [0, 0.32, -0.6, 0.03 * thick], [0, 0.29, -0.6, 0.003]], (turn, stop, cell) => (cell > 2.4 || thick > 1 ? dark : coat), D.tail, { sides: 6 });
   // A woven blanket with an ochre border and a fringe, and a girth under it.
   s.use(CLOTH);
   const [columns, rows] = close ? [14, 8] : [22, 12];
   const over = (u, off) => { const a = mix(-2.05, 2.05, u); const long = max(0, abs(a) - 1.35); return [sin(min(1.35, abs(a))) * Math.sign(a) * (0.215 + off), 0.665 + cos(min(1.35, abs(a))) * (0.21 + off) - long * 0.34]; };
   s.sheet(columns, rows, (i, j) => { const [x, y] = over(i / columns, 0.018 + 0.008 * sin(j * 1.9)); return [-x, y, mix(-0.36, 0.17, j / rows)]; },
-    (i, j) => { const [a, b] = [min(i, columns - 1 - i), min(j, rows - 1 - j)]; return a === 0 || b === 0 ? '#c98a2c' : a === 2 ? '#e7d2a4' : (a + b) % 5 === 4 ? '#8a5a26' : '#23406e'; }, D.spine);
+    (i, j) => { const [a, b] = [min(i, columns - 1 - i), min(j, rows - 1 - j)]; return a === 0 || b === 0 ? '#c98a2c' : a === 2 ? '#e7d2a4' : (a + b) % 5 === 4 && thick === 1 ? '#8a5a26' : cloth; }, D.spine);
   for (const u of [0, 1]) for (let n = 0; n < 9; n++) { const [x, y] = over(u, 0.02); s.tube([[x, y + 0.01, -0.33 + n * 0.059, 0.012], [x, y - 0.075, -0.33 + n * 0.059, 0.016]], '#d9a03c', D.spine, { sides: 5, steps: 1 }); }
   // A halter, and the rope that Joseph leads by.
   s.use(LEATHER);
   for (const [y, z, r, tilt] of [[0.94, 0.735, 0.066, -0.85], [1.085, 0.565, 0.1, 0.15]]) s.add('strap', '#7a2a1c', [0, y, z], [r, r, 0.13], D.neck, [tilt, 0, 0]);
-  s.tube([[0.06, 0.9, 0.75, 0.011], [0.1, 0.72, 0.86, 0.011], [0.18, 0.62, 0.98, 0.011], [0.27, 0.68, 1.1, 0.011]], '#c9a870', D.spine, { sides: 5 });
+  if (thick === 1) s.tube([[0.06, 0.9, 0.75, 0.011], [0.1, 0.72, 0.86, 0.011], [0.18, 0.62, 0.98, 0.011], [0.27, 0.68, 1.1, 0.011]], '#c9a870', D.spine, { sides: 5 });
   return s.geometry();
+}
+
+/** Walk a donkey or a horse. Returns how far its back has risen. */
+function amble({ spine, neck, tail, ...legs }, stride, gait, t) {
+  const bob = 0.014 * gait * sin(stride * 2);
+  spine.position.y = 0.66 + bob;
+  spine.rotation.z = 0.02 * sin(stride) * gait;
+  neck.rotation.x = 0.06 * gait * sin(stride * 2 + 0.7) + (1 - gait) * (0.1 + 0.05 * sin(t * 0.7));
+  tail.rotation.z = 0.12 * sin(t * 1.9);
+  // A walk of four even beats: hind, fore, then the other side.
+  for (const [name, beat] of [['BL', 0], ['FL', 0.25], ['BR', 0.5], ['FR', 0.75]]) {
+    const phase = stride + beat * TAU;
+    legs[`top${name}`].rotation.x = -0.36 * gait * sin(phase);
+    legs[`low${name}`].rotation.x = 0.62 * gait * max(0, cos(phase + 0.35)) * (name[0] === 'F' ? 1 : 0.8);
+  }
+  return bob;
 }
 
 function buildJoseph(close) {
@@ -2283,18 +2366,7 @@ export function createFamily({ close = false } = {}) {
       });
       applyPose(joseph.bones, step);
 
-      const bob = 0.014 * gait * sin(stride * 2);
-      const { spine, neck, tail } = donkey.bones;
-      spine.position.y = 0.66 + bob;
-      spine.rotation.z = 0.02 * swing;
-      neck.rotation.x = 0.06 * gait * sin(stride * 2 + 0.7) + (1 - gait) * (0.1 + 0.05 * sin(t * 0.7));
-      tail.rotation.z = 0.12 * sin(t * 1.9);
-      // A walk of four even beats: hind, fore, then the other side.
-      for (const [name, beat] of [['BL', 0], ['FL', 0.25], ['BR', 0.5], ['FR', 0.75]]) {
-        const phase = stride + beat * TAU;
-        donkey.bones[`top${name}`].rotation.x = -0.36 * gait * sin(phase);
-        donkey.bones[`low${name}`].rotation.x = 0.62 * gait * max(0, cos(phase + 0.35)) * (name[0] === 'F' ? 1 : 0.8);
-      }
+      const bob = amble(donkey.bones, stride, gait, t);
 
       // Her head is bent to the child. The blanket takes her weight, so her hips stay with the donkey's back.
       Object.assign(seat, NEUTRAL, {

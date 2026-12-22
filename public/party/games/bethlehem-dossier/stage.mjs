@@ -6,8 +6,8 @@ import { createPalace } from './palace.mjs';
 import { createFurniture } from './furniture.mjs';
 import { createCords, createMosaic } from './mosaic.mjs';
 import { behindHouse, createTown } from './town.mjs';
-import { createCaptain, createClerk, createHerod, createItem } from './people.mjs';
-import { mapOf } from './town-map.mjs';
+import { createCaptain, createClerk, createHerod, createItem, createShape } from './people.mjs';
+import { PATROLS, mapOf } from './town-map.mjs';
 import { VIEW, phoneTall } from './view.mjs';
 import { STUDY_HEIGHT, sameFloor } from './world.mjs';
 
@@ -134,17 +134,19 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     sky.intensity = skylight * (outside ? 1.35 : part === 1 ? 1.2 : 1);
     moon.intensity = moonlight * (outside ? 1.35 : 1);
   }
-  /** Houses hide the ground behind them, so a ring back there is drawn over everything. */
+  /** Houses hide the ground behind them, so a ring back there is drawn over everything. Says whether this is such a place. */
   function mark(mesh, { x, z }) {
     const over = map.id === 'town' && behindHouse(x, z);
     mesh.material.depthTest = !over;
     mesh.renderOrder = over ? 3 : 0;
+    return over;
   }
 
   function removeClerk(look, clerk) {
     scene.remove(clerk.group);
     clerk.person.dispose();
     clerk.ring.material.dispose();
+    clerk.shape.dispose();
     clerks.delete(look);
   }
 
@@ -160,6 +162,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       if (!clerk) {
         const person = createClerk(data.look, { close: follow, style: data.style });
         const { group } = person;
+        const shape = createShape(group, LOOKS[data.look].colour);
         const ring = new THREE.Mesh(ringGeometry, ringMaterial(LOOKS[data.look].colour, 0.85));
         ring.position.y = 0.04;
         group.add(ring);
@@ -170,7 +173,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         }
         group.scale.setScalar(follow ? 1 : 1.18);
         scene.add(group);
-        clerk = { group, person, ring, style: data.style, x: data.x, z: data.z, d: data.d };
+        clerk = { group, person, ring, shape, style: data.style, x: data.x, z: data.z, d: data.d };
         clerks.set(data.look, clerk);
       }
       const jump = Math.hypot(data.x - clerk.x, data.z - clerk.z) > 1.7 || !sameFloor(data, clerk, map);
@@ -183,7 +186,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       clerk.group.rotation.y = clerk.d;
       // Three people can each hold a thread, and the floor knows whose is whose.
       const item = data.i === 'thread' ? `thread${Math.max(0, floor?.h?.indexOf(data.look) ?? 0)}` : data.i;
-      mark(clerk.ring, clerk);
+      clerk.shape.show(mark(clerk.ring, clerk));
       clerk.person.update({ walking: Boolean(data.w), badge: data.b, item }, seconds, clock, still);
     }
     for (const [look, clerk] of clerks) if (!present.has(look)) removeClerk(look, clerk);
@@ -194,6 +197,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       scene.remove(item.group);
       item.thing.dispose();
       item.ring.material.dispose();
+      item.shape.dispose();
       items.delete(id);
     }
     for (const { id, x, z } of list) {
@@ -206,11 +210,11 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
         ring.position.y = 0.05;
         group.add(thing.group, ring);
         scene.add(group);
-        item = { group, thing, ring };
+        item = { group, thing, ring, shape: createShape(thing.group, '#e8efff') };
         items.set(id, item);
       }
       item.group.position.set(x, map.heightAt(x, z), z);
-      mark(item.ring, item.group.position);
+      item.shape.show(mark(item.ring, item.group.position));
       if (item.thing.stands) continue;
       item.thing.group.position.y = still ? 0.35 : 0.4 + Math.sin(clock * 3) * 0.1;
       item.thing.group.rotation.y = still ? 0.6 : clock * 1.2;
@@ -306,6 +310,8 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       if (follow && self) {
         const y = map.heightAt(self.x, self.z);
         lantern.position.set(self.x + 0.4, y + 2.1, self.z + 0.4);
+        // Behind a house it would only bleach the roof that hides them.
+        lantern.intensity += ((outside && behindHouse(self.x, self.z) ? 5 : 26) - lantern.intensity) * (still ? 1 : smooth(8, seconds));
         const [x, z] = map.lookAt(self.x, self.z);
         if (focus) point.set(...focus); else point.set(x, y + 0.6, z);
         centre.lerp(point, centre.distanceTo(point) > 6 ? 1 : smooth(9, seconds));
@@ -317,7 +323,9 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     /** Build the town and send it to the graphics card while something else covers the picture. */
     prepare() {
       enter(true, 3);
-      town.update({}, 0, clock, still, null);
+      // Everybody stands behind a house for this one picture, so that they and their shapes are ready too.
+      const [x, z] = [9.5, 5.2];
+      town.update({ patrols: PATROLS.map(({ kind }) => [kind, x, z, 0]), family: [x, z, 0, 0] }, 0, clock, still, null);
       renderer.render(scene, camera);
       enter(map.id === 'town', 1);
     },
