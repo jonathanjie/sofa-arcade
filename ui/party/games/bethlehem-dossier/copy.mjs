@@ -103,11 +103,11 @@ export const STORY = [
   { image: comic('01-eastern-riders'), text: 'Wise men arrive in Jerusalem.', verse: 'Where is he who is born King of the Jews? For we saw his star in the east, and have come to worship him.', from: 'Matthew 2:2' },
   { image: comic('02-herods-desk'), look: [15, 10, 1.5], text: 'Herod is king here, and he wants no other.', verse: 'When King Herod heard it, he was troubled, and all Jerusalem with him.', from: 'Matthew 2:3' },
   {
-    image: comic('10-locked-room'), text: 'Herod asks his scribes where.',
+    image: comic('10-locked-room'), text: 'Herod’s scribes know where: Bethlehem.',
     verse: 'But you, Bethlehem Ephrathah, being small among the clans of Judah, out of you one will come out to me that is to be ruler in Israel…', from: 'Micah 5:2',
   },
   {
-    image: comic('06-magi-beacon'), look: [96, 105, 2], text: 'Herod sends them to Bethlehem.',
+    image: comic('06-magi-beacon'), look: [96, 105, 2], text: 'Herod sends the wise men to Bethlehem.',
     verse: 'Go and search diligently for the young child. When you have found him, bring me word, so that I also may come and worship him.', from: 'Matthew 2:8',
   },
   { image: comic('02-herods-desk'), text: 'You’re his best clerks. The wise men haven’t come back. Finish Herod’s report tonight, so he can find the child.' },
@@ -116,7 +116,7 @@ export const STORY = [
 export const READ_MORE = 'Read more in the Bible: Matthew 2, Luke 2 and John 3.';
 /** What the TV says beside the order. The second line of each is the loud one. */
 export const ORDER_SAYS = {
-  print: ['Good work, clerks.'], reread: ['He has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['It says where they were, and it has your names on it.', 'Burn it.'],
+  print: ['Good work, clerks.'], reread: ['Herod has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['It says where they were, and it has your names on it.', 'Burn it.'],
 };
 /** Pages turned during the night. A page without an image shows Herod’s order, or embers once that is burnt. `cue` changes the music. */
 export const PAGES = {
@@ -134,8 +134,8 @@ export const PAGES = {
   awake: { image: comic('06-magi-beacon'), text: 'Herod is awake. He would kill to keep his throne. He has lit the signal fire.' },
   reread: { text: ORDER_SAYS.reread.join(' ') },
   // The birth is a memory. Tonight is later, and the family lives in a house.
-  road: { image: comic('11-road-to-bethlehem'), look: [50, 170, 1.05], cue: 'dawn', text: 'Mary and Joseph took this road too, before the child was born.', verse: '…there was no room for them in the inn.', from: 'Luke 2:7' },
-  town: { image: comic('03-kataluma-night'), look: [0, 35, 1.75], text: 'This is Bethlehem. The family lives in a house here. Bring the shepherds their lambs, and they’ll help you.' },
+  road: { image: comic('11-road-to-bethlehem'), look: [50, 170, 1.05], cue: 'dawn', text: 'The child’s parents, Mary and Joseph, came to Bethlehem just before he was born.', verse: '…there was no room for them in the inn.', from: 'Luke 2:7' },
+  town: { image: comic('03-kataluma-night'), look: [0, 35, 1.75], text: 'The family lives in a house in Bethlehem. Bring the shepherds their lost lambs, and they’ll help you find it.' },
   angel: {
     image: comic('14-angel-shepherds'), cue: 'dawn', text: 'The shepherds tell of the night he was born. An angel came.',
     verse: 'Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people.', from: 'Luke 2:10',
@@ -159,7 +159,7 @@ export const PAGES = {
   },
   found: { image: comic('07-flight-to-egypt'), look: [40, 130, 1.35], text: 'So they’re ready to go. Light their way past the soldiers, to the Egypt road.' },
   egypt: {
-    image: comic('07-flight-to-egypt'), text: 'Joseph did what the angel said. The soldiers don’t find the child.',
+    image: comic('07-flight-to-egypt'), look: [50, 140, 1.15], text: 'Joseph did what the angel said. The soldiers don’t find the child.',
     verse: 'He arose and took the young child and his mother by night, and departed into Egypt…', from: 'Matthew 2:14',
   },
   ash: { ember: true, text: 'Your names were on that order. Now it is gone. That is what God’s forgiveness is like.', verse: '…having forgiven us all our trespasses…', from: 'Colossians 2:13' },
@@ -168,9 +168,9 @@ export const PAGES = {
   king: { image: comic('17-cross'), text: 'Herod would kill to keep his throne. This King grew up to give his own life, even for Herod’s clerks.' },
   cross: {
     image: comic('17-cross'), look: [62, 15, 1.6], text: 'He died on the cross for our sins.',
-    verse: '…wiping out the handwriting in ordinances which was against us; and he has taken it out of the way, nailing it to the cross…', from: 'Colossians 2:14',
+    verse: 'But God commends his own love toward us, in that while we were yet sinners, Christ died for us.', from: 'Romans 5:8',
   },
-  risen: { image: comic('18-empty-tomb'), look: [50, 150, 1.06], text: 'On the third day, his friends found the tomb empty.', verse: 'He isn’t here, but is risen.', from: 'Luke 24:6' },
+  risen: { image: comic('18-empty-tomb'), look: [50, 150, 1.06], text: 'On the third day, his friends found his tomb empty. Angels told them why.', verse: 'He isn’t here, but is risen.', from: 'Luke 24:6' },
   jesus: {
     image: comic('08-dawn-egypt'), look: [70, 30, 1.25], text: 'The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him.',
     verse: 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.', from: 'John 3:16',

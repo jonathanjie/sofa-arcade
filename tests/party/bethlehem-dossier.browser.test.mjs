@@ -184,7 +184,7 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await phone.getByText('You told him this.').waitFor();
   assert.deepEqual(await reachable(phone), []);
   await phone.waitForTimeout(1_000);
-  for (const line of ['there was no room for them', 'Bring the shepherds their lambs']) {
+  for (const line of ['there was no room for them', 'Bring the shepherds their lost lambs']) {
     await tv.getByRole('button', { name: 'Next page' }).click();
     await tv.getByText(line).waitFor();
     await tv.waitForTimeout(1_000);

@@ -39,7 +39,7 @@ The night follows Matthew 2, and the clerks see it from the edge.
 - **Opening:** the wise men’s question (Matthew 2:2), Herod’s fear (2:3), Micah 5:2 from his scribes, his false promise to worship the child (2:8), and the clerks’ job.
 - **After the betrayal:** the wise men’s gifts (2:11), and the dream that sent them home another way (2:12).
 - **Bethlehem:** the birth is a memory. The road there and the full inn come first (Luke 2:7). Each shepherd with his lambs back tells the next part: the angel and the heavenly army (2:10–14), then the baby in the feeding trough (2:16). Tonight is later, and the family lives in a house. At the right door come the child’s name and what it means (Matthew 1:21), then the angel’s warning to Joseph (2:13). The warning comes from the angel; the clerks only light the way. Whoever finds the house without the shepherds hears their tales once the family is away.
-- **Ending:** burning the order with the clerks’ names becomes a picture of forgiveness (Colossians 2:13–14). The cross and the empty tomb (Luke 24:6) follow. The last page says plainly who Jesus is, that he died for our sins and rose again, and that he forgives anyone who turns to him. It closes with John 3:16.
+- **Ending:** burning the order with the clerks’ names becomes a picture of forgiveness (Colossians 2:13). The cross (Romans 5:8) and the empty tomb (Luke 24:6) follow. The last page says plainly who Jesus is, that he died for our sins and rose again, and that he forgives anyone who turns to him. It closes with John 3:16.
 
 Matthew 2:16 tells of children killed in Bethlehem. The game does not show that, and it must never say that the soldiers hurt nobody or found nobody. It says only that they don’t find the child.
 

@@ -3,15 +3,17 @@ import * as K from '../kit/index.mjs'; import { F, S, flags, josephAsleep, maryC
 const { C, g, draw, shadow } = K;
 
 // ---- tune here
-const ANGEL = { x: 1290, y: 590, h: 500 }, HEART = { x: 1286, y: 236 };
-const JOS = { x: 690, y: 742, h: 232 }, MC = { x: 330, y: 548, h: 172 };
+const ANGEL = { x: 1180, y: 622, h: 440 }, HEART = { x: 1176, y: 311 };
+const JOS = { x: 690, y: 706, h: 232 }, MC = { x: 330, y: 548, h: 172 };
 const night = { wall: '#101c36', wallMid: '#17274a', wallDim: '#20325a', deep: C.ink, wallWarm: '#33202c' };
 // Shafts of light from the angel: [degrees clockwise from right, width in degrees, reach in px, colour]
 const SHAFTS = [[-4, 9, 700, C.amberDeep], [16, 8, 700, C.rust], [34, 7, 760, C.amberDeep], [-24, 10, 760, C.amber], [-46, 8, 700, C.amberDeep], [-68, 11, 620, C.amber], [-92, 9, 600, C.amberDeep], [-113, 12, 640, C.amber], [-136, 8, 900, C.amberDeep], [-153, 10, 1050, C.amber], [-170, 6, 1150, C.rust],
   [176, 8, 1000, C.amberDeep], [161, 7, 760, C.rust], [146, 9, 640, C.amber]];
 const WING = .2; // how solid the wings are
 const almond = k => { const h = 420 * k, w = 178 * k, x = HEART.x - 8, y = HEART.y + 62; return [[0, -h], [w * .62, -h * .62, 1], [w, -h * .08, 1], [w * .7, h * .5, 1], [0, h], [-w * .7, h * .5, 1], [-w, -h * .08, 1], [-w * .62, -h * .62, 1]].map(([u, v, sm]) => ({ x: x + u, y: y + v, sm })); };
-const blade = (q, color, st) => [F(q, color, { op: WING }), S(q, C.creamLit, st, .9)];
+// The TV's own bar and buttons cover the top right corner, so the angel stands below and left of them.
+const placed = points => points.replace(/(-?\d+),(-?\d+)/g, (_, x, y) => `${Math.round(HEART.x + (x - 1286) * .9)},${Math.round(HEART.y + (y - 236) * .9)}`);
+const blade = (q, color, st) => [F(placed(q), color, { op: WING }), S(placed(q), C.creamLit, placed(`${st[0]},${st[1]} ${st[2]},${st[3]}`).split(/[ ,]/).map(Number), .9)];
 
 export default K.picture([
   g('dark room', [
@@ -31,6 +33,6 @@ export default K.picture([
     F('-30,548 660,548 690,572 -30,572', '#6b6474'), F('380,548 660,548 690,572 440,572', C.sand), F('-30,572 690,572 690,660 -30,660', night.wallMid), F('690,572 716,580 716,660 690,660', C.amberDeep), S('300,572 690,572 690,660 300,660', '#5a3a3c', [690, 600, 330, 600], 1)]),
   draw(maryChildAsleep, { ...MC, tones: { skin: '#5a382f' } }), draw(K.casket, { x: 612, y: 549, h: 44 }), draw(K.jar, { x: 566, y: 549, h: 46 }),
   g('floor', [F('-30,640 1710,640 1710,980 -30,980', '#0d1730'), F('1000,640 1710,640 1710,700 1500,760 300,800 420,720', C.amberDeep), F('1080,640 1560,640 1400,740 420,790 560,730', C.amber), flags(HEART.x, 640, night.deep, .55), S('-30,980 1710,980 1710,690 -30,690', C.navy, [0, 850, 0, 730], 1.3)]),
-  draw(dreamAngelFigure, ANGEL), K.smoothGlow(ANGEL.x - 6, ANGEL.y - 446, 128, C.white, 1), K.smoothGlow(ANGEL.x - 6, ANGEL.y - 440, 210, C.white, .8), K.smoothGlow(ANGEL.x, ANGEL.y - 330, 190, C.white, .75),
+  draw(dreamAngelFigure, ANGEL), K.smoothGlow(ANGEL.x - 6, ANGEL.y - 392, 96, C.white, 1), K.smoothGlow(ANGEL.x - 6, ANGEL.y - 387, 185, C.white, .7), K.smoothGlow(ANGEL.x, ANGEL.y - 290, 167, C.white, .75),
   shadow(josephAsleep, JOS, { angle: 164, len: .7, color: C.ink }), draw(josephAsleep, { ...JOS, tones: { skin: '#8a5230', cloak: '#8a6a52' } }),
 ]);

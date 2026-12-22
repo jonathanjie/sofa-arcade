@@ -1617,7 +1617,7 @@ const WEB = {
   'Luke 24:6': 'He isn’t here, but is risen. Remember what he told you when he was still in Galilee,',
   'John 3:16': 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.',
   'Colossians 2:13': 'You were dead through your trespasses and the uncircumcision of your flesh. He made you alive together with him, having forgiven us all our trespasses,',
-  'Colossians 2:14': 'wiping out the handwriting in ordinances which was against us; and he has taken it out of the way, nailing it to the cross;',
+  'Romans 5:8': 'But God commends his own love toward us, in that while we were yet sinners, Christ died for us.',
 };
 
 test('every verse is word for word, with its reference, and every page is short enough to read aloud', () => {

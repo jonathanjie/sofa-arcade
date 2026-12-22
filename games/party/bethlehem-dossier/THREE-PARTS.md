@@ -64,8 +64,8 @@ A skip leads where the pages led: the intro to part 1, with the work shared out 
 |---|---|---|---|
 | 1 | intro 0 | 01 | Wise men arrive in Jerusalem. *Matthew 2:2* |
 | 1b | intro 1 | 02, Herod | Herod is king here, and he wants no other. *Matthew 2:3* |
-| 1c | intro 2 | 10 | Herod asks his scribes where. *Micah 5:2* |
-| 1d | intro 3 | 06, the riders | Herod sends them to Bethlehem. *Matthew 2:8* |
+| 1c | intro 2 | 10 | Herod’s scribes know where: Bethlehem. *Micah 5:2* |
+| 1d | intro 3 | 06, the riders | Herod sends the wise men to Bethlehem. *Matthew 2:8* |
 | 2 | intro 4 | 02 | You’re his best clerks. The wise men haven’t come back. Finish Herod’s report tonight, so he can find the child. |
 | 3 | Press pulled | none, `print` stage | See 2.1 |
 | 4 | page `gifts` | 12 | The wise men had already found the child, in a house. *Matthew 2:11* |
@@ -74,9 +74,9 @@ A skip leads where the pages led: the intro to part 1, with the work shared out 
 | 6 | Press unchained | 09 | Five new orders, sealed tonight and written in code. His own press can read them. |
 | 7 | Study opens | 10 | The keys to the great door are in here. So is Herod. Carry every key out, and don’t wake him. |
 | 8 | Last great key | 06 | Herod is awake. He would kill to keep his throne. He has lit the signal fire. |
-| 9 | page `reread`, part 2 won | none, the order page | He has your report. You remember it too. Get to Bethlehem first. |
-| 9b | page `road` | 11 | Mary and Joseph took this road too, before the child was born. *Luke 2:7* |
-| 9c | page `town` | 03, the houses | This is Bethlehem. The family lives in a house here. Bring the shepherds their lambs, and they’ll help you. |
+| 9 | page `reread`, part 2 won | none, the order page | Herod has your report. You remember it too. Get to Bethlehem first. |
+| 9b | page `road` | 11 | The child’s parents, Mary and Joseph, came to Bethlehem just before he was born. *Luke 2:7* |
+| 9c | page `town` | 03, the houses | The family lives in a house in Bethlehem. Bring the shepherds their lost lambs, and they’ll help you find it. |
 | 9d | `angel`, the first shepherd with all his lambs | 14 | The shepherds tell of the night he was born. An angel came. *Luke 2:10* |
 | 9e | `born`, after `angel` | 14, the angel | The angel told them who the child is. *Luke 2:11* |
 | 9f | `army`, after `born` | 15 | Then a whole army of angels was there, praising God. *Luke 2:14* |
@@ -89,8 +89,8 @@ A skip leads where the pages led: the intro to part 1, with the work shared out 
 | 13 | `end`, page `ash` | none, embers | Your names were on that order. Now it is gone. That is what God’s forgiveness is like. *Colossians 2:13* |
 | 14 | `end`, page `safe` | 08 | Silent for 3 s, then: The child is safe. You changed your minds. |
 | 15 | `end`, page `king` | 17 | Herod would kill to keep his throne. This King grew up to give his own life, even for Herod’s clerks. |
-| 15b | `end`, page `cross` | 17, closer | He died on the cross for our sins. *Colossians 2:14* |
-| 15c | `end`, page `risen` | 18 | On the third day, his friends found the tomb empty. *Luke 24:6* |
+| 15b | `end`, page `cross` | 17, closer | He died on the cross for our sins. *Romans 5:8* |
+| 15c | `end`, page `risen` | 18 | On the third day, his friends found his tomb empty. Angels told them why. *Luke 24:6* |
 | 16 | `end`, page `jesus`, stays | 08 | The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him. *John 3:16* In small type: what is from the Bible, and that the clerks are imagined. |
 
 **The shepherds’ tales.** `TALES` in `copy.mjs` holds two: `angel, born, army`, then `trough`. They come in that order whichever shepherd is first. `told` counts them, and a retry keeps the count. If a page is already up, or the house is found without a shepherd, the tales left over follow `egypt`, so nobody misses them and the door never opens on more than three pages.
