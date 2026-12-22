@@ -59,6 +59,30 @@ export const STATIONS = Object.freeze([
 export const HALL_SPOTS = Object.freeze([[9.6, 1.4], [13.6, 6.6], [13.4, 4.4], [23, 7.1], [9.9, 4.2]]);
 export const STORE_SPOTS = Object.freeze([[3.4, 15.2], [7.2, 12], [12, 15.1], [19.2, 11.4], [18.4, 9.2]]);
 
+/** The mosaic, five tiles by five. It is turned 45 degrees, so its rows run left to right on the screens. */
+export const FLOOR = Object.freeze({ x: 11.5, z: 4.62, tile: 0.84, side: 5, speed: 2.2 });
+const alongFloor = (x, z) => ({ u: (x - FLOOR.x - z + FLOOR.z) * Math.SQRT1_2, v: (x - FLOOR.x + z - FLOOR.z) * Math.SQRT1_2 });
+const offFloor = (u, v) => ({ x: FLOOR.x + (u + v) * Math.SQRT1_2, z: FLOOR.z + (v - u) * Math.SQRT1_2 });
+/** The middle of the nearest column or row. */
+const lane = value => clamp(Math.round(value / FLOOR.tile), -2, 2) * FLOOR.tile;
+
+/** Walk the mosaic with a thread in hand: only along rows and columns, drifting onto the middle of the tiles. */
+export function floorStep({ x, z }, stick, seconds) {
+  const { u, v } = alongFloor(x, z);
+  const step = FLOOR.speed * Math.min(1, Math.hypot(stick.x, stick.y)) * seconds;
+  const ease = value => value + clamp(lane(value) - value, -step, step);
+  return Math.abs(stick.x) >= Math.abs(stick.y) ? offFloor(u + Math.sign(stick.x) * step, ease(v)) : offFloor(ease(u), v + Math.sign(stick.y) * step);
+}
+/** The tile someone stands on, counted along each row from 0, or null between tiles. */
+export function cellAt(x, z) {
+  const { u, v } = alongFloor(x, z);
+  if (Math.abs(u - lane(u)) > 0.3 || Math.abs(v - lane(v)) > 0.3) return null;
+  return (Math.round(lane(v) / FLOOR.tile) + 2) * FLOOR.side + Math.round(lane(u) / FLOOR.tile) + 2;
+}
+export const cellSpot = cell => offFloor((cell % FLOOR.side - 2) * FLOOR.tile, (Math.floor(cell / FLOOR.side) - 2) * FLOOR.tile);
+/** How far someone has stepped off the mosaic. The thread drops beyond 0.3. */
+export const floorEdge = (x, z) => { const { u, v } = alongFloor(x, z); return Math.max(Math.abs(u), Math.abs(v)) - FLOOR.side * FLOOR.tile / 2; };
+
 export const CAPTAIN_ROUTES = Object.freeze({
   hall: [[21.4, 6.6], [21.4, 2.9], [2, 2.9], [2, 6.6]],
   store: [[11.5, 6.6], [11.5, 12.4], [3.4, 12.4], [18.6, 12.4], [11.5, 12.4], [11.5, 6.6]],

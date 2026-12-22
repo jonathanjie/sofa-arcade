@@ -28,6 +28,7 @@
     {"path": "games/party/bethlehem-dossier/part1.mjs"},
     {"path": "games/party/bethlehem-dossier/part2.mjs"},
     {"path": "games/party/bethlehem-dossier/part3.mjs"},
+    {"path": "games/party/bethlehem-dossier/puzzles-new.mjs"},
     {"path": "games/party/bethlehem-dossier/rules.mjs"},
     {"path": "games/party/snack-stack/challenges/cheese-wheel.mjs"},
     {"path": "games/party/snack-stack/challenges/count-mice.mjs"},
