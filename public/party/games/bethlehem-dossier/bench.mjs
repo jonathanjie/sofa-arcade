@@ -318,8 +318,9 @@ function getShared() {
   renderer.toneMappingExposure = 1.15;
   shared = { canvas, renderer, textures: new Map(), surfaces: new Map(), room: reflections(renderer), lost: null };
   canvas.addEventListener('webglcontextlost', () => {
-    const lost = shared?.canvas === canvas && shared.lost;
-    if (shared?.canvas === canvas) shared = null;
+    if (shared?.canvas !== canvas) return; // It was given back on purpose.
+    const { lost } = shared;
+    shared = null;
     renderer.dispose();
     lost?.();
   });

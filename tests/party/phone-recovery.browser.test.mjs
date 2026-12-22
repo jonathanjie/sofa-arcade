@@ -184,15 +184,27 @@ test('a phone in the palace gets its picture back, and its controls never stop',
   await phone.evaluate(() => { window.repair(); });
   await until(picture, 'drawing to work again');
 
+  // The 3D goes while a close-up is open. Its plain version takes over, and the next one is in 3D again.
+  const sitAtScales = () => reach.change(next => { const { x, z } = stationOf('scales'); Object.assign(next.players[0], { x, z, at: 'scales', release: false }); });
+  const stepAway = async () => {
+    await phone.getByRole('button', { name: 'Step away' }).click();
+    await until(() => reach.state.players[0].at === null, 'him to step away');
+  };
+  sitAtScales();
+  await phone.locator('.nc-body:not([data-flat]) .nc-bench').waitFor();
+  await phone.evaluate(() => { window.meddle.lose(); });
+  await phone.locator('.nc-body[data-flat] .nc-bags button').first().waitFor();
+  await stepAway();
+  await until(picture, 'the palace after the scales');
+
   // No 3D at all: walking, a close-up and the button still work.
   await phone.evaluate(() => { window.meddle.refuse = true; window.meddle.lose(); });
   await phone.locator('.nc-phone[data-flat]').waitFor();
   await walks(phone, reach);
-  reach.change(next => { Object.assign(next.players[0], { ...stationOf('scales'), at: 'scales' }, { id: next.players[0].id, release: false }); });
+  sitAtScales();
   await phone.locator('.nc-body[data-flat] .nc-bags button').first().waitFor();
   if (process.env.SOFA_SHOTS) await phone.screenshot({ path: `${process.env.SOFA_SHOTS}/flat-scales.png` });
-  await phone.getByRole('button', { name: 'Step away' }).click();
-  await until(() => reach.state.players[0].at === null, 'him to step away');
+  await stepAway();
   await phone.waitForTimeout(1600);
   if (process.env.SOFA_SHOTS) await phone.screenshot({ path: `${process.env.SOFA_SHOTS}/flat-palace.png` });
   await phone.evaluate(() => { window.meddle.refuse = false; });
