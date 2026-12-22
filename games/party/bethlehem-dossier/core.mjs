@@ -16,6 +16,8 @@ export const ESCAPE_MS = 30_000;
 export const CARD_MS = 9_000;
 /** A wrong answer jams that job, so trying everything is slower than working it out. */
 export const JAM_MS = 30_000;
+/** A phone left alone this long is forgotten. In a seat it takes twice as long, because people there stop to think. */
+const FORGOTTEN_MS = 30_000;
 /** The first hint. The second comes after twice as long. */
 const HINT_MS = 60_000;
 const STICK_TIMEOUT_MS = 700;
@@ -37,9 +39,14 @@ export const isCrowd = count => count > 2;
 export const own = state => state[`p${state.part}`];
 export const usersOf = (state, id) => state.players.filter(player => player.at === id);
 export const alone = state => state.players.length === 1;
-export const roomAt = (state, station) => usersOf(state, station.id).length < (station.seats ?? 1);
+export const forgotten = (state, { inputAt, at }) => state.elapsedMs - inputAt > (at ? 2 : 1) * FORGOTTEN_MS;
+/** Whoever might give up a seat here. Hiding for a long time is only sensible. */
+const sleepers = (state, station) => (HIDING.includes(station.kind) ? [] : usersOf(state, station.id).filter(player => forgotten(state, player)));
+const isFull = (state, station) => usersOf(state, station.id).length >= (station.seats ?? 1);
+/** Whether another clerk can sit here. A forgotten phone never keeps anyone out. */
+export const roomAt = (state, station) => !isFull(state, station) || sleepers(state, station).length > 0;
 /** Of these stations, the open ones with a seat to spare. */
-export const freeStations = (state, ids, stationOpen) => ids.map(stationOf).filter(station => stationOpen(state, station) && roomAt(state, station));
+export const freeStations = (state, ids, stationOpen) => ids.map(stationOf).filter(station => stationOpen(state, station) && !isFull(state, station));
 
 export function tell(state, kind, text) {
   state.news = { n: state.news.n + 1, kind, text };
@@ -136,6 +143,7 @@ export function press(state, player, part) {
     tell(state, 'take', '');
   } else if (found?.station) {
     const { station } = found;
+    if (isFull(state, station)) for (const sleeper of sleepers(state, station).slice(0, 1)) standUp(sleeper);
     if (part.use?.(state, player, station) || !roomAt(state, station)) return;
     player.at = station.id;
     player.holding = false;
@@ -164,10 +172,9 @@ export function prompt(state, player, part) {
     const { id } = station;
     const special = part.label?.(state, player, station);
     if (special) return { ...special, id };
-    // Nobody ever sits with a shepherd, so nobody can be in the way there.
-    const [user] = usersOf(state, id);
-    if (user && !roomAt(state, station)) return { label: station.kind === 'desk' ? 'This desk is full' : `${user.name} is here`, id, busy: true };
-    return { label: station.label, id };
+    if (!roomAt(state, station)) return { label: station.kind === 'desk' ? 'This desk is full' : `${usersOf(state, id)[0].name} is here`, id, busy: true };
+    const [sleeper] = isFull(state, station) ? sleepers(state, station) : [];
+    return { label: sleeper ? `Take ${sleeper.name}’s place` : station.label, id };
   }
   return player.item && !player.at && !player.stunMs ? { label: kindOf(player.item) === 'thread' ? 'Let go of the thread' : 'Put it down', id: null } : null;
 }

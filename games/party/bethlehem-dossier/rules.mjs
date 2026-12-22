@@ -8,7 +8,7 @@ import { mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { PRINT_AT } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import {
-  CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, standUp, stationOf, tell, turnPage,
+  CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, forgotten, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, standUp, stationOf, tell, turnPage,
 } from './core.mjs';
 import * as part1 from './part1.mjs';
 import * as part2 from './part2.mjs';
@@ -23,7 +23,7 @@ export const LAST_PART = 3;
 /** Minutes for three or more clerks, then for one or two. */
 const PART_MINUTES = [null, [10, 12], [17, 20], [12, 14]];
 /** Everyone gets a moment to look round. The town is more dangerous. */
-const SAFE_MS = [null, FREE_MS, FREE_MS, 8_000];
+const SAFE_MS = [null, FREE_MS, FREE_MS, 20_000];
 /** The part's title stays up this long over live play. */
 const TITLE_MS = 3_500;
 /** The opening comic has two cards. Any phone can turn the page. */
@@ -38,8 +38,6 @@ const PRAISE = { x: 16.6, z: 10, dir: Math.atan2(14.9 - 16.6, 8.5 - 10) };
 /** The order burns once half the clerks have held it this long in all, or by itself in the end. */
 const BURN_HOLD_MS = 4_000;
 const BURN_MS = 25_000;
-/** Whatever a clerk carries goes down on the floor when their phone has been left alone. */
-const FORGOTTEN_MS = 30_000;
 /** Phones hear about clerks and items this near. */
 const PHONE_REACH = 11;
 
@@ -108,7 +106,7 @@ export function finishPart(state) {
     startPart(state, state.part + 1);
   } else {
     Object.assign(state, { won: true, burn: { ms: 0, totalMs: 0 } });
-    for (const player of state.players) Object.assign(player, { holding: false, out: false });
+    for (const player of state.players) { standUp(player); Object.assign(player, { out: false, stunMs: 0, seenMs: 0 }); }
     turnPage(state, 'egypt');
   }
 }
@@ -215,7 +213,11 @@ function runStory(state, inputs, dt) {
   if (state.stage === 'story') {
     state.page = state.pages.shift() ?? null;
     if (!state.page) state.stage = state.burn ? 'burn' : 'play';
-  } else if (++state.card >= INTRO_CARDS) state.stage = 'play';
+  } else if (++state.card >= INTRO_CARDS) {
+    state.stage = 'play';
+    // Clerks may have come and gone during the comic, so share out the work again.
+    startPart(state, FIRST_PART);
+  }
 }
 
 function takeInput(state, player, input, part) {
@@ -232,7 +234,7 @@ function takeInput(state, player, input, part) {
 function moveAll(state, dt, part) {
   const map = mapOf(state.part);
   for (const player of state.players) {
-    if (player.item && !player.at && state.elapsedMs - player.inputAt > FORGOTTEN_MS) letGo(state, player);
+    if (player.item && forgotten(state, player)) letGo(state, player);
     player.freeMs = Math.max(0, player.freeMs - dt);
     if (player.stunMs) {
       player.stunMs = Math.max(0, player.stunMs - dt);
@@ -274,6 +276,8 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
     const player = state.players.find(({ id }) => id === playerId);
     if (player && !player.out) takeInput(state, player, input, part);
   }
+  // Someone has just turned a page, so nobody walks or gets caught any more.
+  if (state.stage !== 'play') return state;
   moveAll(state, dt, part);
   const done = part.step(state, dt);
   runHints(state, part.goals(state), dt);
