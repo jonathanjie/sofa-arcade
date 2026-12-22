@@ -363,7 +363,9 @@ test('shelf mode tabs use roving focus, filter cards and preserve browser histor
   await page.goto(origin + '/#party');
   await join.click();
   await page.getByRole('button', { name: 'Find party', exact: true }).waitFor();
-  await page.getByRole('link', { name: /Game shelf/ }).click();
+  // A phone has no way out to the shelf by mistake, only its own back button.
+  assert.equal(await page.getByRole('link', { name: /Game shelf/ }).count(), 0);
+  await page.goBack();
   await assertShelfTab(page, 'Party', '2 player');
   for (const gameId of partyShelf) {
     await page.locator(`.game-card[data-game="${gameId}"]`).click();

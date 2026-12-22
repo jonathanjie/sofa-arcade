@@ -88,6 +88,9 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     ringMaterial('#ff5a3c', 0.32));
   const officer = createCaptain({ close: follow });
   const captain = officer.group;
+  // It only falls on the palace floor, never on the night outside the door.
+  renderer.localClippingEnabled = true;
+  gaze.material.clippingPlanes = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), 24)];
   captain.add(gaze);
   gaze.position.y = 0.06;
   captain.visible = false;

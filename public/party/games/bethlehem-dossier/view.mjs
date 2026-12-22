@@ -11,9 +11,9 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** World units from the top of a phone's picture to the bottom. Held sideways, it shows about eighteen across. */
 export const phoneTall = aspect => Math.max(9.5 / aspect, 8.2);
 
-/** The focus and zoom that show all these people inside `clear`, which is left, top, right and bottom in pixels. */
-export function frameAll(people, map, { width, height }, [left, top, right, bottom], most = 0.55) {
-  const points = people.flatMap(({ x, z }) => [0, 2].map(lift => [x, map.heightAt(x, z) + lift, z]));
+/** The focus and zoom that show all these people, or things this `tall`, inside `clear`, which is left, top, right and bottom in pixels. */
+export function frameAll(people, map, { width, height }, [left, top, right, bottom], most = 0.55, tall = 2) {
+  const points = people.flatMap(({ x, z }) => [0, tall].map(lift => [x, map.heightAt(x, z) + lift, z]));
   const span = (axis, room) => { const at = points.map(point => dot(point, axis)); return [Math.min(...at) - room, Math.max(...at) + room]; };
   const [west, east] = span(RIGHT, 0.6);
   const [low, high] = span(UP, 0.3);

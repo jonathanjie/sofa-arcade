@@ -2,7 +2,7 @@
  * What a clerk can do in Bethlehem without walking: watch the shepherds' fires, knock like a friend, and ring for a patrol.
  * The fires, the door and the bell explain themselves. At most, a riddle is carved nearby.
  */
-import { animator, calm, cobweb, flameArt, gloom, glow, grain, masonry, oneFinger, seeded, setAttr, still, trust } from './instruments.mjs';
+import { animator, calm, cobweb, flameArt, gloom, glow, grain, masonry, oneFinger, seeded, setAttr, still, strikeCoin, trust } from './instruments.mjs';
 import { PLATE, ramp, screw, stud, timber } from './together.mjs';
 import { markPath } from './icons.mjs';
 import { localPoint } from './turn.mjs';
@@ -419,6 +419,9 @@ function knock(body, send) {
 
 /* ---------- The bell ---------- */
 
+/** In the order of the coins. */
+const SOLDIERS = ['spears', 'torches', 'horses'];
+
 /** The host takes one ring every 250 ms, and no more than twelve. */
 const RING_MS = 260;
 const MOST = 12;
@@ -500,10 +503,12 @@ const ropeArt = html`<svg viewBox="0 130 90 290" preserveAspectRatio="xMidYMax m
 
 function bell(body, send) {
   const { root, find } = panel(body, 'bell', html`<canvas class="nc-stone"></canvas><div class="nv-arch"><i class="nv-ring"></i><div class="nv-swing">${bellArt}</div></div>
-    <p class="nc-riddle">Each answers to its own number.</p><div class="nv-count" role="status"><b></b><span></span></div>
+    <p class="nc-riddle">Each answers to its own number.</p><p class="nv-numbers">${SOLDIERS.map(() => '<span role="img"><canvas width="150" height="150"></canvas><b></b></span>').join('')}</p><div class="nv-count" role="status"><b></b><span></span></div>
     <button type="button" class="nv-rope" aria-label="Pull the rope to ring the bell"><span>${ropeArt}</span></button>`);
   const rope = find('.nv-rope');
   const swinging = find('.nv-swing');
+  const numbers = [...find('.nv-numbers').children];
+  numbers.forEach((node, n) => strikeCoin(node.firstElementChild.getContext('2d'), n));
   const opened = performance.now();
   const hope = trust(() => paint());
   let act;
@@ -589,9 +594,11 @@ function bell(body, send) {
     paintTower(ctx, w, h, { x: arch.offsetLeft, y: arch.offsetTop, w: arch.offsetWidth, h: arch.offsetHeight });
   });
   return {
-    update(next) {
+    update(next, { order }) {
       const before = act;
       act = next;
+      // The three counts from Herod's order.
+      numbers.forEach((node, n) => { setText(node.lastElementChild, String(order[n + 2])); setAttr(node, 'aria-label', `${order[n + 2]} for the ${SOLDIERS[n]}`); });
       if (act.rest && !before?.rest) { hope.clear(); hang(0); }
       paint();
       if (!before) rope.focus({ preventScroll: true });

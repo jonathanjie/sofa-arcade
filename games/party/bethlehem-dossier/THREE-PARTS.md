@@ -77,7 +77,7 @@ Retry pages:
 |---|---|---|
 | `again1` | 02 | Herod is tired of waiting. Finish what’s left. |
 | `again2` | 04 | Dawn came too soon. The great door is still shut. Try again. |
-| `again3` | 06 | The signal fire is burning. Go back in from the edge of town. |
+| `again3` | 06 | Dawn came too soon. Go back in from the edge of town. What you finished still counts. |
 
 Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **Part two: Escape the palace**, **Part three: Get the family out**. Use `partElapsedMs < 3500`; it needs no stage.
 
@@ -112,7 +112,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 | Phase | Goal line |
 |---|---|
-| `jobs` | Three lines are missing. Bring each report to his press. |
+| `jobs` | Three lines are missing. Bring each report to his press. (Counts down: Two lines are, One line is.) |
 | `pull` | Print it. Everyone on the press! |
 
 **Map.** Today's palace, warm: torch power ×1.35 and hemisphere light ×1.2. The storeroom is lit from the start. Study and great door are shut and give no prompt. The part 2 well has a lid and the kiln is cold.
@@ -208,7 +208,7 @@ Three letters go to one hall and two store spots, as today. Shards take six othe
 
 | Phase | Goal line |
 |---|---|
-| `find` | Find their house. Knock like a friend. |
+| `find` | Bring the lost lambs to the shepherds. They know the house. Once both are content: Find the house that fits every clue. Knock like a friend. |
 | `lead` | Light their way to the Egypt road. |
 | `away` | They’re through! Run for the Egypt road! |
 
@@ -516,7 +516,7 @@ Plinths sit flush against walls. A free-standing one traps a clerk in the gap.
 | `hay0..8` | hay | (7,1.1) (25,1.1) (5.4,2.75) (17.4,2.75) (5.7,8.35) (17.4,8.35) (23.4,8.35) (8.5,13.75) (17.8,13.75) | 0.95 | 3 | Hide |
 
 - Hay is not solid. Seat x is the station's x plus −0.45, 0 or 0.45. Clerks in hay are never seen.
-- **Spawn:** `x = 22.7 + (i%4)*0.85`, `z = 3 + floor(i/4)*0.65`.
+- **Spawn:** `x = 23.05 + (i%4)*0.85`, `z = 3 + floor(i/4)*0.65`.
 - **Egypt road:** x < 0.9 and z 13.6–15.6, for family and clerks.
 - **Lamb spots:** (7,6.7) (13,6.7) (23.2,5) (24.9,8.8) (13,12.3) (24.6,12.3) (20.6,14.9) (3,5) (10.5,5) (13.3,15.1) (23.4,10.6) (1.1,8).
 - **Torch pairs that open a road:** 0+3, 0+5, 1+2, 1+4.

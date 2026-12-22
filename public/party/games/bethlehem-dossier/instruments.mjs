@@ -831,6 +831,7 @@ function windowPanel(body, send) {
     },
     move(event) {
       if (!wide) return;
+      sky.toggleAttribute('data-searched', true);
       const { x } = localPoint(event, sky);
       const by = (grip.x - x) / wide;
       at += by;
@@ -882,8 +883,10 @@ function windowPanel(body, send) {
       if (find('.nc-hush').textContent !== hush) find('.nc-hush').textContent = hush;
       seal.update(act.turned, act.hold);
       if (first) {
-        // The sky is still gliding when the shutters open, so it's plainly a thing that moves.
-        if (!calm()) { at = -0.55; aim = 0; motion.run(); }
+        // The sky is still gliding towards the gold beast when the shutters open, so it's plainly a thing that moves.
+        const gold = act.rim.indexOf(act.sky.find(beast => beast.gold)?.mark);
+        at = gold;
+        if (!calm()) { at -= 0.8; aim = gold; motion.run(); }
         measure();
         sky.focus({ preventScroll: true });
       }
@@ -1579,18 +1582,19 @@ function abacus(body, send) {
       hang(0.16);
     },
     move(event) {
+      tug.moved ||= Math.abs(localPoint(event, chain).y - tug.from) > 7;
       tug.share = clamp((localPoint(event, chain).y - tug.from) / 56, 0, 1);
       hang(Math.max(0.16, tug.share));
     },
     end(lifted) {
-      const { share } = tug;
+      const { share, moved } = tug;
       tug = null;
       chain.removeAttribute('data-held');
       hang(0);
-      if (lifted && share > 0.7) pull();
+      if (lifted && (share > 0.7 || !moved)) pull();
     },
   });
-  // A tap only makes the chain jump: it has to be pulled. Keys and screen readers pull it outright.
+  // A drag or a tap pulls it. Keys and screen readers do too.
   chain.addEventListener('click', event => { if (event.detail === 0) pull(); });
 
   function light(said) {

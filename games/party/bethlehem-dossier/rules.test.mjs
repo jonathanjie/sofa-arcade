@@ -513,12 +513,29 @@ test('a box weighed too soon can still be carried to the lamp', () => {
   assert.equal(act(s, 'scales').players[0].at, 'scales', 'once read it stays on the scales');
 });
 
+test('while the captain is about, the arrow leads to a free desk', () => {
+  const s = put(calm(serve(2)), 3, 3);
+  Object.assign(s.p1.captain, { phase: 'warn', ms: 4_000 });
+  const { aim } = phone(s);
+  assert.ok(DESKS.some(({ id }) => id === aim), `${aim}`);
+  assert.equal(phone(act(s, aim)).aim, null, 'someone at a desk is safe');
+});
+
+test('two clerks with one job left are both sent to it', () => {
+  const s = put(calm(serve(2)), 3, 3);
+  s.floor = [];
+  Object.assign(s.p1, { reports: [2, 2, 0] });
+  const { aim } = phone(s);
+  assert.ok(aim);
+  assert.equal(phone(act(s, aim, 1)).aim, aim);
+});
+
 test('nobody is sent back into the study once it is empty', () => {
   const base = Object.assign(calm(start(3)), { phase: 'study', floor: [{ id: 'great1', x: 19.7, z: -3.7 }] });
   base.stuckMs = { study: 120_000, stones: 120_000 };
   Object.assign(base.p2.box, { on: true, read: true });
   assert.deepEqual([phone(base).places, phone(base).hint], [['study', 'door', 'scales'], HINTS.study[1]]);
-  assert.match(goalLine(phone(base)), /Don’t wake him/);
+  assert.match(goalLine(phone(base)), /Stand still when he stirs/);
 
   const s = structuredClone(base);
   s.floor = [];
@@ -1571,7 +1588,11 @@ test('every page and phase has its words', () => {
   assert.equal(STORY.length, INTRO_CARDS);
   for (const page of ['seal', 'turn', 'orders', 'study', 'awake', 'reread', 'found', 'egypt', 'again1', 'again2', 'again3']) assert.ok(PAGES[page].text, page);
   assert.equal(PAGES.reread.image, undefined, 'that page shows the order');
-  for (const phase of ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'run', 'find', 'lead', 'away']) assert.ok(PHASES[phase], phase);
+  for (const phase of ['pull', 'keys', 'rings', 'latch', 'study', 'heave', 'run', 'find', 'lead', 'away']) assert.ok(PHASES[phase], phase);
+  for (const [reports, text] of [[[0, 1, 0], 'Three lines are'], [[2, 0, 1], 'Two lines are'], [[2, 2, 0], 'One line is']]) assert.match(goalLine({ phase: 'jobs', reports }), new RegExp(`^${text} missing`));
+  assert.match(goalLine({ phase: 'find', lambs: [1, 1, 0, 1] }), /lost lambs/);
+  assert.match(goalLine({ phase: 'find', lambs: [1, 1, 1, 1] }), /every clue/);
+  assert.match(goalLine({ phase: 'lead', wait: 'light' }), /Put out the torch/);
   assert.equal(goalLine({ phase: 'rings', places: ['press'] }), 'Work Herod’s press.');
   assert.equal(goalLine({ phase: 'rings', places: ['press', 'scales'] }), 'Work Herod’s press. Bring the stones to the scales.');
 });

@@ -74,14 +74,21 @@
 .nv-rope[data-held] > span { transition: none; }
 .party .nv-rope > span > svg { width: 100%; height: 100%; overflow: visible; }
 .nv-rope:disabled > span { filter: brightness(.45) saturate(.6); }
-.party .nv-bell .nc-riddle { position: absolute; left: calc(84px + var(--left, 0px) + min(74cqh, 40cqw) + 26px); right: calc(var(--r) + clamp(96px, 20cqw, 150px) + 12px); top: calc(12cqh + var(--top, 0px)); text-align: center; text-wrap: balance; }
+.party .nv-bell .nc-riddle { position: absolute; left: calc(84px + var(--left, 0px) + min(74cqh, 40cqw) + 26px); right: calc(var(--r) + clamp(96px, 20cqw, 150px) + 12px); top: calc(12px + var(--top, 0px)); text-align: center; text-wrap: balance; font-size: 19px; line-height: 1.15; }
+.party .nv-bell .nv-numbers { position: absolute; left: calc(84px + var(--left, 0px) + min(74cqh, 40cqw) + 20px); right: calc(var(--r) + clamp(96px, 20cqw, 150px) + 4px); top: calc(84px + var(--top, 0px)); display: flex; justify-content: center; gap: 8px; margin: 0; }
+.nv-numbers > span { display: grid; justify-items: center; }
+.nc-i .nv-numbers canvas { width: 36px; height: 36px; }
+.nv-numbers b { font-size: 26px; font-weight: 400; line-height: 1; color: #f4e7ce; text-shadow: 0 2px 0 #000; }
 .nv-count { position: absolute; left: calc(84px + var(--left, 0px) + min(74cqh, 40cqw) + 20px); right: calc(var(--r) + clamp(96px, 20cqw, 150px) + 4px); bottom: calc(5cqh + var(--bottom, 0px)); display: grid; justify-items: center; gap: 2px; text-align: center; font-size: 20px; color: #f0dcb4; }
-.nv-count b { font-size: min(38cqh, 150px); font-weight: 400; line-height: 1; color: #ffd77c; text-shadow: 0 3px 0 #2a1306, 0 0 26px #ff9a2e90; }
+.nv-count b { font-size: min(32cqh, 150px); font-weight: 400; line-height: 1; color: #ffd77c; text-shadow: 0 3px 0 #2a1306, 0 0 26px #ff9a2e90; }
 .nc-i.nv-bell[data-rest] .nv-count b { font-size: 44px; color: #c9d1de; text-shadow: 0 2px 0 #000; }
 @container (max-width: 520px) {
   .nv-arch { width: 36cqw; height: calc(82cqh - 24px - var(--top, 0px)); }
   .party .nv-bell .nc-riddle { left: calc(66px + var(--left, 0px)); right: calc(var(--r) + 106px); top: auto; bottom: calc(14px + var(--bottom, 0px)); font-size: 19px; white-space: nowrap; }
-  .nv-count { left: calc(84px + var(--left, 0px) + 36cqw + 18px); bottom: 34cqh; }
+  .party .nv-bell .nv-numbers { left: calc(84px + var(--left, 0px) + 36cqw + 18px); right: auto; top: calc(10px + var(--top, 0px)); display: grid; gap: 3px; }
+  .nv-numbers > span { display: flex; align-items: center; gap: 5px; }
+  .nc-i .nv-numbers canvas { width: 30px; height: 30px; }
+  .nv-count { left: calc(84px + var(--left, 0px) + 36cqw + 18px); bottom: 26cqh; }
   .nv-count b { font-size: 84px; }
 }
 

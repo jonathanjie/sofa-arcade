@@ -287,6 +287,7 @@ test('only the hills show the knocks, and a wrong one shuts every door for half 
   s = send(s, 'p1', { kind: 'knock', n: right ^ 1 });
   assert.deepEqual([phone(s).act.jam, phone(s).act.said, s.news.text, tv(s).woken], [30, 'knock', 'Nobody trusts that knock.', home]);
   assert.equal(patrolOf(s, 'spear').call.ms, 0, 'someone heard that');
+  assert.equal(phone(act(send(structuredClone(s), 'p2', { kind: 'leave' }), `house${(home + 1) % homes.length}`, 1), 'p2').act.said, null, 'the answer is heard at that door only');
   s = send(s, 'p1', { kind: 'knock', n: right });
   assert.equal(s.phase, 'find', 'the door is barred');
   const other = homes.findIndex((house, n) => n !== home && house.sign === homes[home].sign);
@@ -405,6 +406,7 @@ test('the family follows the lantern’s own path, and waits when it is put down
   assert.deepEqual(spotOf(s)[1], 9.6);
   s = idle(put(standing(7, 9.6), 11, 9.6), 2_000);
   assert.deepEqual(spotOf(s), [7, 9.6], 'they have not seen it yet');
+  assert.deepEqual([phone(s).wait, phone(s).aim], ['lost', [7, 9.6]]);
 
   // Round the corner of a house, never through it.
   s = walkTo(put(standing(7, 9.6), 7, 8.4), 7, 3.9);
@@ -437,6 +439,9 @@ test('they stop at torchlight, and pass once the torch is out', () => {
   assert.match(s.news.text, /torchlight/);
   const [, z] = spotOf(s);
   assert.ok(z < 12.2 && !inLight(s.p3, s.p3.family));
+  assert.deepEqual([phone(s).wait, phone(s).aim, tv(s).wait], ['light', 'torch0', 'light']);
+  // Walking on does not change what stops them.
+  assert.equal(phone(idle(put(structuredClone(s), 6, 14.9), 100)).wait, 'light');
   s.p3.torches[0].outAt = s.elapsedMs;
   s = walkTo(s, 0.85, 12.5);
   s = idle(walkTo(s, 0.85, 14), 1_500);
@@ -451,6 +456,7 @@ test('a patrol that sees them only sends them back to a doorway', () => {
   s = walkTo(s, 12.6, 3.9);
   assert.deepEqual([spotOf(s), s.partLostMs, s.p3.family.trail], [[HOUSES[1].x, HOUSES[1].z], CAUGHT_COST_MS, null]);
   assert.match(s.news.text, /slipped into a doorway/);
+  assert.equal(phone(idle(structuredClone(s), 50)).wait, 'hiding');
   assert.ok(!('stunMs' in s.p3.family), 'nobody ever seizes them');
   // They stay hidden for as long as the patrol watches the door.
   s = idle(put(s, 10.8, 3.2), 11_000);
@@ -596,7 +602,7 @@ test('hints in Bethlehem come after a minute, and tell more after two', () => {
   assert.equal(phone(idle(s, 120_000)).hint, HINTS.find[1]);
   s = act(quiet(1), 'ladder0');
   s = idle(s, 60_000);
-  assert.equal(phone(s).act.hint, HINTS.knock[0]);
+  assert.equal(phone(s).act.hint, HINTS.hills[0]);
   s = act(send(idle(s, 60_000), 'p1', { kind: 'leave' }), 'house0');
   assert.equal(phone(s).act.hint, HINTS.knock[1]);
   s = idle(act(quiet(1), 'bell0'), 60_000);

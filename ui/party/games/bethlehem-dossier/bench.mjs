@@ -318,7 +318,7 @@ function getShared() {
   renderer.toneMappingExposure = 1.15;
   shared = { canvas, renderer, textures: new Map(), surfaces: new Map(), room: reflections(renderer), lost: null };
   canvas.addEventListener('webglcontextlost', () => {
-    const lost = shared?.canvas === canvas && shared.lost;
+    const lost = shared?.canvas === canvas ? shared.lost : null;
     if (shared?.canvas === canvas) shared = null;
     lost?.();
   });
@@ -807,6 +807,8 @@ function sheet(bench, kind) {
   return {
     group,
     fit(rect, lift) {
+      group.visible = rect.w > 0;
+      if (!group.visible) return;
       const { w, h } = bench.face(group, rect, lift);
       const next = `${w.toFixed(2)} ${h.toFixed(2)}`;
       if (key === next) return;

@@ -8,7 +8,7 @@ import { mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { PRINT_AT } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import {
-  CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, forgotten, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, standUp, stationOf, tell, turnPage,
+  CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, forgotten, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, shelter, standUp, stationOf, tell, turnPage,
 } from './core.mjs';
 import * as part1 from './part1.mjs';
 import * as part2 from './part2.mjs';
@@ -331,7 +331,7 @@ export const bethlehemDossier = {
     const text = hintFor(state, ...part.goalOf(state, player));
     const hint = text ? { hint: text } : {};
     const panel = act && !SEATED.includes(act.kind);
-    const target = player.at || player.stunMs || player.out ? null : part.aim(state, player);
+    const target = player.at || player.stunMs || player.out ? null : shelter(state, player) ?? part.aim(state, player);
     return {
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
       ...(state.stage === 'story' ? { page: state.page } : {}),

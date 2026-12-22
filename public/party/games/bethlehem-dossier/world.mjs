@@ -151,7 +151,7 @@ export const PALACE = Object.freeze({
   },
   speedAt: (x, z) => (inStudy({ z }) ? STUDY_SPEED : CLERK_SPEED),
   /** Where a phone looks. Near an edge the clerk leaves the middle, so the picture stays full of palace. */
-  lookAt: (x, z) => [clamp(x, 6, 18), inStudy({ z }) ? Math.max(-4, z) : clamp(z, 3.2, 12)],
+  lookAt: (x, z) => [clamp(x, 6, 21), inStudy({ z }) ? Math.max(-4, z) : clamp(z, 3.2, 12)],
   /** Clerks start in rows beside the desks. */
   spawn: i => ({ x: 10 + (i % 4) * 1.1, z: 5.2 + Math.floor(i / 4) * 0.62, dir: 2.35 }),
 });

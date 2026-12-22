@@ -2,7 +2,7 @@
  * What every part of the night shares: seats, items, prompts, guards, being caught, hints and story pages.
  * `part` below is one of part1.mjs, part2.mjs and part3.mjs. rules.mjs decides which one is running.
  */
-import { CAPTAIN_DOOR, PALACE, hidden, sameFloor } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
+import { CAPTAIN_DOOR, DESKS, PALACE, hidden, sameFloor } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { TOWN, mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { HINTS } from './puzzles.mjs';
 
@@ -234,6 +234,13 @@ export function noise(state, text, boots) {
   tell(state, 'noise', text);
   const { captain } = own(state);
   if (captain.phase === 'away') Object.assign(captain, { phase: 'boots', ms: boots });
+}
+
+/** While the captain is about, a clerk is shown the nearest free desk on the same floor. */
+export function shelter(state, player) {
+  const { captain } = own(state);
+  if (!captain || captain.phase === 'away' || state.openedMs !== null) return null;
+  return nearest(player, freeStations(state, DESKS.map(({ id }) => id), () => true).filter(desk => sameFloor(desk, player)))?.id ?? null;
 }
 
 /** `eyes` is how far a guard sees and the cosine of half the angle. */

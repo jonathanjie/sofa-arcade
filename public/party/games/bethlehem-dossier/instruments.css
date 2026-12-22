@@ -76,6 +76,10 @@
 /* The window */
 .nc-sky { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
 .nc-sky[data-held] { cursor: grabbing; }
+/* Until someone has turned it, arrows say that there is more sky on both sides. */
+.nc-sky:not([data-searched])::before, .nc-sky:not([data-searched])::after { content: "‹"; position: absolute; z-index: 1; left: calc(13cqw + var(--left, 0px)); top: 38cqh; color: #ffd77c; font: 700 64px/1 Georgia, serif; text-shadow: 0 0 10px #000, 0 0 10px #000; animation: nc-beckon .9s ease-in-out infinite alternate; pointer-events: none; }
+.nc-sky:not([data-searched])::after { content: "›"; left: auto; right: calc(13cqw + var(--right, 0px)); --beckon: 8px; }
+@keyframes nc-beckon { to { translate: var(--beckon, -8px); } }
 .nc-sky:focus-visible { outline: none; }
 .nc-sky:focus-visible ~ .nc-frame { box-shadow: inset 0 0 0 3px #ffd77c; }
 .nc-cell { position: absolute; left: 0; top: 0; width: calc(74cqh + 1px); margin-right: -1px; height: 100%; will-change: transform; }
@@ -144,9 +148,11 @@
 @keyframes nc-smoke { from { opacity: 0; translate: 0 12px; } 40% { opacity: .9; } }
 .party .nc-i button.nc-chain { position: absolute; right: var(--r); width: var(--hand); top: calc(58px + var(--top, 0px) + var(--hand) * .36 + 6px); bottom: var(--b); min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: hidden; touch-action: none; cursor: grab; }
 .party .nc-chain > .nc-mask { position: absolute; z-index: 1; left: 0; top: 0; width: 100%; height: auto; pointer-events: none; }
-.nc-chain > span { position: absolute; left: 14%; right: 14%; top: calc(var(--hand) * .62); bottom: 48px; transition: transform .34s cubic-bezier(.3, 1.7, .5, 1); pointer-events: none; }
+.nc-chain > span { position: absolute; left: 14%; right: 14%; top: calc(var(--hand) * .62 - 46px); bottom: 48px; transition: transform .34s cubic-bezier(.3, 1.7, .5, 1); pointer-events: none; }
 .nc-chain[data-held] > span { transition: none; }
 .party .nc-chain > span > svg { width: 100%; height: 100%; overflow: hidden; }
+/* On a short phone the lion shrinks, so the whole ring hangs below it. */
+@container (max-height: 310px) { .party .nc-chain > .nc-mask { left: 20%; width: 60%; } .nc-chain > span { top: 0; } }
 .nc-i[data-pulled] .nc-rods { animation: nc-judder .3s linear; }
 @keyframes nc-judder { 0%, 100% { translate: 0; } 25% { translate: 2px 3px; } 60% { translate: -2px 1px; } }
 

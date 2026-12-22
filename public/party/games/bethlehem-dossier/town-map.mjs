@@ -70,8 +70,9 @@ export const TOWN = Object.freeze({
   heightAt: () => 0,
   confine: (from, x, z) => ({ x: clamp(x, CLERK_RADIUS, 26 - CLERK_RADIUS), z: clamp(z, CLERK_RADIUS, 16 - CLERK_RADIUS) }),
   speedAt: () => CLERK_SPEED,
-  lookAt: (x, z) => [clamp(x, 6, 20), clamp(z, 3.2, 12.8)],
-  spawn: i => ({ x: 22.7 + (i % 4) * 0.85, z: 3 + Math.floor(i / 4) * 0.65, dir: -Math.PI / 2 }),
+  lookAt: (x, z) => [clamp(x, 6, 23), clamp(z, 3.2, 12.8)],
+  /** They come in at the edge of town, out of reach of the nearest door. */
+  spawn: i => ({ x: 23.05 + (i % 4) * 0.85, z: 3 + Math.floor(i / 4) * 0.65, dir: -Math.PI / 2 }),
 });
 
 /** The first two parts happen in the palace. */

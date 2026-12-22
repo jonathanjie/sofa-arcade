@@ -12,7 +12,7 @@ import {
   turnPage, turnTo, usersOf, watch,
 } from './core.mjs';
 import { ROOFS, SIGNS, YARDS, createKnocks } from './puzzles-new.mjs';
-import { shuffle } from './puzzles.mjs';
+import { HINTS, shuffle } from './puzzles.mjs';
 
 /** The shepherds, in the order of their facts: one knows the roof and the other the yard. */
 const FOLDS = ['foldW', 'foldE'];
@@ -288,17 +288,19 @@ function findFamily(state, player) {
   turnPage(state, 'found');
 }
 
-/** They wait at their own door. `trail` is where the lantern has been since they last saw it close by, and null until then. */
+/** They wait at their own door. `wait` is why they are not following: 'light' with the `torch` in their way, 'lost' or 'hiding'. `trail` is where the lantern has been since they last saw it close by, and null until then. */
 function wakeFamily(state) {
   const { home } = state.case;
   const { x, z } = HOUSES[home];
-  state.p3.family = { x, z, dir: 0, trail: null, shelter: home, hiding: false, stillMs: STILL_MS, seenMs: 0 };
+  state.p3.family = { x, z, dir: 0, trail: null, shelter: home, hiding: false, stillMs: STILL_MS, seenMs: 0, wait: null, torch: null };
 }
 
 /** Nobody walks through walls, so they only cut a corner with room to spare. */
 const clearing = { blockers: TOWN.solids.map(([x0, z0, x1, z1]) => [x0 - 0.3, z0 - 0.3, x1 + 0.3, z1 + 0.3]) };
 /** Whether a burning torch shines on this spot. */
-export const inLight = ({ torches }, spot) => TORCHES.some((torch, n) => torches[n].outAt === null && near(torch, spot, TORCH_REACH) && !hidden(torch, spot, TOWN));
+export const inLight = (p3, spot) => litBy(p3, spot) >= 0;
+/** Which burning torch shines there, or -1. */
+const litBy = ({ torches }, spot) => TORCHES.findIndex((torch, n) => torches[n].outAt === null && near(torch, spot, TORCH_REACH) && !hidden(torch, spot, TOWN));
 
 /** Remember where the lantern goes. Doubling back cuts the loop. */
 function trackLantern(family, { x, z }) {
@@ -318,14 +320,21 @@ function followLantern(state, dt) {
   const { family } = p3;
   // They wait while the lantern stands on the ground.
   const leader = state.players.find(({ item }) => item === 'lantern');
+  const torch = family.wait === 'light' ? family.torch : null;
+  family.wait = null;
   if (!leader) return;
   trackLantern(family, leader);
-  if (!family.trail || family.hiding) return;
+  if (!family.trail || family.hiding) { family.wait = family.hiding ? 'hiding' : 'lost'; return; }
   const trail = [...family.trail.map(spotOf), { x: leader.x, z: leader.z }];
   const length = trail.reduce((sum, spot, n) => sum + away(spot, n ? trail[n - 1] : family), 0);
   // At the arch they walk right up to the light, and through.
   let step = Math.min(FAMILY_SPEED * dt / 1000, length - (within(TOWN.exit, leader) ? 0 : FAMILY_GAP));
-  if (length > PATIENCE || step <= 1e-6) return;
+  if (length > PATIENCE) {
+    // Going back for them is no use while the same torch still burns.
+    family.wait = torch !== null && p3.torches[torch].outAt === null ? 'light' : 'lost';
+    return;
+  }
+  if (step <= 1e-6) return;
   const walker = { x: family.x, z: family.z, dir: family.dir };
   let passed = 0;
   for (const spot of trail) {
@@ -339,6 +348,7 @@ function followLantern(state, dt) {
     passed++;
   }
   if (inLight(p3, walker) && !inLight(p3, family)) {
+    Object.assign(family, { wait: 'light', torch: litBy(p3, walker) });
     if (!p3.warned) tell(state, 'light', 'They won’t cross the torchlight.');
     p3.warned = true;
     return;
@@ -426,10 +436,14 @@ export function goals(state) {
   return { find: lambs || door, knock: door, bell, ...(lambsLeft(p3) ? { lambs } : {}) };
 }
 
-const GOAL_OF_KIND = { knock: 'knock', hills: 'knock', bell: 'bell' };
+const GOAL_OF_KIND = { knock: 'knock', bell: 'bell' };
 const GOAL_OF_ITEM = { lamb: 'lambs', lantern: 'lead' };
 /** The goal this clerk is on: where they are, else what they carry, else the phase. */
-export const goalOf = ({ phase }, player) => [GOAL_OF_KIND[stationOf(player.at)?.kind] ?? GOAL_OF_ITEM[kindOf(player.item)] ?? phase];
+export function goalOf({ phase }, player) {
+  const kind = stationOf(player.at)?.kind;
+  if (kind === 'hills') return ['knock', HINTS.hills];
+  return [GOAL_OF_KIND[kind] ?? GOAL_OF_ITEM[kindOf(player.item)] ?? phase];
+}
 
 /** The places that matter now. Doors are never among them, because which one matters is the puzzle. */
 export function places(state) {
@@ -441,7 +455,11 @@ export function places(state) {
 export function aim(state, player) {
   const { phase, floor, p3 } = state;
   const item = kindOf(player.item);
-  if (phase === 'away' || item === 'lantern') return EGYPT;
+  if (item === 'lantern') {
+    const { wait, torch, x, z } = p3.family;
+    return wait === 'light' ? TORCHES[torch].id : wait ? [x, z] : EGYPT;
+  }
+  if (phase === 'away') return EGYPT;
   if (item) return nearest(player, FOLDS.map(stationOf).filter(fold => stationOpen(state, fold)))?.id ?? null;
   // A lost lamb or a lantern on the ground comes first.
   const loose = nearest(player, floor);
@@ -461,7 +479,7 @@ function activity(state, player) {
   const { p3 } = state;
   switch (kind) {
     case 'hills': return { kind, fires: Object.entries(p3.knocks), t: state.elapsedMs };
-    case 'knock': return { kind, sign: state.case.homes[indexOf(station)].sign, jam: secondsTo(state, p3.doorsUntil), said: p3.said };
+    case 'knock': return { kind, sign: state.case.homes[indexOf(station)].sign, jam: secondsTo(state, p3.doorsUntil), said: p3.woken === indexOf(station) ? p3.said : null };
     case 'bell': { const { count, restUntil } = p3.bells[indexOf(station)]; return { kind, count, rest: secondsTo(state, restUntil) }; }
     case 'torch': return { kind, out: round2(p3.torches[indexOf(station)].ms / DOUSE_MS) };
     default: return { kind };
@@ -482,6 +500,7 @@ export function project(state, player) {
     torches: p3.torches.map(({ outAt }) => Number(outAt === null)).join(''),
     patrols: p3.patrols.filter(shown).map(({ kind, x, z, dir }) => [kind, round2(x), round2(z), round2(dir)]),
     family: family && [round2(family.x), round2(family.z), round2(family.dir), Number(family.stillMs === 0)],
+    ...(family?.wait ? { wait: family.wait, torch: family.torch } : {}),
     marks: facts.filter((_, n) => p3.folds[n].got >= p3.folds[n].need),
     lambs: p3.folds.flatMap(({ got, need }) => [got, need]),
   };

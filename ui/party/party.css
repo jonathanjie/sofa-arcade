@@ -291,6 +291,9 @@ html:has(.party-phone[data-playing]), body:has(.party-phone[data-playing]) {
   touch-action: none;
 }
 .party-phone[data-playing] :is(.party-tap, .party-stick, .party-slider) { touch-action: none; }
+.party .party-lost { position: fixed; z-index: 20; width: max-content; left: 50%; top: 50%; translate: -50% -50%; margin: 0; padding: 10px 20px 12px; border-radius: 10px; background: #14131ce8; color: #fff; font-size: 21px; white-space: nowrap; pointer-events: none; }
+/* A game that lies on its side takes the note with it. */
+.party-phone:has([data-turned]) .party-lost { rotate: 90deg; }
 @media (max-height: 460px) and (orientation: landscape) {
   .party-phone > * { width: min(100%, 720px); }
   .party-phone { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }

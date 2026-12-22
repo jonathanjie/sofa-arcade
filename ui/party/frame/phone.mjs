@@ -302,6 +302,7 @@ export function mountPartyPhone(root, { credential, actions }) {
       <div data-controls hidden></div>
       <a class="party-secondary" data-rejoin hidden>Choose a seat</a>
     </section>
+    <p class="party-lost" role="status" hidden>Reconnecting…</p>
   </main>`;
   const find = selector => root.querySelector(selector);
   const statusLabel = find('[data-status]');
@@ -309,6 +310,7 @@ export function mountPartyPhone(root, { credential, actions }) {
   const readyButton = find('[data-ready]');
   const dressButton = find('[data-dress]');
   const controls = find('[data-controls]');
+  const lost = find('.party-lost');
   let wardrobe;
   const art = createLookArt(root.ownerDocument);
   const phone = find('.party-phone');
@@ -330,11 +332,15 @@ export function mountPartyPhone(root, { credential, actions }) {
     if (connection !== 'connected' || !previous) {
       setText(statusLabel, STATUS[connection] ?? 'Connecting…');
       readyButton.hidden = dressButton.hidden = true;
-      controls.hidden = true;
-      phone.removeAttribute('data-playing');
+      // A short break leaves the game where it was, with a small note over it.
+      const wait = connection === 'reconnecting' && phone.hasAttribute('data-playing');
+      lost.hidden = !wait;
+      controls.hidden = !wait;
+      phone.toggleAttribute('data-playing', wait);
       renderer?.update(previous?.state, false);
       return;
     }
+    lost.hidden = true;
     const view = previous;
     const lobby = view.phase === 'lobby' || view.phase === 'results';
     const practice = view.waiting && renderer?.practiceWhileWaiting === true;

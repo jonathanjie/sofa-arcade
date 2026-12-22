@@ -157,6 +157,7 @@ export const HINTS = Object.freeze({
   find: ['His order names a street and a sign. That still leaves three houses.', 'Two shepherds each know one more thing about the house. Bring them their lost lambs, then match every clue to what you see on the TV.'],
   lambs: ['Full stride scares a lamb.', 'Carry each lamb to a shepherd. Push the stick only half way and it stays quiet.'],
   knock: ['The hills are talking.', 'Climb a ladder and find the fire with the same sign as the door. Copy its long and short flashes.'],
+  hills: ['The hills are talking.', 'Find the fire with the same sign as the door. Call out its long and short flashes to whoever is knocking.'],
   lead: ['They won’t cross torchlight. You needn’t put out every torch.', 'Two torches on one road are enough. Stand at a torch to put it out, then walk ahead with the lantern.'],
   bell: ['Each patrol answers to its own number.', 'Look at Herod’s order. Ring once for each soldier, and that patrol comes to the bell.'],
   heave: ['The drum keeps time for the rope.', 'At least half of you must take the rope. Pull together every time the drum beats.'],

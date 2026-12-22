@@ -54,6 +54,7 @@
 .nc-look:not([data-held]) .nc-facts { text-align: center; }
 .nc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .nc-clues { display: grid; gap: 6px; }
+.nc-clues:empty { display: none; }
 .party .nc-clues p { padding: 8px 12px; background: var(--cream); color: #14131c; font-weight: 700; font-size: 18px; }
 .party .nc-clues p[data-missing] { background: none; color: var(--cream); outline: 2px dashed #f4e7ce60; outline-offset: -2px; font-weight: 500; }
 .party .nc-work .nc-clues { gap: 0; padding: 9px 20px 10px; }
@@ -81,11 +82,18 @@
   .party .nc-work .nc-clues { padding: 5px 13px 6px; }
   .party .nc-work .nc-clues p { padding: 1px 0; line-height: 1.1; }
   .nc-body[data-kind=archive] .nc-side { bottom: calc(8px + var(--bottom, 0px)); gap: 5px; }
+  .party .nc-body[data-kind=archive] .nc-facts { font-size: 17px; line-height: 1.1; white-space: nowrap; }
   .nc-letter { top: calc(72px + var(--top, 0px)); bottom: calc(78px + var(--bottom, 0px)); }
 }
 
+/* The smallest phones: the buttons go under the shelf, and words say what the scroll in hand looks like. */
 @container (max-width: 500px) {
-  .nc-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .nc-body[data-kind=archive] .nc-row { position: absolute; left: calc(-14px - var(--wide)); bottom: 0; width: var(--wide); }
+  .nc-body[data-kind=archive] .nc-room, .nc-body[data-flat] .nc-shelf { bottom: calc(62px + var(--bottom, 0px)); }
+  .nc-body[data-kind=archive] .nc-look { flex: none; min-height: 0; }
+  .nc-body[data-kind=archive] .nc-look[data-held] > [data-look] { flex: none; width: 1px; }
+  .nc-body[data-kind=archive] .nc-look { gap: 0; }
+  .party .nc-body[data-kind=archive] .nc-facts { font-size: 17px; line-height: 1.1; }
 }
 
 /* Without 3D */

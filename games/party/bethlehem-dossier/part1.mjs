@@ -254,7 +254,9 @@ export function aim(state, player) {
   if (item) return item === 'bag' ? 'scales' : 'press';
   if (state.phase === 'pull') return 'pull';
   const loose = kind => state.floor.filter(({ id }) => kindOf(id) === kind);
-  const choice = nearest(player, [...freeStations(state, PLACES, stationOpen), ...loose('scroll')]) ?? nearest(player, loose('bag'));
+  // With every seat taken, two heads are still better than one.
+  const choice = nearest(player, [...freeStations(state, PLACES, stationOpen), ...loose('scroll')]) ?? nearest(player, loose('bag'))
+    ?? nearest(player, PLACES.map(stationOf).filter(station => stationOpen(state, station)));
   return choice && (stationOf(choice.id) ? choice.id : [choice.x, choice.z]);
 }
 

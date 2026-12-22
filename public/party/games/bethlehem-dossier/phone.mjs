@@ -1,6 +1,6 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { PARTS, clerkLine, clockText, isFarBehind, marksOf } from './copy.mjs';
+import { PARTS, clerkLine, clockText, marksOf } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
 import { orderAct, paintOrder } from './order.mjs';
 import { createStage } from './stage.mjs';
@@ -8,7 +8,7 @@ import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
 import { mapOf } from './town-map.mjs';
 import { arrowTo, frameAll } from './view.mjs';
-import { SEATED, sameFloor, walk } from './world.mjs';
+import { SEATED, cellSpot, inStudy, sameFloor, walk } from './world.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
@@ -73,7 +73,6 @@ export function mountPhone(root, { input }) {
     <canvas class="nc-canvas" aria-label="The room around your clerk"></canvas>
     <div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div><span class="nc-aim" aria-hidden="true" hidden>${icon('aim')}</span>
     <header><ul></ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes hidden></button></div></header>
-    <p class="nc-alarm" role="alert" hidden>${icon('boots')}<span>Boots! Look at the TV</span></p>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
     <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button></section>
@@ -139,8 +138,9 @@ export function mountPhone(root, { input }) {
   const hint = find('.nc-hint');
   const scrap = find('.nc-scrap');
   const arrow = find('.nc-aim');
-  function showScrap(shown) { scrap.hidden = !shown; hint.setAttribute('aria-expanded', String(shown)); }
+  function showScrap(shown) { scrap.hidden = !shown; hint.setAttribute('aria-expanded', String(shown)); text(hint, shown ? '×' : '?'); }
   hint.addEventListener('click', () => showScrap(scrap.hidden));
+  scrap.addEventListener('click', () => showScrap(false));
   const wake = event => { if (event.type === 'contextmenu') event.preventDefault(); };
   phone.addEventListener('contextmenu', wake);
 
@@ -204,8 +204,8 @@ export function mountPhone(root, { input }) {
     line.style.setProperty('--done', act?.kind === 'torch' ? act.out : act?.kind === 'pull' ? state.pull?.done ?? 0 : 0);
     text(line, titled ? PARTS[state.part].title : paused ? 'Waiting for the TV and the other clerks…' : clerkLine(state));
     find('.nc-stick').toggleAttribute('data-soft', you.i === 'lamb');
-    // Someone frozen can do nothing about the captain, and wants to see how long is left.
-    find('.nc-alarm').hidden = !boots || Boolean(you.stun) || state.stage !== 'play';
+    // Boots turn the line at the top and the way out of a panel red, so the warning never covers anything.
+    phone.toggleAttribute('data-boots', Boolean(boots) && !you.stun && state.stage === 'play' && !(state.phase === 'study' && inStudy(you)));
     phone.style.setProperty('--seen', Math.min(1, you.seen));
     const kind = mapOf(state.part).stations.find(({ id }) => id === prompt?.id)?.kind ?? prompt?.id?.replace(/\d+$/, '') ?? 'put';
     const label = prompt?.label ?? '';
@@ -254,10 +254,17 @@ export function mountPhone(root, { input }) {
     activity?.update(open, state);
   }
 
+  /** With a thread in hand, the whole mosaic stands clear of both thumbs: between them, or above the button, whichever is larger. */
+  function wholeFloor(map) {
+    const [[, , stick], [button, top]] = blocks;
+    const corners = [0, 4, 20, 24].map(cellSpot);
+    return [[button - 6, size.height - 10], [size.width - 10, top - 4]]
+      .map(([right, bottom]) => frameAll(corners, map, size, [stick + 6, headerFoot + 4, right, bottom], 1.3, 0.2)).sort((a, b) => b.zoom - a.zoom)[0];
+  }
+
   /** A gold arrow leads to the next job until its gold ring can be seen. */
   function pointTheWay(self, map) {
-    const { you, family } = state;
-    const aim = isFarBehind(you, family) ? family : state.aim;
+    const { aim } = state;
     const spot = Array.isArray(aim) ? { x: aim[0], z: aim[1] } : map.stations.find(({ id }) => id === aim);
     const at = spot && arrowTo(stage.project(self.x, self.z, 0.9), stage.project(spot.x, spot.z, 0.3), [30, headerFoot + 20, size.width - 30, size.height - 30], blocks);
     arrow.hidden = !at;
@@ -291,7 +298,8 @@ export function mountPhone(root, { input }) {
     const self = { ...you, x: me.x, z: me.z, d: me.d, w: Number(Boolean(walking)), exact: true };
     // Someone frozen sees further, with every guard always in the picture, and can warn the others.
     const guards = you.stun ? [...(state.captain ? [['boots', state.captain.x, state.captain.z]] : []), ...(state.patrols ?? [])] : [];
-    const wide = you.stun ? frameAll([self, ...guards.map(([, x, z]) => ({ x, z }))], map, size, [blocks[0][2] + 10, headerFoot + TAG, size.width - 10, size.height - 10]) : {};
+    const wide = you.stun ? frameAll([self, ...guards.map(([, x, z]) => ({ x, z }))], map, size, [blocks[0][2] + 10, headerFoot + TAG, size.width - 10, size.height - 10])
+      : you.i === 'thread' ? wholeFloor(map) : {};
     stage.draw({ ...state, clerks: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, ...wide });
     pointTheWay(self, map);
     tags.begin();

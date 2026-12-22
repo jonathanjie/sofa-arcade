@@ -9,8 +9,8 @@ import { createTags } from './tags.mjs';
 import { mountTvHeave, mountTvPress } from './together.mjs';
 import { STREETS, mapOf } from './town-map.mjs';
 
-/** Where a name hangs when its place is not against the back wall. */
-const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5], mosaic: [8.5, 4.6], rim: [11.4, 15], kiln: [19.35, 10.7] };
+/** Where a name hangs when its place is not against the back wall, and how high. */
+const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5], mosaic: [13.1, 6.2, -0.5], archive: [5.5, 0.4, 2.9], rim: [11.4, 15], kiln: [19.35, 10.7] };
 /** The room has to be drawing again before Herod's order slides off the press. */
 const PRINTED = PRINT_AT.gone - 1_000;
 /** A page is on the screen after this many frames. */
@@ -123,13 +123,19 @@ export function mountTv(canvas, { sound }) {
     find('.nc-found').hidden = !clues.length || next.phase !== 'keys' || next.jobs.scroll;
     // In Bethlehem the room reads the order together, with what each shepherd adds.
     const [orders, facts] = [find('.nc-orders'), find('.nc-facts')];
-    orders.hidden = next.part !== 3 || next.phase !== 'find';
+    orders.hidden = next.part !== 3 || next.phase === 'away' || next.stage !== 'play';
+    orders.toggleAttribute('data-found', next.phase === 'lead');
     if (!orders.hidden) paintOrder(orders, { order: next.order, marks: [] });
-    facts.hidden = orders.hidden || !next.marks.length;
+    facts.hidden = orders.hidden || next.phase === 'lead' || !next.marks.length;
     if (!facts.hidden && facts.dataset.key !== next.marks.join()) { facts.dataset.key = next.marks.join(); facts.innerHTML = factCards(next.marks); }
     const alarm = find('.nc-boots');
-    alarm.hidden = next.stage !== 'play' || !(next.boots || next.captain);
-    alarm.toggleAttribute('data-near', Boolean(next.boots));
+    const stirred = ['stir', 'awake'].includes(next.herod);
+    alarm.hidden = next.stage !== 'play' || !(next.boots || next.captain || stirred);
+    alarm.toggleAttribute('data-near', Boolean(next.boots || stirred));
+    alarm.toggleAttribute('data-herod', stirred);
+    root.toggleAttribute('data-guarded', Boolean(next.boots || next.captain));
+    root.toggleAttribute('data-panel', Boolean(next.printing || next.heave));
+    root.toggleAttribute('data-town', next.part === 3);
     text(alarm.querySelector('span'), alarmLine(next));
     if (next.news.n !== news) {
       news = next.news.n;
@@ -159,19 +165,22 @@ export function mountTv(canvas, { sound }) {
     heave.update(scene.heave, seconds);
     find('.nc-news').hidden = now > newsUntil;
     tags.begin();
-    const label = (id, at, name, className = 'nc-place') => tags.place(id, at, name, className, node => { node.textContent = name; });
+    const label = (id, at, name, className = 'nc-place') => tags.place(id, at, name, className, node => { node.textContent = name; }, true);
     const outside = scene.part === 3;
+    // Of the torches, only the one in the family's way has its name up.
+    const blocker = scene.wait === 'light' ? `torch${scene.torch}` : null;
     for (const { id, x, z } of mapOf(scene.part).stations) {
-      if (!playing || !STATION_NAMES[id] || !scene.places.includes(id)) continue;
+      if (!playing || !STATION_NAMES[id] || !scene.places.includes(id) || (id.startsWith('torch') && id !== blocker)) continue;
       // Everyone counts the strokes of a bell aloud.
       const strokes = scene.bells?.[Number(id.slice(4))];
       if (id.startsWith('bell') && strokes) { label(id, stage.project(x, z, 2.6), String(strokes), 'nc-strokes'); continue; }
       const crew = id === 'pull' && scene.pull ? ` ${scene.pull.crew} of ${scene.pull.need}` : '';
       // Whoever is using it wears its badge instead.
       if (!crew && scene.players.some(player => player.b && Math.hypot(player.x - x, player.z - z) < 0.6)) continue;
-      const [left, back] = HANGERS[id] ?? [x, outside ? z : 0.4];
-      label(id, stage.project(left, back, id === 'archive' ? 2.9 : 2.1), STATION_NAMES[id] + crew);
+      const [left, back, lift = 2.1] = HANGERS[id] ?? [x, outside ? z : 0.4];
+      label(id, stage.project(left, back, id.startsWith('torch') ? 0.1 : lift), STATION_NAMES[id] + crew);
     }
+    if (outside && scene.phase !== 'find') label('egypt', stage.project(0.3, 14.6, 3.4), 'Egypt road');
     if (outside) for (const { name, z } of STREETS) label(name, stage.project(26, z, 0), name, 'nc-street');
     if (scene.family) label('family', stage.project(scene.family[0], scene.family[1], 2.6), 'The family');
     for (const player of scene.players) {
