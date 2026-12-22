@@ -13,6 +13,9 @@
 .nc-clerk i { display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: 50%; background: var(--cream); color: #14131c; border: 3px solid var(--look); font-size: clamp(15px, 1.2vw, 25px); font-style: normal; }
 .nc-clerk i[data-badge=help] { background: var(--gold); animation: nc-bob .8s ease-in-out infinite alternate; }
 .nc-clerk i[data-badge=caught] { background: var(--red); color: #fff; }
+.nc-place.nc-bring { display: flex; align-items: center; gap: .3em; background: var(--gold); color: #14131c; box-shadow: 0 0 0 3px #14131c, 0 0 22px #ffd98a; }
+.nc-tv .nc-bring { z-index: 3; font-size: clamp(16px, 1.5vw, 32px); }
+.nc-clerk b { display: flex; align-items: center; gap: .25em; }
 .nc-place { padding: .1em .6em .2em; background: #0b1628d9; border-radius: 4px; font-size: clamp(14px, 1.15vw, 24px); font-weight: 700; }
 @keyframes nc-bob { to { translate: 0 -8px; } }
 
@@ -62,7 +65,23 @@
 .nc-comic > div { position: absolute; inset: auto 0 0; padding: 12vh var(--nc-side, 3vw) max(4vh, var(--nc-bottom, 3vh)); background: linear-gradient(#0b162800, #0b1628f2 55%); }
 .party .nc-comic h2 { font-size: clamp(38px, 4.4vw, 90px); }
 .party .nc-comic p { max-width: 30em; margin: 0; font-size: clamp(24px, 2.6vw, 54px); line-height: 1.2; }
-.nc-comic small { display: block; margin-top: 1.4vh; font-size: clamp(15px, 1.2vw, 25px); color: var(--gold); min-height: 1.2em; }
+.nc-comic { overflow: hidden; }
+/* Words from the Bible, always with where they are from. */
+.nc-comic[data-verse] > div { padding-top: 16vh; background: linear-gradient(#0b162800, #0b1628f5 34%); }
+.nc-comic blockquote { max-width: min(80vw, 1700px); margin: 1.6vh 0 0; padding-left: 1vw; border-left: .3vw solid var(--gold); color: #ffe2a3; font-size: clamp(22px, 2.35vw, 50px); line-height: 1.22; }
+.nc-comic q { quotes: "“" "”"; }
+.nc-comic cite { display: block; margin-top: .5vh; color: var(--gold); font-size: .78em; font-style: normal; font-weight: 700; }
+.nc-comic[data-ember] { background: radial-gradient(ellipse 70% 46% at 50% 104%, #c8501c, #5a1a10 45%, #0b0a12 100%); }
+.nc-comic[data-ember] > div { inset: 0; display: grid; align-content: center; background: none; }
+
+/* The TV turns the pages. */
+.nc-pages { position: absolute; top: 2.4vh; right: var(--nc-side, 3vw); z-index: 9; display: flex; gap: .8vw; pointer-events: auto; }
+.party .nc-pages button { position: relative; overflow: hidden; min-height: 44px; padding: .35em 1em .5em; border: 0; border-radius: 8px; background: #0b1628e0; color: var(--cream); box-shadow: inset 0 0 0 2px #f0b03c90, 0 2px 12px #000a; font: 700 clamp(17px, 1.45vw, 31px)/1.15 var(--nc-hand); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.party .nc-pages button[data-next] { background: linear-gradient(#f3c465, #b87321); color: #26120a; }
+.party .nc-pages button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.nc-pages button > span { position: relative; }
+.nc-pages i { position: absolute; inset: 0; background: #b8282e; transform: scaleX(0); transform-origin: 0 50%; }
+.nc-pages [data-held] i { transform: scaleX(1); transition: transform var(--hold) linear; }
 
 /* Lobby. The palace is the room, so the arcade's green panels step aside. */
 .party[data-game="bethlehem-dossier"] { --ink: #14131c; --cream: #f4e7ce; --gold: #f0b03c; --muted-party: #e9d9b8; background: #0b1628; font-family: var(--nc-hand); }
@@ -225,7 +244,22 @@
 .party .nc-phone .nc-act-button[data-label=""] { visibility: hidden; }
 .nc-act-button [data-icon] { font-size: 30px; }
 /* Leads to the next job when its gold ring cannot be seen. */
-.nc-aim { position: absolute; left: 0; top: 0; z-index: 3; color: var(--gold); font-size: 30px; pointer-events: none; filter: drop-shadow(0 0 3px #05080f) drop-shadow(0 0 8px #05080f); }
+.nc-aim { position: absolute; left: 0; top: 0; z-index: 3; color: var(--gold); font-size: 30px; pointer-events: none; }
+.nc-aim i { display: block; filter: drop-shadow(0 0 3px #05080f) drop-shadow(0 0 8px #05080f); }
+.party .nc-aim b { position: absolute; padding: 1px 9px 4px; border-radius: 5px; background: var(--gold); color: #14131c; font-size: 17px; line-height: 1.15; white-space: nowrap; }
+.nc-aim b:empty { display: none; }
+.nc-aim[data-side=left] b { right: calc(100% + 4px); top: 50%; translate: 0 -50%; }
+.nc-aim[data-side=right] b { left: calc(100% + 4px); top: 50%; translate: 0 -50%; }
+.nc-aim[data-side=above] b { bottom: calc(100% + 2px); left: 50%; translate: -50%; }
+.nc-aim[data-side=below] b { top: calc(100% + 2px); left: 50%; translate: -50%; }
+/* What a clerk has just picked up, and where it goes. */
+.nc-card { position: absolute; z-index: 5; left: 50%; top: calc(58px + var(--top)); translate: -50%; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(62cqw, 460px); padding: 6px 16px 9px 12px; border-radius: 10px; background: var(--gold); color: #14131c; box-shadow: 0 4px 18px #000b; pointer-events: none; animation: nc-found .3s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.nc-card i { font-size: 32px; }
+.party .nc-card p { margin: 0; line-height: 1.15; }
+.nc-card strong { display: block; font-size: 21px; }
+.nc-card span { font-size: 17px; }
+@keyframes nc-found { from { opacity: 0; scale: .8; } }
+
 /* An activity fills the phone. Its contents belong to activities.css. */
 .nc-panel { position: absolute; inset: 0; z-index: 5; background: #14233b; }
 .party .nc-panel > button { position: absolute; z-index: 2; right: calc(14px + var(--right)); top: calc(10px + var(--top)); }
@@ -260,5 +294,5 @@
   .party .nc-phone > .nc-hint[data-at=walk] { top: calc(104px + var(--top)); }
   .party .nc-phone > .nc-scrap[data-at=walk] { left: calc(12px + var(--left)); }
 }
-@media (prefers-reduced-motion: reduce) { .nc-clerk i[data-badge=help] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nc-clerk i[data-badge=help], .nc-card { animation: none; } }
 .nc-tv[data-still] .nc-clerk i { animation: none; }

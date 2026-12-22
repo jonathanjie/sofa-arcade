@@ -5,7 +5,7 @@
 import { STYLE } from '../../../ui/party/games/bethlehem-dossier/wardrobe.mjs';
 import { SEATED, walk, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { PRINT_AT } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { ENDING, PRINT_AT, STORY } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import {
   CARD_MS, ESCAPE_MS, FREE_MS, NOTICE_MS, forgotten, hintFor, isCrowd, kindOf, letGo, near, press, prompt, pushing, round2, runHints, standUp, stationOf, tell, turnPage,
@@ -26,11 +26,9 @@ const PART_MINUTES = [null, [10, 12], [17, 20], [12, 14]];
 const SAFE_MS = [null, FREE_MS, FREE_MS, 20_000];
 /** The part's title stays up this long over live play. */
 const TITLE_MS = 3_500;
-/** The opening comic has two cards. Any phone can turn the page. */
-export const INTRO_CARDS = 2;
-/** A page stays up briefly, so one eager tap cannot skip the whole story. */
+export const INTRO_CARDS = STORY.length;
+/** A page stays up briefly, so one eager press on the TV cannot turn two. */
 const PAGE_HOLD_MS = 700;
-const ENDING_MS = 8_000;
 /** The last picture hangs in silence this long before its words appear. */
 const QUIET_MS = 3_000;
 /** Where the captain stands to thank the clerks, looking at the press. */
@@ -61,7 +59,10 @@ const newClerk = ({ id, name, look, style }, spot) => ({ id, name, look, style, 
 
 function createRound(players, seed) {
   const state = {
-    stage: 'intro', card: 0, cardMs: CARD_MS, page: null, pages: [],
+    // `turn` counts every page shown, so a press always means the page the TV had up. Only the TV turns pages.
+    stage: 'intro', card: 0, cardMs: CARD_MS, page: null, pages: [], turn: 0,
+    // The kinds of thing someone has picked up, and whether a shepherd has told the clerks what the angel said.
+    shown: [], heard: false,
     // elapsedMs counts all play. The part's own clock stops for the final dash.
     part: FIRST_PART, size: players.length, elapsedMs: 0, partElapsedMs: 0, partLostMs: 0, openedMs: null, tries: [0, 0, 0],
     phase: null, players: players.map(player => newClerk(player)), floor: [], stuckMs: {}, news: { n: 0, kind: 'start', text: '' },
@@ -146,7 +147,10 @@ function runBurn(state, inputs, dt) {
   }
   burn.totalMs += dt;
   if (handsOn(state) >= handsNeeded(state)) burn.ms += dt;
-  if (burn.ms >= BURN_HOLD_MS || burn.totalMs >= BURN_MS) Object.assign(state, { stage: 'end', cardMs: ENDING_MS });
+  if (burn.ms >= BURN_HOLD_MS || burn.totalMs >= BURN_MS) {
+    const [page, ...pages] = ENDING;
+    Object.assign(state, { stage: 'end', page, pages, cardMs: CARD_MS, turn: state.turn + 1 });
+  }
 }
 const handsOn = ({ players }) => players.filter(({ holding }) => holding).length;
 const handsNeeded = ({ players }) => Math.ceil(players.length / 2);
@@ -190,6 +194,13 @@ function normalizeInput(input) {
   return null;
 }
 
+/** The TV may only turn pages: `n` is the page it has up, and `skip` drops the rest of the comic. No phone can send this. */
+function normalizeHostInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  if (input.kind !== 'page' || !hasOnly(input, 'kind', 'n', 'skip') || !isInt(input.n, Number.MAX_SAFE_INTEGER) || typeof input.skip !== 'boolean') return null;
+  return { kind: 'page', n: input.n, skip: input.skip };
+}
+
 /** Remember the stick. A released stick arms it again. */
 function steer(state, player, { x, y }) {
   Object.assign(player, { stick: { x, y }, stickAt: state.elapsedMs });
@@ -204,21 +215,32 @@ function followSticks(state, inputs) {
   }
 }
 
+/**
+ * A page turns by itself in time, or when the TV asks. A skip drops the rest of this comic.
+ * The very last page stays until the TV moves on, and nothing skips it.
+ */
 function runStory(state, inputs, dt) {
+  const asked = inputs.filter(({ host, input }) => host && input.kind === 'page' && input.n === state.turn);
+  const last = isLastPage(state);
+  const skip = !last && asked.some(({ input }) => input.skip);
   state.cardMs -= dt;
-  const turned = state.stage !== 'end' && state.cardMs < CARD_MS - PAGE_HOLD_MS && inputs.some(({ input }) => input.kind === 'act');
-  if (state.cardMs > 0 && !turned) return;
-  if (state.stage === 'end') { state.over = true; return; }
-  state.cardMs = CARD_MS;
-  if (state.stage === 'story') {
-    state.page = state.pages.shift() ?? null;
-    if (!state.page) state.stage = state.burn ? 'burn' : 'play';
-  } else if (++state.card >= INTRO_CARDS) {
+  const next = state.cardMs < CARD_MS - PAGE_HOLD_MS && asked.some(({ input }) => !input.skip);
+  if (!skip && !next && (last || state.cardMs > 0)) return;
+  if (last) { state.over = true; return; }
+  Object.assign(state, { cardMs: CARD_MS, turn: state.turn + 1 });
+  if (state.stage === 'intro') {
+    state.card = skip ? INTRO_CARDS : state.card + 1;
+    if (state.card < INTRO_CARDS) return;
     state.stage = 'play';
     // Clerks may have come and gone during the comic, so share out the work again.
     startPart(state, FIRST_PART);
+    return;
   }
+  if (skip) state.pages = state.stage === 'end' ? state.pages.slice(-1) : [];
+  state.page = state.pages.shift() ?? null;
+  if (!state.page) state.stage = state.burn ? 'burn' : 'play';
 }
+const isLastPage = ({ stage, pages }) => stage === 'end' && !pages.length;
 
 function takeInput(state, player, input, part) {
   player.inputAt = state.elapsedMs;
@@ -316,9 +338,9 @@ export const bethlehemDossier = {
   durationMs: 3 * 3_600_000,
   // A camera that follows each clerk needs quicker and larger phone packets.
   phoneSnapshotMs: 50, phoneSnapshotBytes: 3_072,
-  createRound, normalizeInput, step, addPlayer,
+  createRound, normalizeInput, normalizeHostInput, step, addPlayer,
   // A saved night carries on after a restart. Raise this whenever the shape of the state changes.
-  resumeVersion: 2,
+  resumeVersion: 3,
   isStyle: value => typeof value === 'string' && STYLE.test(value),
   isRoundOver: state => state.over,
   scores: state => state.players.map(({ id }) => ({ playerId: id, score: Number(state.won) })),
@@ -334,7 +356,7 @@ export const bethlehemDossier = {
     const target = player.at || player.stunMs || player.out ? null : part.aim(state, player);
     return {
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
-      ...(state.stage === 'story' ? { page: state.page } : {}),
+      ...(['story', 'end'].includes(state.stage) ? { page: state.page } : {}),
       ...(state.print ? { print: { t: state.print.ms, stop: Number(canStop(state.print)) } } : {}),
       ...(state.stage === 'burn' ? { burn: { done: ash(state.burn), on: Number(player.holding) } } : {}),
       you: { ...publicPlayer(state, player), stun: player.stunMs, seen: round2(player.seenMs / NOTICE_MS), out: player.out, item: player.item },
@@ -347,11 +369,11 @@ export const bethlehemDossier = {
   projectForTv(state) {
     return {
       ...shared(state), ...PARTS[state.part].project(state),
-      card: state.card, page: state.page, print: state.print && { t: state.print.ms, taps: state.print.taps },
+      card: state.card, page: state.page, turn: state.turn, last: Number(isLastPage(state)), print: state.print && { t: state.print.ms, taps: state.print.taps },
       burn: state.stage === 'burn' ? { done: ash(state.burn), hands: handsOn(state), need: handsNeeded(state) } : null,
       // Who helped with each printed line.
       who: state.report?.who.map(names => names.map(({ name, look }) => ({ name, look }))) ?? null,
-      quiet: Number(state.stage === 'end' && state.cardMs > ENDING_MS - QUIET_MS),
+      quiet: Number(state.stage === 'end' && state.page === 'safe' && state.cardMs > CARD_MS - QUIET_MS),
       players: state.players.filter(({ out }) => !out).map(player => ({ ...publicPlayer(state, player), id: player.id, name: player.name })),
       items: publicItems(state.floor),
       escape: state.openedMs === null ? null : Math.max(0, Math.ceil((ESCAPE_MS - state.elapsedMs + state.openedMs) / 1000)),

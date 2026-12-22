@@ -60,6 +60,8 @@ export const PATROLS = freeze([
   { kind: 'horse', speed: 2.9, crowd: true, loop: freeze([[25, 3.9], [0.85, 3.9], [0.85, 14.9], [25, 14.9]]) },
 ]);
 
+/** Where the lantern leads: just under the arch. */
+export const EGYPT_ROAD = Object.freeze([0.6, 14.7]);
 export const TOWN = Object.freeze({
   id: 'town', stations: STATIONS,
   solids: Object.freeze([...HOUSES.map(house => house.box), PALM, WELL, TOWER, ...PLINTHS]),

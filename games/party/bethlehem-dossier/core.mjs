@@ -4,6 +4,7 @@
  */
 import { CAPTAIN_DOOR, PALACE, hidden, sameFloor } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { TOWN, mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { foundText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { HINTS } from './puzzles.mjs';
 
 export const CAUGHT_COST_MS = 10_000;
@@ -13,7 +14,8 @@ export const DASH_STUN_MS = 4_000;
 export const FREE_MS = 5_000;
 /** How long everyone has to run once the way out is open. */
 export const ESCAPE_MS = 30_000;
-export const CARD_MS = 9_000;
+/** Long enough for everyone to read a page aloud. */
+export const CARD_MS = 10_000;
 /** A wrong answer jams that job, so trying everything is slower than working it out. */
 export const JAM_MS = 30_000;
 /** A phone left alone this long is forgotten. In a seat it takes twice as long, because people there stop to think. */
@@ -55,7 +57,7 @@ export function tell(state, kind, text) {
 /** Pause for a page of the story. Nobody can be caught while it is up. A second page waits for the first. */
 export function turnPage(state, page) {
   if (state.stage === 'story') { state.pages.push(page); return; }
-  Object.assign(state, { stage: 'story', page, cardMs: CARD_MS });
+  Object.assign(state, { stage: 'story', page, cardMs: CARD_MS, turn: state.turn + 1 });
   for (const player of state.players) player.walking = false;
 }
 
@@ -140,7 +142,11 @@ export function press(state, player, part) {
   if (found?.item) {
     state.floor = state.floor.filter(item => item !== found.item);
     player.item = found.item.id;
-    tell(state, 'take', '');
+    // The first time each kind of thing turns up, the TV says what it is for.
+    const kind = kindOf(player.item);
+    const fresh = !state.shown.includes(kind);
+    if (fresh) state.shown.push(kind);
+    tell(state, 'take', fresh ? foundText(player.name, kind, part.aim(state, player)) : '');
   } else if (found?.station) {
     const { station } = found;
     if (isFull(state, station)) for (const sleeper of sleepers(state, station).slice(0, 1)) standUp(sleeper);

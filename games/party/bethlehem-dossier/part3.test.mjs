@@ -54,7 +54,9 @@ const push = (state, dx, dz, speed, ms, id = 'p1') => {
 const leave = (state, ...ids) => game.step(state, [], 50, { departures: ids.map(playerId => ({ playerId, reason: 'expired' })) });
 const join = (state, id) => game.addPlayer(state, { id, name: id, look: 15 });
 const timeOut = state => { state.partElapsedMs = 1e9; return game.step(state, [], 50); };
-const turn = state => { assert.equal(state.stage, 'story'); return send(idle(state, 1_000), 'p1', { kind: 'act' }); };
+/** Whoever holds the TV asks for the next page, or skips the rest of the comic. */
+const tv = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
+const turn = state => { assert.equal(state.stage, 'story'); return tv(idle(state, 1_000)); };
 const saved = state => JSON.parse(JSON.stringify(state));
 const lambsOut = state => state.floor.filter(({ id }) => id.startsWith('lamb')).length;
 

@@ -116,6 +116,7 @@
     {"path": "ui/party/games/bethlehem-dossier/village.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/order.css"},
     {"path": "ui/party/games/bethlehem-dossier/order.mjs"},
+    {"path": "ui/party/games/bethlehem-dossier/pages.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/lobby.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/portraits.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/turn.mjs"},

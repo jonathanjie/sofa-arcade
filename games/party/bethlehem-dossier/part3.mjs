@@ -3,7 +3,7 @@
  * Patrols walk the streets all the while, and come to any noise.
  */
 import {
-  HOUSES, LAMB_SPOTS, NODES, PATROLS, PLINTHS, STREETS, TOWN,
+  EGYPT_ROAD, HOUSES, LAMB_SPOTS, NODES, PATROLS, PLINTHS, STREETS, TOWN,
 } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hidden, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
@@ -21,7 +21,6 @@ const BELLS = ['bell0', 'bell1'].map(stationOf);
 const TORCHES = PLINTHS.map((_, n) => stationOf(`torch${n}`));
 /** Putting out both torches of a pair opens a road from any house. */
 export const ROADS = [[0, 3], [0, 5], [1, 2], [1, 4]];
-const EGYPT = [0.6, 14.7];
 
 export const EYES = { sight: 5, cos: Math.cos(40 * Math.PI / 180) };
 /** A patrol that has been called hurries, and looks round for a while when it gets there. */
@@ -128,9 +127,17 @@ function tidy(state) {
   for (const player of state.players) if (player.item && !useful[kindOf(player.item)]) player.item = null;
 }
 
+/** The first happy shepherd tells everyone what the angel said. Whoever finds the house without them hears it there. */
+function hearAngel(state) {
+  if (state.heard) return;
+  state.heard = true;
+  turnPage(state, 'angel');
+}
+
 function shareFact(state, n) {
   progress(state, 'find', 'lambs');
   tell(state, 'clue', factText(state.case.facts[n]));
+  hearAngel(state);
 }
 
 /** Hand over a lamb. Nobody stays with a shepherd, so the press of the button is always used up. */
@@ -285,6 +292,8 @@ function findFamily(state, player) {
   player.item = 'lantern';
   wakeFamily(state);
   tell(state, 'lock', '');
+  hearAngel(state);
+  turnPage(state, 'name');
   turnPage(state, 'found');
 }
 
@@ -441,7 +450,7 @@ export function places(state) {
 export function aim(state, player) {
   const { phase, floor, p3 } = state;
   const item = kindOf(player.item);
-  if (phase === 'away' || item === 'lantern') return EGYPT;
+  if (phase === 'away' || item === 'lantern') return EGYPT_ROAD;
   if (item) return nearest(player, FOLDS.map(stationOf).filter(fold => stationOpen(state, fold)))?.id ?? null;
   // A lost lamb or a lantern on the ground comes first.
   const loose = nearest(player, floor);

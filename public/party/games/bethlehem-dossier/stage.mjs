@@ -227,19 +227,25 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     }
   }
 
-  function placePlaces(ids) {
+  /** `bring` lists the places that something in a clerk's hands belongs to. Their rings are larger, and may be a bare spot. */
+  function placePlaces(places, bring) {
+    const ids = [...new Set([...places, ...bring])];
     while (placeRings.length < ids.length) {
       const ring = new THREE.Mesh(placeGeometry, ringMaterial(C.gold, 0.8));
       placeRings.push(ring);
       scene.add(ring);
     }
     placeRings.forEach((ring, n) => {
-      const spot = map.stations.find(({ id }) => id === ids[n]);
+      const id = ids[n];
+      const spot = Array.isArray(id) ? { x: id[0], z: id[1] } : map.stations.find(station => station.id === id);
       ring.visible = Boolean(spot);
       if (!spot) return;
       ring.position.set(spot.x, map.heightAt(spot.x, spot.z) + 0.06, spot.z);
       mark(ring, spot);
+      const wanted = bring.includes(id);
       ring.material.opacity = still ? 0.8 : 0.7 + Math.sin(clock * 2.5) * 0.2;
+      ring.material.color.set(wanted ? '#ffe9a0' : C.gold);
+      ring.scale.setScalar(!wanted ? 1 : still ? 1.3 : 1.3 + Math.sin(clock * 4) * 0.14);
     });
   }
 
@@ -286,7 +292,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       enter(outside, view.part);
       placeClerks(view, seconds);
       placeItems(view.items);
-      placePlaces(view.places ?? []);
+      placePlaces(view.places ?? [], view.bring ?? []);
       captain.visible = Boolean(view.captain) && !outside;
       if (view.captain) {
         const { x, z, d } = view.captain;

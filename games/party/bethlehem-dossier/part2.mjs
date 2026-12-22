@@ -169,7 +169,7 @@ function finishJob(state, player, job, text) {
   tidy(state);
   give(state, player, `key${p2.keyCount++}`);
   progress(state, 'keys');
-  tell(state, 'lock', text);
+  tell(state, 'lock', `${text} Take it to Herod’s press.`);
 }
 
 function unchain(state) {
@@ -386,7 +386,7 @@ function weighBox(state, player, { kind, n, pan }) {
     player.keys++;
     tidy(state);
     give(state, player, `great${state.p2.boxHome}`);
-    tell(state, 'lock', `${player.name} balanced the box. A great key!`);
+    tell(state, 'lock', `${player.name} balanced the box. A great key! Take it to the great door.`);
   } else if (tilt > 0 && pan > 0) {
     if (++box.clangs > QUIET_CLANGS) noise(state, 'CLANG! The stones hit the table.');
     else tell(state, 'weigh', '');
@@ -402,7 +402,7 @@ export function operate(state, player, input) {
   else if (kind === 'mould') mendMould(state, player, input);
   else if (kind === 'archive') {
     if (input.kind !== 'take' || p2.jammedUntil.scroll > state.elapsedMs) return;
-    if (input.n === p2.archive.answer) finishJob(state, player, 'scroll', `${player.name} found a key rolled in a scroll!`);
+    if (input.n === p2.archive.answer) finishJob(state, player, 'scroll', `${player.name} found a key rolled in the prophet Micah’s scroll!`);
     else {
       p2.jammedUntil.scroll = state.elapsedMs + JAM_MS;
       noise(state, `CRASH! ${player.name} pulled the wrong scroll.`);
@@ -434,7 +434,7 @@ export function operate(state, player, input) {
         p2.printedMs = state.elapsedMs;
         tidy(state);
         give(state, player, 'study0');
-        tell(state, 'print', '');
+        tell(state, 'print', `${player.name} has the key to Herod’s study. Take it to his door.`);
       }
     }
   } else if (kind === 'door' && input.kind === 'heave') {

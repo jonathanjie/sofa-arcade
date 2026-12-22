@@ -141,7 +141,9 @@ test('a house blocks sight, and the well and the palm do not', () => {
 const idle = (state, ms) => { for (let t = 0; t < ms; t += 50) state = game.step(state, [], 50); return state; };
 const act = (state, id, n = 0) => send(at(state, id, n), `p${n + 1}`, { kind: 'act' });
 /** Turn the story page that is showing. */
-const turn = state => { assert.equal(state.stage, 'story'); return send(idle(state, 1_000), 'p1', { kind: 'act' }); };
+/** Whoever holds the TV asks for the next page, or skips the rest of the comic. */
+const tv = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
+const turn = state => { assert.equal(state.stage, 'story'); return tv(idle(state, 1_000)); };
 const carry = (state, id, n = 0) => { state.floor = state.floor.filter(item => item.id !== id); state.players[n].item = id; return state; };
 
 /** Read the signs at the lamp, then add stones from the greatest down, taking back any that is too heavy. */
@@ -291,7 +293,7 @@ const saved = state => JSON.parse(JSON.stringify(state));
 for (const count of [1, 3, 8, 16]) {
   test(`${count} can play the whole night by its rules`, () => {
     let s = game.createRound(roster(count), `night ${count}`);
-    for (let card = 0; card < INTRO_CARDS; card++) s = send(idle(s, 1_000), 'p1', { kind: 'act' });
+    for (let card = 0; card < INTRO_CARDS; card++) s = tv(idle(s, 1_000));
     assert.deepEqual([s.stage, s.part, s.phase, phone(s).title], ['play', 1, 'jobs', 1]);
     s = saved(print(s));
     s = idle(s, PRINT_AT.end);
@@ -319,7 +321,7 @@ for (const count of [1, 3, 8, 16]) {
 for (const count of [1, 3, 8, 16]) {
   test(`${count} can run out of time in every phase and still save the family`, () => {
     let s = game.createRound(roster(count), `late ${count}`);
-    for (let card = 0; card < INTRO_CARDS; card++) s = send(idle(s, 1_000), 'p1', { kind: 'act' });
+    for (let card = 0; card < INTRO_CARDS; card++) s = tv(idle(s, 1_000));
     const { case: answers } = s;
     const late = [];
     /** Dawn comes, and the host restarts on both sides of the page. */
@@ -746,7 +748,7 @@ test('each part has its own clock, longer for one or two, and the dash stops it'
   Object.assign(s, { phase: 'run', openedMs: s.elapsedMs });
   s = idle(s, 5_000);
   assert.equal(s.partElapsedMs, partElapsedMs);
-  assert.ok(game.durationMs > 3 * 60 * 60_000 - 1 && game.resumeVersion === 2);
+  assert.ok(game.durationMs > 3 * 60 * 60_000 - 1 && game.resumeVersion === 3);
 });
 
 /** A night stopped in each phase of part two, with something finished and something in hand. */
@@ -1337,7 +1339,7 @@ test('part one asks for less from one or two clerks', () => {
 });
 
 test('the work is shared out among whoever is there when the comic ends', () => {
-  const begin = s => { for (let card = 0; card < INTRO_CARDS; card++) s = send(idle(s, 1_000), 'p1', { kind: 'act' }); return s; };
+  const begin = s => { for (let card = 0; card < INTRO_CARDS; card++) s = tv(idle(s, 1_000)); return s; };
   const night = count => game.createRound(roster(count), 'intro');
   for (const [s, bags, minutes] of [[leave(night(3), 'p3'), 0, 12], [leave(night(9), ...roster(9).slice(2).map(({ id }) => id)), 0, 12], [join(night(2), 'p3'), 6, 10]]) {
     const { stage, size, players, floor, partElapsedMs } = begin(s);
