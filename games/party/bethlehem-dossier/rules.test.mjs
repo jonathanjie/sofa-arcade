@@ -5,7 +5,7 @@ import {
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { PAGES, PHASES, PRINT_AT, STORY, alarmLine, goalLine, orderLines } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { CAUGHT_COST_MS, STUN_MS, canSee, stationOf, turnPage } from './core.mjs';
 import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
 import { mouldHolds, shaftStep } from './puzzles-new.mjs';
@@ -140,10 +140,10 @@ test('a house blocks sight, and the well and the palm do not', () => {
 
 const idle = (state, ms) => { for (let t = 0; t < ms; t += 50) state = game.step(state, [], 50); return state; };
 const act = (state, id, n = 0) => send(at(state, id, n), `p${n + 1}`, { kind: 'act' });
-/** Turn the story page that is showing. */
 /** Whoever holds the TV asks for the next page, or skips the rest of the comic. */
-const tv = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
-const turn = state => { assert.equal(state.stage, 'story'); return tv(idle(state, 1_000)); };
+const remote = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
+/** Turn the story page that is showing. */
+const turn = state => { assert.equal(state.stage, 'story'); return remote(idle(state, 1_000)); };
 const carry = (state, id, n = 0) => { state.floor = state.floor.filter(item => item.id !== id); state.players[n].item = id; return state; };
 
 /** Read the signs at the lamp, then add stones from the greatest down, taking back any that is too heavy. */
@@ -288,12 +288,15 @@ function escape(s) {
   for (const player of s.players) Object.assign(player, { x: DOOR.x, z: 1, stick: { x: 0.7, y: -0.7 }, stickAt: s.elapsedMs });
   return idle(s, 400);
 }
+/** Read the ending, and then the TV moves on. */
+const finish = state => { while (!state.over) { assert.equal(state.stage, 'end'); state = turnEnd(state); } return state; };
+const turnEnd = state => remote(idle(state, 1_000));
 const saved = state => JSON.parse(JSON.stringify(state));
 
 for (const count of [1, 3, 8, 16]) {
   test(`${count} can play the whole night by its rules`, () => {
     let s = game.createRound(roster(count), `night ${count}`);
-    for (let card = 0; card < INTRO_CARDS; card++) s = tv(idle(s, 1_000));
+    for (let card = 0; card < INTRO_CARDS; card++) s = remote(idle(s, 1_000));
     assert.deepEqual([s.stage, s.part, s.phase, phone(s).title], ['play', 1, 'jobs', 1]);
     s = saved(print(s));
     s = idle(s, PRINT_AT.end);
@@ -311,8 +314,8 @@ for (const count of [1, 3, 8, 16]) {
     assert.deepEqual([s.stage, s.won, s.over], ['burn', true, false]);
     for (const { id } of s.players) s = send(s, id, { kind: 'hold', on: true });
     s = idle(s, 4_000);
-    assert.equal(s.stage, 'end');
-    s = idle(s, 8_100);
+    assert.deepEqual([s.stage, s.page], ['end', 'ash']);
+    s = finish(s);
     assert.ok(game.isRoundOver(s));
     assert.ok(game.scores(s).every(({ score }) => score === 1));
   });
@@ -321,7 +324,7 @@ for (const count of [1, 3, 8, 16]) {
 for (const count of [1, 3, 8, 16]) {
   test(`${count} can run out of time in every phase and still save the family`, () => {
     let s = game.createRound(roster(count), `late ${count}`);
-    for (let card = 0; card < INTRO_CARDS; card++) s = tv(idle(s, 1_000));
+    for (let card = 0; card < INTRO_CARDS; card++) s = remote(idle(s, 1_000));
     const { case: answers } = s;
     const late = [];
     /** Dawn comes, and the host restarts on both sides of the page. */
@@ -347,12 +350,15 @@ for (const count of [1, 3, 8, 16]) {
     s = turn(escape(s));
 
     // One lamb is home when dawn comes, and the family is awake the next time.
-    s = again(act(carry(s, 'lamb0'), 'foldW'));
+    s = act(carry(s, 'lamb0'), 'foldW');
     assert.equal(s.p3.folds[0].got, 1);
+    // Small groups owe one lamb each, so the shepherd speaks at once.
+    if (s.stage === 'story') { assert.equal(s.page, 'angel'); s = turn(s); }
+    s = again(s);
     const { home, homes } = s.case;
     s = send(act(s, `house${home}`), 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
-    assert.deepEqual([s.stage, s.page], ['story', 'found']);
-    s = again(turn(s));
+    assert.deepEqual([s.stage, s.pages.at(-1), s.heard], ['story', 'found', true]);
+    s = again(remote(s, true));
     assert.deepEqual(late, ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'find', 'lead']);
     s = saved(playTown(s).state);
     assert.deepEqual([s.stage, s.page, s.won, s.tries, s.report], ['story', 'egypt', true, [2, 5, 2], report]);
@@ -361,7 +367,7 @@ for (const count of [1, 3, 8, 16]) {
     // Nobody holds it, and it burns all the same.
     s = idle(saved(s), 25_000);
     assert.equal(s.stage, 'end');
-    s = idle(saved(s), 8_100);
+    s = finish(saved(s));
     assert.ok(game.isRoundOver(s) && game.scores(s).every(({ score }) => score === 1));
   });
 }
@@ -1339,7 +1345,7 @@ test('part one asks for less from one or two clerks', () => {
 });
 
 test('the work is shared out among whoever is there when the comic ends', () => {
-  const begin = s => { for (let card = 0; card < INTRO_CARDS; card++) s = tv(idle(s, 1_000)); return s; };
+  const begin = s => { for (let card = 0; card < INTRO_CARDS; card++) s = remote(idle(s, 1_000)); return s; };
   const night = count => game.createRound(roster(count), 'intro');
   for (const [s, bags, minutes] of [[leave(night(3), 'p3'), 0, 12], [leave(night(9), ...roster(9).slice(2).map(({ id }) => id)), 0, 12], [join(night(2), 'p3'), 6, 10]]) {
     const { stage, size, players, floor, partElapsedMs } = begin(s);
@@ -1518,8 +1524,17 @@ test('they burn the order together, or it burns by itself, and the ending is sil
   s = idle(send(s, 'p8', { kind: 'hold', on: true }), 1_950);
   assert.equal(s.stage, 'end');
   assert.equal(join(s, 'p9'), null);
-  assert.deepEqual([game.projectForTv(s).quiet, game.projectForTv(idle(s, 3_000)).quiet], [1, 0]);
-  s = idle(s, 8_000);
+  // Each page turns by itself, and the last waits for the TV.
+  assert.deepEqual([s.page, game.projectForTv(s).quiet], ['ash', 0]);
+  s = idle(s, 9_950);
+  assert.equal(s.page, 'ash');
+  s = idle(s, 50);
+  assert.deepEqual([s.page, game.projectForTv(s).quiet, game.projectForTv(idle(s, 3_000)).quiet], ['safe', 1, 0]);
+  s = idle(s, 60_000);
+  assert.deepEqual([s.page, s.over, game.projectForTv(s).last, phone(s).page], ['jesus', false, 1, 'jesus']);
+  s = remote(s, true);
+  assert.equal(s.over, false, 'a skip that comes late never closes the last page');
+  s = remote(s);
   assert.deepEqual([s.over, s.won], [true, true]);
 
   s = idle(burning(2), 24_950);
@@ -1571,9 +1586,74 @@ test('whoever leaves gives back what they held, at every new station and with ev
 
 test('every page and phase has its words', () => {
   assert.equal(STORY.length, INTRO_CARDS);
-  for (const page of ['seal', 'turn', 'orders', 'study', 'awake', 'reread', 'found', 'egypt', 'again1', 'again2', 'again3']) assert.ok(PAGES[page].text, page);
+  for (const page of ['seal', 'turn', 'orders', 'study', 'awake', 'reread', 'angel', 'name', 'found', 'egypt', ...ENDING, 'again1', 'again2', 'again3']) assert.ok(PAGES[page].text, page);
   assert.equal(PAGES.reread.image, undefined, 'that page shows the order');
   for (const phase of ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'run', 'find', 'lead', 'away']) assert.ok(PHASES[phase], phase);
   assert.equal(goalLine({ phase: 'rings', places: ['press'] }), 'Work Herod’s press.');
   assert.equal(goalLine({ phase: 'rings', places: ['press', 'scales'] }), 'Work Herod’s press. Bring the stones to the scales.');
+});
+
+test('only the TV turns a page, every page lasts ten seconds, and a skip goes to the right place', () => {
+  let s = game.createRound(roster(3), 'pages');
+  for (const input of [{ kind: 'page', n: 0, skip: false }, { kind: 'page', n: 0, skip: true }]) assert.equal(game.normalizeInput(input), null, 'no phone may send it');
+  for (const bad of [null, [], { kind: 'act' }, { kind: 'move', x: 0, y: 0 }, { kind: 'page' }, { kind: 'page', n: -1, skip: false }, { kind: 'page', n: 0, skip: 1 }, { kind: 'page', n: 0, skip: true, by: 'p1' }]) {
+    assert.equal(game.normalizeHostInput(bad), null, JSON.stringify(bad));
+  }
+  assert.deepEqual(game.normalizeHostInput({ kind: 'page', n: 3, skip: true }), { kind: 'page', n: 3, skip: true });
+  // A phone's button does nothing, and even a forged page from a phone is ignored.
+  s = send(idle(s, 1_000), 'p1', { kind: 'act' });
+  s = game.step(s, [{ playerId: 'p1', input: { kind: 'page', n: s.turn, skip: true } }], 50);
+  assert.deepEqual([s.stage, s.card], ['intro', 0]);
+  s = idle(s, 9_950 - 1_100);
+  assert.equal(s.card, 0);
+  s = idle(s, 50);
+  assert.equal(s.card, 1);
+  // One eager press is not two, and a late one never turns the next page.
+  assert.equal(remote(s).card, 1);
+  s = idle(s, 1_000);
+  const late = s.turn;
+  s = remote(s);
+  assert.equal(s.card, 2);
+  s = game.step(idle(s, 1_000), [{ host: true, playerId: null, input: { kind: 'page', n: late, skip: true } }], 50);
+  assert.deepEqual([s.stage, s.card], ['intro', 2]);
+
+  // Skipping the opening shares the work out among whoever is here now.
+  s = game.createRound(roster(8), 'pages');
+  s = remote(leave(s, 'p4', 'p5', 'p6', 'p7', 'p8'), true);
+  assert.deepEqual([s.stage, s.part, s.size, s.partElapsedMs], ['play', 1, 3, 0]);
+
+  // Two pages of one comic go together, and lead on to play or to the fire.
+  s = remote(idle(print(calm(serve(3))), PRINT_AT.end), true);
+  assert.deepEqual([s.stage, s.page, s.pages, s.phase], ['play', null, [], 'keys']);
+  startPart(s, 3);
+  finishPart(s);
+  s = remote(s, true);
+  assert.equal(s.stage, 'burn');
+  s = remote(idle(s, 25_000), true);
+  assert.deepEqual([s.stage, s.page, s.over], ['end', 'jesus', false], 'skipping the ending still shows who the child is');
+  s = remote(idle(s, 1_000));
+  assert.equal(s.over, true);
+});
+
+test('every thing in hand has a name, a place to go, and an arrow there', () => {
+  const s = calm(start(4));
+  const homes = { key0: ['keys', 'press'], letter0: ['keys', 'lamp'], shard0: ['keys', 'kiln'], stone0: ['rings', 'scales'], study0: ['latch', 'study'], great0: ['study', 'door'], box: ['study', 'lamp'] };
+  for (const [item, [phase, home]] of Object.entries(homes)) {
+    const next = carry(Object.assign(saved(s), { phase }), item);
+    const { aim: way, you } = phone(next);
+    assert.deepEqual([way, CARRY[you.i].to], [home, home], item);
+    assert.deepEqual(awaited(game.projectForTv(next)), { [home]: [you.i] }, 'the TV marks it too');
+    assert.match(clerkLine(phone(next)), /^Take (this|the|Herod’s) .* to (the|Herod’s) .*\.$/, item);
+  }
+  const great = phone(carry(Object.assign(saved(s), { phase: 'study' }), 'great0'));
+  assert.equal(clerkLine(great), 'Take this great key to the great door.');
+  assert.equal(carryCard('great', great.aim).text, 'It fits the great door. Take it there.');
+  assert.match(carryCard('box', 'scales').text, /Take it to the scales\.$/);
+  // Everyone hears about the first of each kind, and only the first.
+  let found = saved(s);
+  const letters = found.floor.filter(({ id }) => id.startsWith('letter'));
+  found = send(put(found, letters[0].x, letters[0].z), 'p1', { kind: 'act' });
+  assert.match(found.news.text, / has a sealed letter\. Take it to the lamp\.$/);
+  found = send(put(found, letters[1].x, letters[1].z, 1), 'p2', { kind: 'act' });
+  assert.deepEqual([found.players[1].item, found.news.text], [letters[1].id, '']);
 });

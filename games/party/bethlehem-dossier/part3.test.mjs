@@ -13,7 +13,7 @@ import { clear, foresee, plan, playTown, suspects } from './walkers.mjs';
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
 /** Straight into Bethlehem, with Herod's order already printed. */
 const start = (count = 1, seed = 'town') => {
-  const state = { ...game.createRound(roster(count), seed), stage: 'play' };
+  const state = { ...game.createRound(roster(count), seed), stage: 'play', heard: true };
   const { street, sign, counts } = state.case;
   state.report = { street, sign, counts, who: [[], [], []], pulled: [] };
   startPart(state, 3);
@@ -55,8 +55,9 @@ const leave = (state, ...ids) => game.step(state, [], 50, { departures: ids.map(
 const join = (state, id) => game.addPlayer(state, { id, name: id, look: 15 });
 const timeOut = state => { state.partElapsedMs = 1e9; return game.step(state, [], 50); };
 /** Whoever holds the TV asks for the next page, or skips the rest of the comic. */
-const tv = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
-const turn = state => { assert.equal(state.stage, 'story'); return tv(idle(state, 1_000)); };
+const remote = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
+/** Turn the story page that is showing. */
+const turn = state => { assert.equal(state.stage, 'story'); return remote(idle(state, 1_000)); };
 const saved = state => JSON.parse(JSON.stringify(state));
 const lambsOut = state => state.floor.filter(({ id }) => id.startsWith('lamb')).length;
 
@@ -66,8 +67,8 @@ const found = (count, seed) => {
   const { home, homes } = s.case;
   s = act(s, `house${home}`);
   s = send(s, 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
-  assert.deepEqual([s.stage, s.page, s.phase], ['story', 'found', 'lead']);
-  return turn(s);
+  assert.deepEqual([s.stage, s.page, s.phase], ['story', 'name', 'lead']);
+  return turn(turn(s));
 };
 /** The same with the family standing somewhere else. */
 const standing = (x, z, count = 1) => {
@@ -274,6 +275,26 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
   assert.equal(factText(['yard', 'goat', 1]), 'There’s a goat in the yard.');
 });
 
+test('the first happy shepherd tells everyone what the angel said, and the family tells them the name', () => {
+  let s = Object.assign(quiet(1), { heard: false });
+  s = act(carry(s, 'lamb0'), 'foldW');
+  assert.deepEqual([s.stage, s.page, s.news.text], ['story', 'angel', factText(s.case.facts[0])]);
+  s = act(carry(turn(s), 'lamb1'), 'foldE');
+  assert.equal(s.stage, 'play', 'nobody hears it twice');
+  // Whoever guesses the house without a shepherd hears it there.
+  for (const heard of [true, false]) {
+    s = Object.assign(quiet(1), { heard });
+    const { home, homes } = s.case;
+    s = send(act(s, `house${home}`), 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
+    assert.deepEqual([s.page, ...s.pages], [...heard ? [] : ['angel'], 'name', 'found']);
+    assert.equal(remote(s, true).stage, 'play');
+  }
+  // A shepherd's word may come because somebody left, and the page waits its turn.
+  s = Object.assign(quiet(3), { heard: false });
+  s = leave(act(carry(s, 'lamb0'), 'foldW'), 'p3');
+  assert.deepEqual([s.stage, s.page, s.heard, s.p3.folds[0]], ['story', 'angel', true, { got: 1, need: 1 }]);
+});
+
 /* ---------- The knock ---------- */
 
 test('only the hills show the knocks, and a wrong one shuts every door for half a minute', () => {
@@ -301,8 +322,8 @@ test('only the hills show the knocks, and a wrong one shuts every door for half 
 
   s = carry(idle(s, 30_000), 'lamb0');
   s = send(act(send(s, 'p1', { kind: 'leave' }), `house${home}`), 'p1', { kind: 'knock', n: right });
-  assert.deepEqual([s.page, s.phase, s.players.map(({ item, at }) => [item, at]), lambsOut(s)], ['found', 'lead', [['lantern', null], [null, null]], 0]);
-  s = turn(s);
+  assert.deepEqual([s.page, s.phase, s.players.map(({ item, at }) => [item, at]), lambsOut(s)], ['name', 'lead', [['lantern', null], [null, null]], 0]);
+  s = turn(turn(s));
   assert.deepEqual(phone(s).family, [HOUSES[home].x, HOUSES[home].z, 0, 0]);
   for (const id of ['ladder0', 'house0', 'foldW']) assert.notEqual(phone(put(s, stationOf(id).x, stationOf(id).z, 1), 'p2').prompt?.id, id, `${id} is shut`);
 });

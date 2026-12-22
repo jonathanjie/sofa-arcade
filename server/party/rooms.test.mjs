@@ -69,6 +69,38 @@ test('only the host can select a game mode between rounds', () => {
   assert.equal(room.mode, game.defaultMode);
 });
 
+test('the TV has a say only in games that read it, and no phone can speak for it', () => {
+  const base = getPartyGame('tap-race');
+  let heard = [];
+  const game = {
+    ...base, id: 'tv-fixture', minPlayers: 1,
+    normalizeHostInput: input => (input?.kind === 'page' ? { kind: 'page' } : null),
+    step(state, inputs, ...rest) { heard.push(...inputs); return base.step(state, inputs.filter(({ host }) => !host), ...rest); },
+  };
+  const { rooms, room, join, at } = fixture(game.id, id => (id === game.id ? game : getPartyGame(id)));
+  const connections = [{ lastSeq: -1 }, { lastSeq: -1 }];
+  const phone = rooms.authorize(room, join(0).token);
+  rooms.attach(phone, connections[0]);
+  rooms.attach(room.host, connections[1]);
+  rooms.command(room, phone, { type: 'ready', value: true });
+  rooms.command(room, room.host, { type: 'start', round: 0 });
+  let seq = 0;
+  const say = (seat, input, extra = {}) => rooms.acceptInput(room, seat, { type: 'input', round: 1, seq: seq++, input, ...extra }, seat.connection);
+  assert.equal(say(room.host, { kind: 'page' }), false, 'nothing counts during the countdown');
+  for (let time = 500; time <= 3000; time += 500) { at(time); rooms.tick(time); }
+  assert.equal(say(phone, { kind: 'page' }), false);
+  assert.equal(say(phone, { kind: 'page' }, { host: true }), false);
+  assert.equal(say(room.host, { kind: 'tap' }), false);
+  assert.equal(say(room.host, { kind: 'page' }), true);
+  assert.equal(rooms.acceptInput(room, room.host, { type: 'input', round: 1, seq: seq++, input: { kind: 'page' } }, {}), false, 'only over the TV’s own connection');
+  heard = [];
+  at(3050);
+  rooms.tick(3050);
+  assert.deepEqual(heard.map(({ host, playerId, input }) => [host, playerId, input]), [[true, null, { kind: 'page' }]]);
+  delete game.normalizeHostInput;
+  assert.equal(say(room.host, { kind: 'page' }), false, 'every other game hears only its phones');
+});
+
 test('room retries preserve credentials, name filtering and exclusive looks', () => {
   const { rooms, host, room, join } = fixture();
   assert.equal(room.mode, null);

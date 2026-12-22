@@ -33,16 +33,16 @@ export function alarmLine({ part, open, boots, first }) {
   return part === 1 && first ? 'Boots! The captain likes busy clerks. Get to a desk!' : 'Boots! The captain is coming. Get to a desk!';
 }
 /**
- * Everything a clerk can carry: what it is, where it goes, and why. The goal is always plain, even where the puzzle is not.
+ * Everything a clerk can carry: what it is and where it goes. The goal is always plain, even where the puzzle is not.
  * `to` is a station. A lamb suits either shepherd, a box that has been read goes on to the scales, and two things have no station at all.
  */
 export const CARRY = {
   scroll: { name: 'a finished report', to: 'press' },
   letter: { name: 'a sealed letter', to: 'lamp' },
   bag: { name: 'a bag', to: 'scales' },
-  key: { name: 'an iron key', to: 'press', why: 'It opens a chain on Herod’s press.' },
+  key: { name: 'an iron key', to: 'press', card: 'It opens a chain on Herod’s press. Take it there.' },
   study: { name: 'the key to Herod’s study', to: 'study' },
-  great: { name: 'a great key', to: 'door', why: 'It fits the great door.' },
+  great: { name: 'a great key', to: 'door', card: 'It fits the great door. Take it there.' },
   box: { name: 'Herod’s sealed box', to: 'lamp', why: 'A great key is locked inside.' },
   shard: { name: 'a piece of a mould', to: 'kiln' },
   stone: { name: 'a weighing stone', to: 'scales' },
@@ -60,7 +60,7 @@ const capital = text => text[0].toUpperCase() + text.slice(1);
 /** The line on the phone of whoever carries it. */
 export const carryLine = (item, aim) => CARRY[item].line ?? `Take ${CARRY[item].name.replace(/^an? /, 'this ')} to ${goesTo(item, aim)}.${item === 'lamb' ? ' Walk softly.' : ''}`;
 /** What a phone says at the moment its clerk picks something up. */
-export const carryCard = (item, aim) => ({ title: capital(CARRY[item].name), text: CARRY[item].line ?? `${CARRY[item].why ? `${CARRY[item].why} ` : ''}Take it to ${goesTo(item, aim)}.` });
+export const carryCard = (item, aim) => ({ title: capital(CARRY[item].name), text: CARRY[item].line ?? CARRY[item].card ?? `${CARRY[item].why ? `${CARRY[item].why} ` : ''}Take it to ${goesTo(item, aim)}.` });
 /** What the TV says the first time anyone picks up such a thing. */
 export const foundText = (name, item, aim) => `${name} has ${CARRY[item].name}. ${carryCard(item, aim).text}`;
 /** The stations on the TV that wait for something in somebody's hands, each with what is on its way. */
