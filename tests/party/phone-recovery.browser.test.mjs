@@ -154,6 +154,9 @@ test('the wardrobe opens again and again, survives losing its 3D, and works with
   await phone.evaluate(() => { window.meddle.refuse = false; });
   await open();
   await phone.locator('.nc-wardrobe > canvas:not([data-flat])').waitFor({ timeout: 35_000 });
+  // So does the picture of him in the lobby, which had been the arcade's own.
+  await tap('Done');
+  await phone.locator('.party-phone-identity canvas.nc-portrait').waitFor();
   assert.deepEqual(errors, []);
 });
 

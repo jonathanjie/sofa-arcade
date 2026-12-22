@@ -12,6 +12,7 @@ const STATUS = {
 const BLIP_MS = 1500;
 /** After this many failed updates in a row, about two seconds' worth, the controls are built again. */
 const REBUILD_AFTER = 40;
+const PORTRAIT_RETRY_MS = 3000;
 
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
@@ -326,6 +327,8 @@ export function mountPartyPhone(root, { credential, actions }) {
   let blip;
   let failures = 0;
   let complaint;
+  /** When to draw the player's own character next, or null once it is there. */
+  let portraitAt = null;
 
   function report(error) {
     if (complaint !== String(error)) console.error('The controls could not be drawn.', error);
@@ -430,8 +433,14 @@ export function mountPartyPhone(root, { credential, actions }) {
         const picture = find('.party-phone-identity canvas');
         picture.width = picture.height = 64;
         picture.className = '';
-        try { (partyGameView(view.gameId)?.portrait ?? art.portrait)(picture, view.self.look, view.self.style); } catch { art.portrait(picture, view.self.look); }
+        art.portrait(picture, view.self.look);
+        portraitAt = 0;
         phone.style.setProperty('--phone-look', LOOKS[view.self.look].colour);
+      }
+      // A phone with no 3D to spare may have some later. Trying again would make a running clerk stutter, so it waits for the round to end.
+      if (portraitAt !== null && performance.now() >= portraitAt && (portraitAt === 0 || view.phase !== 'playing')) {
+        const draw = partyGameView(view.gameId)?.portrait;
+        try { draw?.(find('.party-phone-identity canvas'), view.self.look, view.self.style); portraitAt = null; } catch { portraitAt = performance.now() + PORTRAIT_RETRY_MS; }
       }
       if (!previous || previous.gameId !== view.gameId) {
         mountControls(view.gameId);
