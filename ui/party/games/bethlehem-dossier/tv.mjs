@@ -14,12 +14,14 @@ const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate
 const EFFECTS = {
   take: 'slide', drop: 'detent', weigh: 'balance', clue: 'pin', lock: 'beacon', noise: 'error', boots: 'twist',
   caught: 'stamp', open: 'victory', out: 'pin', hammer: 'stamp', fit: 'stamp', turn: 'detent', print: 'victory', wrong: 'error', wake: 'twist', beat: 'stamp',
+  ring: 'beacon', douse: 'slide', relight: 'error', light: 'error',
 };
 
 /** The music for this moment. */
 function cueOf({ stage, part, won, open, boots, captain, herod }, ending) {
   if (stage === 'intro') return 'lobby';
-  if (won) return 'dawn';
+  // The family is safe before everyone has run after them.
+  if (won && stage !== 'play') return 'dawn';
   if (ending) return 'twist';
   if (stage === 'print') return 'silent';
   if (open) return 'escape';

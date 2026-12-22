@@ -13,13 +13,13 @@ import {
 import * as part1 from './part1.mjs';
 import * as part2 from './part2.mjs';
 import * as part3 from './part3.mjs';
-import { createCase } from './puzzles-new.mjs';
+import { BEATS, createCase } from './puzzles-new.mjs';
 import { NOTCHES } from './puzzles.mjs';
 
 const PARTS = [null, part1, part2, part3];
-/** The night runs from one of these to the other. Part three joins once it is built. */
+/** The night runs from one of these to the other. */
 export const FIRST_PART = 1;
-export const LAST_PART = 2;
+export const LAST_PART = 3;
 /** Minutes for three or more clerks, then for one or two. */
 const PART_MINUTES = [null, [10, 12], [17, 20], [12, 14]];
 /** Everyone gets a moment to look round. The town is more dangerous. */
@@ -57,7 +57,7 @@ function randomFrom(seed) {
 /** Everything about a clerk that a new part, or another try, clears. */
 const fresh = () => ({
   walking: false, stick: { x: 0, y: 0 }, stickAt: 0, release: false, item: null, at: null, side: 0,
-  seenMs: 0, stunMs: 0, freeMs: FREE_MS, out: false, holding: false, sketch: null, ring: null,
+  seenMs: 0, stunMs: 0, freeMs: FREE_MS, out: false, holding: false, sketch: null, ring: null, loudMs: 0,
 });
 const newClerk = ({ id, name, look, style }, spot) => ({ id, name, look, style, ...fresh(), ...spot, inputAt: 0, shifts: {}, caught: 0, clues: 0, keys: 0, lambs: 0, torches: 0, rings: 0, led: 0 });
 
@@ -176,13 +176,15 @@ function normalizeInput(input) {
     if (![x, y].every(axis => Number.isFinite(axis) && Math.abs(axis) <= 1)) return null;
     return { kind: 'move', x, y };
   }
-  if (['act', 'leave', 'weigh', 'read', 'pull', 'heave', 'stop'].includes(input.kind) && hasOnly(input, 'kind')) return { kind: input.kind };
+  if (['act', 'leave', 'weigh', 'read', 'pull', 'heave', 'stop', 'ring'].includes(input.kind) && hasOnly(input, 'kind')) return { kind: input.kind };
   if (input.kind === 'take' && hasOnly(input, 'kind', 'n') && isInt(input.n, 11)) return { kind: 'take', n: input.n };
   if (input.kind === 'put' && hasOnly(input, 'kind', 'n', 'pan') && isInt(input.n, part1.BAGS - 1) && isInt(input.pan, 2)) return { kind: 'put', n: input.n, pan: input.pan };
   if (input.kind === 'turn' && hasOnly(input, 'kind', 'n') && isInt(input.n, NOTCHES - 1)) return { kind: 'turn', n: input.n };
   if (input.kind === 'hold' && hasOnly(input, 'kind', 'on') && typeof input.on === 'boolean') return { kind: 'hold', on: input.on };
   if (input.kind === 'bead' && hasOnly(input, 'kind', 'rod', 'n') && isInt(input.rod, 2) && isInt(input.n, 9)) return { kind: 'bead', rod: input.rod, n: input.n };
   if (input.kind === 'grab' && hasOnly(input, 'kind', 'ring') && isInt(input.ring, 3)) return { kind: 'grab', ring: input.ring };
+  if (input.kind === 'knock' && hasOnly(input, 'kind', 'n') && isInt(input.n, 2 ** BEATS - 1)) return { kind: 'knock', n: input.n };
+  // One turn of a ring on the press. Without `by`, it is one pull on a bell.
   if (input.kind === 'ring' && hasOnly(input, 'kind', 'by') && (input.by === 1 || input.by === -1)) return { kind: 'ring', by: input.by };
   return null;
 }

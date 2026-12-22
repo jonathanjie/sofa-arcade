@@ -225,9 +225,9 @@ export function mountPhone(root, { input }) {
       panel.hidden = false;
       notes.hidden = true;
       thumb.lose();
-      activity = ACTIVITIES[act.kind](body, send);
+      activity = ACTIVITIES[act.kind]?.(body, send);
     }
-    activity.update(act, state);
+    activity?.update(act, state);
   }
 
   /** A gold arrow leads to the next job until its gold ring can be seen. */

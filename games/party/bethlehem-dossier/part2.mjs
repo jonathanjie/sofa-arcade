@@ -273,7 +273,7 @@ export function operate(state, player, input) {
     }
   } else if (kind === 'press') {
     if (input.kind === 'grab') takeRing(state, player, input.ring);
-    if (input.kind === 'ring' && player.ring !== null) {
+    if (input.kind === 'ring' && input.by && player.ring !== null) {
       p2.rings = turnRing(p2.rings, player.ring, input.by);
       tell(state, 'turn', '');
       if (p2.rings.every(ring => ring === 0)) {

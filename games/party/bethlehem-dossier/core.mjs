@@ -90,6 +90,12 @@ export function give(state, player, id) {
   else player.item = id;
 }
 
+/** Fewer clerks fetch less. Any of these still lying about beyond their share goes back by itself. */
+export function sendBack(state, kind, most) {
+  let spare = state.floor.filter(({ id }) => kindOf(id) === kind).length - most;
+  state.floor = state.floor.filter(({ id }) => kindOf(id) !== kind || spare-- <= 0);
+}
+
 export function standUp(player) {
   Object.assign(player, { at: null, holding: false, ring: null });
 }
@@ -144,7 +150,8 @@ export function press(state, player, part) {
   }
 }
 
-const PICK_UP = { letter: 'Pick up the letter', bag: 'Pick up the bag', key: 'Take the key', study: 'Take the key', great: 'Take the great key', box: 'Take the sealed box', scroll: 'Take the report' };
+const PICK_UP = { letter: 'Pick up the letter', bag: 'Pick up the bag', key: 'Take the key', study: 'Take the key', great: 'Take the great key', box: 'Take the sealed box', scroll: 'Take the report',
+  lamb: 'Pick up the lamb', lantern: 'Take the lantern' };
 
 /** What the round button says. `busy` greys it out. */
 export function prompt(state, player, part) {
@@ -167,6 +174,14 @@ export const nearest = (player, spots) => spots.reduce((best, spot) => (
 
 /* Guards. */
 
+/** Turn on the spot. Returns true once they face `heading`. */
+export function turnTo(walker, heading, dt) {
+  const turn = Math.atan2(Math.sin(heading - walker.dir), Math.cos(heading - walker.dir));
+  const most = TURN_SPEED * dt / 1000;
+  walker.dir = Math.abs(turn) > most ? walker.dir + Math.sign(turn) * most : heading;
+  return Math.abs(turn) <= most;
+}
+
 /** Walk along `walker.route`. They turn on the spot, so their gaze sweeps round each corner. */
 export function follow(walker, speed, dt) {
   let step = speed * dt / 1000;
@@ -174,10 +189,7 @@ export function follow(walker, speed, dt) {
     const [x, z] = walker.route[0];
     const distance = Math.hypot(x - walker.x, z - walker.z);
     const heading = distance > 1e-6 ? Math.atan2(x - walker.x, z - walker.z) : walker.dir;
-    const turn = Math.atan2(Math.sin(heading - walker.dir), Math.cos(heading - walker.dir));
-    const maxTurn = TURN_SPEED * dt / 1000;
-    if (Math.abs(turn) > maxTurn) { walker.dir += Math.sign(turn) * maxTurn; return; }
-    walker.dir = heading;
+    if (!turnTo(walker, heading, dt)) return;
     const walked = Math.min(step, distance);
     walker.x += Math.sin(heading) * walked;
     walker.z += Math.cos(heading) * walked;
@@ -218,8 +230,8 @@ export function canSee(guard, person, map = PALACE, { sight, cos } = CAPTAIN_EYE
   const dx = person.x - guard.x;
   const dz = person.z - guard.z;
   const distance = Math.hypot(dx, dz);
-  if (distance > sight || !sameFloor(guard, person, map) || hidden(guard, person, map)) return false;
-  return distance < 0.9 || (dx * Math.sin(guard.dir) + dz * Math.cos(guard.dir)) / distance > cos;
+  const ahead = distance < 0.9 || (dx * Math.sin(guard.dir) + dz * Math.cos(guard.dir)) / distance > cos;
+  return distance <= sight && ahead && sameFloor(guard, person, map) && !hidden(guard, person, map);
 }
 
 export function freeze(state, player) {

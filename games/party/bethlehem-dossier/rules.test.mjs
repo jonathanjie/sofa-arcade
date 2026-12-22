@@ -8,6 +8,7 @@ import { PAGES, PHASES, PRINT_AT, RED_LINE, STORY, alarmLine, creditLine, goalLi
 import { CAUGHT_COST_MS, STUN_MS, canSee, turnPage } from './core.mjs';
 import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
 import { INTRO_CARDS, bethlehemDossier as game, finishPart, startPart } from './rules.mjs';
+import { playTown } from './walkers.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
 /** Straight into play, without the few safe seconds everyone gets first. */
@@ -238,7 +239,11 @@ for (const count of [1, 3, 8, 16]) {
       s = idle(s, 600);
     }
     assert.equal(s.phase, 'run');
-    s = turn(saved(escape(s)));
+    s = saved(escape(s));
+    assert.deepEqual([s.stage, s.page, s.part, s.phase, s.won], ['story', 'reread', 3, 'find', false]);
+    const { state: town } = playTown(turn(s));
+    assert.deepEqual([town.stage, town.page, town.won, town.tries], ['story', 'egypt', true, [0, 0, 0]]);
+    s = turn(saved(town));
     assert.deepEqual([s.stage, s.won, s.over], ['burn', true, false]);
     for (const { id } of s.players) s = send(s, id, { kind: 'hold', on: true });
     s = idle(s, 4_000);
@@ -677,7 +682,7 @@ test('the door drops when nobody gets out, and one clerk outside is enough', () 
   s = idle(s, 200);
   assert.equal(s.players[0].out, true);
   s = idle(s, 30_000);
-  assert.deepEqual([s.stage, s.page, s.won], ['story', 'egypt', true]);
+  assert.deepEqual([s.stage, s.page, s.part, s.won], ['story', 'reread', 3, false]);
 });
 
 test('one or two clerks lift the bar in eight heaves', () => {
@@ -692,7 +697,8 @@ test('nobody carries anything, or stays frozen, into the next part', () => {
   Object.assign(s.players[2], { at: 'desk0', sketch: { beast: 'lion', mark: 'palm' }, out: true });
   Object.assign(s.players[3], { stick: { x: 1, y: 0 }, stickAt: s.elapsedMs });
   startPart(s, 3);
-  assert.deepEqual([s.part, s.size, s.p2, s.floor, s.partElapsedMs], [3, 5, null, [], 0]);
+  assert.deepEqual([s.part, s.size, s.p2, s.partElapsedMs], [3, 5, null, 0]);
+  assert.ok(s.floor.every(({ id }) => id.startsWith('lamb')), 'nothing from the palace');
   for (const [i, player] of s.players.entries()) {
     assert.deepEqual([player.item, player.stunMs, player.at, player.sketch, player.out, player.freeMs], [null, 0, null, null, false, 8_000]);
     assert.deepEqual({ x: player.x, z: player.z, dir: player.dir }, TOWN.spawn(i));
@@ -1061,7 +1067,8 @@ test('people can come and go in every phase, and a saved night carries on from e
     print: () => print(calm(serve(3))), seal: () => idle(print(calm(serve(3))), PRINT_AT.end),
     ...Object.fromEntries(Object.entries(STOPPED).map(([phase, stop]) => [phase, () => stop(calm(start(3)))])),
     run: () => Object.assign(start(3), { phase: 'run', openedMs: 0 }),
-    burn: () => { const s = start(3); finishPart(s); return turn(s); },
+    reread: () => { const s = start(3); finishPart(s); return s; },
+    burn: () => { const s = start(3); startPart(s, 3); finishPart(s); return turn(s); },
   };
   for (const [where, night] of Object.entries(nights)) {
     let s = saved(join(night(), 'p4'));

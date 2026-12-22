@@ -153,6 +153,7 @@ export const HINTS = Object.freeze({
   study: ['Only the TV shows when he stirs.', 'Someone watches the TV and calls out. Everyone in the study stands still until he sleeps again.'],
   great: ['A great key is no use until it is in the great door.', 'Carry every great key to the great door and fit it.'],
   stones: ['The stones are not equal. A light upstairs knows their order.', 'Warm the box at the hall lamp to see the signs from lightest to heaviest. Try the heaviest stone first, and take back any that is too much.'],
+  find: ['His order names a street and a sign. That still leaves three houses.', 'Two shepherds each know one more thing about the house. Bring them their lost lambs, then match every clue to what you see on the TV.'],
   lambs: ['Full stride scares a lamb.', 'Carry each lamb to a shepherd. Push the stick only half way and it stays quiet.'],
   knock: ['The hills are talking.', 'Climb a ladder and find the fire with the same sign as the door. Copy its long and short flashes.'],
   lead: ['They won’t cross torchlight. You needn’t put out every torch.', 'Two torches on one road are enough. Stand at a torch to put it out, then walk ahead with the lantern.'],

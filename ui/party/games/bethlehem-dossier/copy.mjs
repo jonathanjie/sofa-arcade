@@ -84,6 +84,16 @@ export function myLines(order, mine) {
   if (lines.length) return { lines, text: 'You told him this.' };
   return mine & 8 ? { lines, text: 'You pulled the press.' } : { lines: [RED_LINE], text: '' };
 }
+/** What each shepherd knows, from a fact such as ['roof', 'dome', 0]. */
+const FACTS = {
+  washing: ['There’s no washing on their roof.', 'There’s washing on their roof.'],
+  palm: ['Their roof has no palm leaves.', 'Their roof is shaded with palm leaves.'],
+  dome: ['Their roof is not a dome.', 'Their roof is a dome.'],
+  jars: ['There are no jars in the yard.', 'There are jars in the yard.'],
+  cart: ['There’s no cart in the yard.', 'There’s a cart in the yard.'],
+  goat: ['There’s no goat in the yard.', 'There’s a goat in the yard.'],
+};
+export const factText = ([, value, is]) => FACTS[value][is];
 export const PRINTING = { stop: 'STOP THE PRESS', late: 'Too late.', praise: 'Good work, clerks.' };
 export const BURNING = { text: 'It still says where they were.', ask: 'Burn it.', hold: 'Hold to burn it' };
 
