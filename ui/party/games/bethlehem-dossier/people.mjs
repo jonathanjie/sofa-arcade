@@ -1,5 +1,5 @@
 /**
- * Clerks, the captain, King Herod, and the things they carry.
+ * Clerks, the captain, King Herod, the people of Bethlehem, and the things they carry.
  *
  * Nobody has a face: clerks are told apart by silhouette, clothes, hair and colour, and they act with their whole body.
  * Each person is one skinned mesh on a small rig with one shared material, so sixteen clerks cost sixteen draw calls and
@@ -8,7 +8,7 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 import { LOOKS } from '../../looks.mjs';
-import { C, smooth } from './kit.mjs';
+import { C, THREADS, smooth } from './kit.mjs';
 import { WARDROBE, readStyle } from './wardrobe.mjs';
 
 const { PI, sin, cos, abs, min, max, hypot, floor, round, acos, asin } = Math;
@@ -356,7 +356,13 @@ function sculpt(close) {
     made.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(skinIndex, 4));
     return made;
   }
-  return { close, add, sheet, tube, geometry, use(next) { surface = next; } };
+  return {
+    close, add, sheet, tube, geometry,
+    use(next) { surface = next; },
+    count: () => position.length / 3,
+    /** Resize and move everything sculpted since `from`. */
+    shift(from, size, at) { for (let n = from * 3; n < position.length; n++) position[n] = position[n] * size + at[n % 3]; },
+  };
 }
 
 /* ---------------------------------------------------------------------- rig */
@@ -369,23 +375,27 @@ const BONES = [
   ['legL', 'hips', 0.1, 0.48, 0], ['shinL', 'legL', 0.1, 0.27, 0], ['legR', 'hips', -0.1, 0.48, 0], ['shinR', 'legR', -0.1, 0.27, 0],
   ['cloak', 'chest', 0, 0.92, -0.1], ['tail', 'cloak', 0, 0.58, -0.2], ['locks', 'head', 0, 1.08, -0.12],
 ];
-const B = Object.fromEntries(BONES.map(([name], index) => [name, index]));
-const REST = Object.fromEntries(BONES.map(([name, , ...at]) => [name, at]));
+const numbered = list => Object.fromEntries(list.map(([name], index) => [name, index]));
+const placesOf = list => Object.fromEntries(list.map(([name, , ...at]) => [name, at]));
+const B = numbered(BONES);
+const REST = placesOf(BONES);
 const ARM = REST.armL[0];
 const UPPER = 0.22;
 const FORE = 0.235;
 
-function createRig() {
+/** A skeleton from a list of [name, parent, x, y, z]. The first bone is the root. */
+function createRig(list = BONES) {
   const bones = {};
-  for (const [name, parent, x, y, z] of BONES) {
+  const rest = placesOf(list);
+  for (const [name, parent, x, y, z] of list) {
     const bone = new THREE.Bone();
-    const from = parent ? REST[parent] : [0, 0, 0];
+    const from = parent ? rest[parent] : [0, 0, 0];
     bone.position.set(x - from[0], y - from[1], z - from[2]);
     if (parent) bones[parent].add(bone);
     bones[name] = bone;
   }
-  bones.hips.updateMatrixWorld(true);
-  return { bones, skeleton: new THREE.Skeleton(BONES.map(([name]) => bones[name])) };
+  bones[list[0][0]].updateMatrixWorld(true);
+  return { bones, skeleton: new THREE.Skeleton(list.map(([name]) => bones[name])) };
 }
 
 function skin(geometry, material, skeleton) {
@@ -1038,6 +1048,7 @@ const IDLE = [
   { rx: -0.07, ry: 0.66, rz: 0.31, lx: 0.03, ly: 0.59, lz: 0.31 },
   { rx: -0.29, ry: 0.5, rz: 0.12, lx: 0.02, ly: 0.62, lz: 0.3 },
 ];
+const BOTH = (rx, ry, rz) => ({ rx, ry, rz });
 /** The left arm carries, so the right hand stays free to write, reach and wave. */
 const CARRY = {
   letter: { lx: 0.34, ly: 0.86, lz: 0.29 },
@@ -1047,9 +1058,14 @@ const CARRY = {
   study: { lx: 0.27, ly: 0.8, lz: 0.33 },
   great: { lx: 0.19, ly: 0.8, lz: 0.32 },
   box: { lx: 0.27, ly: 0.56, lz: 0.4 },
+  shard: { lx: 0.2, ly: 0.74, lz: 0.33 },
+  stone: { lx: 0.2, ly: 0.6, lz: 0.36, roll: -0.04 },
+  lamb: { lx: 0.2, ly: 0.72, lz: 0.33 },
+  lantern: { lx: 0.3, ly: 0.98, lz: 0.32 },
+  thread: { lx: 0.24, ly: 0.7, lz: 0.34 },
 };
-/** The great key needs the other arm too, unless that one is busy. */
-const BOTH_ARMS = { rx: -0.2, ry: 0.68, rz: 0.32 };
+/** These take both arms, unless the other one is busy. */
+const HUGGED = { great: BOTH(-0.2, 0.68, 0.32), box: BOTH(-0.27, 0.56, 0.4), stone: BOTH(-0.2, 0.6, 0.36), lamb: BOTH(-0.22, 0.7, 0.34), shard: BOTH(-0.16, 0.7, 0.34) };
 
 /** Where a hand must be, in chest space, to end up at a height and distance in front once the back has leaned. */
 function level(height, ahead, { lean, y = 0, z = 0 }) {
@@ -1088,6 +1104,42 @@ const JOBS = {
   },
   door(t) {
     return { lean: 0.12, nod: -0.08, look: -0.12 + 0.16 * sin(t * 0.9), rx: -0.14 + 0.07 * sin(t * 1.5), ry: 0.98 + 0.05 * cos(t * 1.5), rz: 0.39, lx: 0.05, ly: 0.9, lz: 0.29 };
+  },
+  shaft(t) {
+    return { lean: 0.5, z: -0.06, nod: 0.12, look: 0.25 * sin(t * 0.8), rx: -0.24, ry: 0.66, rz: 0.36, lx: 0.24, ly: 0.66, lz: 0.36 };
+  },
+  crank(t) {
+    const [up, out] = [0.11 * sin(t * 2.6), 0.11 * cos(t * 2.6)];
+    return { lean: 0.16 + out * 0.5, y: up * 0.2, nod: 0.06, look: 0.5 * sin(t * 0.7), rx: -0.08, ry: 0.84 + up, rz: 0.33 + out, lx: 0.1, ly: 0.84 + up, lz: 0.33 + out };
+  },
+  mould(t) {
+    const pass = sin(t * 1.6);
+    return { lean: 0.2, nod: 0.18, look: 0.12 * pass, rx: -0.15 + 0.08 * pass, ry: 0.72 + 0.03 * abs(cos(t * 1.6)), rz: 0.38, lx: 0.16, ly: 0.72, lz: 0.36 };
+  },
+  pull(t) {
+    const heave = ramp(-0.6, 0.8, sin(t * 2.4));
+    return { y: -0.05 * heave, lean: 0.1 + 0.22 * heave, nod: 0.05, rx: -0.13, ry: 1.02 - 0.24 * heave, rz: 0.38, lx: 0.13, ly: 1.02 - 0.24 * heave, lz: 0.38, legL: -0.2, legR: 0.18 };
+  },
+  knock(t) {
+    // Three soft raps, then a listen.
+    const rap = max(0, sin(t * 9)) * ramp(-0.1, 0.1, sin(t * 1.3));
+    return { lean: 0.13, nod: 0, look: 0.45, tilt: 0.12, rx: -0.12, ry: 1.02, rz: 0.36 + 0.05 * rap, lx: 0.24, ly: 0.7, lz: 0.26 };
+  },
+  hills(t) {
+    return { y: 0.02, lean: -0.05, nod: -0.32, look: -0.3 + 0.22 * sin(t * 0.6), rx: -0.1, ry: 1.2, rz: 0.25, lx: 0.22, ly: 0.95, lz: 0.32 };
+  },
+  bell(t) {
+    const pull = ramp(-0.5, 0.7, sin(t * 3));
+    return { y: -0.04 * pull, lean: 0.02 + 0.16 * pull, nod: -0.16, rx: -0.03, ry: 1.3 - 0.42 * pull, rz: 0.27, lx: 0.05, ly: 1.16 - 0.42 * pull, lz: 0.29 };
+  },
+  torch(t) {
+    const dab = 0.04 * sin(t * 6);
+    return { y: 0.03, lean: 0.12, nod: -0.22, look: 0.1 * sin(t), rx: -0.12, ry: 1.22 + dab, rz: 0.36, lx: 0.2, ly: 0.86, lz: 0.3 };
+  },
+  /** Down in the straw with only a pair of worried brows showing. */
+  hay(t) {
+    const peep = ramp(0.3, 0.8, sin(t * 0.8));
+    return { y: -0.34 + 0.05 * peep, lean: 0.2, nod: -0.2, look: 0.5 * sin(t * 0.5), rx: -0.2, ry: 0.6, rz: 0.26, lx: 0.2, ly: 0.6, lz: 0.26, legL: -1.5, shinL: 1.9, legR: -1.4, shinR: 1.9 };
   },
   help(t) {
     return { y: 0.03 * abs(sin(t * 6)), lean: -0.05, roll: 0.07, nod: -0.16, look: 0.15 * sin(t * 1.4), tilt: 0.08, rx: -0.5 + 0.12 * sin(t * 9), ry: 1.36, rz: 0.06, lx: 0.3, ly: 0.62, lz: 0.14, legL: -0.08, legR: 0.08 };
@@ -1188,12 +1240,11 @@ export function createClerk(look, { close = false, style } = {}) {
       pose.lean += stoop * (action ? 0.4 : 1);
       pose.nod -= stoop * 0.7;
       if (kind && !(kind === 'letter' && badge === 'lamp' && action) && !(badge === 'caught' && action)) {
-        const { roll = 0, ...rest } = CARRY[kind];
+        const { roll = 0, ...rest } = CARRY[sortOf(kind)];
         Object.assign(pose, rest);
         pose.roll += roll;
         if (kind === 'bag') pose.lean -= 0.06;
-        if (kind === 'great' && !action) Object.assign(pose, BOTH_ARMS);
-        else if (kind === 'box' && !action) Object.assign(pose, { rx: -0.27, ry: 0.56, rz: 0.4 });
+        if (HUGGED[kind] && !action) Object.assign(pose, HUGGED[kind]);
         else if (!action && !walking) Object.assign(pose, { rx: -0.29, ry: 0.5, rz: 0.12 });
       }
 
@@ -1212,7 +1263,7 @@ export function createClerk(look, { close = false, style } = {}) {
         step.roll += gait * 0.06 * swing;
         step.twist += gait * 0.16 * swing;
         step.look -= gait * 0.12 * swing;
-        const loose = kind === 'great' || kind === 'box' ? 0 : 1;
+        const loose = HUGGED[kind] ? 0 : 1;
         step.rz += gait * 0.23 * swing * loose;
         step.ry += gait * 0.07 * abs(swing) * loose;
         step.lz -= gait * 0.23 * swing * free;
@@ -1232,6 +1283,9 @@ export function createClerk(look, { close = false, style } = {}) {
     dispose() { body.geometry.dispose(); skeleton.dispose(); },
   };
 }
+
+/** Threads come in three colours, thread0 to thread2, and are carried alike. */
+const sortOf = kind => kind.replace(/\d$/, '');
 
 /** Lay the carried thing where the arm expects it. Positions are in chest space. */
 function carry(held, kind, pose, raised) {
@@ -1256,6 +1310,20 @@ function carry(held, kind, pose, raised) {
     held.scale.setScalar(kind === 'key' ? 1.05 : 0.95);
     held.position.set(pose.lx, pose.ly - chest - 0.05, pose.lz + 0.03);
     held.rotation.set(0.1, 0.3, -0.12);
+  } else if (kind === 'lantern') {
+    held.position.set(pose.lx + 0.01, pose.ly - chest - 0.44, pose.lz + 0.04);
+    held.rotation.set(0, 0.4, 0);
+  } else if (kind === 'lamb') {
+    // Across the chest, looking out over the left arm.
+    held.position.set(-0.05, 0.5 - chest, 0.33);
+    held.rotation.set(0.1, 1.35, 0.08);
+  } else if (kind === 'stone' || kind === 'shard') {
+    held.scale.setScalar(0.85);
+    held.position.set(0, pose.ly - chest - 0.1, pose.lz + 0.05);
+    held.rotation.set(kind === 'shard' ? -0.3 : 0, 0, 0);
+  } else if (sortOf(kind) === 'thread') {
+    held.position.set(pose.lx, pose.ly - chest - 0.04, pose.lz + 0.06);
+    held.rotation.set(0.3, 0.2, 0.5);
   } else {
     held.scale.setScalar(1.08);
     held.position.set(0.37, 0.7 - chest, 0.08);
@@ -1417,6 +1485,93 @@ Object.assign(ITEMS, {
   },
 });
 
+/** What the later parts add: things to weigh, mend, carry home and follow. */
+Object.assign(ITEMS, {
+  /** A curved piece of a clay mould. One face is glazed with soot, and its edges are freshly broken. */
+  shard(s) {
+    s.use(LEATHER);
+    const edge = [[-0.2, 0.03], [-0.05, 0.0], [0.04, 0.05], [0.19, 0.02], [0.23, 0.16], [0.17, 0.24], [0.2, 0.37], [0.06, 0.41], [-0.03, 0.34], [-0.16, 0.38], [-0.22, 0.22], [-0.17, 0.14]];
+    const [mx, my] = [0, 0.2];
+    const curve = (x, y, d) => [x, y, 0.07 - x * x * 1.5 - (y - my) ** 2 * 0.6 + d];
+    const across = edge.length;
+    // Out from the middle of the front, over the broken rim, and back to the middle behind.
+    const rings = [[0, 0.03], [0.5, 0.03], [0.93, 0.028], [1, 0.012], [1, -0.02], [0.9, -0.03], [0.5, -0.03], [0, -0.03]];
+    s.sheet(across, rings.length - 1, (i, j) => { const [x, y] = edge[i % across]; const [r, d] = rings[j]; return curve(mx + (x - mx) * r, my + (y - my) * r, d); },
+      (i, j) => (j < 2 ? (i % 6 < 3 ? '#c9764a' : '#bd6a40') : j < 5 ? '#f0b384' : '#7c4029'), 0);
+    for (const y of [0.13, 0.27]) s.tube([-0.16, -0.05, 0.06, 0.16].map(x => [...curve(x, y, 0.032), 0.013]), '#5e2f20', 0, { sides: 5, flat: 0.5 });
+  },
+  /** A market weight: a squat dome of limestone with a bronze ring let into it. */
+  stone(s) {
+    s.use(LEATHER);
+    const profile = [[0.0, 0.001], [0.0, 0.17], [0.05, 0.215], [0.14, 0.22], [0.22, 0.19], [0.28, 0.11], [0.3, 0.001]];
+    const [columns, rows] = s.close ? [14, 10] : [22, 14];
+    s.sheet(columns, rows, (i, j) => {
+      const [y, r] = through(profile, (rows - j) / rows * (profile.length - 1));
+      const angle = -PI + (i % columns) / columns * TAU;
+      const chip = 1 - 0.05 * max(0, sin(angle * 3 + y * 17)) ** 3;
+      return [sin(angle) * r * chip, y, cos(angle) * r * chip];
+    }, (i, j, vi, vj) => shade('#cfd2dc', 0.7 + 0.3 * (1 - vj / rows) + 0.06 * sin(vi * 2.1 + vj)), 0);
+    s.use(CLOTH);
+    s.add('hoop', C.red, [0, 0.1, 0], [0.188, 0.188, 0.12], 0, [PI / 2, 0, 0]);
+    s.use(GILT);
+    s.add('rod', '#b87416', [0, 0.3, 0], [0.05, 0.03, 0.05]);
+    loop(s, (i, j) => (j === 0 || j === 5 ? '#ffdb70' : '#d9952b'), [0, 0.37, 0], 0.07, 0.018);
+  },
+  /** On the ground it stands. In somebody's arms its legs are tucked up. */
+  lamb(s, standing) {
+    const [wool, skin_] = ['#f2ead9', '#5d4a40'];
+    const lift = standing ? 0.17 : 0.03;
+    const [columns, rows] = s.close ? [14, 9] : [24, 15];
+    s.use(STRANDS);
+    const fleece = (cx, cy, cz, rx, ry, rz, seed) => s.sheet(columns, rows, (i, j) => {
+      const [a, d] = [-PI + (i % columns) / columns * TAU, 0.001 + j / rows * (PI - 0.002)];
+      const curl = 1 + 0.085 * sin(a * 6 + seed + d * 3) * sin(d * 9 + seed) * sin(d);
+      return [cx + sin(d) * sin(a) * rx * curl, cy + cos(d) * ry * curl, cz + sin(d) * cos(a) * rz * curl];
+    }, (i, j, vi, vj) => shade(wool, 0.72 + 0.3 * cos(vj / rows * 2.2) + 0.12 * sin(vi * 2.6 + vj * 2.9)), 0);
+    fleece(0, lift + 0.17, 0, 0.135, 0.13, 0.215, 1);
+    fleece(0, lift + 0.3, 0.225, 0.07, 0.065, 0.065, 4);
+    s.use(SKIN);
+    s.tube([[0, lift + 0.29, 0.22, 0.03], [0, lift + 0.285, 0.26, 0.06], [0, lift + 0.255, 0.33, 0.043], [0, lift + 0.235, 0.365, 0.026], [0, lift + 0.23, 0.37, 0.003]], skin_, 0, { sides: 8 });
+    for (const side of [-1, 1]) {
+      s.add('ball', skin_, [side * 0.085, lift + 0.305, 0.22], [0.06, 0.02, 0.03], 0, [0, 0, side * -0.45]);
+      s.add('bead', '#0f0c10', [side * 0.045, lift + 0.295, 0.3], 0.012);
+      for (const z of [-0.13, 0.12]) s.tube(standing ? [[side * 0.065, lift + 0.09, z, 0.034], [side * 0.067, 0.09, z, 0.021], [side * 0.067, 0.02, z + 0.004, 0.024], [side * 0.067, 0, z + 0.006, 0.02]]
+        : [[side * 0.07, lift + 0.08, z, 0.034], [side * 0.1, lift + 0.02, z + 0.03, 0.022], [side * 0.09, lift, z + 0.1, 0.02]], (turn, stop, cell) => (cell > 1.9 ? '#231a18' : skin_), 0, { sides: 6, steps: 1 });
+    }
+    s.use(STRANDS);
+    s.add('pea', wool, [0, lift + 0.17, -0.225], [0.035, 0.055, 0.035]);
+  },
+  /** Bronze and horn panes. The flame inside is far brighter than anything round it. */
+  lantern(s) {
+    const [bronze, bright] = ['#8a5a26', '#d9952b'];
+    const hot = [['#ff9a2e', 3.2], ['#ffd27a', 6]].map(([tint, power]) => new THREE.Color(tint).multiplyScalar(power));
+    s.use(WAX);
+    s.tube([[0, 0.065, 0, 0.095], [0, 0.16, 0, 0.112], [0, 0.26, 0, 0.095]], hot[0], 0, { sides: 12, steps: 1 });
+    s.use(GILT);
+    for (const [y, r, h] of [[0.02, 0.125, 0.04], [0.055, 0.135, 0.022], [0.265, 0.12, 0.024]]) s.add('rod', y > 0.05 && y < 0.06 ? bright : bronze, [0, y, 0], [r, h, r]);
+    for (let n = 0; n < 6; n++) { const a = n / 6 * TAU; s.tube([[sin(a) * 0.115, 0.05, cos(a) * 0.115, 0.012], [sin(a) * 0.13, 0.16, cos(a) * 0.13, 0.012], [sin(a) * 0.112, 0.265, cos(a) * 0.112, 0.012]], bronze, 0, { sides: 5 }); }
+    s.tube([[0, 0.27, 0, 0.125], [0, 0.31, 0, 0.09], [0, 0.35, 0, 0.045], [0, 0.37, 0, 0.05], [0, 0.385, 0, 0.004]], (turn, stop) => (stop > 2 ? bright : bronze), 0, { sides: 12 });
+    s.use(WAX);
+    for (let n = 0; n < 6; n++) { const a = (n + 0.5) / 6 * TAU; s.add('bead', hot[1], [sin(a) * 0.1, 0.31, cos(a) * 0.1], 0.013); }
+    s.use(METAL);
+    loop(s, bright, [0, 0.445, 0], 0.062, 0.011);
+  },
+});
+/** Each thread is wound in its own pattern as well as its own colour: bars, waves or diamonds. */
+THREADS.forEach((colour, n) => {
+  ITEMS[`thread${n}`] = s => {
+    s.use(LEATHER);
+    for (const y of [0.015, 0.225]) s.add('rod', C.wood, [0, y, 0], [0.085, 0.03, 0.085]);
+    s.add('rod', C.woodDark, [0, 0.25, 0], [0.03, 0.04, 0.03]);
+    s.use(CLOTH);
+    const [columns, rows] = [24, 12];
+    const pale = blend(colour, '#fff6e0', 0.6);
+    s.sheet(columns, rows, (i, j) => { const a = -PI + (i % columns) / columns * TAU; const r = 0.05 + 0.028 * sin(j / rows * PI) ** 0.5; return [sin(a) * r, 0.215 - 0.19 * j / rows, cos(a) * r]; },
+      (i, j) => ([j % 4 < 2, (j + (abs(i % 8 - 4) > 1 ? 1 : 0) + (i % 8 > 4 ? 1 : 0)) % 4 < 2, abs(i % 6 - 2.5) + abs(j % 6 - 2.5) < 2.6][n] ? pale : colour), 0);
+  };
+});
+ITEMS.thread = ITEMS.thread0;
+
 const itemShapes = new Map();
 /** Items share one geometry per kind for as long as the page is open. */
 function itemMesh(kind, floorPiece = false, close = false) {
@@ -1440,7 +1595,8 @@ export function createItem(kind, { close = false } = {}) {
   if (kind === 'scroll') body.rotation.set(0.25, 0, 0.3);
   if (kind === 'key' || kind === 'study' || kind === 'great') body.rotation.set(-0.2, 0, -0.45);
   group.add(body);
-  return { group, dispose() { group.remove(body); } };
+  // A lamb stands where it is. Everything else hangs in the air and turns, to catch the eye.
+  return { group, stands: kind === 'lamb', dispose() { group.remove(body); } };
 }
 
 /* ------------------------------------------------------------------ captain */
@@ -1595,20 +1751,30 @@ function buildFlame(close) {
   return s.geometry();
 }
 
-export function createCaptain({ close = false } = {}) {
+const officers = new Map();
+/** Patrols are dressed and drilled like the captain, so everything he is made of is sculpted once. */
+function officer(close) {
+  if (!officers.has(close)) officers.set(close, { body: buildCaptain(close), torch: buildTorch(close), flame: buildFlame(close) });
+  return officers.get(close);
+}
+
+/** `lit` is off for patrols, who would be too many real lights. The town gives them pools of light instead. */
+export function createCaptain({ close = false, lit = true, material = looming } = {}) {
+  const made = officer(close);
   const group = new THREE.Group();
   const person = new THREE.Group();
   // Longer and leaner than the clerks, with a small helmet on wide shoulders.
   person.scale.set(1.24, 1.48, 1.24);
   const { bones, skeleton } = createRig();
   bones.head.scale.setScalar(0.8);
-  person.add(bones.hips, skin(buildCaptain(close), looming, skeleton));
-  const torch = new THREE.Mesh(buildTorch(close), looming);
+  person.add(bones.hips, skin(made.body, material, skeleton));
+  const torch = new THREE.Mesh(made.torch, material);
   torch.castShadow = true;
-  const flame = new THREE.Mesh(buildFlame(close), glowing);
+  const flame = new THREE.Mesh(made.flame, glowing);
   const light = new THREE.PointLight('#ff8038', 18, 8, 1.4);
   torch.scale.setScalar(1.3);
-  group.add(person, torch, flame, light);
+  group.add(person, torch, flame);
+  if (lit) group.add(light);
 
   const pose = { ...NEUTRAL };
   const last = new THREE.Vector3();
@@ -1844,5 +2010,299 @@ export function createHerod({ close = false } = {}) {
     },
     /** The material and grain are shared. */
     dispose() { for (const mesh of [body, covers, pillow]) mesh.geometry.dispose(); skeleton.dispose(); },
+  };
+}
+
+/* --------------------------------------------------------------- Bethlehem */
+
+const marching = createMaterial(0.3, '#5a6fa6', 1.1);
+/** A flat emblem for each patrol, built from pieces so its outline reads from across a room. */
+const EMBLEMS = {
+  spear(s, gold) {
+    s.add('box', gold, [0, -0.06, 0], [0.045, 0.34, 0.02]);
+    s.add('ball', gold, [0, 0.14, 0], [0.062, 0.13, 0.014]);
+    for (const side of [-1, 1]) {
+      s.add('box', gold, [side * 0.11, -0.06, 0], [0.03, 0.27, 0.02], 0, [0, 0, side * -0.3]);
+      s.add('ball', gold, [side * 0.158, 0.1, 0], [0.036, 0.085, 0.012], 0, [0, 0, side * -0.3]);
+    }
+    s.add('box', gold, [0, -0.12, 0.004], [0.22, 0.035, 0.02]);
+  },
+  torch(s, gold) {
+    s.sheet(2, 4, (i, j) => [(i - 1) * mix(0.085, 0.028, j / 4), mix(-0.01, -0.26, j / 4), 0.005], gold, 0);
+    s.add('box', gold, [0, -0.01, 0], [0.21, 0.035, 0.02]);
+    const flame = [[0.02, 0.035], [0.05, 0.085], [0.1, 0.1], [0.15, 0.075], [0.2, 0.035], [0.25, 0.001]];
+    for (const [dx, size] of [[0, 1], [-0.075, 0.62], [0.075, 0.62]]) s.sheet(2, 5, (i, j) => { const [y, w] = flame[5 - j]; return [dx + (i - 1) * w * size * 0.8 + 0.03 * sin(y * 14) * size, y * size, 0.006]; }, gold, 0);
+  },
+  horse(s, gold) {
+    s.add('ball', gold, [-0.01, -0.02, 0], [0.15, 0.075, 0.013]);
+    s.tube([[0.09, -0.01, 0, 0.055], [0.15, 0.08, 0, 0.044], [0.18, 0.15, 0, 0.036], [0.235, 0.12, 0, 0.026], [0.26, 0.09, 0, 0.02]], gold, 0, { flat: 0.2 });
+    s.add('box', gold, [0.165, 0.195, 0], [0.02, 0.05, 0.012]);
+    s.tube([[-0.14, 0.01, 0, 0.026], [-0.21, 0.03, 0, 0.03], [-0.25, -0.05, 0, 0.022], [-0.25, -0.11, 0, 0.004]], gold, 0, { flat: 0.2 });
+    for (const [x, knee, foot] of [[-0.11, -0.13, -0.18], [-0.07, -0.05, -0.1], [0.08, 0.07, 0.03], [0.11, 0.2, 0.17]]) s.tube([[x, -0.06, 0, 0.03], [knee, -0.13, 0, 0.018], [foot, -0.23, 0, 0.018]], gold, 0, { flat: 0.4, steps: 1 });
+  },
+};
+const COLOURS = { spear: '#8f1420', torch: '#26242e', horse: '#1c4a86' };
+const banners = new Map();
+/** A square flag hung from a crossbar, as the legions carried them, with a gilded eagle's claw for a tip. */
+function banner(kind, close) {
+  const name = `${kind}-${close}`;
+  if (!banners.has(name)) {
+    const s = sculpt(close);
+    s.use(LEATHER);
+    s.tube([[0, 0, 0, 0.022], [0, 1.2, 0, 0.024], [0, 2.62, 0, 0.02]], '#4a3020', 0, { steps: 1 });
+    s.add('rod', '#6d4a2c', [0, 2.5, 0.035], [0.022, 0.86, 0.022], 0, [0, 0, PI / 2]);
+    s.use(CLOTH);
+    const [columns, rows] = close ? [12, 7] : [18, 10];
+    s.sheet(columns, rows, (i, j) => { const [u, v] = [i / columns, j / rows]; return [(u - 0.5) * 0.76, 2.49 - v * 0.68, 0.06 + 0.018 * sin(u * 14) * (0.3 + v)]; },
+      (i, j) => (i === 0 || i === columns - 1 || j === rows - 1 || j === 0 ? '#d9952b' : COLOURS[kind]), 0);
+    for (let n = 0; n < 9; n++) s.tube([[-0.36 + n * 0.09, 1.82, 0.06, 0.02], [-0.36 + n * 0.09, 1.73, 0.065, 0.024]], '#d9952b', 0, { sides: 5, steps: 1, flat: 0.4 });
+    s.use(GILT);
+    for (const side of [-1, 1]) s.add('ball', '#ffc648', [side * 0.45, 2.5, 0.035], 0.036);
+    s.add('ball', '#ffc648', [0, 2.66, 0], [0.05, 0.05, 0.05]);
+    s.tube([[0, 2.68, 0, 0.034], [0, 2.8, 0, 0.055], [0, 2.92, 0, 0.004]], '#ffdb70', 0, { flat: 0.4 });
+    // The emblem is drawn round its own middle and moved onto the cloth afterwards.
+    const from = s.count();
+    s.use(WAX);
+    EMBLEMS[kind](s, new THREE.Color('#ffd257').multiplyScalar(1.5));
+    s.shift(from, 1.16, [0, 2.15, 0.105]);
+    banners.set(name, s.geometry());
+  }
+  return banners.get(name);
+}
+
+const fan = new THREE.CircleGeometry(5, 20, PI / 2 - 40 / 180 * PI, 80 / 180 * PI).rotateX(-PI / 2).rotateY(PI);
+/** One of the three patrols: `kind` is spear, torch or horse. Its banner always faces the viewer. */
+export function createPatrol(kind, { close = false } = {}) {
+  const soldier = createCaptain({ close, lit: false, material: marching });
+  const { group } = soldier;
+  const flag = new THREE.Mesh(banner(kind, close), marching);
+  flag.castShadow = !close;
+  // What he can see, drawn over the houses so nobody is caught by a gaze they couldn't find.
+  const gaze = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: '#ff5a3c', transparent: true, opacity: 0.26, depthWrite: false, depthTest: false }));
+  gaze.position.y = 0.06;
+  gaze.renderOrder = 2;
+  group.add(flag, gaze);
+  return {
+    group,
+    update(seconds, clock, still) {
+      soldier.update(seconds, clock, still);
+      const turn = PI / 4 - group.rotation.y;
+      // In his left hand, whichever way he walks.
+      flag.position.set(0.42, 0, 0.26);
+      flag.rotation.set(0, turn, still ? 0 : 0.02 * sin(clock * 2.3 + kind.length));
+    },
+  };
+}
+
+const LINEN = '#cfc3aa';
+const folk = new Map();
+const once = (name, make) => { if (!folk.has(name)) folk.set(name, make()); return folk.get(name); };
+
+function buildShepherd(n, close) {
+  const s = sculpt(close);
+  const [wool, coat] = [['#6d5a48', '#a08a68'], ['#4e5b6b', '#8d7556']][n];
+  const body = bodyOf(FIGURES[n ? 1 : 3]);
+  gown(s, body, { hem: 0.15, tint: coat, trim: shade(coat, 0.55), trimAt: 0.95, seed: n + 2 });
+  limbs(s, { tone: ['#7d5238', '#9c6b48'][n], sleeve: coat, cuff: shade(coat, 0.6) });
+  sash(s, body, '#6b3a24', { wide: 0.05 });
+  // A sheepskin over the shoulders, wool side out.
+  fur(s, body, { from: 0.35, to: TAU - 0.35, folds: 12, rows: 9, top: 0.985, hem: 0.5, off: 0.05, flare: 0.07, tatter: 0.12, bone: trailing, seed: n, tint: wool, pattern: (fold, part, v) => shade(wool, 0.75 + 0.45 * abs(sin(fold * 5.1 + part * 6 + v * 9))) });
+  blankHead(s, { tone: ['#7d5238', '#9c6b48'][n], hairTone: '#3a2a20', thick: true });
+  beard(s, ['#9b958c', '#2c201a'][n], 0.044, n ? 0.06 : 0.16);
+  s.use(CLOTH);
+  hang(s, { tint: shade(wool, 0.9), hem: angle => 0.78 + 0.06 * cos(angle), folds: 7, off: 0.05, peak: 0.1, open: 0.66, brow: 0.95 });
+  // His crook stands on the ground, so it doesn't move with the hand that holds it.
+  s.use(LEATHER);
+  s.tube([[-0.36, 0.0, 0.2, 0.02], [-0.36, 0.7, 0.2, 0.021], [-0.355, 1.45, 0.2, 0.02], [-0.33, 1.62, 0.2, 0.019], [-0.25, 1.69, 0.2, 0.018], [-0.18, 1.62, 0.2, 0.017], [-0.185, 1.53, 0.2, 0.015], [-0.215, 1.5, 0.2, 0.004]], '#9a6c42', B.hips, { sides: 7 });
+  return s.geometry();
+}
+/** A shepherd by his fire. `n` picks the older or the younger man. */
+export function createShepherd(n, { close = false } = {}) {
+  const group = new THREE.Group();
+  group.scale.setScalar(close ? 1.02 : 1.16);
+  const { bones, skeleton } = createRig();
+  group.add(bones.hips, skin(once(`shepherd ${n} ${close}`, () => buildShepherd(n, close)), living, skeleton));
+  const pose = { ...NEUTRAL };
+  return {
+    group,
+    update(seconds, clock, still) {
+      const t = still ? 0 : clock + n * 2.4;
+      Object.assign(pose, NEUTRAL, { lean: n ? 0.05 : 0.14, nod: 0.02 + 0.03 * sin(t * 1.3), look: 0.4 * sin(t * 0.4), roll: 0.012 * sin(t * 0.9), rx: -0.33, ry: 0.86, rz: 0.17, lx: 0.24, ly: 0.62 + 0.01 * sin(t * 1.6), lz: 0.24 });
+      applyPose(bones, pose);
+    },
+  };
+}
+
+/** The lambs that have been brought home, all in one draw call. `spots` is a list of [x, z, turn]. */
+export function createFlock(most, { close = false } = {}) {
+  itemMesh('lamb', true, close);
+  const mesh = new THREE.InstancedMesh(itemShapes.get(`lamb-true-${close}`), living, most);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  const pose = new THREE.Object3D();
+  return {
+    mesh,
+    place(spots, clock, still) {
+      mesh.count = spots.length;
+      spots.forEach(([x, z, turn], n) => {
+        pose.position.set(x, still ? 0 : 0.02 * max(0, sin(clock * 5 + n * 2)) * max(0, sin(clock * 0.6 + n)), z);
+        pose.rotation.set(0, turn + (still ? 0 : 0.12 * sin(clock * 0.7 + n)), 0);
+        pose.scale.setScalar(close ? 1.05 : 1.25);
+        pose.updateMatrix();
+        mesh.setMatrixAt(n, pose.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+/* The donkey: four legs of two joints each, a neck and a tail. It faces +z and its back is level with a clerk's chest. */
+const DONKEY = [['spine', null, 0, 0.66, 0], ['neck', 'spine', 0, 0.76, 0.3], ['tail', 'spine', 0, 0.76, -0.5],
+  ...[['FL', 1, 0.26], ['FR', -1, 0.26], ['BL', 1, -0.36], ['BR', -1, -0.36]].flatMap(([name, side, z]) => [[`top${name}`, 'spine', side * 0.105, 0.58, z], [`low${name}`, `top${name}`, side * 0.105, 0.32, z]])];
+const D = numbered(DONKEY);
+
+function buildDonkey(close) {
+  const s = sculpt(close);
+  const [coat, pale, dark] = ['#7f7880', '#cfc4b6', '#38333d'];
+  s.use(STRANDS);
+  const trunk = [[0, 0.7, -0.555, 0.004], [0, 0.71, -0.54, 0.09], [0, 0.705, -0.47, 0.165], [0, 0.69, -0.34, 0.2], [0, 0.665, -0.1, 0.208], [0, 0.665, 0.12, 0.2], [0, 0.69, 0.27, 0.178], [0, 0.71, 0.36, 0.13], [0, 0.71, 0.4, 0.004]];
+  // A pale belly, and a dark stripe along the back.
+  s.tube(trunk, turn => { const up = cos(turn * TAU); return abs(up) > 0.93 && up < 0 ? dark : up > 0.45 ? pale : coat; }, D.spine, { sides: close ? 10 : 16, flat: 0.98 });
+  const neck = (x, y, z) => { const t = ramp(0.2, 0.38, z) * ramp(0.68, 0.8, y); return [D.spine, 1 - t, D.neck, t]; };
+  s.tube([[0, 0.7, 0.24, 0.13], [0, 0.8, 0.36, 0.125], [0, 0.95, 0.46, 0.1], [0, 1.06, 0.53, 0.088]], coat, neck, { sides: close ? 9 : 12 });
+  s.tube([[0, 1.13, 0.46, 0.02], [0, 1.12, 0.49, 0.082], [0, 1.09, 0.56, 0.094], [0, 1.01, 0.66, 0.078], [0, 0.92, 0.76, 0.056], [0, 0.87, 0.815, 0.056], [0, 0.85, 0.845, 0.04], [0, 0.845, 0.85, 0.003]], (turn, stop, cell) => (cell > 3.9 ? pale : cell > 6 ? '#8b8288' : coat), D.neck, { sides: close ? 9 : 12 });
+  for (const side of [-1, 1]) {
+    s.add('bead', '#0f0c10', [side * 0.078, 1.05, 0.62], [0.012, 0.017, 0.017], D.neck);
+    s.add('bead', dark, [side * 0.026, 0.862, 0.843], 0.011, D.neck);
+    s.tube([[side * 0.05, 1.15, 0.49, 0.024], [side * 0.075, 1.24, 0.47, 0.043], [side * 0.09, 1.34, 0.45, 0.034], [side * 0.092, 1.42, 0.45, 0.003]], (turn, stop) => (stop > 2.4 ? dark : cos(turn * TAU) > 0.4 ? pale : coat), D.neck, { sides: 7, flat: 0.45 });
+  }
+  const mane = close ? 7 : 12;
+  for (let n = 0; n < mane; n++) { const t = n / (mane - 1); s.add('box', dark, [0, mix(0.9, 1.19, t), mix(0.25, 0.47, t)], [0.03, 0.09, 0.055], D.neck, [-0.95, 0, 0]); }
+  for (const name of ['FL', 'FR', 'BL', 'BR']) {
+    const [x, z, back] = [name[1] === 'L' ? 0.105 : -0.105, name[0] === 'F' ? 0.26 : -0.36, name[0] === 'B'];
+    const bone = (px, y) => { const t = ramp(0.38, 0.27, y); const up = ramp(0.7, 0.56, y); return [D.spine, 1 - up, D[`top${name}`], up * (1 - t), D[`low${name}`], up * t]; };
+    s.tube(back ? [[x * 0.8, 0.72, z, 0.13], [x, 0.58, z + 0.02, 0.11], [x, 0.44, z - 0.01, 0.062], [x, 0.33, z - 0.05, 0.042], [x, 0.2, z - 0.035, 0.031], [x, 0.08, z - 0.02, 0.034], [x, 0.055, z - 0.012, 0.034]]
+      : [[x * 0.8, 0.7, z, 0.1], [x, 0.56, z, 0.082], [x, 0.42, z, 0.052], [x, 0.32, z + 0.006, 0.044], [x, 0.2, z, 0.03], [x, 0.08, z, 0.033], [x, 0.055, z + 0.008, 0.034]], (turn, stop) => (stop > 3.2 ? pale : coat), bone, { sides: close ? 7 : 9 });
+    s.add('rod', '#2a2430', [x, 0.03, z + (back ? -0.008 : 0.012)], [0.043, 0.06, 0.05], D[`low${name}`]);
+  }
+  s.tube([[0, 0.77, -0.52, 0.026], [0, 0.72, -0.59, 0.022], [0, 0.56, -0.62, 0.018], [0, 0.45, -0.61, 0.042], [0, 0.32, -0.6, 0.03], [0, 0.29, -0.6, 0.003]], (turn, stop, cell) => (cell > 2.4 ? dark : coat), D.tail, { sides: 6 });
+  // A woven blanket with an ochre border and a fringe, and a girth under it.
+  s.use(CLOTH);
+  const [columns, rows] = close ? [14, 8] : [22, 12];
+  const over = (u, off) => { const a = mix(-2.05, 2.05, u); const long = max(0, abs(a) - 1.35); return [sin(min(1.35, abs(a))) * Math.sign(a) * (0.215 + off), 0.665 + cos(min(1.35, abs(a))) * (0.21 + off) - long * 0.34]; };
+  s.sheet(columns, rows, (i, j) => { const [x, y] = over(i / columns, 0.018 + 0.008 * sin(j * 1.9)); return [-x, y, mix(-0.36, 0.17, j / rows)]; },
+    (i, j) => { const [a, b] = [min(i, columns - 1 - i), min(j, rows - 1 - j)]; return a === 0 || b === 0 ? '#c98a2c' : a === 2 ? '#e7d2a4' : (a + b) % 5 === 4 ? '#8a5a26' : '#23406e'; }, D.spine);
+  for (const u of [0, 1]) for (let n = 0; n < 9; n++) { const [x, y] = over(u, 0.02); s.tube([[x, y + 0.01, -0.33 + n * 0.059, 0.012], [x, y - 0.075, -0.33 + n * 0.059, 0.016]], '#d9a03c', D.spine, { sides: 5, steps: 1 }); }
+  // A halter, and the rope that Joseph leads by.
+  s.use(LEATHER);
+  for (const [y, z, r, tilt] of [[0.94, 0.735, 0.066, -0.85], [1.085, 0.565, 0.1, 0.15]]) s.add('strap', '#7a2a1c', [0, y, z], [r, r, 0.13], D.neck, [tilt, 0, 0]);
+  s.tube([[0.06, 0.9, 0.75, 0.011], [0.1, 0.72, 0.86, 0.011], [0.18, 0.62, 0.98, 0.011], [0.27, 0.68, 1.1, 0.011]], '#c9a870', D.spine, { sides: 5 });
+  return s.geometry();
+}
+
+function buildJoseph(close) {
+  const s = sculpt(close);
+  const [tone, hair] = ['#8a5c40', '#2b1d17'];
+  const body = bodyOf(FIGURES[1]);
+  limbs(s, { tone, thick: 1.1, ...CLOTHES['Draped cloak'](s, body, { robe: '#8a5426', second: '#5a2f1c', cream: LINEN, seed: 3 }) });
+  blankHead(s, { tone, hairTone: hair, thick: true });
+  s.use(STRANDS);
+  HAIR.Short(s, hair, { tight: true, covered: true });
+  beard(s, hair, 0.04, 0.05);
+  moustache(s, hair);
+  s.use(CLOTH);
+  hang(s, { tint: '#c4b492', trim: '#8a5426', hem: angle => 0.84 + 0.05 * cos(angle), folds: 7, off: 0.045, open: 0.8, brow: 0.84 });
+  band(s, '#5a2f1c', 0.86, 0.09, 0.054, 0.4);
+  s.use(LEATHER);
+  s.tube([[-0.37, 0.0, 0.32, 0.018], [-0.365, 0.75, 0.32, 0.021], [-0.36, 1.5, 0.32, 0.024], [-0.355, 1.58, 0.32, 0.034], [-0.355, 1.62, 0.32, 0.004]], '#a5774a', B.hips, { sides: 7 });
+  return s.geometry();
+}
+
+function buildMary(close) {
+  const s = sculpt(close);
+  const tone = '#a87552';
+  const body = bodyOf(FIGURES[0]);
+  gown(s, body, { hem: 0.02, tint: '#9c2028', trim: '#d9a03c', trimAt: 0.95, seed: 1 });
+  sash(s, body, '#e7d2a4', { wide: 0.05, ends: 0 });
+  limbs(s, { tone, thick: 0.88, sleeve: '#9c2028', cuff: '#d9a03c' });
+  blankHead(s, { tone, hairTone: '#33211a', thick: true });
+  s.use(STRANDS);
+  HAIR.Long(s, '#33211a', { tight: true, covered: true });
+  s.use(CLOTH);
+  hang(s, { tint: LINEN, trim: '#e2d5b8', hem: angle => 0.46 + 0.3 * max(0, cos(angle) + 0.3), folds: 9, off: 0.04, open: 0.82, brow: 0.8 });
+  // The child, wrapped close and asleep in the crook of her arm.
+  s.tube([[-0.17, 0.72, 0.27, 0.02], [-0.14, 0.725, 0.275, 0.056], [-0.04, 0.75, 0.285, 0.08], [0.07, 0.79, 0.28, 0.084], [0.14, 0.825, 0.265, 0.066], [0.165, 0.84, 0.258, 0.03]], (turn, stop) => shade('#efe7d6', 0.7 + 0.28 * abs(sin(stop * 4.4 + turn * TAU))), B.chest, { sides: close ? 9 : 12 });
+  s.add('ball', '#fbf6ea', [0.185, 0.872, 0.25], [0.064, 0.062, 0.062], B.chest);
+  s.use(SKIN);
+  s.add('ball', '#b98560', [0.183, 0.876, 0.272], [0.045, 0.048, 0.05], B.chest);
+  return s.geometry();
+}
+
+/**
+ * The family, as one group facing +z: Joseph ahead with his staff, and Mary on the donkey with the child in her arms.
+ * They walk or they wait. Nothing else happens to them.
+ */
+export function createFamily({ close = false } = {}) {
+  const group = new THREE.Group();
+  group.scale.setScalar(close ? 1 : 1.16);
+  const figure = (name, build, list) => {
+    const rig = createRig(list);
+    const holder = new THREE.Group();
+    const mesh = skin(once(`${name} ${close}`, () => build(close)), living, rig.skeleton);
+    holder.add(rig.bones[(list ?? BONES)[0][0]], mesh);
+    group.add(holder);
+    return { ...rig, holder, mesh };
+  };
+  const joseph = figure('joseph', buildJoseph);
+  const mary = figure('mary', buildMary);
+  const donkey = figure('donkey', buildDonkey, DONKEY);
+  donkey.holder.position.z = -0.42;
+  donkey.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 1.3);
+  joseph.holder.position.set(0.02, 0, 0.78);
+  joseph.holder.scale.setScalar(1.05);
+  // She sits sideways, turned towards the way they are going.
+  mary.holder.rotation.y = 1.02;
+  mary.holder.scale.setScalar(0.94);
+
+  const step = { ...NEUTRAL };
+  const seat = { ...NEUTRAL };
+  let gait = 0;
+  let stride = 0;
+  return {
+    group,
+    update({ walking }, seconds, clock, still) {
+      gait = still ? Number(walking) : gait + (Number(walking) - gait) * smooth(7, seconds);
+      stride = still ? 0.8 : gait > 0.02 ? stride + seconds * 7.4 : 0;
+      const t = still ? 0 : clock;
+      const breath = sin(t * 1.5);
+      const swing = sin(stride) * gait;
+      Object.assign(step, NEUTRAL, {
+        y: gait * (0.03 * abs(cos(stride)) - 0.012), lean: 0.05 + 0.07 * gait, twist: 0.08 * swing, roll: 0.03 * swing, look: (1 - gait) * 0.35 * sin(t * 0.5), nod: 0.02,
+        rx: -0.33, ry: 0.84 + 0.01 * breath, rz: 0.3, lx: 0.31, ly: 0.56, lz: 0.02,
+        legL: -0.5 * swing, legR: 0.5 * swing, shinL: 0.7 * gait * max(0, -cos(stride + 0.5)), shinR: 0.7 * gait * max(0, cos(stride + 0.5)), cloak: 0.04 + 0.16 * gait,
+      });
+      applyPose(joseph.bones, step);
+
+      const bob = 0.014 * gait * sin(stride * 2);
+      const { spine, neck, tail } = donkey.bones;
+      spine.position.y = 0.66 + bob;
+      spine.rotation.z = 0.02 * swing;
+      neck.rotation.x = 0.06 * gait * sin(stride * 2 + 0.7) + (1 - gait) * (0.1 + 0.05 * sin(t * 0.7));
+      tail.rotation.z = 0.12 * sin(t * 1.9);
+      // A walk of four even beats: hind, fore, then the other side.
+      for (const [name, beat] of [['BL', 0], ['FL', 0.25], ['BR', 0.5], ['FR', 0.75]]) {
+        const phase = stride + beat * TAU;
+        donkey.bones[`top${name}`].rotation.x = -0.36 * gait * sin(phase);
+        donkey.bones[`low${name}`].rotation.x = 0.62 * gait * max(0, cos(phase + 0.35)) * (name[0] === 'F' ? 1 : 0.8);
+      }
+
+      // Her head is bent to the child. The blanket takes her weight, so her hips stay with the donkey's back.
+      Object.assign(seat, NEUTRAL, {
+        lean: 0.04 + 0.015 * swing, roll: 0.02 * swing, nod: 0.24 + 0.015 * breath, look: 0.2, tilt: 0.1, rx: -0.09, ry: 0.68, rz: 0.33, lx: 0.2, ly: 0.75, lz: 0.29,
+        legL: -1.12, shinL: 1.0, legR: -1.2, shinR: 1.06, cloak: 0.02,
+      });
+      applyPose(mary.bones, seat);
+      mary.holder.position.set(-0.03, 0.425 + bob, -0.5);
+    },
   };
 }

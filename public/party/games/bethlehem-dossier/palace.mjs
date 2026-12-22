@@ -8,7 +8,6 @@ const WALL = 3.3;
 // Above `crown` the gatehouse would hide clerks in the study, so that part comes away.
 const GATE = { x0: 15.95, x1: 21.05, crown: 3.26, top: 4, back: -0.8, out: 0.12 };
 const DOOR_TOP = 2.8;
-const MEDALLION = { x: 11.5, z: 4.75, r: 1.72 };
 const INK = '#14151d';
 const ASHLAR = '#a08a70';
 const PALE = '#bba88c';
@@ -90,9 +89,10 @@ function feel(shape, across, up) {
 
 /**
  * Cuts stone. Everything is drawn in a frame: `a` along a wall, `h` up it and `d` out of it.
- * The texture is laid by position so its grain never stretches. `detail` under 1 thins out the curves for phones.
+ * The texture is laid by position so its grain never stretches. `detail` under 1 thins out the curves for phones,
+ * and `shading` is the soft contact shade of the place it stands in.
  */
-function mason(detail = 1) {
+function mason(detail = 1, shading = shade) {
   // Eleven numbers a corner: place, normal, colour, texture. The store doubles whenever it fills.
   let store = new Float32Array(11 * 3 * 4096);
   let used = 0;
@@ -126,7 +126,7 @@ function mason(detail = 1) {
         store[at + i] = placed[k * 3 + i];
         store[at + 3 + i] = along[i] * n[0] + upward[i] * n[1] + outward[i] * n[2];
       }
-      const light = shade(store[at], store[at + 1], store[at + 2], store[at + 4], store[at + 5]);
+      const light = shading(store[at], store[at + 1], store[at + 2], store[at + 4], store[at + 5]);
       store[at + 6] = tint[0] * light;
       store[at + 7] = tint[1] * light;
       store[at + 8] = tint[2] * light;
@@ -908,18 +908,6 @@ function sconce(metal, a, h, iron) {
   metal.lathe(iron ? '#667089' : GILT, a, 0.36, [[0.03, h - 0.46], [0.05, h - 0.33], [0.045, h - 0.26], [0.15, h - 0.17], [0.2, h - 0.06], [0.215, h - 0.03], [0.17, h - 0.03], [0.13, h - 0.12]], 28);
 }
 
-/** A six-petalled rosette, the favourite ornament of Judean stone carvers. */
-function petals(m, tint, a, h, r, d, raise = 0.012) {
-  for (let k = 0; k < 6; k++) {
-    const turn = k * Math.PI / 3;
-    m.sheet(tint, 2, 8, (u, v) => {
-      const long = r * (0.05 + v * 0.95);
-      const wide = (Math.sqrt(Math.max(0, r * r - (long - r / 2) ** 2)) - r * 0.866) * (u - 0.5) * 1.75;
-      return [a + Math.sin(turn) * long + Math.cos(turn) * wide, h + Math.cos(turn) * long - Math.sin(turn) * wide, d + (u === 0.5 ? raise : 0)];
-    });
-  }
-}
-
 function hallFloor(m, roll) {
   const slab = (tint, x0, z0, x1, z1, lift = 0) => m.block(tint, x0 + 0.014, TOP - 0.16, z0 + 0.014, x1 - 0.014, TOP + lift, z1 - 0.014, 0.02);
   const [low, right, near] = [0.85, 23.15, 7.15];
@@ -947,37 +935,6 @@ function hallFloor(m, roll) {
       slab(times(tint, roll(0.93, 1.05)), x, cut, x + w, z + t, -0.006);
     } else slab(tint, x, z, x + w, z + t, roll(-0.008, 0));
   }
-  // The medallion on the way from the stair to the lamp.
-  const { x, z, r } = MEDALLION;
-  const [cream, wine, slate, ochre] = ['#a08f74', '#64302c', '#363f50', '#85652f'];
-  m.within((a, h, d) => [x + a, TOP + 0.006 + d, z - h]);
-  const s = r + 0.22;
-  m.face(wine, [-s, -s, 0], [s, -s, 0], [s, s, 0], [-s, s, 0]);
-  m.face(cream, [-s + 0.06, -s + 0.06, 0.002], [s - 0.06, -s + 0.06, 0.002], [s - 0.06, s - 0.06, 0.002], [-s + 0.06, s - 0.06, 0.002]);
-  for (const [ca, ch] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
-    const points = [[s - 0.13, s - 0.13], [s - 0.75, s - 0.13], [s - 0.13, s - 0.75]].map(([a, h]) => [a * ca, h * ch, 0.004]);
-    m.face(slate, ...(ca * ch > 0 ? points : points.reverse()));
-  }
-  const ring = (radius, wide, count, tints, lift) => {
-    for (let k = 0; k < count; k++) {
-      const [from, to] = [(k + 0.05) / count * TAU, (k + 0.95) / count * TAU];
-      const at = (turn, rr) => [Math.cos(turn) * rr, Math.sin(turn) * rr, lift];
-      m.face(times(tints[k % tints.length], roll(0.9, 1.08)), at(from, radius - wide), at(from, radius), at(to, radius), at(to, radius - wide));
-    }
-  };
-  const disc = (tint, radius, lift) => m.sheet(tint, 48, 1, (u, v) => [Math.cos(u * TAU) * radius * (1 - v), Math.sin(u * TAU) * radius * (1 - v), lift]);
-  disc('#2c2623', r, 0.005);
-  ring(r, 0.09, 96, [slate], 0.006);
-  ring(r - 0.1, 0.09, 90, [cream, cream, ochre], 0.006);
-  ring(r - 0.2, 0.22, 36, [wine, cream], 0.006);
-  ring(r - 0.43, 0.09, 72, [cream, cream, ochre], 0.006);
-  disc(slate, r - 0.53, 0.006);
-  for (let k = 0; k < 6; k++) {
-    const turn = k * Math.PI / 3;
-    m.sheet(wine, 6, 1, (u, v) => { const q = turn + (u - 0.5) * 0.62; const rr = (r - 0.6) * (v ? 1 : 0.86 - Math.cos((u - 0.5) * 3) * 0.12); return [Math.sin(-q) * -rr, Math.cos(q) * rr, 0.008]; });
-  }
-  petals(m, cream, 0, 0, r - 0.58, 0.009, 0);
-  m.within((a, h, d) => [a, h, d]);
 }
 
 function storeFloor(m, roll) {
@@ -1511,13 +1468,16 @@ function cards(list) {
   return geometry;
 }
 
+/** A material grown once and kept. */
+const skin = (name, size, seed, recipe, options) => new THREE.MeshStandardMaterial({
+  vertexColors: true, shadowSide: THREE.DoubleSide, ...once(name, () => surface(size, seed, recipe)), ...options });
+const stoneSkin = () => skin('stone', 512, 7, { cracks: 7, pits: 700, relief: 2.2, repeat: 1, look: stoneLook });
+
 export function createPalace({ close = false } = {}) {
   const scene = new THREE.Group();
-  // One tile covers four units of stone, two of bronze and a little over one of cloth.
-  const skin = (name, size, seed, recipe, options) => new THREE.MeshStandardMaterial({
-    vertexColors: true, shadowSide: THREE.DoubleSide, ...once(name, () => surface(size, seed, recipe)), ...options });
   const materials = {
-    stone: skin('stone', 512, 7, { cracks: 7, pits: 700, relief: 2.2, repeat: 1, look: stoneLook }),
+    // One tile covers four units of stone, two of bronze and a little over one of cloth.
+    stone: stoneSkin(),
     plaster: skin('plaster', 512, 31, { cracks: 26, pits: 200, relief: 2.6, repeat: 1, look: plasterLook }),
     metal: skin('metal', 256, 53, { cracks: 2, pits: 260, relief: 0.7, repeat: 2, look: bronzeLook }, { metalness: 0.45 }),
     cloth: skin('cloth', 256, 71, { relief: 1.2, repeat: 3, look: clothLook }, { side: THREE.DoubleSide }),
@@ -1622,7 +1582,7 @@ export function createPalace({ close = false } = {}) {
         const { at, light, power, hall, scale } = torch;
         const beat = still ? 0 : Math.sin(clock * 11 + n * 2.1) * 0.6 + Math.sin(clock * 17.3 + n) * 0.4;
         torch.glow += (Number(Boolean(hall || view.lit)) - torch.glow) * smooth(5, seconds);
-        if (light) light.intensity = torch.glow * power * (1 + beat * 0.07);
+        if (light) light.intensity = torch.glow * power * (view.part === 1 ? 1.35 : 1) * (1 + beat * 0.07);
         pose.position.copy(at);
         pose.quaternion.copy(facing);
         pose.scale.set(1 - beat * 0.05, 1 + beat * 0.1, 1).multiplyScalar(Math.max(0.001, torch.glow * scale));
@@ -1652,3 +1612,6 @@ export function createPalace({ close = false } = {}) {
     },
   };
 }
+
+// Bethlehem is cut, painted and lit with the same tools.
+export { INK, cards, courses, dice, drawing, flamePicture, markSheet, mason, mix, once, skin, step, stoneSkin, times };

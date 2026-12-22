@@ -6,6 +6,8 @@ export const C = {
   wallDark: '#6d2024', trim: '#e5a024', cream: '#f4e7ce', wood: '#8a5a35', woodDark: '#5d3b26', navy: '#24344f', navyDark: '#1a2740',
   red: '#b8282e', gold: '#f0b03c', green: '#5f7d5a', clay: '#b96a42', silver: '#c9d1de', ink: '#1b1a24',
 };
+/** The mosaic's red star, blue moon and gold fish. */
+export const THREADS = Object.freeze(['#ec4a3f', '#57a6f2', '#f6c244']);
 export const smooth = (rate, seconds) => 1 - Math.exp(-rate * seconds);
 
 /** Collect simple solids into one coloured mesh, so the whole palace is one draw call. */
