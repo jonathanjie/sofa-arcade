@@ -72,9 +72,11 @@
 .nc-comic q { quotes: "“" "”"; }
 .nc-comic cite { display: block; margin-top: .5vh; color: var(--gold); font-size: .78em; font-style: normal; font-weight: 700; }
 .nc-comic[data-ember] { background: radial-gradient(ellipse 70% 46% at 50% 104%, #c8501c, #5a1a10 45%, #0b0a12 100%); }
-.nc-comic[data-ember] > div { inset: 0; display: grid; align-content: center; background: none; }
+.nc-comic[data-ember] > div { inset: 0; display: grid; place-content: center; justify-items: center; padding: 6vh var(--nc-side, 3vw); background: none; text-align: center; }
+.nc-comic[data-ember] blockquote { max-width: 60vw; padding: 0; border: 0; }
 
-/* The TV turns the pages. */
+/* The TV turns the pages. Beside Herod’s order the buttons stand one above the other, clear of the paper. */
+.nc-tv[data-page=reread] .nc-pages { flex-direction: column; }
 .nc-pages { position: absolute; top: 2.4vh; right: var(--nc-side, 3vw); z-index: 9; display: flex; gap: .8vw; pointer-events: auto; }
 .party .nc-pages button { position: relative; overflow: hidden; min-height: 44px; padding: .35em 1em .5em; border: 0; border-radius: 8px; background: #0b1628e0; color: var(--cream); box-shadow: inset 0 0 0 2px #f0b03c90, 0 2px 12px #000a; font: 700 clamp(17px, 1.45vw, 31px)/1.15 var(--nc-hand); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .party .nc-pages button[data-next] { background: linear-gradient(#f3c465, #b87321); color: #26120a; }
@@ -258,7 +260,7 @@
 .party .nc-card p { margin: 0; line-height: 1.15; }
 .nc-card strong { display: block; font-size: 21px; }
 .nc-card span { font-size: 17px; }
-@keyframes nc-found { from { opacity: 0; scale: .8; } }
+@keyframes nc-found { from { scale: .8; } }
 
 /* An activity fills the phone. Its contents belong to activities.css. */
 .nc-panel { position: absolute; inset: 0; z-index: 5; background: #14233b; }
