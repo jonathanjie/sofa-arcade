@@ -148,7 +148,7 @@ export const HINTS = Object.freeze({
   mosaic: ['The floor hates a bare tile.', 'Join each pair of pegs and cover every tile. Some threads must go the long way round.'],
   well: ['The hook is blind. Someone at the rim is not.', 'One person looks down the well and calls the way. The others turn the cranks. Three bumps and the hook slips.'],
   wellAlone: ['The hook is blind. Your phone remembers what you saw.', 'Look down the well, then go and turn a crank while your phone still shows the way. Three bumps and the hook slips.'],
-  mould: ['Not every piece came from this pot.', 'Smooth edges go round the outside. Every seam must match. Two pieces are left over.'],
+  mould: ['Not every piece came from this pot.', 'Tap a piece to turn it. Smooth edges go outside and every seam must match. Two are left over.'],
   rings: ['Watch what the chain drags with it.', 'Start with the first ring and work along. The first word is HEROD.'],
   latch: ['The press gave up more than a message.', 'It printed a key. Carry it to the small door between the lamp and the great door.'],
   study: ['Only the TV shows when he stirs.', 'Someone watches the TV and calls out. Everyone in the study stands still until he sleeps again.'],

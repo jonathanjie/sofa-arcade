@@ -9,7 +9,13 @@ import { behindHouse, createTown } from './town.mjs';
 import { createCaptain, createClerk, createHerod, createItem, createShape } from './people.mjs';
 import { PATROLS, mapOf } from './town-map.mjs';
 import { VIEW, phoneTall } from './view.mjs';
-import { STUDY_HEIGHT, sameFloor } from './world.mjs';
+import { STUDY_HEIGHT, cellSpot, sameFloor } from './world.mjs';
+
+/** A thread is taken at a peg or at its loose end, whichever is nearer. */
+function threadSpot({ p, l }, n, { x, z }) {
+  const away = spot => Math.hypot(spot.x - x, spot.z - z);
+  return [...p.slice(n * 2, n * 2 + 2), ...l[n].slice(-1)].map(letter => cellSpot(letter.charCodeAt(0) - 97)).reduce((best, spot) => (away(spot) < away(best) ? spot : best));
+}
 
 const TOWARDS_CAMERA = new THREE.Vector3(...VIEW);
 const turnTowards = (from, to, amount) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount;
@@ -297,10 +303,11 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       herod.group.visible = Boolean(view.study) && !outside;
       if (herod.group.visible) herod.update({ mood: view.herod ?? 'asleep' }, seconds, clock, still);
       if (!follow) {
-        reveal += (Number(Boolean(view.study)) - reveal) * (still ? 1 : smooth(1.6, seconds));
-        centre.y = map.centre[1] + reveal * 1.2;
+        reveal = outside ? 0 : reveal + (Number(Boolean(view.study)) - reveal) * (still ? 1 : smooth(1.6, seconds));
+        centre.set(map.centre[0], map.centre[1] + reveal * 1.2, map.centre[2]);
       }
-      const spot = prompt && (items.get(prompt)?.group.position ?? map.stations.find(({ id }) => id === prompt));
+      const spot = prompt?.startsWith('thread') ? view.floor && threadSpot(view.floor, Number(prompt.slice(6)), self)
+        : prompt && (items.get(prompt)?.group.position ?? map.stations.find(({ id }) => id === prompt));
       target.visible = Boolean(spot);
       if (spot) {
         mark(target, spot);

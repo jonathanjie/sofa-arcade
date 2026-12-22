@@ -1,20 +1,25 @@
 import { LOOKS } from '../../looks.mjs';
-import { LOST, PAGES, PARTS, STATION_NAMES, STORY, WON, alarmLine, clockText, goalLine } from './copy.mjs';
-import { icon, sign } from './icons.mjs';
+import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, WON, alarmLine, clockText, goalLine, marksOf } from './copy.mjs';
+import { icon, paintMarks, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
+import { mountTvOrder, orderView, paintOrder } from './order.mjs';
 import { createStage } from './stage.mjs';
 import { createTags } from './tags.mjs';
 import { mountTvHeave, mountTvPress } from './together.mjs';
-import { mapOf } from './town-map.mjs';
+import { STREETS, mapOf } from './town-map.mjs';
 
 /** Where a name hangs when its place is not against the back wall. */
 const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5], mosaic: [8.5, 4.6], rim: [11.4, 15], kiln: [19.35, 10.7] };
+/** The room has to be drawing again before Herod's order slides off the press. */
+const PRINTED = PRINT_AT.gone - 1_000;
+/** A page is on the screen after this many frames. */
+const READY_FRAMES = 3;
 /** Which of the Dossier's own sounds plays for each piece of news. */
 const EFFECTS = {
   take: 'slide', drop: 'detent', weigh: 'balance', clue: 'pin', lock: 'beacon', noise: 'error', boots: 'twist',
-  caught: 'stamp', open: 'victory', out: 'pin', hammer: 'stamp', fit: 'stamp', turn: 'detent', print: 'victory', wrong: 'error', wake: 'twist', beat: 'stamp',
-  ring: 'beacon', douse: 'slide', relight: 'error', light: 'error',
+  caught: 'stamp', open: 'victory', out: 'pin', fit: 'stamp', turn: 'detent', print: 'victory', wrong: 'error', wake: 'twist', beat: 'stamp',
+  ring: 'beacon', bell: 'twist', douse: 'slide', relight: 'error', light: 'error',
 };
 
 /** The music for this moment. */
@@ -38,6 +43,7 @@ export function mountTv(canvas, { sound }) {
     <section class="nc-goal"><h2></h2><p></p><ul></ul><div class="nc-signs" role="img" hidden></div></section>
     <section class="nc-dawn"><div>${icon('moon')}<div class="nc-track"><i></i></div>${icon('sun')}</div><strong></strong></section>
     <section class="nc-found"><h3>One scroll holds a key</h3><ol></ol></section>
+    <section class="nc-found nc-orders" aria-label="Herod’s order" hidden></section>
     <div class="nc-overlay"></div>
     <p class="nc-boots" role="status" hidden>${icon('boots')}<span></span></p>
     <p class="nc-news" role="status" hidden></p>
@@ -52,6 +58,7 @@ export function mountTv(canvas, { sound }) {
   const dial = mountTvDial(over);
   const printer = mountTvPress(over);
   const heave = mountTvHeave(over);
+  const order = mountTvOrder(over, { sound, still: () => reduced });
   const releaseAudio = bindAudio(sound, 'host');
   const comic = find('.nc-comic');
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
@@ -65,6 +72,7 @@ export function mountTv(canvas, { sound }) {
   let last = performance.now();
   let frame;
   let reduced = false;
+  let covered = 0;
 
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   function show(page, title, hint) {
@@ -84,7 +92,8 @@ export function mountTv(canvas, { sound }) {
     if (!next) return;
     scene = next;
     ending = next.stage === 'end' || view.phase === 'results';
-    show(next.stage === 'intro' ? STORY[next.card] : next.stage === 'story' ? PAGES[next.page] : ending ? (next.won ? { ...WON, text: next.quiet ? '' : WON.text } : LOST) : null,
+    root.dataset.stage = next.stage;
+    show(orderView(next) ? null : next.stage === 'intro' ? STORY[next.card] : next.stage === 'story' ? PAGES[next.page] : ending ? (next.won ? { ...WON, text: next.quiet ? '' : WON.text } : LOST) : null,
       ending ? (next.won ? WON : LOST).title : null, ['intro', 'story'].includes(next.stage) ? 'Press the button on any phone to turn the page' : '');
     const nextCue = cueOf(next, ending);
     if (nextCue !== cue) { cue = nextCue; setCue(cue, 0, 'well'); }
@@ -93,13 +102,7 @@ export function mountTv(canvas, { sound }) {
     text(find('.nc-goal p'), goalLine(next));
     text(find('.nc-title'), PARTS[next.part].title);
     find('.nc-title').hidden = !next.title || next.stage !== 'play';
-    const [got, need] = next.phase === 'keys' ? next.keys : next.phase === 'study' ? next.great : [0, 0];
-    const holes = find('.nc-goal ul');
-    if (holes.dataset.key !== `${got}/${need}`) {
-      holes.dataset.key = `${got}/${need}`;
-      holes.setAttribute('aria-label', `${got} of ${need} keys`);
-      holes.innerHTML = Array.from({ length: need }, (_, n) => `<li${n < got ? ' data-done' : ''}>${icon('key')}</li>`).join('');
-    }
+    paintMarks(find('.nc-goal ul'), marksOf(next));
     const signs = next.box?.signs;
     const row = find('.nc-signs');
     row.hidden = !signs;
@@ -117,9 +120,13 @@ export function mountTv(canvas, { sound }) {
       list.replaceChildren(...clues.map(clue => { const item = document.createElement('li'); item.textContent = clue; return item; }));
     }
     find('.nc-found').hidden = !clues.length || next.phase !== 'keys' || next.jobs.scroll;
+    // In Bethlehem the room reads the order together, with what each shepherd adds.
+    const facts = find('.nc-orders');
+    facts.hidden = next.part !== 3 || next.stage !== 'play' || Boolean(next.open);
+    if (!facts.hidden) paintOrder(facts, next);
     const alarm = find('.nc-boots');
     alarm.hidden = next.stage !== 'play' || !(next.boots || next.captain);
-    alarm.toggleAttribute('data-near', next.boots);
+    alarm.toggleAttribute('data-near', Boolean(next.boots));
     text(alarm.querySelector('span'), alarmLine(next));
     if (next.news.n !== news) {
       news = next.news.n;
@@ -136,20 +143,34 @@ export function mountTv(canvas, { sound }) {
     frame = requestAnimationFrame(drawFrame);
     const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
-    if (!scene || ending || scene.stage !== 'play') return;
-    stage.draw({ ...scene, clerks: scene.players, wake: Number(scene.herod === 'awake') }, seconds);
+    if (!scene) return;
+    order.update(orderView(scene), seconds);
+    // Bethlehem takes a moment to build, so it is built behind the page before it.
+    if (scene.part === 3 && scene.stage !== 'play' && covered < READY_FRAMES && ++covered === READY_FRAMES) stage.prepare();
+    const playing = scene.stage === 'play';
+    if (ending || !(playing || scene.print?.t > PRINTED)) return;
+    // The warmth has left the room by the time the page is gone.
+    stage.draw({ ...scene, clerks: scene.players, wake: Number(scene.herod === 'awake'), ...(playing ? {} : { part: 2, places: [] }) }, seconds);
     dial.update(scene.printing || scene.heave ? null : scene.star, seconds);
     printer.update(scene.printing, seconds);
     heave.update(scene.heave, seconds);
     find('.nc-news').hidden = now > newsUntil;
     tags.begin();
+    const label = (id, at, name, className = 'nc-place') => tags.place(id, at, name, className, node => { node.textContent = name; });
+    const outside = scene.part === 3;
     for (const { id, x, z } of mapOf(scene.part).stations) {
-      if (!STATION_NAMES[id] || !scene.places.includes(id)) continue;
+      if (!playing || !STATION_NAMES[id] || !scene.places.includes(id)) continue;
+      // Everyone counts the strokes of a bell aloud.
+      const strokes = scene.bells?.[Number(id.slice(4))];
+      if (id.startsWith('bell') && strokes) { label(id, stage.project(x, z, 2.6), String(strokes), 'nc-strokes'); continue; }
+      const crew = id === 'pull' && scene.pull ? ` ${scene.pull.crew} of ${scene.pull.need}` : '';
       // Whoever is using it wears its badge instead.
-      if (scene.players.some(player => player.b && Math.hypot(player.x - x, player.z - z) < 0.6)) continue;
-      const [left, back] = HANGERS[id] ?? [x, 0.4];
-      tags.place(id, stage.project(left, back, id === 'archive' ? 2.9 : 2.1), id, 'nc-place', node => { node.textContent = STATION_NAMES[id]; });
+      if (!crew && scene.players.some(player => player.b && Math.hypot(player.x - x, player.z - z) < 0.6)) continue;
+      const [left, back] = HANGERS[id] ?? [x, outside ? z : 0.4];
+      label(id, stage.project(left, back, id === 'archive' ? 2.9 : 2.1), STATION_NAMES[id] + crew);
     }
+    if (outside) for (const { name, z } of STREETS) label(name, stage.project(26, z, 0), name, 'nc-street');
+    if (scene.family) label('family', stage.project(scene.family[0], scene.family[1], 2.6), 'The family');
     for (const player of scene.players) {
       const shown = stage.clerkAt(player.look);
       if (!shown) continue;
@@ -176,7 +197,7 @@ export function mountTv(canvas, { sound }) {
     dispose() {
       cancelAnimationFrame(frame);
       releaseAudio();
-      for (const part of [dial, printer, heave]) part.dispose();
+      for (const part of [dial, printer, heave, order]) part.dispose();
       sound.setScore('sofa-kingdoms');
       sound.setContext({ role: 'host', view: 'lobby' });
       stage.dispose();

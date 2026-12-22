@@ -5,7 +5,7 @@ import {
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { PAGES, PHASES, PRINT_AT, RED_LINE, STORY, alarmLine, creditLine, goalLine, myLines, orderLines } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { PAGES, PHASES, PRINT_AT, STORY, alarmLine, goalLine, orderLines } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { CAUGHT_COST_MS, STUN_MS, canSee, stationOf, turnPage } from './core.mjs';
 import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
 import { mouldHolds, shaftStep } from './puzzles-new.mjs';
@@ -1405,15 +1405,10 @@ test('the order names everyone who helped, even after they leave', () => {
   const { order } = phone(s);
   const { street, sign, counts } = s.case;
   assert.deepEqual(order, [street, sign, counts.spear, counts.torch, counts.horse]);
-  assert.deepEqual(myLines(order, 9), { lines: [orderLines(order)[0]], text: 'You told him this.' });
-  assert.deepEqual(myLines(order, 8), { lines: [], text: 'You pulled the press.' });
   // Someone who joins now is given the line nobody wrote.
   s = join(s, 'p9');
   assert.equal(phone(s, 'p9').mine, 0);
-  assert.deepEqual(myLines(order, 0), { lines: [RED_LINE], text: '' });
-  assert.deepEqual(orderLines([0, 'fish', 7, 5, 8]), ['THE STAR STANDS OVER PALM STREET.', 'SEND 7 SPEARS, 5 TORCHES, 8 HORSES.', 'STRANGERS LEFT GOLD AT THE SIGN OF THE FISH.']);
-  assert.equal(creditLine(0, ['Ana', 'Ben']), 'Read by Ana, Ben');
-  assert.equal(creditLine(2, ['A', 'B', 'C', 'D', 'E', 'F', 'G']), 'Weighed by A, B, C, D +3');
+  assert.deepEqual(orderLines([0, 'fish', 7, 5, 8]).map(({ text }) => text), ['The star stands over Palm Street.', 'Send 7 spears, 5 torches, 8 horses.', 'Strangers left gold at the sign of the fish.', 'Find him before dawn.']);
 });
 
 test('nothing stops the press', () => {

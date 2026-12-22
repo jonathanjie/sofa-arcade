@@ -3,46 +3,21 @@
  * Later the players read it again, and burn it. Each phone holds the lines its own player gave away.
  */
 import { LOOKS } from '../../looks.mjs';
+import { ORDER_SAYS, PRINT_AT, factText, orderLines } from './copy.mjs';
 import { animator, calm, clamp, flameArt, gloom, glow, grain, masonry, DARK_STONE, oneFinger, seeded, setAttr, sharpen, still, strikeCoin } from './instruments.mjs';
 import { RAIL, ramp, screw, stud, tarnish, timber } from './together.mjs';
 import { markPath, sign as signArt } from './icons.mjs';
 import { localPoint } from './turn.mjs';
+import { STREETS } from './town-map.mjs';
 
 const html = String.raw;
 const TAU = Math.PI * 2;
 const RED = '#a3161d';
 const INK = '#24140f';
-/** When each line is struck, in milliseconds after the press starts, and when the page has gone. */
-const LINES = [1500, 5000, 8500, 13_500];
-const [SILENT, TOO_LATE, LEAVES] = [12_000, 17_500, 19_000];
-const SOLDIERS = ['spear', 'torch', 'horse'];
-const STREETS = { palm: 'Palm Street', well: 'Well Street', tower: 'Tower Street' };
+const LINES = [...PRINT_AT.lines, PRINT_AT.red];
+const SOLDIERS = ['spears', 'torches', 'horses'];
 const setText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
 const buzz = pattern => { navigator.vibrate?.(pattern); };
-const many = (count, word) => `${count} ${word}${count === 1 ? '' : word === 'torch' ? 'es' : 's'}`;
-
-/* ---------- The words ---------- */
-
-/** What the order says, from `[street, sign, spear, torch, horse]`. */
-export function orderLines([street, sign, ...counts]) {
-  return [
-    { mark: 'star', text: `The star stands over ${STREETS[street]}.`, by: 'Read by' },
-    { mark: 'soldiers', text: `Send ${counts.map((count, n) => many(count, SOLDIERS[n])).join(', ')}.`, by: 'Counted by' },
-    { mark: sign, text: `Strangers left gold at the sign of the ${sign}.`, by: 'Weighed by' },
-    { text: 'Find him before dawn.', red: true },
-  ];
-}
-
-const CLUES = {
-  washing: ['There’s washing on their roof.', 'There’s no washing on their roof.'],
-  palm: ['Palm leaves shade their roof.', 'No palm leaves shade their roof.'],
-  dome: ['Their roof is a dome.', 'Their roof is not a dome.'],
-  jars: ['There are jars in the yard.', 'There are no jars in the yard.'],
-  cart: ['There’s a cart in the yard.', 'There’s no cart in the yard.'],
-  goat: ['There’s a goat in the yard.', 'There’s no goat in the yard.'],
-};
-/** What a shepherd saw, from `[kind, value, is]`. */
-export const clueText = ([, value, is]) => CLUES[value][is ? 0 : 1];
 
 const HOUSE = '<path d="M9 60V31H63V60Z" fill="#fff0cc" stroke="#3a2013" stroke-width="2.200"/><path d="M42 60V31H63V60Z" fill="#b08d5c"/><path d="M6 27H66V33H6Z" fill="#fff8e4" stroke="#3a2013" stroke-width="2"/><path d="M20 60V44Q26 37 32 44V60Z" fill="#3a2013"/><path d="M47 41H55V49H47Z" fill="#ffc45a"/><path d="M4 60H78" stroke="#3a2013" stroke-width="2.500"/>';
 const SEEN = {
@@ -54,7 +29,7 @@ const SEEN = {
   goat: `<path d="M57 63 58 50 54 44 60 42C66 45 74 42 82 44L86 41 85 49 83 63M63 63V54M78 63V54" fill="none" stroke="#1d1a20" stroke-width="3.600" stroke-linejoin="round"/><path d="M57 42C66 45 75 41 84 44L83 55C75 57 66 57 59 55Z" fill="#efe9dc" stroke="#1d1a20" stroke-width="1.800"/><path d="M46 38C48 32 55 31 59 35L61 44 55 47 47 43Z" fill="#efe9dc" stroke="#1d1a20" stroke-width="1.800"/><path d="M55 33C56 25 62 23 67 25M51 33C50 27 54 21 60 20" fill="none" stroke="#1d1a20" stroke-width="2.600" stroke-linecap="round"/><circle cx="52" cy="38" r="1.500" fill="#1d1a20"/><path d="M49 45 48 51 52 46Z" fill="#1d1a20"/>`,
 };
 /** A picture of it, with a tick or a cross. */
-export const clueArt = ([, value, is]) => html`<svg class="no-clue" viewBox="0 0 92 68" role="img" aria-label="${clueText(['', value, is])}"><g stroke-linecap="round">${HOUSE}${SEEN[value]}</g>
+export const clueArt = ([, value, is]) => html`<svg class="no-clue" viewBox="0 0 92 68" role="img" aria-label="${factText(['', value, is])}"><g stroke-linecap="round">${HOUSE}${SEEN[value]}</g>
   <circle cx="80" cy="13" r="11" fill="${is ? '#2f6b3a' : RED}" stroke="#fff3d6" stroke-width="2"/><path d="${is ? 'M74.500 13.500 78.500 17.500 86 9' : 'M75.500 8.500 84.500 17.500M84.500 8.500 75.500 17.500'}" fill="none" stroke="#fff3d6" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** The sheet behind the Order button: the three facts, and later what the shepherds saw. */
@@ -64,9 +39,9 @@ export function paintOrder(node, { order, marks = [] }) {
   node.dataset.key = key;
   node.classList.add('no-facts');
   const [street, sign, ...counts] = order;
-  node.innerHTML = html`<p><i>${signArt('star')}</i><span>${STREETS[street]}</span></p><p><i>${signArt(sign)}</i><span>The sign of the ${sign}</span></p>
-    <p class="no-counts">${counts.map((count, n) => `<span role="img" aria-label="${many(count, SOLDIERS[n])}"><canvas width="150" height="150"></canvas><b>${count}</b></span>`).join('')}</p>
-    ${marks.map(mark => `<p>${clueArt(mark)}<span>${clueText(mark)}</span></p>`).join('')}`;
+  node.innerHTML = html`<p><i>${signArt('star')}</i><span>${STREETS[street].name}</span></p><p><i>${signArt(sign)}</i><span>The sign of the ${sign}</span></p>
+    <p class="no-counts">${counts.map((count, n) => `<span role="img" aria-label="${count} ${SOLDIERS[n]}"><canvas width="150" height="150"></canvas><b>${count}</b></span>`).join('')}</p>
+    ${marks.map(mark => `<p>${clueArt(mark)}<span>${factText(mark)}</span></p>`).join('')}`;
   node.querySelectorAll('canvas').forEach((coin, n) => strikeCoin(coin.getContext('2d'), n));
 }
 
@@ -432,11 +407,6 @@ function createFlames(node, count) {
 
 /* ---------- The TV ---------- */
 
-const SAY = {
-  print: [['Good work, clerks.']],
-  reread: [['He has your report. You remember it too.'], ['Get to Bethlehem first.', true]],
-  burn: [['It still says where they were.'], ['Burn it.', true]],
-};
 /** The strokes of the press before it prints anything. */
 const HAMMERS = [0, 380, 760, 1140];
 /** How long the roller takes over a line. The last one is slow, and it stops for nobody. */
@@ -573,7 +543,7 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
     const said = JSON.stringify(rows);
     if (say.dataset.key === said) return;
     say.dataset.key = said;
-    say.replaceChildren(...rows.map(([text, loud]) => { const line = document.createElement(loud ? 'strong' : 'p'); line.textContent = text; return line; }));
+    say.replaceChildren(...rows.map((text, loud) => { const line = document.createElement(loud ? 'strong' : 'p'); line.textContent = text; return line; }));
   }
   const thump = (x, y) => { knock[2] += x; knock[3] += y; };
 
@@ -584,8 +554,8 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
     if (HAMMERS.some(passed)) { play('stamp'); thump(0, 90); }
     LINES.slice(0, 3).forEach(at => { for (let n = 0; n < 3; n++) if (passed(at + 250 + n * 290)) { play(n ? 'detent' : 'stamp'); thump(n % 2 ? 14 : -14, 60); } });
     for (let n = 0; n < 9; n++) if (passed(LINES[3] + 100 + n * 400)) { play(n % 3 ? 'detent' : 'stamp'); thump(n % 2 ? 9 : -9, 34); }
-    if (passed(TOO_LATE)) { play('twist'); thump(0, 150); }
-    if (passed(LEAVES)) play('slide');
+    if (passed(PRINT_AT.late)) { play('twist'); thump(0, 150); }
+    if (passed(PRINT_AT.gone)) play('slide');
   }
 
   /** Where the middle of the roller is, and how far down the ink shows, both as shares of the page. */
@@ -645,7 +615,7 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
         if ((view.taps ?? 0) > taps) { const hits = Math.min(4, view.taps - taps); thump((view.taps % 2 ? 1 : -1) * 70 * hits, -46 * hits); play('click'); }
         taps = view.taps ?? 0;
         const { at, shown } = rolling(t);
-        const gone = clamp((t - LEAVES) / 1300, 0, 1) ** 2;
+        const gone = clamp((t - PRINT_AT.gone) / 1300, 0, 1) ** 2;
         ink.style.clipPath = `inset(0 0 ${((1 - shown) * 100).toFixed(2)}% 0)`;
         const [x, y] = quiet ? [0, 0] : knock;
         page.style.transform = `translate(${x.toFixed(2)}px, ${(y - gone * (page.offsetTop + page.clientHeight) * 1.05).toFixed(2)}px) rotate(${(x * 0.09).toFixed(3)}deg)`;
@@ -654,17 +624,17 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
         if (roller.dataset.face !== face && roller.clientWidth) {
           roller.dataset.face = face;
           if (roller.dataset.size !== `${roller.clientWidth} ${roller.clientHeight}`) { roller.dataset.size = `${roller.clientWidth} ${roller.clientHeight}`; sharpen(roller, roller.clientWidth, roller.clientHeight, 1.5); }
-          paintRoller(roller.getContext('2d'), roller.clientWidth, roller.clientHeight, at * page.clientHeight / (roller.clientHeight * 0.37), clamp((t - SILENT) / 1500, 0, 1));
+          paintRoller(roller.getContext('2d'), roller.clientWidth, roller.clientHeight, at * page.clientHeight / (roller.clientHeight * 0.37), clamp((t - PRINT_AT.silence) / 1500, 0, 1));
         }
-        node.toggleAttribute('data-hush', t >= SILENT);
-        node.toggleAttribute('data-gone', t >= LEAVES + 500);
-        speak(t >= LEAVES + 900 ? SAY.print : []);
+        node.toggleAttribute('data-hush', t >= PRINT_AT.silence);
+        node.toggleAttribute('data-gone', t >= PRINT_AT.gone + 500);
+        speak(t >= PRINT_AT.gone + 900 ? ORDER_SAYS.print : []);
       } else {
         node.removeAttribute('data-hush');
         node.removeAttribute('data-gone');
         ink.style.clipPath = '';
         page.style.transform = '';
-        speak(SAY[view.page]);
+        speak(ORDER_SAYS[view.page]);
       }
       const burning = view.page === 'burn';
       node.toggleAttribute('data-burning', burning);
@@ -780,7 +750,7 @@ function print(body, send) {
       struck = count;
       root.toggleAttribute('data-told', count > 0);
       setText(find('.nc-riddle'), !count ? 'Look at the TV.' : lines[0].mark ? 'You told him this.' : 'Look at the TV.');
-      const late = act.t >= TOO_LATE || (live && !act.stop);
+      const late = act.t >= PRINT_AT.late || (live && !act.stop);
       root.toggleAttribute('data-stop', Boolean(act.stop) || late);
       root.toggleAttribute('data-late', late);
       if (act.stop && !live) { live = true; buzz([80, 50, 80]); button.focus({ preventScroll: true }); }

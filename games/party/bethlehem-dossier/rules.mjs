@@ -330,6 +330,7 @@ export const bethlehemDossier = {
     const target = player.at || player.stunMs || player.out ? null : part.aim(state, player);
     return {
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
+      ...(state.stage === 'story' ? { page: state.page } : {}),
       ...(state.print ? { print: { t: state.print.ms, stop: Number(canStop(state.print)) } } : {}),
       ...(state.stage === 'burn' ? { burn: { done: ash(state.burn), on: Number(player.holding) } } : {}),
       you: { ...publicPlayer(state, player), stun: player.stunMs, seen: round2(player.seenMs / NOTICE_MS), out: player.out, item: player.item },

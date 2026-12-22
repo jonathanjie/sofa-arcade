@@ -29,9 +29,36 @@ const paths = {
   fish: '<path d="M2 12c4-7 11-7 15 0-4 7-11 7-15 0Zm15 0 5-5v10ZM7 11v.500"/>',
   jar: '<path d="M8 3h8M9 3v4c-6 4-5 11-1 14h8c4-3 5-10-1-14V3M5 13h14"/>',
   box: '<path d="M3 8l9-4 9 4v9l-9 4-9-4ZM3 8l9 4 9-4M12 12v9"/>',
+  shaft: '<path d="M3 14h18v7H3zM6 14V4M18 14V4M4 4h16M12 4v5a2 2 0 1 1-2 2"/>',
+  crank: '<circle cx="10" cy="14" r="7"/><path d="M3 14h14M10 7v14M10 14l7-9M14 3l6 4"/>',
+  mould: '<path d="M4 21V11a8 8 0 0 1 16 0v10ZM9 21v-5a3 3 0 0 1 6 0v5M2 21h20"/>',
+  shard: '<path d="M3 6l13-2 5 8-7 8-9-2 2-5Z"/>',
+  stone: '<path d="M7 10h10l3 11H4ZM9 10a3.500 3.500 0 1 1 6 0"/>',
+  thread: '<path d="M6 3h12M6 21h12M8 3v18M16 3v18M8 8l8 3M8 12l8 3M8 16l8 2"/>',
+  knock: '<path d="M5 21V9a7 7 0 0 1 14 0v12M3 21h18M12 7v3"/><circle cx="12" cy="13" r="3"/>',
+  hills: '<path d="M1 21 8 11l5 7 3-4 7 7ZM17 2c3 3 2 6 0 6s-3-3 0-6Z"/>',
+  bell: '<path d="M4 18c3-2 2-5 3-9a5 5 0 0 1 10 0c1 4 0 7 3 9ZM12 4V2M10 21h4"/>',
+  torch: '<path d="M9 12h6l-2 10h-2ZM12 1c5 5 4 8 2 11h-4C7 9 9 6 12 1Z"/>',
+  hay: '<path d="M2 21C4 8 20 8 22 21ZM8 20l2-7M12 20v-9M16 20l-2-7"/>',
+  fold: '<path d="M9 22V8a4 4 0 1 1 8 0v3"/>',
+  lamb: '<path d="M8 17v4M15 17v4M5 13a4 4 0 0 1 3-6 4 4 0 0 1 7 0 4 4 0 0 1 2 7 4 4 0 0 1-4 3H8a4 4 0 0 1-3-4ZM18 8l4 1v4h-4"/>',
+  lantern: '<path d="M7 9h10l1 11H6ZM5 20h14M9 9a3 3 0 0 1 6 0M12 12c3 3 1 5 0 5s-3-2 0-5"/>',
+  spear: '<path d="M3 21 15 9M12 6l9-3-3 9Z"/>',
+  horse: '<path d="M6 21c0-7 3-8 2-11l-4 2-2-4 7-6 3-1 1 3c6 2 7 9 6 17Z"/>',
 };
 paths.pull = paths.press;
 export const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${paths[name] ?? ''}</svg>`;
+
+/** The round marks that show how far a phase has come, from `marksOf`. A long row becomes a count. */
+export function paintMarks(list, marks) {
+  const key = marks.join();
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  const done = marks.filter(([, state]) => state === 2).length;
+  list.setAttribute('aria-label', `${done} of ${marks.length} done`);
+  list.innerHTML = marks.length > 5 ? `<li data-done>${icon(marks[0][0])}</li><li data-count>${done}/${marks.length}</li>`
+    : marks.map(([name, state]) => `<li${['', ' data-near', ' data-done'][state]}>${icon(name)}</li>`).join('');
+}
 
 /** Signs carved on the press rings, the weighing stones and Herod's box, drawn round the middle of a 40 by 40 square. */
 export const MARKS = [

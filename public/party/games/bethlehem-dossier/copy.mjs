@@ -39,11 +39,36 @@ export const CARRYING = {
   shard: 'A piece of a broken mould. The kiln wants it back', stone: 'A weighing stone. The scales miss it', thread: 'A thread. Every tile wants one',
   lamb: 'A lost lamb. Walk softly', lantern: 'They follow this light. Don’t go too far ahead',
 };
+/** Where nobody needs a panel. A stick pushed any way gets them up again. */
+const SITTING = { desk: 'Looking busy. Push the stick to get up.', hay: 'Hidden. Push the stick to come out.', torch: 'Smothering the torch. Stay here…' };
+/** The line at the top of a phone: what this clerk is doing now, or what to do next. */
+export function clerkLine(state) {
+  const { you, act, pull, family } = state;
+  if (you.stun) return `Caught! Frozen for ${Math.ceil(you.stun / 1000)}…`;
+  if (act?.kind === 'pull') return pull && pull.crew < pull.need ? `Pull! It takes ${pull.need - pull.crew} more of you.` : 'Pull! Stay on the press…';
+  if (SITTING[act?.kind]) return SITTING[act.kind];
+  if (isFarBehind(you, family)) return 'They’ve lost your light. Go back for them.';
+  return CARRYING[you.i] ?? goalLine(state);
+}
+/** The family stops when the lantern is too far ahead. */
+export const isFarBehind = (you, family) => you.i === 'lantern' && Boolean(family) && !family[3] && Math.hypot(family[0] - you.x, family[1] - you.z) > 5;
+/** The round marks on both screens: what each stands for, and 0 to do, 1 on its way or 2 done. */
+export function marksOf({ part, phase, reports, keys, great, lambs }) {
+  const row = (icon, [got, need]) => Array.from({ length: need }, (_, n) => [icon, n < got ? 2 : 0]);
+  if (part === 1) return ['star', 'spear', 'bag'].map((icon, n) => [icon, reports[n]]);
+  if (phase === 'keys') return row('key', keys);
+  if (phase === 'study') return row('key', great);
+  return phase === 'find' ? [...row('lamb', lambs.slice(0, 2)), ...row('lamb', lambs.slice(2))] : [];
+}
 const comic = name => `/assets/party/bethlehem-dossier/comic-${name}.webp`;
 export const STORY = [
   { image: comic('01-eastern-riders'), text: 'Riders from the east are asking for a newborn king.' },
   { image: comic('02-herods-desk'), text: 'Herod says he wants to honour the child. You’re his best clerks. Finish his report tonight.' },
 ];
+/** What the TV says beside the order. The second line of each is the loud one. */
+export const ORDER_SAYS = {
+  print: ['Good work, clerks.'], reread: ['He has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['It still says where they were.', 'Burn it.'],
+};
 /** Pages turned during the night. A page without an image shows Herod’s order. */
 export const PAGES = {
   seal: { image: comic('04-twist-red-seal'), text: 'He never meant to honour him. You told him where to look.' },
@@ -51,7 +76,7 @@ export const PAGES = {
   orders: { image: comic('09-five-packets'), text: 'Five new orders, sealed tonight and written in code. His own press can read them.' },
   study: { image: comic('10-locked-room'), text: 'The keys to the great door are in here. So is he.' },
   awake: { image: comic('06-magi-beacon'), text: 'Herod is awake. He has lit the signal fire.' },
-  reread: { text: 'He has your report. You remember it too. Get to Bethlehem first.' },
+  reread: { text: ORDER_SAYS.reread.join(' ') },
   found: { image: comic('03-kataluma-night'), text: 'They believe you. They’ll follow your lantern.' },
   egypt: { image: comic('07-flight-to-egypt'), text: 'They took the road to Egypt. The soldiers find nobody.' },
   // Out of time. The same part starts again.
@@ -66,37 +91,23 @@ export const LOST = { image: comic('04-twist-red-seal'), title: 'Dawn came too s
 
 /** When each thing happens at the press, in milliseconds. The host and both screens keep to this. */
 export const PRINT_AT = { lines: [1_500, 5_000, 8_500], silence: 12_000, red: 13_500, late: 17_500, gone: 19_000, end: 24_000 };
-/** The three lines the clerks worked out, from `order` as the host sends it. */
+/** Herod's order, from `order` as the host sends it. Three lines the clerks worked out, and one they did not. */
 export const orderLines = ([street, sign, spear, torch, horse]) => [
-  `THE STAR STANDS OVER ${STREETS[street].name.toUpperCase()}.`,
-  `SEND ${spear} SPEARS, ${torch} TORCHES, ${horse} HORSES.`,
-  `STRANGERS LEFT GOLD AT THE SIGN OF THE ${sign.toUpperCase()}.`,
+  { mark: 'star', text: `The star stands over ${STREETS[street].name}.`, by: 'Read by' },
+  { mark: 'soldiers', text: `Send ${spear} spears, ${torch} torches, ${horse} horses.`, by: 'Counted by' },
+  { mark: sign, text: `Strangers left gold at the sign of the ${sign}.`, by: 'Weighed by' },
+  { text: 'Find him before dawn.', red: true },
 ];
-export const RED_LINE = 'FIND HIM BEFORE DAWN.';
-/** Up to four names go under each line. */
-export function creditLine(line, names) {
-  const more = names.length > 4 ? ` +${names.length - 4}` : '';
-  return `${['Read', 'Counted', 'Weighed'][line]} by ${names.slice(0, 4).join(', ')}${more}`;
-}
-/** `mine` has a bit for each line, and 8 for being there when it was printed. Without lines, the phone shows what `text` says. */
-export function myLines(order, mine) {
-  const lines = orderLines(order).filter((_, n) => mine >> n & 1);
-  if (lines.length) return { lines, text: 'You told him this.' };
-  return mine & 8 ? { lines, text: 'You pulled the press.' } : { lines: [RED_LINE], text: '' };
-}
 /** What each shepherd knows, from a fact such as ['roof', 'dome', 0]. */
 const FACTS = {
   washing: ['There’s no washing on their roof.', 'There’s washing on their roof.'],
-  palm: ['Their roof has no palm leaves.', 'Their roof is shaded with palm leaves.'],
+  palm: ['No palm leaves shade their roof.', 'Palm leaves shade their roof.'],
   dome: ['Their roof is not a dome.', 'Their roof is a dome.'],
   jars: ['There are no jars in the yard.', 'There are jars in the yard.'],
   cart: ['There’s no cart in the yard.', 'There’s a cart in the yard.'],
   goat: ['There’s no goat in the yard.', 'There’s a goat in the yard.'],
 };
 export const factText = ([, value, is]) => FACTS[value][is];
-export const PRINTING = { stop: 'STOP THE PRESS', late: 'Too late.', praise: 'Good work, clerks.' };
-export const BURNING = { text: 'It still says where they were.', ask: 'Burn it.', hold: 'Hold to burn it' };
-
 export const STATION_NAMES = {
   archive: 'Scrolls', lamp: 'Lamp', dial: 'Star dial', window: 'Window', abacus: 'Abacus', gate: 'Gate', road: 'Road', scales: 'Scales',
   press: 'Herod’s press', pull: 'Herod’s press', study: 'Herod’s study', door: 'Great door', mosaic: 'Mosaic', rim: 'Well', kiln: 'Kiln',
