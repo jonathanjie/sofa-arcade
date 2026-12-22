@@ -7,7 +7,8 @@ import {
 import { STREET_MARKS } from './puzzles-new.mjs';
 import { HINTS, NOTCHES, ROADS, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
 
-const FIRST_VISIT_MS = 135_000;
+/** A bigger group is done sooner, and must still meet the captain while he gives plenty of warning. */
+const firstVisit = count => (count > 4 ? 45_000 : isCrowd(count) ? 75_000 : 135_000);
 const BETWEEN_VISITS_MS = 100_000;
 const QUIET_WEIGHINGS = 3;
 /** Both hands must stay on the star seals this long. */
@@ -40,7 +41,7 @@ export function create(state, random, kept) {
   state.phase = kept?.phase ?? 'jobs';
   state.p1 = {
     // Each report is 0 until it is worked out, 1 while it is on its way, and 2 at the press.
-    reports: [0, 0, 0], pullMs: 0, captain: createCaptain(FIRST_VISIT_MS),
+    reports: [0, 0, 0], pullMs: 0, captain: createCaptain(firstVisit(state.size)),
     star: { ...createStar(random, { rounds: 2, mark: STREET_MARKS[street] }), done: 0, holdMs: 0, cloudMs: 0 },
     march: { ...createMarch(random, counts), rods: [0, 0, 0], said: null, wrong: 0 },
     scales: { heavy: Math.floor(random() * BAGS), light: [], put: Array(BAGS).fill(0), log: [], quiet: QUIET_WEIGHINGS, jammedUntil: 0 },
@@ -59,7 +60,7 @@ export function carryOver(state) {
   const done = reports.map(report => report && 2);
   return {
     phase: done.every(Boolean) ? 'pull' : 'jobs', bags: [...Array(BAGS).keys()].filter(n => isAway(state, n)),
-    p1: { reports: done, star: { ...star, holdMs: 0, cloudMs: 0 }, scales: { ...scales, quiet: QUIET_WEIGHINGS } },
+    p1: { reports: done, star: { ...star, holdMs: 0, cloudMs: 0 }, scales: { ...scales, quiet: QUIET_WEIGHINGS, jammedUntil: 0 } },
   };
 }
 

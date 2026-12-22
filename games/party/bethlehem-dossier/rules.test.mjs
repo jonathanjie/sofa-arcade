@@ -633,6 +633,28 @@ test('one visit costs the group once, and a dropped or forgotten item stays with
   assert.ok(s.floor.some(({ id }) => id === 'letter0'));
 });
 
+test('a forgotten phone gives up its seat to whoever comes for it, and then what it carries', () => {
+  let s = idle(act(calm(serve(3)), 'scales'), 59_000);
+  at(s, 'scales', 1);
+  assert.deepEqual(phone(s, 'p2').prompt, { label: 'Clerk 1 is here', id: 'scales', busy: true }, 'people stop to think');
+  s = idle(s, 1_100);
+  assert.deepEqual([s.players[0].at, phone(s, 'p2').prompt], ['scales', { label: 'Take Clerk 1’s place', id: 'scales' }], 'nobody else is turned out');
+  s = send(s, 'p2', { kind: 'act' });
+  assert.deepEqual(s.players.map(player => player.at), [null, 'scales', null]);
+  // A seat to spare turns nobody out, and hiding for a long time is only sensible.
+  s = act(idle(act(calm(serve(4)), 'window'), 61_000), 'window', 1);
+  assert.deepEqual([s.players[0].at, s.players[1].at], ['window', 'window']);
+  s = calm(serve(4));
+  for (const n of [0, 1, 2]) s = act(s, 'desk0', n);
+  assert.equal(phone(at(idle(s, 61_000), 'desk0', 3), 'p4').prompt.label, 'This desk is full');
+
+  s = idle(act(carry(calm(start(3)), 'letter0'), 'desk0'), 59_000);
+  assert.equal(s.players[0].item, 'letter0');
+  s = idle(s, 1_100);
+  assert.deepEqual([s.players[0].item, s.players[0].at], [null, 'desk0']);
+  assert.ok(s.floor.some(({ id }) => id === 'letter0'));
+});
+
 test('projections hide answers and stay inside the packet limit with 16 clerks', () => {
   /** Everyone in one place, styled and carrying something, with a second hint and the captain in view. */
   const crowded = (base, item) => {
@@ -843,8 +865,10 @@ test('the door drops when nobody gets out, and one clerk outside is enough', () 
   Object.assign(put(s, DOOR.x, 0.95).players[0], { stick: { x: 0.7, y: -0.7 }, stickAt: s.elapsedMs });
   s = idle(s, 200);
   assert.equal(s.players[0].out, true);
-  s = idle(s, 30_000);
-  assert.deepEqual([s.stage, s.page, s.part, s.won], ['story', 'reread', 3, false]);
+  for (const night of [s, leave(s, 'p1')]) {
+    const { stage, page, part, won } = idle(night, 30_000);
+    assert.deepEqual([stage, page, part, won], ['story', 'reread', 3, false], 'even when that clerk then leaves the game');
+  }
 });
 
 test('one or two clerks lift the bar in eight heaves', () => {
@@ -862,7 +886,7 @@ test('nobody carries anything, or stays frozen, into the next part', () => {
   assert.deepEqual([s.part, s.size, s.p2, s.partElapsedMs], [3, 5, null, 0]);
   assert.ok(s.floor.every(({ id }) => id.startsWith('lamb')), 'nothing from the palace');
   for (const [i, player] of s.players.entries()) {
-    assert.deepEqual([player.item, player.stunMs, player.at, player.sketch, player.out, player.freeMs], [null, 0, null, null, false, 8_000]);
+    assert.deepEqual([player.item, player.stunMs, player.at, player.sketch, player.out, player.freeMs], [null, 0, null, null, false, 20_000]);
     assert.deepEqual({ x: player.x, z: player.z, dir: player.dir }, TOWN.spawn(i));
   }
   assert.equal(s.players[1].caught, 1);
@@ -895,6 +919,16 @@ test('a thumb lifted during a page counts as lifted', () => {
   s = turn(send(s, 'p1', { kind: 'move', x: 0, y: 0 }));
   const { x } = s.players[0];
   assert.ok(send(s, 'p1', { kind: 'move', x: 1, y: 0 }).players[0].x > x);
+});
+
+test('nobody walks on while a page is up', () => {
+  let s = act(calm(start(2)), 'study');
+  Object.assign(at(carry(s, 'study0'), 'study'), { phase: 'latch' });
+  put(s, 5, 6.6, 1);
+  const page = [{ playerId: 'p2', input: { kind: 'move', x: 1, y: 0 } }, { playerId: 'p1', input: { kind: 'act' } }];
+  s = game.step(s, page, 50);
+  assert.deepEqual([s.stage, s.page, s.players[1].x], ['story', 'study', 5]);
+  assert.deepEqual(game.projectForTv(s).players.map(({ w }) => w), [0, 0]);
 });
 
 test('story pages wait their turn, and joiners and leavers may come and go while one is up', () => {
@@ -1302,6 +1336,15 @@ test('part one asks for less from one or two clerks', () => {
   assert.equal(join(serve(2), 'p3').floor.length, 0, 'someone new brings no more work');
 });
 
+test('the work is shared out among whoever is there when the comic ends', () => {
+  const begin = s => { for (let card = 0; card < INTRO_CARDS; card++) s = send(idle(s, 1_000), 'p1', { kind: 'act' }); return s; };
+  const night = count => game.createRound(roster(count), 'intro');
+  for (const [s, bags, minutes] of [[leave(night(3), 'p3'), 0, 12], [leave(night(9), ...roster(9).slice(2).map(({ id }) => id)), 0, 12], [join(night(2), 'p3'), 6, 10]]) {
+    const { stage, size, players, floor, partElapsedMs } = begin(s);
+    assert.deepEqual([stage, size, floor.length, phone(begin(s)).left, partElapsedMs], ['play', players.length, bags, minutes * 60, 0]);
+  }
+});
+
 test('the reports say where the family is, and the press asks for all three', () => {
   let s = calm(serve(3, 'case'));
   const { street, counts } = s.case;
@@ -1358,6 +1401,8 @@ test('the captain comes late to part one, and gives longer notice the first time
   while (s.p1.captain.phase === 'walk') s = game.step(s, [], 50);
   assert.equal(s.players[0].caught, 0);
   assert.equal(s.p1.captain.ms, 100_000);
+  // More clerks finish sooner, so he comes sooner.
+  for (const [count, ms] of [[2, 135_000], [3, 75_000], [4, 75_000], [5, 45_000], [16, 45_000]]) assert.equal(serve(count).p1.captain.ms, ms);
   s = idle(s, 100_000);
   assert.doesNotMatch(alarmLine(game.projectForTv(s)), /likes busy clerks/);
   assert.equal(idle(s, 6_000).p1.captain.phase, 'walk');
@@ -1383,6 +1428,12 @@ test('running out of time in part one keeps finished reports', () => {
   s = timeOut(s);
   assert.deepEqual([s.phase, s.page, s.p1.reports], ['pull', 'again1', [2, 2, 2]]);
   assert.equal(phone(turn(s)).hint, HINTS.pull[0]);
+
+  // Nobody waits twice for the same jam.
+  s = act(calm(serve(1)), 'scales');
+  s = send(s, 'p1', { kind: 'take', n: (s.p1.scales.heavy + 1) % 9 });
+  assert.equal(phone(s).act.jam, 30);
+  assert.equal(phone(act(calm(turn(timeOut(s))), 'scales')).act.jam, 0);
 
   // The first star stays found.
   s = calm(serve(1));

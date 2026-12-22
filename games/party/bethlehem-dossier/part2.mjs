@@ -80,7 +80,7 @@ export function create(state, random, kept) {
     floor: createFloor(random), well: { ...createShaft(random), best: 0, bumps: 0, jolt: 0, moveAt: [0, 0] }, mould: { ...createMould(random), tray: Array(6).fill(null) },
     // The weighing stones lie about once the press is free. By then the letters and shards have gone from their spots.
     stones: scatter('stone', STONES.length, [...hall, ...store]),
-    heave: newHeave(most.bar), jammedUntil: { scroll: 0, mould: 0 }, storeLit: false,
+    heave: newHeave(most.bar), jammedUntil: { scroll: 0, mould: 0 }, storeLit: false, escaped: false,
     captain: createCaptain(FIRST_VISIT_MS),
     routes: Array.from({ length: 24 }, (_, i) => (i === 0 ? 'hall' : i === 1 ? 'store' : ['hall', 'store', 'both'][Math.floor(random() * 3)])),
     ...kept?.p2,
@@ -535,9 +535,11 @@ export function step(state, dt) {
   walkCaptain(state, dt, { route, boots: BOOTS_MS, rest: BETWEEN_VISITS_MS });
   captainWatches(state, dt);
   if (state.openedMs === null) return false;
+  // Someone who got out may leave the game before the others have followed.
+  state.p2.escaped ||= state.players.some(({ out }) => out);
   if (state.players.every(({ out }) => out)) return true;
   if (state.elapsedMs - state.openedMs < ESCAPE_MS) return false;
-  if (state.players.some(({ out }) => out)) return true;
+  if (state.p2.escaped) return true;
   dropDoor(state);
   return false;
 }

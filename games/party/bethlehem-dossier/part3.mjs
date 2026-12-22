@@ -29,7 +29,7 @@ const HURRY = 1.2;
 const LOOK_MS = 4_000;
 const SWEEP = Math.PI / 3;
 /** Being caught, or the family being seen, costs time at most this often. */
-const LOSS_EVERY_MS = 10_000;
+const LOSS_EVERY_MS = 30_000;
 
 /** A stick pushed this far for this long startles a lamb. Then it is quiet for a while. */
 const FULL_STRIDE = 0.6;
@@ -37,7 +37,7 @@ const BLEAT_MS = 400;
 const BLEAT_REST_MS = 4_000;
 
 const DOUSE_MS = 3_000;
-const RELIGHT_MS = 40_000;
+const RELIGHT_MS = 90_000;
 /** Patrols only light torches again when there are this many clerks to guard them. */
 const RELIGHT_CROWD = 6;
 const TORCH_REACH = 2.5;
@@ -149,7 +149,10 @@ export function use(state, player, { id, kind }) {
 }
 
 /** What the button says here, when it isn't the station's usual line. */
-export const label = (_state, player, { kind }) => (kind === 'fold' && kindOf(player.item) !== 'lamb' ? { label: 'He has lost his lambs', busy: true } : null);
+export function label(_state, player, station) {
+  if (station.kind !== 'fold') return null;
+  return kindOf(player.item) === 'lamb' ? { label: station.label } : { label: 'He has lost his lambs', busy: true };
+}
 
 /* Patrols. They keep to the streets and lanes, and those cross at NODES. */
 

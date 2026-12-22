@@ -96,9 +96,9 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 | 3 | 12:00 | 14:00 | 10 |
 
 - **Out of time:** show the retry page, then restart that part with a full clock, the same answers and **finished jobs still finished** (section 4). Hints on a retry start at the first level. There is no losing screen.
-- **Caught:** frozen 30 s, item drops at their feet, then 5 s of safety. The group loses 10 s once per palace visit. In town it loses 10 s at most once every 10 s. In a final dash the freeze is 4 s and costs no time.
+- **Caught:** frozen 30 s, item drops at their feet, then 5 s of safety. The group loses 10 s once per palace visit. In town it loses 10 s at most once every 30 s. In a final dash the freeze is 4 s and costs no time.
 - **Frozen phones** zoom out to 0.55 and always receive captain and patrol positions, so the player can call them out.
-- **Size:** `size` is fixed when a part starts and sets quotas. Joiners never raise a quota. When someone leaves, remaining quotas become `min(current, quota(present))`. Anything needing people together uses who is present now.
+- **Size:** `size` is fixed when a part starts and sets quotas. Joiners never raise a quota. Whoever comes or goes during the opening comic still counts, because part 1 starts after it. When someone leaves, remaining quotas become `min(current, quota(present))`. Anything needing people together uses who is present now.
 - **Seats without a panel:** `desk`, `hay`, `pull`, `torch`. Press to join; pushing the stick leaves. Progress fills while seated. This replaces every "hold the button" idea, because the button only sends a tap.
 - **Signposting:** the host sends `places`, the ids that matter now. The TV draws a gold floor ring and name tag at each. Finished places go dark.
 - **Gold edge arrow:** each phone gets `aim`, an id or `[x,z]`. With an item, it points to where that item goes. Empty-handed, it points to the nearest open job with a free seat. It must never point to the family's house.
@@ -128,7 +128,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 **Pull.** With three reports in, `press` closes and station `pull` opens in the same place, with 16 seats. It needs `min(4, ceil(present/2))` seated for 2 s in a row.
 
-**Captain.** First visit at 2:15 with 10 s of boots, then every 100 s with 6 s. Route `hall` only. Speed, sight and catching are unchanged. First-visit TV line: *Boots! The captain likes busy clerks. Get to a desk!*
+**Captain.** First visit at 2:15 for 1–2 players, 1:15 for 3–4 and 0:45 for 5 or more, because a bigger group finishes sooner. It has 10 s of boots, then every 100 s with 6 s. Route `hall` only. Speed, sight and catching are unchanged. First-visit TV line: *Boots! The captain likes busy clerks. Get to a desk!*
 
 **Who does what**
 
@@ -200,7 +200,7 @@ Three letters go to one hall and two store spots, as today. Shards take six othe
 
 **Who does what at 8:** mosaic 2–3, well 3, kiln 1, letters or shards 1–2. **At 16:** mosaic 3, well 5, kiln 1, scrolls 1, lamp 1, five carrying or directing.
 
-**Success:** anyone out when the dash ends means everyone continues to `reread`.
+**Success:** anyone who got out before the dash ended means everyone continues to `reread`, even if they have left the game since.
 
 ### 2.3 Part 3: Get the family out
 
@@ -224,12 +224,13 @@ Three letters go to one hall and two store spots, as today. Shards take six othe
 |---|---|---|---|
 | `spear` | 2.2 | (7,3.9) (19,3.9) (19,9.6) (7,9.6) | all |
 | `torch` | 2.2 | (13,14.9) (0.85,14.9) (0.85,9.6) (13,9.6) | all |
-| `horse` | 2.9 | (0.85,14.9) (25,14.9) (25,3.9) (0.85,3.9) | 3+ |
+| `horse` | 2.9 | (25,3.9) (0.85,3.9) (0.85,14.9) (25,14.9), so they start by riding away | 3+ |
 
 - Sight 5 m, 40° either side, or within 0.9 m from any side. Houses and the tower block sight (segment against box). They notice after 450 ms.
 - **Called by noise:** the nearest patrol walks the street graph at 1.2× speed to the node nearest the noise, faces it, sweeps ±60° for 4 s, then rejoins its loop.
 - **Graph:** x {0.85, 7, 13, 19, 25} by z {3.9, 9.6, 14.9}, all neighbours joined. Clearance is at least 0.5.
-- Everyone starts with 8 s of safety.
+- Everyone starts with 20 s of safety.
+- No patrol on its own loop ever sees a ladder.
 
 **Who does what**
 
@@ -385,7 +386,7 @@ Only thread-holders mark tiles. Up to three people walk at once.
 
 **Being seen.** Patrols can see the family if it moved within the last 600 ms, or is within 1.2 m of them. Standing still hides them. If seen for 450 ms they slip into the last doorway they passed within 1.6 m and the group loses 10 s. They are never seized, frozen or harmed.
 
-**Torches.** Stand at one (kind `torch`, no panel) for 3 s, or 1.5 s with two or more people. Data: `{kind:'torch', out:0–1}`. With `size` 6+, a patrol passing within 2.5 m relights a torch that has been out for 40 s, unless the family is within 3.5 m.
+**Torches.** Stand at one (kind `torch`, no panel) for 3 s, or 1.5 s with two or more people. Data: `{kind:'torch', out:0–1}`. With `size` 6+, a patrol passing within 2.5 m relights a torch that has been out for 90 s, unless the family is within 3.5 m.
 
 **Bells.** Drag the rope down once per ring: `{kind:'ring'}`, at most one every 250 ms, 12 at most. After 1.8 s of quiet the count is judged.
 - Matches an active patrol: it walks to the bell's node and faces the bell for 15 s.
@@ -450,7 +451,7 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 | Carried and floor items | Removed. The new part places its own |
 | Seat, hold, ring, sketch, `seenMs`, freeze, `out` | Cleared |
 | Position | Part 1 start: today's spots. 1→2: unchanged. Part 2 retry: today's spots. Part 3: town spawn |
-| Safety | 5 s; 8 s in town |
+| Safety | 5 s; 20 s in town |
 | Stick | Zeroed; `release` set so a held thumb must lift |
 | Look, style, name, deeds | Kept |
 
@@ -470,7 +471,7 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 
 - **Joiner:** appears at the part's spawn with 5 s of safety. During `print` or `burn` they get the red line. Refused only at `end`.
 - **Leaver:** item drops at their feet. A thread stays laid. The family waits by a dropped lantern. Their name stays on the order.
-- **Forgotten phone:** existing 30 s rule, now including lambs, shards, stones, threads and the lantern.
+- **Forgotten phone:** after 30 s without input its clerk drops what they carry: lambs, shards, stones, threads and the lantern too. In a seat it takes 60 s, because people there stop to think. A clerk forgotten in a full station gives up the seat to anyone who presses the button there (**Take Ana’s place**). Nobody is ever turned out of a desk or the hay.
 - **Frozen at a story page:** the freeze pauses with the clock.
 - **Everyone leaves:** the round ends, as today.
 
@@ -508,11 +509,11 @@ Plinths sit flush against walls. A free-standing one traps a clerk in the gap.
 | id | kind | x, z | r | seats | label |
 |---|---|---|---|---|---|
 | `house0..11` | knock | table above | 0.9 | 1 | Knock |
-| `ladder0`, `ladder1` | hills | (7,1.1), (19,1.1) | 1.1 | 2 | Look to the hills |
+| `ladder0`, `ladder1` | hills | (13,1.1), (19,1.1) | 1.1 | 2 | Look to the hills |
 | `foldW`, `foldE` | fold | (1,1.2), (19,12.2) | 1.1 | – | Hand over the lamb |
 | `bell0`, `bell1` | bell | (14.6,2.75), (20.3,8.35) | 0.95 | 1 | Ring the bell |
 | `torch0..5` | torch | (1.7,12.2) (4.6,13.95) (7.7,12.2) (1.7,6.7) (9.9,13.95) (4.3,8.45) | 1.3 | 4 | Put out the torch |
-| `hay0..8` | hay | (13,1.1) (25,1.1) (5.4,2.75) (17.4,2.75) (5.7,8.35) (17.4,8.35) (23.4,8.35) (8.5,13.75) (17.8,13.75) | 0.95 | 3 | Hide |
+| `hay0..8` | hay | (7,1.1) (25,1.1) (5.4,2.75) (17.4,2.75) (5.7,8.35) (17.4,8.35) (23.4,8.35) (8.5,13.75) (17.8,13.75) | 0.95 | 3 | Hide |
 
 - Hay is not solid. Seat x is the station's x plus −0.45, 0 or 0.45. Clerks in hay are never seen.
 - **Spawn:** `x = 22.7 + (i%4)*0.85`, `z = 3 + floor(i/4)*0.65`.

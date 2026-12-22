@@ -3,7 +3,7 @@ import test from 'node:test';
 import { HOUSES, NODES, STREETS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
-import { CAUGHT_COST_MS, STUN_MS, near, stationOf } from './core.mjs';
+import { CAUGHT_COST_MS, STUN_MS, canSee, near, stationOf } from './core.mjs';
 import { EYES, ROADS, inLight } from './part3.mjs';
 import { HINTS } from './puzzles.mjs';
 import { HOMES } from './puzzles-new.mjs';
@@ -182,7 +182,7 @@ test('a noise calls the nearest patrol, which hurries, looks round and goes back
   assert.ok(loop(patrolOf(s, 'spear')), JSON.stringify(patrolOf(s, 'spear')));
 });
 
-test('patrols catch clerks they see, but not behind a house or in the hay, and the group loses time once in ten seconds', () => {
+test('patrols catch clerks they see, but not behind a house or in the hay, and the group loses time once in half a minute', () => {
   let s = post(quiet(4), 'spear', 7, 3.9, Math.PI / 2);
   // In plain view, behind a house, in the hay, and just behind the soldiers.
   put(put(put(put(s, 10, 3.9), 9, 9.6, 1), 5.4, 2.75, 2), 6.4, 3.9, 3);
@@ -195,18 +195,27 @@ test('patrols catch clerks they see, but not behind a house or in the hay, and t
   const caught = (state, n) => idle(Object.assign(put(state, 10, 3.9, n), { players: state.players.map((player, i) => (i === n ? { ...player, at: null, seenMs: 0 } : player)) }), 500);
   s = caught(s, 1);
   assert.deepEqual([s.players[1].caught, s.partLostMs], [1, CAUGHT_COST_MS], 'so soon after, it costs nothing more');
-  s = caught(idle(s, 10_000), 2);
+  s = caught(idle(s, 30_000), 2);
   assert.deepEqual([s.players[2].caught, s.partLostMs], [1, CAUGHT_COST_MS * 2]);
 });
 
-test('horses ride for three or more, and everyone starts with eight safe seconds', () => {
+test('horses ride for three or more, and everyone starts with twenty safe seconds', () => {
   for (const [count, kinds] of [[1, ['spear', 'torch']], [2, ['spear', 'torch']], [3, ['spear', 'torch', 'horse']]]) assert.deepEqual(start(count).p3.patrols.map(({ kind }) => kind), kinds);
   assert.equal(leave(start(3), 'p3').p3.patrols.length, 3);
   let s = post(start(1), 'spear', 25, 3.9, -Math.PI / 2);
-  s = idle(put(s, 23, 3.9), 7_900);
+  s = idle(put(s, 23, 3.9), 19_900);
   assert.equal(s.players[0].caught, 0);
   assert.equal(idle(s, 700).players[0].caught, 1);
   assert.deepEqual([phone(start(2)).left, phone(start(3)).left], [14 * 60, 12 * 60]);
+  // Someone still reading Herod's order has not been seen when their safety ends.
+  for (const count of [1, 3, 8, 16]) assert.ok(idle(start(count), 22_000).players.every(player => !player.caught && !player.seenMs), `${count} clerks`);
+});
+
+test('no patrol on its own round sees either ladder', () => {
+  // One lap of the longest round, with every patrol about.
+  for (const patrols of foresee(start(3), 40_000)) for (const patrol of patrols) {
+    for (const id of ['ladder0', 'ladder1']) assert.ok(!canSee(patrol, stationOf(id), TOWN, EYES), `${patrol.kind} at ${patrol.x}, ${patrol.z} sees ${id}`);
+  }
 });
 
 /* ---------- Lambs and shepherds ---------- */
@@ -241,6 +250,10 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
   const { facts } = s.case;
   assert.deepEqual(phone(put(s, 1, 1.2)).prompt, { label: 'He has lost his lambs', busy: true, id: 'foldW' });
   assert.equal(act(s, 'foldW').players[0].at, null);
+  for (const id of ['foldW', 'foldE']) {
+    const { x, z } = stationOf(id);
+    assert.deepEqual(phone(carry(put(structuredClone(s), x, z), 'lamb0')).prompt, { label: 'Hand over the lamb', id });
+  }
   assert.deepEqual(phone(s).marks, []);
   s = act(carry(s, 'lamb0'), 'foldE');
   assert.deepEqual([phone(s).lambs, s.players[0].item, s.players[0].at, s.players[0].lambs, phone(s).marks], [[0, 2, 1, 2], null, null, 1, []]);
@@ -307,13 +320,13 @@ test('a torch takes three seconds alone and half that together, and six clerks s
 
   const { outAt } = s.p3.torches[3];
   for (const player of s.players) player.freeMs = 1e9;
-  s = idle(post(s, 'torch', 0.85, 7.6), 39_000);
+  s = idle(post(s, 'torch', 0.85, 7.6), 89_000);
   assert.equal(phone(s).torches, '111011');
   assert.equal(phone(idle(structuredClone(s), 1_100)).torches, '111111');
   assert.equal(phone(idle(leave(structuredClone(s), 'p6'), 5_000)).torches, '111011', 'five are too few to guard them');
   // The family is never caught in new light.
   const led = found(6);
-  Object.assign(led.p3.torches[3], { outAt: led.elapsedMs - 60_000 });
+  Object.assign(led.p3.torches[3], { outAt: led.elapsedMs - 100_000 });
   Object.assign(led.p3.family, { x: 1, z: 9.5 });
   post(led, 'torch', 0.85, 5);
   assert.equal(idle(structuredClone(led), 100).p3.torches[3].outAt, led.p3.torches[3].outAt);
@@ -466,8 +479,13 @@ test('the family passing the arch wins, even if every clerk is then caught', () 
   s = idle(s, 1_000);
   assert.ok(s.players[1].caught && s.players[1].stunMs <= 4_000);
   assert.equal(s.partLostMs, 0, 'the last run costs no time');
-  s = idle(s, 30_000);
+  s = idle(s, 25_000);
+  // Nobody is still frozen, or in the hay, while the order burns.
+  s.players[1].stunMs = 8_000;
+  s.players[2].at = 'hay0';
+  s = idle(s, 5_000);
   assert.deepEqual([s.stage, s.page, s.won], ['story', 'egypt', true]);
+  assert.deepEqual([tv(s).players.map(({ b }) => b), phone(s, 'p2').you.stun], [[null, null, null], 0]);
   assert.equal(turn(s).stage, 'burn');
 });
 
