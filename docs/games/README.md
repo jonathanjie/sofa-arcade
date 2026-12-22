@@ -14,4 +14,4 @@ These briefs cover implemented and planned games. The [Sofa Kingdoms rules](sofa
 
 Use the [parallel development guide](../PARALLEL_DEVELOPMENT.md) for planned games. For Gravity Orchard, use the [local runtime contract](../GRAVITY_ORCHARD_CONTRACT.md) and [device sign-off](../LOCAL_RELEASE.md#hardware-and-distribution-sign-off).
 
-The [Christmas arcade ideas](christmas-arcade-ideas.md) describe eight unbuilt party games for 4–8 phones.
+The [Christmas story arcade](christmas-story-arcade.md) describes six unbuilt party games for 4–8 phones that share the gospel through play. The [secular Christmas ideas](christmas-arcade-ideas.md) are a reserve.

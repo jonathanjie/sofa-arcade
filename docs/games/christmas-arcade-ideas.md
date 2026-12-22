@@ -1,5 +1,7 @@
 # Christmas arcade ideas
 
+The [Christmas story arcade](christmas-story-arcade.md) is now the main plan. These secular ideas are a reserve.
+
 Status: ideas, 22 December 2026. Nothing here is implemented or playtested. All games are for 4–8 phones and one TV on the [party platform](../PARTY_CONTRACT.md).
 
 Six designers pitched 24 games. Three critics (party host, game designer, platform engineer) scored each from 1 to 10. The scores below are averages for the original pitches. The rules below include the critics' fixes, which have not been scored again. All numbers are starting points for tuning.
