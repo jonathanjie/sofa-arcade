@@ -1,6 +1,7 @@
 /** Clerk portraits for name cards and the look picker, rendered once each and then kept as pictures. */
 import * as THREE from '../../vendor/three.module.min.js';
 import { createClerk, sculptItem } from './people.mjs';
+import { takePicture } from './studio.mjs';
 import { WARDROBE, readStyle } from './wardrobe.mjs';
 
 const SIZE = 256;
@@ -26,28 +27,13 @@ function render(look, style) {
   return { scene, camera, clerk };
 }
 
-let studio;
-let closing;
-function openStudio() {
-  if (!studio) {
-    studio = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    studio.setSize(SIZE, SIZE, false);
-  }
-  // Phones allow only a few live 3D contexts, so give this one back after a batch.
-  clearTimeout(closing);
-  closing = setTimeout(() => { studio.dispose(); studio.forceContextLoss(); studio = null; }, 500);
-}
 function picture(document, look, style) {
   const name = `${look}:${style ?? ''}`;
   if (pictures.has(name)) return pictures.get(name);
-  openStudio();
-  studio.toneMapping = THREE.ACESFilmicToneMapping;
   const { scene, camera, clerk } = render(look, style);
-  studio.render(scene, camera);
   const copy = document.createElement('canvas');
   copy.width = copy.height = SIZE;
-  copy.getContext('2d').drawImage(studio.domElement, 0, 0);
-  clerk.dispose();
+  try { copy.getContext('2d').drawImage(...takePicture(scene, camera, SIZE, SIZE), 0, 0, SIZE, SIZE); } finally { clerk.dispose(); }
   // Forget the oldest outfits rather than collect every one tried on.
   if (pictures.size > 40) pictures.delete(pictures.keys().next().value);
   pictures.set(name, copy);
@@ -79,8 +65,6 @@ function sticker(document, part, look, style) {
   if (stickers.has(name)) return stickers.get(name);
   const kind = WARDROBE.find(({ id }) => id === part).options[choices[part]];
   const hollow = hair || kind === 'Veil' || kind === 'Hood';
-  openStudio();
-  studio.toneMapping = THREE.NoToneMapping;
   const geometry = sculptItem(part, look, style);
   const material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: steps, side: hollow ? THREE.FrontSide : THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material);
@@ -99,18 +83,18 @@ function sticker(document, part, look, style) {
   const half = Math.max(size.x, size.y) / 2 * SIZE / (SIZE - EDGE * 4);
   const camera = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 20);
   camera.position.set(middle.x, middle.y, middle.z + 8);
-  studio.render(scene, camera);
-  for (const thing of [geometry, material, lining]) thing.dispose();
+  let shot;
+  try { shot = takePicture(scene, camera, SIZE, SIZE, THREE.NoToneMapping); } finally { for (const thing of [geometry, material, lining]) thing.dispose(); }
   // Ink the edge by stamping the shape all round, then lay the colours on top.
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const pen = canvas.getContext('2d');
-  for (let n = 0; n < 24; n++) pen.drawImage(studio.domElement, Math.cos(n / 12 * Math.PI) * EDGE, Math.sin(n / 12 * Math.PI) * EDGE);
+  for (let n = 0; n < 24; n++) pen.drawImage(...shot, Math.cos(n / 12 * Math.PI) * EDGE, Math.sin(n / 12 * Math.PI) * EDGE, SIZE, SIZE);
   pen.globalCompositeOperation = 'source-in';
   pen.fillStyle = INK;
   pen.fillRect(0, 0, SIZE, SIZE);
   pen.globalCompositeOperation = 'source-over';
-  pen.drawImage(studio.domElement, 0, 0);
+  pen.drawImage(...shot, 0, 0, SIZE, SIZE);
   if (stickers.size > 60) stickers.delete(stickers.keys().next().value);
   stickers.set(name, canvas);
   return canvas;

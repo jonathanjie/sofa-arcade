@@ -8,6 +8,11 @@ const STATUS = {
   replaced: 'Your controller is open in another tab.',
 };
 
+/** A dropped connection is usually back sooner than this, so the screen stays as it was. */
+const BLIP_MS = 1500;
+/** After this many failed updates in a row, about two seconds' worth, the controls are built again. */
+const REBUILD_AFTER = 40;
+
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -318,6 +323,29 @@ export function mountPartyPhone(root, { credential, actions }) {
   let previous;
   let renderer;
   let autoReady = credential.autoReady ? 'pending' : null;
+  let blip;
+  let failures = 0;
+  let complaint;
+
+  function report(error) {
+    if (complaint !== String(error)) console.error('The controls could not be drawn.', error);
+    complaint = String(error);
+  }
+  function mountControls(gameId) {
+    const old = renderer;
+    renderer = null;
+    failures = 0;
+    try { old?.dispose(); } catch (error) { report(error); }
+    try { renderer = partyGameView(gameId).mountPhone(controls, { input: actions.input, serverNow: actions.serverNow }); } catch (error) { report(error); }
+  }
+  /** A game that fails to draw one packet gets the next one, and in the end a fresh start. The rest of the page never notices. */
+  function tell(...update) {
+    try {
+      renderer?.update(...update);
+      if (renderer) { failures = 0; return; }
+    } catch (error) { report(error); }
+    if (++failures >= REBUILD_AFTER && previous) mountControls(previous.gameId);
+  }
 
   function showError(message) {
     setText(errorLabel, message);
@@ -325,6 +353,7 @@ export function mountPartyPhone(root, { credential, actions }) {
   }
 
   function paint() {
+    if (blip && previous) { tell(previous.state, false, { round: previous.round, paused: true }); return; }
     const active = connection === 'connected' && previous?.phase === 'playing' && !previous.waiting;
     wakeLock.setPlaying(active);
     if (connection !== 'connected' || !previous) {
@@ -332,7 +361,7 @@ export function mountPartyPhone(root, { credential, actions }) {
       readyButton.hidden = dressButton.hidden = true;
       controls.hidden = true;
       phone.removeAttribute('data-playing');
-      renderer?.update(previous?.state, false);
+      tell(previous?.state, false);
       return;
     }
     const view = previous;
@@ -348,31 +377,40 @@ export function mountPartyPhone(root, { credential, actions }) {
     readyButton.hidden = !lobby || Boolean(autoReady);
     dressButton.hidden = !lobby || !partyGameView(view.gameId)?.mountWardrobe;
     if (wardrobe && (dressButton.hidden || wardrobe.gameId !== view.gameId)) closeWardrobe();
-    wardrobe?.view.update(view.self);
+    try { wardrobe?.view.update(view.self); } catch (error) { report(error); }
     setText(readyButton, view.self.ready ? 'Not ready' : 'Ready');
     controls.hidden = !practice && (view.waiting || (!active && view.phase !== 'countdown'));
     // The countdown and practice use the same screen as play, so the controls never move or hang off the edge.
     phone.toggleAttribute('data-playing', !controls.hidden);
-    renderer?.update(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
+    tell(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
   }
 
   readyButton.addEventListener('click', () => {
     if (previous) actions.send({ type: 'ready', value: !previous.self.ready });
   });
   function closeWardrobe() {
-    wardrobe?.view.dispose();
+    const open = wardrobe;
     wardrobe = null;
+    try { open?.view.dispose(); } catch (error) { report(error); }
   }
   const dress = choice => actions.send({ type: 'dress', ...choice });
   dressButton.addEventListener('click', () => {
+    if (!previous) return;
     const { gameId, self } = previous;
-    wardrobe = {
-      gameId,
-      view: partyGameView(gameId).mountWardrobe(phone, {
-        self, dress, close: closeWardrobe,
-        taken: async () => (await partyRequest('/' + credential.code)).occupiedLooks,
-      }),
-    };
+    closeWardrobe();
+    showError('');
+    try {
+      wardrobe = {
+        gameId,
+        view: partyGameView(gameId).mountWardrobe(phone, {
+          self, dress, close: closeWardrobe,
+          taken: async () => (await partyRequest('/' + credential.code)).occupiedLooks,
+        }),
+      };
+    } catch (error) {
+      report(error);
+      showError('The wardrobe did not open. Try again.');
+    }
   });
   find('[data-rejoin]').href = `/?party=join&code=${credential.code}`;
 
@@ -388,8 +426,7 @@ export function mountPartyPhone(root, { credential, actions }) {
         phone.style.setProperty('--phone-look', LOOKS[view.self.look].colour);
       }
       if (!previous || previous.gameId !== view.gameId) {
-        renderer?.dispose();
-        renderer = partyGameView(view.gameId).mountPhone(controls, { input: actions.input, serverNow: actions.serverNow });
+        mountControls(view.gameId);
         setText(find('h1[data-game]'), getGame(view.gameId)?.title ?? 'Party');
       }
       setText(find('[data-you]'), view.self.name);
@@ -406,7 +443,11 @@ export function mountPartyPhone(root, { credential, actions }) {
       previous = view;
       paint();
     },
+    /** Who sits here now, to sit down again after a long sleep. */
+    person: () => ({ look: previous?.self.look, style: previous?.self.style ?? credential.style }),
     status(value) {
+      clearTimeout(blip);
+      blip = value === 'reconnecting' && connection === 'connected' && previous ? setTimeout(() => { blip = null; paint(); }, BLIP_MS) : null;
       connection = value;
       if (value === 'reconnecting' && autoReady === 'sent') autoReady = 'pending';
       if (value === 'seat-lost') {
@@ -418,9 +459,10 @@ export function mountPartyPhone(root, { credential, actions }) {
     },
     error: showError,
     dispose() {
+      clearTimeout(blip);
       wakeLock.dispose();
       closeWardrobe();
-      renderer?.dispose();
+      try { renderer?.dispose(); } catch (error) { report(error); }
     },
   };
 }

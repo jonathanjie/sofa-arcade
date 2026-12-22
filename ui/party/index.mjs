@@ -2,6 +2,7 @@ import { GAME_CATALOG } from '/games/catalog.mjs?v=5';
 import { cleanCode, connectParty, inUse, keepParty, lastParty, newRequestId, partyRequest, partySession } from './client.mjs';
 import { mountPartyTv } from './frame/tv.mjs';
 import { mountPartyPhone, mountPhoneJoin } from './frame/phone.mjs';
+import { LOOKS } from './looks.mjs';
 
 export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, motionPreference }) {
   const role = params.get('party') === 'host' ? 'host' : 'player';
@@ -10,9 +11,18 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
   sound.setScore('sofa-kingdoms');
   sound.setContext({ role, view: role === 'host' ? 'lobby' : 'join' });
 
+  // A page that was put away has let go of everything. If it is shown again, it starts again from the same private session.
+  let away = false;
+  const back = () => { if (away && !document.hidden) location.reload(); };
+  window.addEventListener('pagehide', () => { away = true; });
+  window.addEventListener('pageshow', back);
+  document.addEventListener('visibilitychange', back);
+
   function connect(credential) {
     let client;
     let seated = false;
+    let gone = false;
+    let live = false;
     const kept = keepParty(role, credential);
     const actions = {
       send: command => client?.send(command),
@@ -29,19 +39,54 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
       }).catch(() => {});
     }
     const onStatus = value => {
-      if (value === 'connected') seated = true;
+      if (value === 'connected') seated = live = true;
+      else if (value === 'reconnecting') live = false;
       if (value === 'seat-lost') {
         kept.forget();
         partySession(role, credential.code, null);
         // This phone came back too late for its old seat, so offer a new one.
         if (role === 'player' && !seated) { location.replace(`/?party=join&code=${credential.code}`); return; }
+        // It slept past the time its seat is held, so sit down again as the same person. Someone the TV sent away was live.
+        if (role === 'player' && !live) { void sitDownAgain(); return; }
       }
       presentation.status(value);
     };
+    async function sitDownAgain() {
+      presentation.status('reconnecting');
+      const { code, name } = credential;
+      let { look, style } = presentation.person();
+      const requestId = newRequestId();
+      for (let tries = 0; tries < 5 && !gone; tries++) {
+        try {
+          // Somebody else may be wearing the old colour by now.
+          if (look === undefined) {
+            const taken = (await partyRequest('/' + code)).occupiedLooks;
+            look = LOOKS.findIndex((_, n) => !taken.includes(n));
+          }
+          const seat = await partyRequest(`/${code}/join`, { name, look, requestId });
+          if (gone) return;
+          leave();
+          const session = { ...seat, name, style, autoReady: true };
+          partySession('player', code, session);
+          connect(session);
+          return;
+        } catch (failure) {
+          if (failure.code === 'look_taken') { look = undefined; continue; }
+          if (failure.status) break;
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+      if (!gone) presentation.status('seat-lost');
+    }
     client = connectParty({ credential, onView: presentation.update, onStatus, onError: presentation.error });
-    // A bfcache restore reconnects from the same private session.
-    window.addEventListener('pagehide', () => { kept.leave(); client.dispose(); presentation.dispose(); }, { once: true });
-    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); }, { once: true });
+    function leave() {
+      gone = true;
+      window.removeEventListener('pagehide', leave);
+      kept.leave();
+      client.dispose();
+      presentation.dispose();
+    }
+    window.addEventListener('pagehide', leave);
   }
 
   const last = lastParty(role);

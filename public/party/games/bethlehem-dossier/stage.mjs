@@ -344,6 +344,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     /** Draw calls and triangles in the last frame, for keeping the artwork within budget. */
     cost: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     clerkAt: look => clerks.get(look),
+    isLost: () => renderer.getContext().isContextLost(),
     dispose() {
       scene.traverse(node => {
         node.geometry?.dispose();

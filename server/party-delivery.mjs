@@ -66,6 +66,8 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/bethlehem-dossier/order.mjs',
   'games/bethlehem-dossier/lobby.mjs',
   'games/bethlehem-dossier/portraits.mjs',
+  'games/bethlehem-dossier/studio.mjs',
+  'games/bethlehem-dossier/steady-stage.mjs',
   'games/bethlehem-dossier/turn.mjs',
   'games/bethlehem-dossier/copy.mjs',
   'games/bethlehem-dossier/icons.mjs',

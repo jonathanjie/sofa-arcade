@@ -31,7 +31,17 @@ function activity(start) {
     let latest;
     let live;
     let bench;
+    /** A close-up that fails part way is opened again without 3D. */
     function open(flat) {
+      try { build(flat); } catch (error) {
+        if (flat) throw error;
+        console.warn('A close-up failed, so its plain version opened.', error);
+        close();
+        build(true);
+      }
+    }
+    function build(flat) {
+      live = null;
       body.replaceChildren();
       const opened = performance.now();
       const work = document.createElement('div');
@@ -45,13 +55,26 @@ function activity(start) {
       });
     }
     function close() {
-      live?.dispose?.();
-      bench?.dispose();
+      const [scene, gear] = [live, bench];
+      live = bench = null;
+      try { scene?.dispose?.(); } finally { gear?.dispose(); }
       body.replaceChildren();
       body.removeAttribute('data-flat');
     }
     open(false);
-    return { update(act, state) { latest = [act, state]; live.update(act, state); }, dispose: close };
+    return {
+      update(act, state) {
+        latest = [act, state];
+        try { live.update(act, state); } catch (error) {
+          if (!bench) throw error;
+          console.warn('A close-up failed, so its plain version opened.', error);
+          try { close(); } catch { body.replaceChildren(); }
+          open(true);
+          live.update(act, state);
+        }
+      },
+      dispose: close,
+    };
   };
 }
 

@@ -3,7 +3,7 @@ import { ACTIVITIES, paintClues } from './activities.mjs';
 import { PARTS, clerkLine, clockText, isFarBehind, marksOf } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
 import { orderAct, paintOrder } from './order.mjs';
-import { createStage } from './stage.mjs';
+import { createSteadyStage } from './steady-stage.mjs';
 import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
 import { mapOf } from './town-map.mjs';
@@ -71,7 +71,7 @@ export function mountPhone(root, { input }) {
   root.innerHTML = `<link rel="stylesheet" href="${new URL('./dossier.css', import.meta.url).href}">${['activities', 'instruments', 'together', 'escape', 'village', 'order'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
   <div class="nc-phone" data-stage="intro">
     <canvas class="nc-canvas" aria-label="The room around your clerk"></canvas>
-    <div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div><span class="nc-aim" aria-hidden="true" hidden>${icon('aim')}</span>
+    <p class="nc-nopicture">Your clerk is on the TV. The stick and the button still work here.</p><div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div><span class="nc-aim" aria-hidden="true" hidden>${icon('aim')}</span>
     <header><ul></ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes hidden></button></div></header>
     <p class="nc-alarm" role="alert" hidden>${icon('boots')}<span>Boots! Look at the TV</span></p>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
@@ -83,7 +83,7 @@ export function mountPhone(root, { input }) {
   </div>`;
   const find = selector => root.querySelector(selector);
   const phone = find('.nc-phone');
-  const canvas = find('canvas');
+  let canvas = find('canvas');
   const actButton = find('.nc-act-button');
   const panel = find('.nc-panel');
   const notes = find('[data-clues]');
@@ -91,11 +91,6 @@ export function mountPhone(root, { input }) {
   const tags = createTags(find('.nc-tags'));
   const still = view.matchMedia('(prefers-reduced-motion: reduce)');
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
-  let stage;
-  try {
-    stage = createStage(canvas, { follow: true });
-    stage.setStill(still.matches);
-  } catch { phone.dataset.flat = ''; }
   let state;
   let enabled = false;
   let paused = false;
@@ -145,7 +140,7 @@ export function mountPhone(root, { input }) {
   phone.addEventListener('contextmenu', wake);
 
   function resize() {
-    if (!stage || !canvas.clientWidth) return;
+    if (!canvas.clientWidth) return;
     size = { width: canvas.clientWidth, height: canvas.clientHeight };
     stage.resize(size.width, size.height, Math.min(2, view.devicePixelRatio || 1));
   }
@@ -155,6 +150,14 @@ export function mountPhone(root, { input }) {
   turn();
   const observer = new view.ResizeObserver(resize);
   observer.observe(canvas);
+  // The stick and the buttons work with or without a picture.
+  const stage = createSteadyStage(canvas, { follow: true }, (next, drawing) => {
+    observer.unobserve(canvas);
+    canvas = next;
+    observer.observe(canvas);
+    phone.toggleAttribute('data-flat', !drawing);
+  });
+  stage.setStill(still.matches);
 
   function paintCover() {
     const { stage: page, you, won } = state;
@@ -186,8 +189,9 @@ export function mountPhone(root, { input }) {
   }
 
   function closeActivity() {
-    activity?.dispose?.();
+    const old = activity;
     activity = activityKey = undefined;
+    try { old?.dispose?.(); } catch (error) { console.error('A close-up did not close cleanly.', error); }
   }
 
   function paint() {
@@ -249,9 +253,10 @@ export function mountPhone(root, { input }) {
       panel.hidden = false;
       notes.hidden = true;
       thumb.lose();
-      activity = ACTIVITIES[open.kind]?.(body, send);
+      try { activity = ACTIVITIES[open.kind]?.(body, send); } catch (error) { activityKey = undefined; throw error; }
     }
-    activity?.update(open, state);
+    // One that broke is opened again with the next packet.
+    try { activity?.update(open, state); } catch (error) { closeActivity(); throw error; }
   }
 
   /** A gold arrow leads to the next job until its gold ring can be seen. */
@@ -268,7 +273,7 @@ export function mountPhone(root, { input }) {
     frame = view.requestAnimationFrame(drawFrame);
     const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
-    if (!state || !stage) return;
+    if (!state) return;
     // Bethlehem takes a moment to build, so it is built behind the page before it.
     if (state.part === 3 && state.stage !== 'play' && covered < READY_FRAMES && ++covered === READY_FRAMES) stage.prepare();
     if (state.stage !== 'play' || state.you.out) return;
@@ -292,7 +297,12 @@ export function mountPhone(root, { input }) {
     // Someone frozen sees further, with every guard always in the picture, and can warn the others.
     const guards = you.stun ? [...(state.captain ? [['boots', state.captain.x, state.captain.z]] : []), ...(state.patrols ?? [])] : [];
     const wide = you.stun ? frameAll([self, ...guards.map(([, x, z]) => ({ x, z }))], map, size, [blocks[0][2] + 10, headerFoot + TAG, size.width - 10, size.height - 10]) : {};
-    stage.draw({ ...state, clerks: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, ...wide });
+    if (!stage.draw({ ...state, clerks: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, ...wide })) {
+      arrow.hidden = true;
+      tags.begin();
+      tags.end();
+      return;
+    }
     pointTheWay(self, map);
     tags.begin();
     for (const clerk of [self, ...state.others]) {
@@ -328,7 +338,7 @@ export function mountPhone(root, { input }) {
       view.removeEventListener('resize', turn);
       thumb.dispose();
       closeActivity();
-      stage?.dispose();
+      stage.dispose();
       root.replaceChildren();
     },
   };

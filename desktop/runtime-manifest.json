@@ -118,6 +118,8 @@
     {"path": "ui/party/games/bethlehem-dossier/order.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/lobby.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/portraits.mjs"},
+    {"path": "ui/party/games/bethlehem-dossier/studio.mjs"},
+    {"path": "ui/party/games/bethlehem-dossier/steady-stage.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/turn.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/copy.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/icons.mjs"},
