@@ -114,56 +114,93 @@ export function marksOf({ part, phase, reports, keys, great, lambs }) {
   return phase === 'find' ? [...row('lamb', lambs.slice(0, 2)), ...row('lamb', lambs.slice(2))] : [];
 }
 const comic = name => `/assets/party/bethlehem-dossier/comic-${name}.webp`;
+/**
+ * Each page holds one idea, short enough to read aloud from a sofa in its ten seconds.
+ * `verse` is the World English Bible word for word, as it stands at `from`. Everything else is the story’s own telling.
+ * `look` zooms into a picture: where to look, in percent, and how close. A second number over 100 lifts the picture above the words.
+ */
 export const STORY = [
-  { image: comic('01-eastern-riders'), text: 'Riders from the east are asking for a newborn king.' },
+  { image: comic('01-eastern-riders'), text: 'Wise men arrive in Jerusalem.', verse: 'Where is he who is born King of the Jews? For we saw his star in the east, and have come to worship him.', from: 'Matthew 2:2' },
+  { image: comic('02-herods-desk'), look: [15, 10, 1.5], text: 'Herod is king here, and he wants no other.', verse: 'When King Herod heard it, he was troubled, and all Jerusalem with him.', from: 'Matthew 2:3' },
   {
-    image: comic('10-locked-room'), text: 'The palace scrolls say where. Herod’s own scribes read it out to him.',
-    verse: 'But you, Bethlehem Ephrathah, being small among the clans of Judah, out of you one will come out to me that is to be ruler in Israel; whose goings out are from of old, from ancient times.', from: 'Micah 5:2',
+    image: comic('10-locked-room'), text: 'Herod’s scribes know where: Bethlehem.',
+    verse: 'But you, Bethlehem Ephrathah, being small among the clans of Judah, out of you one will come out to me that is to be ruler in Israel…', from: 'Micah 5:2',
   },
-  { image: comic('02-herods-desk'), text: 'Herod says he wants to honour the child. You’re his best clerks. Finish his report tonight.' },
+  {
+    image: comic('06-magi-beacon'), look: [96, 105, 2], text: 'Herod sends the wise men to Bethlehem.',
+    verse: 'Go and search diligently for the young child. When you have found him, bring me word, so that I also may come and worship him.', from: 'Matthew 2:8',
+  },
+  { image: comic('02-herods-desk'), text: 'You’re his best clerks. The wise men haven’t come back. Finish Herod’s report tonight, so he can find the child.' },
 ];
 /** For anyone who wants to know more, on every phone beside the last page. */
-export const READ_MORE = 'Read more in the Bible: Luke 2 and John 3.';
+export const READ_MORE = 'Read more in the Bible: Matthew 2, Luke 2 and John 3.';
 /** What the TV says beside the order. The second line of each is the loud one. */
 export const ORDER_SAYS = {
-  print: ['Good work, clerks.'], reread: ['He has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['It says where they were, and it has your names on it.', 'Burn it.'],
+  print: ['Good work, clerks.'], reread: ['Herod has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['It says where they were, and it has your names on it.', 'Burn it.'],
 };
-/**
- * Pages turned during the night. A page without an image shows Herod’s order, or embers once that is burnt.
- * `verse` is the World English Bible word for word, as it stands at `from`. Everything else is the story’s own telling.
- * `look` zooms into a picture: where to look, in percent, and how close.
- */
+/** Pages turned during the night. A page without an image shows Herod’s order, or embers once that is burnt. `cue` changes the music. */
 export const PAGES = {
-  seal: { image: comic('04-twist-red-seal'), text: 'He never meant to honour him. You told him where to look.' },
-  turn: { image: comic('05-defection'), text: 'You won’t help him. Get out of the palace tonight and reach the family first.' },
+  gifts: {
+    image: comic('12-gifts'), look: [50, 150, 1.06], cue: 'dawn', text: 'The wise men had already found the child, in a house.',
+    verse: '…they fell down and worshiped him. Opening their treasures, they offered to him gifts: gold, frankincense, and myrrh.', from: 'Matthew 2:11',
+  },
+  warned: {
+    image: comic('06-magi-beacon'), look: [96, 105, 2], text: 'The wise men never told Herod. That’s why he needed your report.',
+    verse: 'Being warned in a dream that they shouldn’t return to Herod, they went back to their own country another way.', from: 'Matthew 2:12',
+  },
+  turn: { image: comic('05-defection'), text: 'Herod lied. He wants the child dead. You’ve changed sides: get out of the palace and warn the family.' },
   orders: { image: comic('09-five-packets'), text: 'Five new orders, sealed tonight and written in code. His own press can read them.' },
-  study: { image: comic('10-locked-room'), text: 'The keys to the great door are in here. So is he. Carry every key out to the great door, and don’t wake him.' },
+  study: { image: comic('10-locked-room'), text: 'The keys to the great door are in here. So is Herod. Carry every key out, and don’t wake him.' },
   awake: { image: comic('06-magi-beacon'), text: 'Herod is awake. He would kill to keep his throne. He has lit the signal fire.' },
   reread: { text: ORDER_SAYS.reread.join(' ') },
+  // The birth is a memory. Tonight is later, and the family lives in a house.
+  road: { image: comic('11-road-to-bethlehem'), look: [50, 170, 1.05], cue: 'dawn', text: 'The child’s parents, Mary and Joseph, came to Bethlehem just before he was born.', verse: '…there was no room for them in the inn.', from: 'Luke 2:7' },
+  town: { image: comic('03-kataluma-night'), look: [0, 35, 1.75], text: 'The family lives in a house in Bethlehem. Bring the shepherds their lost lambs, and they’ll help you find it.' },
   angel: {
-    image: comic('03-kataluma-night'), look: [0, 35, 1.75], text: 'The shepherd whispers what an angel told them, out in the fields.',
-    verse: 'Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people. For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', from: 'Luke 2:10–11',
+    image: comic('14-angel-shepherds'), cue: 'dawn', text: 'The shepherds tell of the night he was born. An angel came.',
+    verse: 'Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people.', from: 'Luke 2:10',
+  },
+  born: {
+    image: comic('14-angel-shepherds'), look: [72, 0, 1.5], cue: 'dawn', text: 'The angel told them who the child is.',
+    verse: 'For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', from: 'Luke 2:11',
+  },
+  army: { image: comic('15-heavenly-army'), cue: 'dawn', text: 'Then a whole army of angels was there, praising God.', verse: 'Glory to God in the highest, on earth peace, good will toward men.', from: 'Luke 2:14' },
+  trough: {
+    image: comic('16-manger'), look: [50, 210, 1.06], cue: 'dawn', text: 'The shepherds hurried to Bethlehem that same night.',
+    verse: 'They came with haste, and found both Mary and Joseph, and the baby was lying in the feeding trough.', from: 'Luke 2:16',
   },
   name: {
-    image: comic('03-kataluma-night'), look: [82, 120, 1.5], text: 'Joseph opens the door. “His name is Jesus,” he says. An angel had told him why.',
-    verse: 'She shall give birth to a son. You shall call his name Jesus, for it is he who shall save his people from their sins.', from: 'Matthew 1:21',
+    image: comic('12-gifts'), look: [100, 50, 2.15], cue: 'dawn', text: 'Joseph opens the door. An angel once told him the child’s name.',
+    verse: 'You shall call his name Jesus, for it is he who shall save his people from their sins.', from: 'Matthew 1:21',
   },
-  found: { image: comic('03-kataluma-night'), text: 'They believe you. They’ll follow your lantern.' },
-  egypt: { image: comic('07-flight-to-egypt'), text: 'They took the road to Egypt. The soldiers find nobody.' },
-  ash: {
-    ember: true, text: 'Your names were on that order. Now it is gone. That is what God’s forgiveness is like.',
-    verse: '…having forgiven us all our trespasses, wiping out the handwriting in ordinances which was against us; and he has taken it out of the way, nailing it to the cross…', from: 'Colossians 2:13–14',
+  dream: {
+    image: comic('13-josephs-dream'), cue: 'dawn', text: 'Tonight, just before you knocked, an angel warned Joseph in a dream.',
+    verse: 'Arise and take the young child and his mother, and flee into Egypt…', from: 'Matthew 2:13',
   },
+  found: { image: comic('07-flight-to-egypt'), look: [40, 130, 1.35], text: 'So they’re ready to go. Light their way past the soldiers, to the Egypt road.' },
+  egypt: {
+    image: comic('07-flight-to-egypt'), look: [50, 140, 1.15], text: 'Joseph did what the angel said. The soldiers don’t find the child.',
+    verse: 'He arose and took the young child and his mother by night, and departed into Egypt…', from: 'Matthew 2:14',
+  },
+  ash: { ember: true, text: 'Your names were on that order. Now it is gone. That is what God’s forgiveness is like.', verse: '…having forgiven us all our trespasses…', from: 'Colossians 2:13' },
   // The words wait until the picture has hung in silence for a while.
-  safe: { image: comic('08-dawn-egypt'), text: 'They’re safe. You changed your minds.' },
-  king: { image: comic('08-dawn-egypt'), look: [51, 48, 1.7], text: 'Herod would kill to keep his throne. This King came to give up his own life, even for Herod’s clerks.' },
+  safe: { image: comic('08-dawn-egypt'), text: 'The child is safe. You changed your minds.' },
+  king: { image: comic('17-cross'), text: 'Herod would kill to keep his throne. This King grew up to give his own life, even for Herod’s clerks.' },
+  cross: {
+    image: comic('17-cross'), look: [62, 15, 1.6], text: 'He died on the cross for our sins.',
+    verse: 'But God commends his own love toward us, in that while we were yet sinners, Christ died for us.', from: 'Romans 5:8',
+  },
+  risen: { image: comic('18-empty-tomb'), look: [50, 150, 1.06], text: 'On the third day, his friends found his tomb empty. Angels told them why.', verse: 'He isn’t here, but is risen.', from: 'Luke 24:6' },
   jesus: {
     image: comic('08-dawn-egypt'), look: [70, 30, 1.25], text: 'The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him.',
     verse: 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.', from: 'John 3:16',
+    note: 'From the Bible: Jesus’ birth, the angels and the shepherds (Luke 2), and the wise men, Herod and the escape to Egypt (Matthew 2). Herod’s clerks and their adventure are imagined.',
   },
 };
 /** The last comic, once the order is ash. Its final page stays up until the TV moves on. */
-export const ENDING = ['ash', 'safe', 'king', 'jesus'];
+export const ENDING = ['ash', 'safe', 'king', 'cross', 'risen', 'jesus'];
+/** What the shepherds remember of the night Jesus was born. Each shepherd who has his lambs back tells the next part. */
+export const TALES = [['angel', 'born', 'army'], ['trough']];
 /** Only for a night left running until the arcade closes it. Nothing in the game itself ever runs out. */
 export const LOST = { image: comic('01-eastern-riders'), title: 'That’s all for tonight', text: 'You’ve played for hours, so the arcade is closing this night. Well done for getting so far. Come back and finish the story another time.' };
 

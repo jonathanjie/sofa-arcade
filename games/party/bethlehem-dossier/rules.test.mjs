@@ -5,7 +5,7 @@ import {
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { HINT_AT, LATE_MS, STUN_MS, canSee, lateness, stationOf, turnPage } from './core.mjs';
 import { FULL_HINT, HINTS, nextPiece } from './hints.mjs';
 import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
@@ -145,6 +145,8 @@ const act = (state, id, n = 0) => send(at(state, id, n), `p${n + 1}`, { kind: 'a
 const remote = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
 /** Turn the story page that is showing. */
 const turn = state => { assert.equal(state.stage, 'story'); return remote(idle(state, 1_000)); };
+/** Turn every page of this comic. In the middle of play there are never more than three. */
+const readAll = state => { for (let pages = 0; state.stage === 'story'; state = turn(state)) assert.ok(++pages <= 3, state.page); return state; };
 const carry = (state, id, n = 0) => { state.floor = state.floor.filter(item => item.id !== id); state.players[n].item = id; return state; };
 
 /** Read the signs at the lamp, then add stones from the greatest down, taking back any that is too heavy. */
@@ -301,16 +303,17 @@ for (const count of [1, 3, 8, 16]) {
     assert.deepEqual([s.stage, s.part, s.phase, phone(s).title], ['play', 1, 'jobs', 1]);
     s = saved(print(s));
     s = idle(s, PRINT_AT.end);
-    assert.deepEqual([s.stage, s.page, s.part, s.phase], ['story', 'seal', 2, 'keys']);
+    assert.deepEqual([s.stage, s.page, s.part, s.phase], ['story', 'gifts', 2, 'keys']);
     s = turn(s);
-    assert.equal(s.page, 'turn');
-    s = calm(turn(s));
+    assert.deepEqual([s.page, s.pages], ['warned', ['turn']]);
+    s = calm(readAll(s));
 
     s = flee(saved(unchain(s, Object.keys(KEYS))));
     s = saved(escape(s));
     assert.deepEqual([s.stage, s.page, s.part, s.phase, s.won], ['story', 'reread', 3, 'find', false]);
-    const { state: town } = playTown(turn(s));
-    assert.deepEqual([town.stage, town.page, town.won], ['story', 'egypt', true]);
+    assert.deepEqual(s.pages, ['road', 'town'], 'the town says where they are and what to do');
+    const { state: town } = playTown(readAll(s));
+    assert.deepEqual([town.stage, town.page, town.pages, town.told, town.won], ['story', 'egypt', [], TALES.length, true]);
     s = turn(saved(town));
     assert.deepEqual([s.stage, s.won, s.over], ['burn', true, false]);
     for (const { id } of s.players) s = send(s, id, { kind: 'hold', on: true });
@@ -341,12 +344,12 @@ for (const count of [1, 2, 4, 8, 16]) {
     s = dawdle(calm(s));
     for (const job of Object.keys(REPORTS)) s = handIn(REPORTS[job](s, count > 1));
     s = pull(dawdle(s));
-    s = calm(turn(turn(idle(saved(s), PRINT_AT.end))));
+    s = calm(readAll(idle(saved(s), PRINT_AT.end)));
 
     const [first, ...others] = Object.keys(KEYS);
     s = dawdle(act(KEYS[first](s), 'press'));
     s = saved(flee(unchain(s, others), dawdle));
-    s = turn(escape(s));
+    s = readAll(escape(s));
     assert.deepEqual([s.part, s.phase, lateness(s)], [3, 'find', 1]);
     s = dawdle(s);
     s = saved(playTown(s).state);
@@ -354,7 +357,7 @@ for (const count of [1, 2, 4, 8, 16]) {
     assert.deepEqual(dawdled, ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'find']);
     assert.ok(s.elapsedMs > 80 * 60_000, `${s.elapsedMs / 60_000} minutes of play`);
     assert.equal(s.partMs.reduce((sum, ms) => sum + ms), s.elapsedMs);
-    s = turn(s);
+    s = readAll(s);
     assert.equal(s.stage, 'burn');
     // Nobody holds it, and it burns all the same.
     s = finish(idle(saved(s), 25_000));
@@ -762,7 +765,7 @@ test('the clock counts up, and only while they play', () => {
   assert.deepEqual([phone(s).title, phone(s).time, game.projectForTv(s).time, game.projectForTv(s).times], [0, 4, 4, [4, 0, 0]]);
   s = pull(Object.assign(s, { phase: 'pull' }));
   const printed = s.elapsedMs;
-  s = turn(turn(idle(s, PRINT_AT.end)));
+  s = readAll(idle(s, PRINT_AT.end));
   assert.deepEqual([s.part, s.elapsedMs > printed + 200], [2, false], 'nor do the press and the pages');
   s = idle(calm(s), 7_000);
   assert.deepEqual([s.partMs[0], s.partMs[1] >= 7_000, s.partMs[0] + s.partMs[1]], [printed, true, s.elapsedMs]);
@@ -776,7 +779,7 @@ test('the clock counts up, and only while they play', () => {
   const { time, times } = game.projectForTv(s);
   s = idle(s, 1_000);
   assert.deepEqual([game.projectForTv(s).time, game.projectForTv(s).times], [time, times]);
-  assert.ok(game.durationMs >= 3 * 60 * 60_000 && game.resumeVersion === 4);
+  assert.ok(game.durationMs >= 3 * 60 * 60_000 && game.resumeVersion === 5);
 });
 
 test('the night grows later and the guards quicker, and then it levels off', () => {
@@ -1570,10 +1573,10 @@ test('nothing stops the press', () => {
   // A thumb held all the while must lift before it walks.
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
   s = idle(s, PRINT_AT.end - s.print.ms);
-  assert.deepEqual([s.stage, s.page, s.part, s.print, s.partMs[1]], ['story', 'seal', 2, null, 0]);
+  assert.deepEqual([s.stage, s.page, s.part, s.print, s.partMs[1]], ['story', 'gifts', 2, null, 0]);
   assert.deepEqual([s.players[0].release, s.players[0].at], [true, null]);
   assert.equal(s.report.pulled.length, 3);
-  s = turn(turn(s));
+  s = readAll(s);
   assert.deepEqual([s.stage, s.phase, phone(s).title], ['play', 'keys', 1]);
   assert.deepEqual(s.report, report);
 
@@ -1584,8 +1587,9 @@ test('nothing stops the press', () => {
 test('they burn the order together, or it burns by itself, and the ending is silent at first', () => {
   const burning = count => {
     let s = print(calm(serve(count)));
-    s = turn(turn(idle(s, PRINT_AT.end)));
+    s = readAll(idle(s, PRINT_AT.end));
     startPart(s, 3);
+    s.told = TALES.length;
     finishPart(s);
     assert.deepEqual([s.stage, s.page, s.won], ['story', 'egypt', true]);
     s = turn(s);
@@ -1627,11 +1631,11 @@ test('people can come and go in every phase, and a saved night carries on from e
   const nights = {
     intro: () => game.createRound(roster(3), 'x'),
     jobs: () => serve(3), pull: () => Object.assign(serve(3), { phase: 'pull', floor: [] }),
-    print: () => print(calm(serve(3))), seal: () => idle(print(calm(serve(3))), PRINT_AT.end),
+    print: () => print(calm(serve(3))), gifts: () => idle(print(calm(serve(3))), PRINT_AT.end),
     ...Object.fromEntries(Object.entries(STOPPED).map(([phase, stop]) => [phase, () => stop(calm(start(3)))])),
     run: () => Object.assign(start(3), { phase: 'run', openedMs: 0 }),
     reread: () => { const s = start(3); finishPart(s); return s; },
-    burn: () => { const s = start(3); startPart(s, 3); finishPart(s); return turn(s); },
+    burn: () => { const s = start(3); startPart(s, 3); s.told = TALES.length; finishPart(s); return turn(s); },
   };
   for (const [where, night] of Object.entries(nights)) {
     let s = saved(join(night(), 'p4'));
@@ -1666,7 +1670,10 @@ test('whoever leaves gives back what they held, at every new station and with ev
 
 test('every page and phase has its words', () => {
   assert.equal(STORY.length, INTRO_CARDS);
-  for (const page of ['seal', 'turn', 'orders', 'study', 'awake', 'reread', 'angel', 'name', 'found', 'egypt', ...ENDING]) assert.ok(PAGES[page].text, page);
+  assert.ok(STORY.length <= 5);
+  // Every page the rules can show, and no page that nothing shows.
+  assert.deepEqual(Object.keys(PAGES).sort(), ['gifts', 'warned', 'turn', 'orders', 'study', 'awake', 'reread', 'road', 'town', ...TALES.flat(), 'name', 'dream', 'found', 'egypt', ...ENDING].sort());
+  for (const [page, { text }] of Object.entries(PAGES)) assert.ok(text, page);
   assert.equal(PAGES.reread.image, undefined, 'that page shows the order');
   for (const phase of ['pull', 'keys', 'rings', 'latch', 'study', 'heave', 'run', 'find', 'lead', 'away']) assert.ok(PHASES[phase], phase);
   for (const [reports, text] of [[[0, 1, 0], 'Three lines are'], [[2, 0, 1], 'Two lines are'], [[2, 2, 0], 'One line is']]) assert.match(goalLine({ phase: 'jobs', reports }), new RegExp(`^${text} missing`));
@@ -1675,6 +1682,40 @@ test('every page and phase has its words', () => {
   assert.match(goalLine({ phase: 'lead', wait: 'light' }), /Put out the torch/);
   assert.equal(goalLine({ phase: 'rings', places: ['press'] }), 'Work Herod’s press.');
   assert.equal(goalLine({ phase: 'rings', places: ['press', 'scales'] }), 'Work Herod’s press. Bring the stones to the scales.');
+});
+
+/** Copied from https://bible-api.com/<reference>?translation=web, the World English Bible, with line breaks as spaces. */
+const WEB = {
+  'Micah 5:2': 'But you, Bethlehem Ephrathah, being small among the clans of Judah, out of you one will come out to me that is to be ruler in Israel; whose goings out are from of old, from ancient times.',
+  'Matthew 1:21': 'She shall give birth to a son. You shall call his name Jesus, for it is he who shall save his people from their sins.”',
+  'Matthew 2:2': '“Where is he who is born King of the Jews? For we saw his star in the east, and have come to worship him.”',
+  'Matthew 2:3': 'When King Herod heard it, he was troubled, and all Jerusalem with him.',
+  'Matthew 2:8': 'He sent them to Bethlehem, and said, “Go and search diligently for the young child. When you have found him, bring me word, so that I also may come and worship him.”',
+  'Matthew 2:11': 'They came into the house and saw the young child with Mary, his mother, and they fell down and worshiped him. Opening their treasures, they offered to him gifts: gold, frankincense, and myrrh.',
+  'Matthew 2:12': 'Being warned in a dream that they shouldn’t return to Herod, they went back to their own country another way.',
+  'Matthew 2:13': 'Now when they had departed, behold, an angel of the Lord appeared to Joseph in a dream, saying, “Arise and take the young child and his mother, and flee into Egypt, and stay there until I tell you, for Herod will seek the young child to destroy him.”',
+  'Matthew 2:14': 'He arose and took the young child and his mother by night, and departed into Egypt,',
+  'Luke 2:7': 'She gave birth to her firstborn son. She wrapped him in bands of cloth, and laid him in a feeding trough, because there was no room for them in the inn.',
+  'Luke 2:10': 'The angel said to them, “Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people.',
+  'Luke 2:11': 'For there is born to you today, in David’s city, a Savior, who is Christ the Lord.',
+  'Luke 2:14': '“Glory to God in the highest, on earth peace, good will toward men.”',
+  'Luke 2:16': 'They came with haste, and found both Mary and Joseph, and the baby was lying in the feeding trough.',
+  'Luke 24:6': 'He isn’t here, but is risen. Remember what he told you when he was still in Galilee,',
+  'John 3:16': 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.',
+  'Colossians 2:13': 'You were dead through your trespasses and the uncircumcision of your flesh. He made you alive together with him, having forgiven us all our trespasses,',
+  'Romans 5:8': 'But God commends his own love toward us, in that while we were yet sinners, Christ died for us.',
+};
+
+test('every verse is word for word, with its reference, and every page is short enough to read aloud', () => {
+  const words = text => text.split(/\s+/).length;
+  for (const [name, { text, verse, from }] of Object.entries({ ...STORY, ...PAGES })) {
+    assert.equal(Boolean(verse), Boolean(from), name);
+    if (verse) assert.ok(WEB[from]?.includes(verse.replaceAll('…', '')), `${name}: ${from}`);
+    if (name === 'jesus') continue; // The last page stays until somebody closes it.
+    assert.ok(words(text) <= 20, `${name} has ${words(text)} words`);
+    assert.ok(words(`${text} ${verse ?? ''}`.trim()) <= 32, `${name} has ${words(`${text} ${verse}`)} words with its verse`);
+  }
+  assert.match(PAGES.jesus.note, /clerks .* imagined/, 'the end says what is from the Bible and what is not');
 });
 
 test('only the TV turns a page, every page lasts ten seconds, and a skip goes to the right place', () => {
@@ -1706,7 +1747,7 @@ test('only the TV turns a page, every page lasts ten seconds, and a skip goes to
   s = remote(leave(s, 'p4', 'p5', 'p6', 'p7', 'p8'), true);
   assert.deepEqual([s.stage, s.part, s.size, s.elapsedMs], ['play', 1, 3, 0]);
 
-  // Two pages of one comic go together, and lead on to play or to the fire.
+  // The pages of one comic go together, and lead on to play or to the fire.
   s = remote(idle(print(calm(serve(3))), PRINT_AT.end), true);
   assert.deepEqual([s.stage, s.page, s.pages, s.phase], ['play', null, [], 'keys']);
   startPart(s, 3);

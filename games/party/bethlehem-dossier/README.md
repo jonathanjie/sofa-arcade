@@ -21,7 +21,7 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code 
 | Part | What opens it |
 | --- | --- |
 | Herod’s report | Three lines: the star dial and window name a street, the abacus and lookouts count his soldiers, and the scales and scattered bags name a house sign. Carry each report to his press, then pull it together. |
-| The betrayal | The press prints the three lines with the names of everyone who helped, then one more in red. Nothing stops it. The clerks change sides. |
+| The betrayal | The press prints the three lines with the names of everyone who helped, then one more in red. Nothing stops it. Three pages tell of the wise men’s gifts, their dream and why Herod needed the report, and the clerks change sides. |
 | Iron keys | There are five, and the press needs four, or three for one or two clerks. One lies in the hall. The sealed letters choose between the scrolls. Three threads must cover every tile of the mosaic. Someone at the rim of the well calls the way to whoever turns its cranks. Six of eight scattered shards mend the mould at the kiln. |
 | Herod’s press | Four chained rings. Each ring drags the next, so solve them from the first to the last. Meanwhile a larger group brings the scattered weighing stones back to the scales. |
 | Herod’s study | Creep in, take the great keys, and carry each one out to the great door. Only the TV shows him stir, and anyone who moves while he is awake is thrown out. |
@@ -34,9 +34,16 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code 
 
 ## The gospel in the story
 
-The night follows Matthew 2. Micah 5:2 comes from the palace scrolls, a shepherd passes on the angel’s good news, and Joseph gives the child’s name and what it means. Herod kills to keep his throne; this King came to give up his own life. Burning the order with the clerks’ names becomes a picture of forgiveness. The last page says plainly who Jesus is, that he died for our sins and rose again, and that he forgives anyone who turns to him. It closes with John 3:16.
+The night follows Matthew 2, and the clerks see it from the edge.
 
-The Bible verses are from the World English Bible, which is in the public domain. They stand in their own block with the reference below. Everything else, the clerks included, is the story’s own telling.
+- **Opening:** the wise men’s question (Matthew 2:2), Herod’s fear (2:3), Micah 5:2 from his scribes, his false promise to worship the child (2:8), and the clerks’ job.
+- **After the betrayal:** the wise men’s gifts (2:11), and the dream that sent them home another way (2:12).
+- **Bethlehem:** the birth is a memory. The road there and the full inn come first (Luke 2:7). Each shepherd with his lambs back tells the next part: the angel and the heavenly army (2:10–14), then the baby in the feeding trough (2:16). Tonight is later, and the family lives in a house. At the right door come the child’s name and what it means (Matthew 1:21), then the angel’s warning to Joseph (2:13). The warning comes from the angel; the clerks only light the way. Whoever finds the house without the shepherds hears their tales once the family is away.
+- **Ending:** burning the order with the clerks’ names becomes a picture of forgiveness (Colossians 2:13). The cross (Romans 5:8) and the empty tomb (Luke 24:6) follow. The last page says plainly who Jesus is, that he died for our sins and rose again, and that he forgives anyone who turns to him. It closes with John 3:16.
+
+Matthew 2:16 tells of children killed in Bethlehem. The game does not show that, and it must never say that the soldiers hurt nobody or found nobody. It says only that they don’t find the child.
+
+The Bible verses are from the World English Bible, which is in the public domain. They stand in their own block with the reference below. Everything else is the story’s own telling. A small line on the last page says which people and events are from the Bible, and that the clerks are imagined. A test compares every verse with the original, and keeps pages to 20 words of our own and 32 with a verse.
 
 ## Files
 
@@ -46,6 +53,17 @@ The Bible verses are from the World English Bible, which is in the public domain
 - `world.mjs` and `town-map.mjs` in the folder below hold the two maps. Hosts and phones both move people with them.
 - `ui/party/games/bethlehem-dossier/` draws the palace, clerks, lobby and phone puzzles.
 - In that folder, `studio.mjs` draws every small picture of a clerk with one shared 3D context, because phones close the oldest when a page opens many. `steady-stage.mjs` builds the palace again when a phone takes its 3D away.
-- `art/` holds the full-size comics and `soundtrack.ts` holds *Thread of Light*. After changing either, run `npm run build:dossier`.
+- `art/` holds the full-size comics and `soundtrack.ts` holds *Thread of Light*. After changing either, run `npm run build:dossier`, then `node scripts/prepare-game.mjs`.
+- `art/vector/` holds the sources of comics 11 to 18, which are drawn as shapes in code. See below.
+
+## Redrawing comics 11 to 18
+
+`npm run render:dossier` paints them into `art/`, and `npm run render:dossier -- comic-16-manger` paints one. Then run `npm run build:dossier`. It needs Playwright’s Chromium, or another one named in `SOFA_CHROMIUM_EXECUTABLE`. The same source gives the same file on the same version of Chromium.
+
+- `vector/scenes/comic-*.mjs` is one picture each, painted back to front. Places and sizes to tune are at the top. The `*-figures.mjs` files beside them hold people that only those scenes use.
+- `vector/kit/` holds what they share: `palette.mjs` (every colour), `fx.mjs` (grain, glow, worn edges), people, animals, buildings and sky.
+- A figure is a list of points, such as `'x,y x,y~'`, where `~` marks a smooth corner. `draw(figure, { x, y, h, flip })` stands it on the ground at `x, y`, `h` pixels tall.
+- Keep the lowest third calm, because the words go there. `look` in `copy.mjs` can lift or enlarge a picture.
+- A new picture also needs its name in `server/party-delivery.mjs` and `desktop/runtime-manifest.json`.
 
 This replaced the three-act case shipped in desktop v0.3.7. That version remains in the Git history.

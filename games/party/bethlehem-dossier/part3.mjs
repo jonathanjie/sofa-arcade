@@ -5,7 +5,7 @@
 import {
   EGYPT_ROAD, HOUSES, LAMB_SPOTS, NODES, PATROLS, PLINTHS, STREETS, TOWN,
 } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hidden, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
   DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, lateness, letGo, near, nearest, progress, round2, sendBack, sooner, stationOf, tell,
@@ -117,17 +117,17 @@ function tidy(state) {
   for (const player of state.players) if (player.item && !useful[kindOf(player.item)]) player.item = null;
 }
 
-/** The first happy shepherd tells everyone what the angel said. Whoever finds the house without them hears it there. */
-function hearAngel(state) {
-  if (state.heard) return;
-  state.heard = true;
-  turnPage(state, 'angel');
+/** Tell the next tales of the night Jesus was born. Without a `count`, tell all that are left. */
+export function tellTales(state, count = TALES.length) {
+  for (const page of TALES.slice(state.told, state.told + count).flat()) turnPage(state, page);
+  state.told = Math.min(TALES.length, state.told + count);
 }
 
 function shareFact(state, n) {
   progress(state, 'find', 'lambs');
   tell(state, 'clue', factText(state.case.facts[n]));
-  hearAngel(state);
+  // While pages are up his tale waits, so play never stops for long. It is told after the escape.
+  if (state.stage === 'play') tellTales(state, 1);
 }
 
 /** Hand over a lamb. Nobody stays with a shepherd, so the press of the button is always used up. */
@@ -275,9 +275,7 @@ function findFamily(state, player) {
   player.item = 'lantern';
   wakeFamily(state);
   tell(state, 'lock', '');
-  hearAngel(state);
-  turnPage(state, 'name');
-  turnPage(state, 'found');
+  for (const page of ['name', 'dream', 'found']) turnPage(state, page);
 }
 
 /** They wait at their own door. `wait` is why they are not following: 'light' with the `torch` in their way, 'lost' or 'hiding'. `trail` is where the lantern has been since they last saw it close by, and null until then. */
