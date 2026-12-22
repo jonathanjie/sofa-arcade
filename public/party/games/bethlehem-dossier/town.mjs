@@ -952,6 +952,8 @@ export function createTown({ close = false } = {}) {
   };
   return {
     group,
+    /** The sky behind the hills pales with the night, from 0 to 1. */
+    paint(late) { backdrop.material.color.setRGB(1 + late * 1.1, 1 + late * 0.75, 1 + late * 0.6); },
     /** Called every frame while the town is showing. `self` is the clerk a phone follows. */
     update(view, seconds, clock, still, self) {
       if (view.homes && view.homes !== homes) {

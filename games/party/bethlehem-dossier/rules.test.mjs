@@ -5,9 +5,10 @@ import {
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
-import { CAUGHT_COST_MS, STUN_MS, canSee, stationOf, turnPage } from './core.mjs';
-import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
+import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { HINT_AT, LATE_MS, STUN_MS, canSee, lateness, stationOf, turnPage } from './core.mjs';
+import { FULL_HINT, HINTS, nextPiece } from './hints.mjs';
+import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
 import { mouldHolds, shaftStep } from './puzzles-new.mjs';
 import { INTRO_CARDS, bethlehemDossier as game, finishPart, startPart } from './rules.mjs';
 import { playTown } from './walkers.mjs';
@@ -309,7 +310,7 @@ for (const count of [1, 3, 8, 16]) {
     s = saved(escape(s));
     assert.deepEqual([s.stage, s.page, s.part, s.phase, s.won], ['story', 'reread', 3, 'find', false]);
     const { state: town } = playTown(turn(s));
-    assert.deepEqual([town.stage, town.page, town.won, town.tries], ['story', 'egypt', true, [0, 0, 0]]);
+    assert.deepEqual([town.stage, town.page, town.won], ['story', 'egypt', true]);
     s = turn(saved(town));
     assert.deepEqual([s.stage, s.won, s.over], ['burn', true, false]);
     for (const { id } of s.players) s = send(s, id, { kind: 'hold', on: true });
@@ -321,54 +322,45 @@ for (const count of [1, 3, 8, 16]) {
   });
 }
 
-for (const count of [1, 3, 8, 16]) {
-  test(`${count} can run out of time in every phase and still save the family`, () => {
-    let s = game.createRound(roster(count), `late ${count}`);
+/** The old game stopped after 39 minutes. Here everyone dawdles for ten minutes in each phase, with every guard about, and is saved each time. */
+for (const count of [1, 2, 4, 8, 16]) {
+  test(`${count} can take hours over the night and still save the family`, () => {
+    let s = game.createRound(roster(count), `long ${count}`);
     for (let card = 0; card < INTRO_CARDS; card++) s = remote(idle(s, 1_000));
     const { case: answers } = s;
-    const late = [];
-    /** Dawn comes, and the host restarts on both sides of the page. */
-    const again = before => {
-      const { part, phase, tries } = before;
-      late.push(phase);
-      let next = saved(timeOut(saved(before)));
-      assert.deepEqual([next.stage, next.page, next.part, next.phase, next.over], ['story', `again${part}`, part, phase, false]);
-      assert.deepEqual(next.tries, tries.map((n, i) => n + Number(i === part - 1)));
-      next = saved(turn(next));
-      assert.deepEqual([next.stage, next.case, next.report], ['play', answers, before.report], phase);
+    const dawdled = [];
+    const dawdle = before => {
+      const { part, phase, report } = before;
+      dawdled.push(phase);
+      const next = saved(idle(saved(before), 10 * 60_000));
+      assert.deepEqual([next.stage, next.part, next.phase, next.over, next.case, next.report], ['play', part, phase, false, answers, report], phase);
+      assert.equal(next.elapsedMs, before.elapsedMs + 10 * 60_000);
+      for (const player of next.players) Object.assign(player, { stunMs: 0, freeMs: 0 });
       return part === 3 ? next : calm(next);
     };
-    s = again(handIn(REPORTS.star(calm(s), count > 1)));
-    for (const job of ['soldiers', 'tribute']) s = handIn(REPORTS[job](s));
-    s = pull(again(s));
-    const { report } = s;
+    s = dawdle(calm(s));
+    for (const job of Object.keys(REPORTS)) s = handIn(REPORTS[job](s, count > 1));
+    s = pull(dawdle(s));
     s = calm(turn(turn(idle(saved(s), PRINT_AT.end))));
 
     const [first, ...others] = Object.keys(KEYS);
-    s = again(act(KEYS[first](s), 'press'));
-    s = saved(flee(unchain(s, others), again));
+    s = dawdle(act(KEYS[first](s), 'press'));
+    s = saved(flee(unchain(s, others), dawdle));
     s = turn(escape(s));
-
-    // One lamb is home when dawn comes, and the family is awake the next time.
-    s = act(carry(s, 'lamb0'), 'foldW');
-    assert.equal(s.p3.folds[0].got, 1);
-    // Small groups owe one lamb each, so the shepherd speaks at once.
-    if (s.stage === 'story') { assert.equal(s.page, 'angel'); s = turn(s); }
-    s = again(s);
-    const { home, homes } = s.case;
-    s = send(act(s, `house${home}`), 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
-    assert.deepEqual([s.stage, s.pages.at(-1), s.heard], ['story', 'found', true]);
-    s = again(remote(s, true));
-    assert.deepEqual(late, ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'find', 'lead']);
+    assert.deepEqual([s.part, s.phase, lateness(s)], [3, 'find', 1]);
+    s = dawdle(s);
     s = saved(playTown(s).state);
-    assert.deepEqual([s.stage, s.page, s.won, s.tries, s.report], ['story', 'egypt', true, [2, 5, 2], report]);
+    assert.deepEqual([s.stage, s.page, s.won], ['story', 'egypt', true]);
+    assert.deepEqual(dawdled, ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'find']);
+    assert.ok(s.elapsedMs > 80 * 60_000, `${s.elapsedMs / 60_000} minutes of play`);
+    assert.equal(s.partMs.reduce((sum, ms) => sum + ms), s.elapsedMs);
     s = turn(s);
     assert.equal(s.stage, 'burn');
     // Nobody holds it, and it burns all the same.
-    s = idle(saved(s), 25_000);
-    assert.equal(s.stage, 'end');
-    s = finish(saved(s));
+    s = finish(idle(saved(s), 25_000));
     assert.ok(game.isRoundOver(s) && game.scores(s).every(({ score }) => score === 1));
+    const { time, times } = game.projectForTv(s);
+    assert.match(timesText({ time, times }), /^You got them away in 1:\d\d:\d\d\.\nThe report \d+:\d\d · The palace /);
   });
 }
 
@@ -441,7 +433,7 @@ test('Herod catches only clerks who move while he is awake, and takes his key ba
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 0, 0]);
   assert.ok(s.players[0].z > 0, 'thrown out into the hall');
   assert.deepEqual(s.floor.find(({ id }) => id === 'great0'), { id: 'great0', x: GREAT_KEYS[0][0], z: GREAT_KEYS[0][1] });
-  assert.equal(s.partLostMs, CAUGHT_COST_MS);
+  assert.equal(s.stage, 'play', 'being caught costs only the freeze');
 });
 
 test('the doorway carries a clerk between the hall and the study', () => {
@@ -562,7 +554,7 @@ test('hints wait until a job has gone a while without progress', () => {
 
 test('the captain catches clerks he sees unless they are at a desk', () => {
   const s = start(2);
-  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1 };
   s.players[0].item = 'letter0';
   s.floor = s.floor.filter(({ id }) => id !== 'letter0');
   put(s, 6, 6.6);
@@ -572,7 +564,6 @@ test('the captain catches clerks he sees unless they are at a desk', () => {
   assert.deepEqual(next.players.map(({ caught }) => caught), [1, 0]);
   assert.equal(next.players[0].item, null);
   assert.ok(next.floor.some(({ id }) => id === 'letter0'));
-  assert.equal(next.partLostMs, CAUGHT_COST_MS);
 
   // Frozen for the full half minute, then free again.
   next = calm(next);
@@ -589,7 +580,7 @@ test('the captain catches clerks he sees unless they are at a desk', () => {
 test('nobody stays frozen for the whole run to the door', () => {
   let s = put(start(2), 6, 6.6);
   Object.assign(s, { phase: 'run', openedMs: 0 });
-  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1 };
   s = idle(s, 1_000);
   assert.equal(s.players[0].caught, 1);
   assert.ok(s.players[0].stunMs <= 4_000);
@@ -628,11 +619,11 @@ test('one clerk holds a station, three share a desk and the stick leaves it', ()
 
 test('one visit costs the group once, and a dropped or forgotten item stays within reach', () => {
   let s = start(3);
-  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1 };
   for (const n of [0, 1, 2]) put(s, 6 + n * 0.8, 6.6, n);
   s = idle(carry(s, 'key0'), 1_000);
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 1, 1]);
-  assert.equal(s.partLostMs, CAUGHT_COST_MS);
+  assert.equal(s.stage, 'play', 'being caught costs only the freeze');
   assert.ok(s.floor.some(({ id, x }) => id === 'key0' && Math.abs(x - 6) < 0.1), 'it falls at their feet');
 
   // A phone put down with a letter in hand cannot hold up everyone else.
@@ -669,9 +660,9 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
     for (const player of base.players) Object.assign(player, { style: '12345670', x: 11.23, z: 6.27, dir: -2.35, caught: 1, item });
     base.players[0].item = null;
     const { captain } = base.p1 ?? base.p2;
-    Object.assign(captain, { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1, costly: true });
+    Object.assign(captain, { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1 });
     base.floor = base.floor.map(floorItem => ({ ...floorItem, x: 11.23, z: 6.27 }));
-    for (const goal of Object.keys(HINTS)) base.stuckMs[goal] = 120_000;
+    for (const goal of Object.keys(HINTS)) base.stuckMs[goal] = HINT_AT[1];
     return base;
   };
   const check = (state, where) => {
@@ -683,13 +674,16 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
     return bytes;
   };
   const everywhere = (base, phase, places = STATIONS) => {
-    const s = structuredClone(base);
-    s.phase = phase;
-    check(s, phase);
-    s.players[0].stunMs = 20_000;
-    check(s, phase);
-    s.players[0].stunMs = 0;
-    for (const station of places) { s.players[0].at = station.id; check(s, `${phase} ${station.id}`); }
+    for (const stuckMs of HINT_AT) {
+      const s = structuredClone(base);
+      s.phase = phase;
+      for (const goal of Object.keys(HINTS)) s.stuckMs[goal] = stuckMs;
+      check(s, phase);
+      s.players[0].stunMs = 20_000;
+      check(s, phase);
+      s.players[0].stunMs = 0;
+      for (const station of places) { s.players[0].at = station.id; check(s, `${phase} ${station.id}`); }
+    }
   };
   const first = crowded(calm(serve(16)), 'bag0');
   first.p1.scales.log = Array(3).fill({ left: [0, 1, 2, 3], right: [4, 5, 6, 7], tilt: 1 });
@@ -739,22 +733,51 @@ test('departures free their item, and bad input is refused', () => {
 const phone = (state, id = 'p1') => game.projectForPhone(state, id);
 const leave = (state, ...ids) => game.step(state, [], 50, { departures: ids.map(playerId => ({ playerId, reason: 'expired' })) });
 const join = (state, id) => game.addPlayer(state, { id, name: id, look: 15 });
-/** Let the part's clock run out. */
-const timeOut = state => { state.partElapsedMs = 1e9; return game.step(state, [], 50); };
 const ids = state => state.floor.map(({ id }) => id).sort();
 
-test('each part has its own clock, longer for one or two, and the dash stops it', () => {
-  assert.equal(phone(start(2)).left, 20 * 60);
-  assert.equal(phone(start(3)).left, 17 * 60);
-  let s = calm(start(3));
+test('the clock counts up, and only while they play', () => {
+  let s = game.createRound(roster(3), 'clock');
+  s = idle(s, 3_000);
+  assert.deepEqual([phone(s).time, s.elapsedMs], [0, 0], 'the comic takes no time');
+  s = calm(serve(3));
   assert.equal(game.projectForTv(idle(s, 3_000)).title, 1);
   s = idle(s, 4_000);
-  assert.deepEqual([phone(s).title, phone(s).left, game.projectForTv(s).night], [0, 17 * 60 - 4, 17 * 60]);
-  const { partElapsedMs } = s;
-  Object.assign(s, { phase: 'run', openedMs: s.elapsedMs });
-  s = idle(s, 5_000);
-  assert.equal(s.partElapsedMs, partElapsedMs);
-  assert.ok(game.durationMs > 3 * 60 * 60_000 - 1 && game.resumeVersion === 3);
+  assert.deepEqual([phone(s).title, phone(s).time, game.projectForTv(s).time, game.projectForTv(s).times], [0, 4, 4, [4, 0, 0]]);
+  s = pull(Object.assign(s, { phase: 'pull' }));
+  const printed = s.elapsedMs;
+  s = turn(turn(idle(s, PRINT_AT.end)));
+  assert.deepEqual([s.part, s.elapsedMs > printed + 200], [2, false], 'nor do the press and the pages');
+  s = idle(calm(s), 7_000);
+  assert.deepEqual([s.partMs[0], s.partMs[1] >= 7_000, s.partMs[0] + s.partMs[1]], [printed, true, s.elapsedMs]);
+  // The dash through the great door has its own countdown, and still counts as play.
+  const before = s.elapsedMs;
+  s = idle(Object.assign(s, { phase: 'run', openedMs: s.elapsedMs }), 5_000);
+  assert.deepEqual([s.elapsedMs, phone(s).open, game.projectForTv(s).escape], [before + 5_000, 1, 25]);
+  // The order burns, and the clock has stopped for good.
+  s.stage = 'burn';
+  s.burn = { ms: 0, held: 0 };
+  const { time, times } = game.projectForTv(s);
+  s = idle(s, 1_000);
+  assert.deepEqual([game.projectForTv(s).time, game.projectForTv(s).times], [time, times]);
+  assert.ok(game.durationMs >= 3 * 60 * 60_000 && game.resumeVersion === 4);
+});
+
+test('the night grows later and the guards quicker, and then it levels off', () => {
+  const state = calm(start(3));
+  const late = ms => game.projectForTv({ ...state, elapsedMs: ms }).late;
+  assert.deepEqual([0, LATE_MS / 2, LATE_MS, LATE_MS * 4].map(late), [0, 0.5, 1, 1]);
+  /** How long the captain stays away after a visit. */
+  const rest = elapsedMs => {
+    let s = start(3);
+    s.elapsedMs = elapsedMs;
+    s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: 0, route: [[3, 6.6]], visits: 1 };
+    for (let i = 0; i < 40 && s.p2.captain.phase !== 'away'; i++) s = idle(s, 50);
+    assert.equal(s.p2.captain.phase, 'away');
+    return s.p2.captain.ms;
+  };
+  const [early, last, past] = [rest(0), rest(LATE_MS), rest(LATE_MS * 4)];
+  assert.ok(last < early && last > early * 0.7, `${early} ${last}`);
+  assert.equal(past, last);
 });
 
 /** A night stopped in each phase of part two, with something finished and something in hand. */
@@ -797,77 +820,18 @@ const STOPPED = {
     return act(s, 'door');
   },
 };
-for (const [phase, stop] of Object.entries(STOPPED)) {
-  test(`running out of time in ${phase} starts part two again and keeps what was finished`, () => {
-    let s = calm(start(3));
-    s.players[2].clues = 7;
-    s = stop(s);
-    assert.equal(s.phase, phase);
-    const before = s.p2;
-    s.players[1].stunMs = 20_000;
-    s = timeOut(s);
-    assert.deepEqual([s.stage, s.page, s.part, s.phase, s.over, s.won, s.tries[1]], ['story', 'again2', 2, phase, false, false, 1]);
-    assert.equal(phone(s).left, 17 * 60, 'a full clock');
-    for (const player of s.players) assert.deepEqual([player.item, player.at, player.stunMs, player.freeMs], [null, null, 0, 5_000]);
-    assert.deepEqual(s.players.map(({ x, z }) => [x, z]), [0, 1, 2].map(i => { const { x, z } = PALACE.spawn(i); return [x, z]; }));
-    assert.equal(s.players[2].clues, 7, 'deeds are kept');
-    assert.deepEqual([s.p2.archive, s.p2.box.order, s.p2.box.weight, s.p2.naps], [before.archive, before.box.order, before.box.weight, before.naps], 'the same answers');
-    assert.equal(s.p2.captain.phase, 'away');
-    if (phase === 'keys') {
-      assert.deepEqual([s.p2.keys.got, s.p2.clues[0]], [1, before.archive.letters[0]]);
-      const shards = before.mould.shards.length - 2;
-      assert.deepEqual(ids(s).filter(id => !id.startsWith('shard')), ['letter1', 'letter2'], 'the loose key counts as fitted');
-      assert.equal(ids(s).length - 2, shards - 1, 'a delivered shard stays at the kiln');
-      const [first, second] = before.floor.answer;
-      assert.deepEqual([s.p2.floor.lines, s.p2.floor.pegs], [[first, '', ''], before.floor.pegs], `only a tied thread stays, and not ${second}`);
-      assert.deepEqual([s.p2.well.cells, s.p2.well.hook, s.p2.well.bumps], [before.well.cells, before.well.ledges[0], 0]);
-      assert.deepEqual([s.p2.mould.shards, s.p2.mould.tray], [before.mould.shards, before.mould.tray]);
-    }
-    if (phase === 'rings') assert.deepEqual([s.p2.rings, ids(s)], [[0, 0, 4, 7], before.stones.slice(1, 3).map(({ id }) => id).sort()], 'a delivered stone stays at the scales');
-    if (phase === 'latch') assert.deepEqual(s.floor, [{ id: 'study0', x: 15.6, z: 11.2 }]);
-    if (phase === 'study') {
-      assert.deepEqual([s.p2.great.got, s.p2.box.on, s.p2.box.read], [1, true, true]);
-      assert.deepEqual(s.floor.find(({ id }) => id === 'great1'), { id: 'great1', x: GREAT_KEYS[1][0], z: GREAT_KEYS[1][1] });
-      assert.deepEqual(ids(s), ['great1', 'great2', 'great3']);
-    }
-    if (phase === 'heave') assert.deepEqual([s.p2.heave.bar, s.p2.heave.need], [0, 12]);
-    s = turn(s);
-    assert.deepEqual([s.stage, phone(s).title], ['play', 1]);
-    assert.equal(phone(s).hint, HINTS[phase][0], 'the first hint is ready at once');
-    // It can happen again.
-    assert.equal(timeOut(calm(s)).tries[1], 2);
-  });
-}
-
-test('enough keys found, fitted or not, means the next try starts at the press', () => {
-  let s = calm(start(3));
-  s.p2.keys.got = s.p2.keys.need - 1;
-  s = timeOut(carry(s, 'key0'));
-  assert.deepEqual([s.phase, s.page], ['rings', 'again2']);
-  s = turn(s);
-  assert.deepEqual([s.stage, s.page], ['story', 'orders'], 'nobody misses the page about the orders');
-  assert.equal(turn(s).stage, 'play');
-
-  // The free key still lying where it began was never found.
-  s = calm(start(3));
-  s.p2.keys.got = s.p2.keys.need - 1;
-  s = timeOut(s);
-  assert.deepEqual([s.phase, s.p2.keys.need - s.p2.keys.got, ids(s).includes('key0')], ['keys', 1, true]);
-});
-
 test('the door drops when nobody gets out, and one clerk outside is enough', () => {
   const run = count => {
     const s = calm(start(count));
     s.p2.heave.bar = s.p2.heave.need;
-    return Object.assign(s, { phase: 'run', openedMs: s.elapsedMs, partElapsedMs: 60_000 });
+    return Object.assign(s, { phase: 'run', openedMs: s.elapsedMs });
   };
   for (const [count, bar] of [[1, 6], [3, 9]]) {
     const s = idle(run(count), 30_000);
-    assert.deepEqual([s.stage, s.phase, s.openedMs, s.p2.heave.bar, s.partElapsedMs], ['play', 'heave', null, bar, 60_000]);
+    assert.deepEqual([s.stage, s.phase, s.openedMs, s.p2.heave.bar], ['play', 'heave', null, bar]);
     assert.deepEqual([s.p2.captain.phase, s.p2.captain.ms], ['away', 45_000]);
     assert.equal(phone(s).act, null);
     assert.equal(game.projectForTv(s).heave.bar, 9, 'both screens draw twelve notches');
-    assert.ok(idle(s, 1_000).partElapsedMs > 60_000, 'the clock runs again');
   }
   let s = run(3);
   Object.assign(put(s, DOOR.x, 0.95).players[0], { stick: { x: 0.7, y: -0.7 }, stickAt: s.elapsedMs });
@@ -891,7 +855,7 @@ test('nobody carries anything, or stays frozen, into the next part', () => {
   Object.assign(s.players[2], { at: 'desk0', sketch: { beast: 'lion', mark: 'palm' }, out: true });
   Object.assign(s.players[3], { stick: { x: 1, y: 0 }, stickAt: s.elapsedMs });
   startPart(s, 3);
-  assert.deepEqual([s.part, s.size, s.p2, s.partElapsedMs], [3, 5, null, 0]);
+  assert.deepEqual([s.part, s.size, s.p2, s.partMs[2]], [3, 5, null, 0]);
   assert.ok(s.floor.every(({ id }) => id.startsWith('lamb')), 'nothing from the palace');
   for (const [i, player] of s.players.entries()) {
     assert.deepEqual([player.item, player.stunMs, player.at, player.sketch, player.out, player.freeMs], [null, 0, null, null, false, 20_000]);
@@ -922,7 +886,8 @@ test('nobody carries anything, or stays frozen, into the next part', () => {
 test('a thumb lifted during a page counts as lifted', () => {
   let s = calm(start(1));
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
-  s = timeOut(s);
+  startPart(s, 2);
+  turnPage(s, 'orders');
   assert.equal(s.players[0].release, true);
   s = turn(send(s, 'p1', { kind: 'move', x: 0, y: 0 }));
   const { x } = s.players[0];
@@ -954,9 +919,7 @@ test('story pages wait their turn, and joiners and leavers may come and go while
 test('joiners never raise a quota, and leavers lower what is left', () => {
   let s = calm(start(2));
   for (const id of ['p3', 'p4']) s = join(s, id);
-  assert.deepEqual([s.size, s.p2.great.need, s.p2.heave.need, phone(s).left], [2, 3, 8, 20 * 60]);
-  s = timeOut(s);
-  assert.deepEqual([s.size, s.p2.great.need], [2, 3], 'not even on another try');
+  assert.deepEqual([s.size, s.p2.great.need, s.p2.heave.need], [2, 3, 8]);
 
   s = leave(calm(start(4)), 'p4');
   assert.deepEqual([s.size, s.p2.great.need], [4, 5], 'three clerks are still a crowd');
@@ -997,6 +960,113 @@ test('each open goal keeps its own hint timer, at half speed while nobody works 
   assert.equal(phone(act(s, 'desk0', 2), 'p3').hint, HINTS.jobs[1], 'a desk has no panel');
 });
 
+/** Long past every hint. */
+const stuck = state => { for (const goal of Object.keys(HINTS)) state.stuckMs[goal] = HINT_AT.at(-1); return state; };
+const WAY = { left: [0, -1], right: [0, 1], up: [1, -1], down: [1, 1] };
+const told = (state, id = 'p1') => { const view = phone(stuck(state), id); return view.act?.hint ?? view.hint; };
+
+test('the last hint for every puzzle is enough to solve it', () => {
+  for (const seed of Array.from({ length: 12 }, (_, n) => `told ${n}`)) {
+    let s = calm(serve(1, seed));
+    // The star, twice.
+    for (let done = 0; done < 2; done++) {
+      const [, beast, mark] = told(act(s, 'dial')).match(/the (\w+) is over the ([\w ]+)\./);
+      s = act(s, 'dial');
+      s = send(s, 'p1', { kind: 'turn', n: (s.p1.star.rim.indexOf(mark) - s.p1.star.ring.indexOf(beast) + s.p1.star.rim.length) % s.p1.star.rim.length });
+      s = idle(send(s, 'p1', { kind: 'hold', on: true }), 2_000);
+      assert.equal(s.p1.star.done, done + 1, seed);
+    }
+    s = handIn(s);
+    s = act(s, 'abacus');
+    const counts = Object.fromEntries([...told(s).matchAll(/(\d+) for the (spear|torch|horse)/g)].map(([, n, mark]) => [mark, Number(n)]));
+    s.p1.march.marks.forEach((mark, rod) => { s = send(s, 'p1', { kind: 'bead', rod, n: counts[mark] }); });
+    s = handIn(send(s, 'p1', { kind: 'pull' }));
+    s = act(s, 'scales');
+    s = send(s, 'p1', { kind: 'take', n: Number(told(s).match(/tap bag (\d+)/)[1]) - 1 });
+    assert.equal(s.players[0].item, 'scroll2', seed);
+    s = act(s, 'press');
+    assert.equal(s.phase, 'pull');
+
+    // The iron keys.
+    s = calm(start(1, seed));
+    s = act(s, 'archive');
+    const [, r, seal, e] = told(s).match(/a (\w+) ribbon, a (\w+) seal and (\w+) ends/);
+    const alike = s.p2.archive.scrolls.filter(scroll => FULL_HINT.scroll({ p2: { archive: { scrolls: [scroll], answer: 0 } } }).includes(`a ${r} ribbon, a ${seal} seal and ${e} ends`));
+    assert.deepEqual(alike, [s.p2.archive.scrolls[s.p2.archive.answer]], 'only one scroll looks like that');
+    s = calm(start(3, seed));
+    // A thread laid badly has to come up first.
+    s = walkThread(s, s.p2.floor.answer[1].slice(0, 3));
+    s = send(s, 'p1', { kind: 'act' });
+    for (let i = 0; i < 9 && !s.p2.jobs.mosaic; i++) {
+      put(s, 1, 6.6);
+      const text = FULL_HINT.mosaic(s);
+      const colour = ['red', 'blue', 'gold'].indexOf(text.match(/the (red|blue|gold) thread/i)[1]);
+      if (text.includes('in the way')) {
+        const spot = cellSpot(s.p2.floor.pegs[colour * 2].charCodeAt(0) - 97);
+        s = send(send(put(s, spot.x, spot.z), 'p1', { kind: 'act' }), 'p1', { kind: 'act' });
+        continue;
+      }
+      const ends = [...s.p2.floor.pegs].slice(colour * 2, colour * 2 + 2).map(letter => letter.charCodeAt(0) - 97);
+      const which = text.match(/its (upper|lower|left|right) peg/)[1];
+      const measure = cell => (['upper', 'lower'].includes(which) ? Math.floor(cell / 5) : cell % 5);
+      ends.sort((a, b) => measure(a) - measure(b));
+      let cell = ends[['upper', 'left'].includes(which) ? 0 : 1];
+      let tiles = String.fromCharCode(97 + cell);
+      for (const [, way, times = 1] of text.split('Walk ')[1].matchAll(/(left|right|up|down)(?: (\d+))?/g)) for (let k = 0; k < Number(times); k++) {
+        const [down, by] = WAY[way];
+        cell += by * (down ? 5 : 1);
+        tiles += String.fromCharCode(97 + cell);
+      }
+      s = walkThread(s, tiles);
+    }
+    assert.ok(s.p2.jobs.mosaic, `${seed}: ${FULL_HINT.mosaic(s)}`);
+    s = calm(start(1, seed));
+    s = act(s, 'crank0');
+    for (let i = 0; i < 12 && !s.p2.jobs.well; i++) for (const [, way, times = 1] of told(s).matchAll(/(left|right|up|down)(?: (\d+))?/g)) for (let k = 0; k < Number(times); k++) {
+      s = idle(send(s, 'p1', { kind: 'crank', axis: WAY[way][0], by: WAY[way][1] }), 150);
+    }
+    assert.ok(s.p2.jobs.well, seed);
+    s = calm(start(1, seed));
+    s = act(s, 'kiln');
+    for (let i = 0; i < 6; i++) {
+      const [n, cell] = nextPiece(s);
+      stuck(s);
+      assert.equal(phone(s).act.tell, n, 'the piece itself is lit');
+      assert.ok(told(s).includes(['top left', 'top middle', 'top right', 'bottom left', 'bottom middle', 'bottom right'][cell]));
+      // Any turn may be tried, and only one is right.
+      const right = [0, 1, 2, 3].filter(t => { const next = nextPiece(send(saved(s), 'p1', { kind: 'lay', n, cell, turn: t })); return !next || next[0] !== n; });
+      assert.equal(right.length, 1, seed);
+      s = send(s, 'p1', { kind: 'lay', n, cell, turn: right[0] });
+    }
+    assert.equal(nextPiece(s), null);
+    s = send(s, 'p1', { kind: 'pour' });
+    assert.ok(s.p2.jobs.mould);
+
+    // The box, and the knock at the door.
+    s = calm(start(1, seed));
+    s.phase = 'study';
+    s = act(send(act(carry(s, 'box'), 'lamp'), 'p1', { kind: 'read' }), 'scales');
+    for (const name of STONES) if (told(s).includes(`the ${name}`)) s = send(s, 'p1', { kind: 'put', n: STONES.indexOf(name), pan: 2 });
+    assert.ok(s.p2.box.open, seed);
+  }
+});
+
+test('hints read are counted for each part, and never pushed on anyone', () => {
+  let s = act(calm(serve(2)), 'scales');
+  s = send(s, 'p1', { kind: 'hint' });
+  assert.deepEqual(s.hints, [0, 0, 0], 'there was nothing to read yet');
+  s.stuckMs.tribute = HINT_AT[0];
+  s = send(send(s, 'p1', { kind: 'hint' }), 'p1', { kind: 'hint' });
+  assert.deepEqual(s.hints, [1, 0, 0], 'the same words count once');
+  s.stuckMs.tribute = HINT_AT[1];
+  s = send(s, 'p1', { kind: 'hint' });
+  assert.deepEqual(saved(s).hints, [2, 0, 0]);
+  startPart(s, 2);
+  s = send(act(stuck(calm(s)), 'dial'), 'p1', { kind: 'hint' });
+  assert.deepEqual(s.hints, [2, 1, 0]);
+  assert.equal(game.normalizeInput({ kind: 'hint', n: 1 }), null);
+});
+
 test('goals without a station have hints too', () => {
   for (const phase of ['rings', 'latch', 'study', 'heave']) {
     let s = Object.assign(calm(start(3)), { phase, floor: phase === 'study' ? [{ id: 'great0', x: 19.7, z: -5.3 }] : [] });
@@ -1006,6 +1076,8 @@ test('goals without a station have hints too', () => {
     assert.equal(phone(s).hint, HINTS[phase][0]);
     s = idle(s, 120_000);
     assert.equal(phone(s).hint, HINTS[phase][1]);
+    s = idle(s, 240_000);
+    assert.equal(phone(s).hint, FULL_HINT[phase](s, s.players[0]));
   }
 });
 
@@ -1088,7 +1160,7 @@ test('the gold arrow leads to where an item belongs, or to the nearest job with 
 
 test('a frozen phone always sees the captain, and phones hear only about items nearby', () => {
   const s = start(2);
-  s.p2.captain = { phase: 'walk', ms: 0, x: 2, z: 2.9, dir: 0, route: [[2, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 2, z: 2.9, dir: 0, route: [[2, 6.6]], visits: 1 };
   s.floor = [{ id: 'letter0', x: 3, z: 6 }, { id: 'letter1', x: 21, z: 6 }];
   put(put(s, 22, 6.6), 22, 5, 1);
   assert.equal(phone(s).captain, null);
@@ -1143,7 +1215,7 @@ test('threads are laid by walking, wind back, and stay where they were let go', 
   for (let i = 0; i < 4; i++) off = send(off, 'p3', { kind: 'move', x: 0, y: 1 });
   assert.equal(off.players[2].item, null);
   off = structuredClone(s);
-  off.p2.captain = { phase: 'walk', ms: 0, x: off.players[2].x, z: off.players[2].z + 0.5, dir: Math.PI, route: [[2, 2.9]], visits: 1, costly: true };
+  off.p2.captain = { phase: 'walk', ms: 0, x: off.players[2].x, z: off.players[2].z + 0.5, dir: Math.PI, route: [[2, 2.9]], visits: 1 };
   off = idle(off, 500);
   assert.deepEqual([off.players[2].item, off.players[2].caught, off.p2.floor.lines[0], ids(off).includes('thread0')], [null, 1, pegs[1], false]);
   assert.equal(idle(s, 30_100).players[2].item, null);
@@ -1333,9 +1405,8 @@ test('two clerks have no shards to fetch, and neither do three when one leaves',
 });
 
 test('part one asks for less from one or two clerks', () => {
-  for (const [count, minutes, bags, most] of [[1, 12, 0, 6], [2, 12, 0, 6], [3, 10, 6, 9], [8, 10, 6, 9], [9, 10, 9, 9], [16, 10, 9, 9]]) {
+  for (const [count, bags, most] of [[1, 0, 6], [2, 0, 6], [3, 6, 9], [8, 6, 9], [9, 9, 9], [16, 9, 9]]) {
     const s = serve(count);
-    assert.equal(phone(s).left, minutes * 60);
     assert.equal(s.floor.filter(({ id }) => id.startsWith('bag')).length, bags, `${count} clerks`);
     assert.ok(Object.values(s.case.counts).every(n => n <= most));
   }
@@ -1347,9 +1418,9 @@ test('part one asks for less from one or two clerks', () => {
 test('the work is shared out among whoever is there when the comic ends', () => {
   const begin = s => { for (let card = 0; card < INTRO_CARDS; card++) s = remote(idle(s, 1_000)); return s; };
   const night = count => game.createRound(roster(count), 'intro');
-  for (const [s, bags, minutes] of [[leave(night(3), 'p3'), 0, 12], [leave(night(9), ...roster(9).slice(2).map(({ id }) => id)), 0, 12], [join(night(2), 'p3'), 6, 10]]) {
-    const { stage, size, players, floor, partElapsedMs } = begin(s);
-    assert.deepEqual([stage, size, floor.length, phone(begin(s)).left, partElapsedMs], ['play', players.length, bags, minutes * 60, 0]);
+  for (const [s, bags] of [[leave(night(3), 'p3'), 0], [leave(night(9), ...roster(9).slice(2).map(({ id }) => id)), 0], [join(night(2), 'p3'), 6]]) {
+    const { stage, size, players, floor, elapsedMs } = begin(s);
+    assert.deepEqual([stage, size, floor.length, elapsedMs], ['play', players.length, bags, 0]);
   }
 });
 
@@ -1408,45 +1479,12 @@ test('the captain comes late to part one, and gives longer notice the first time
   assert.equal(s.p1.captain.phase, 'walk');
   while (s.p1.captain.phase === 'walk') s = game.step(s, [], 50);
   assert.equal(s.players[0].caught, 0);
-  assert.equal(s.p1.captain.ms, 100_000);
+  assert.ok(s.p1.captain.ms > 95_000 && s.p1.captain.ms <= 100_000, 'a little sooner as the night goes on');
   // More clerks finish sooner, so he comes sooner.
   for (const [count, ms] of [[2, 135_000], [3, 75_000], [4, 75_000], [5, 45_000], [16, 45_000]]) assert.equal(serve(count).p1.captain.ms, ms);
   s = idle(s, 100_000);
   assert.doesNotMatch(alarmLine(game.projectForTv(s)), /likes busy clerks/);
   assert.equal(idle(s, 6_000).p1.captain.phase, 'walk');
-});
-
-test('running out of time in part one keeps finished reports', () => {
-  let s = calm(serve(4));
-  s = act(REPORTS.star(s, true), 'press');
-  s = REPORTS.soldiers(calm(s));
-  const bag = s.floor[0].id;
-  s = act(carry(s, bag, 2), 'scales', 2);
-  const { march, scales } = s.p1;
-  const { work } = s;
-  s = timeOut(s);
-  assert.deepEqual([s.stage, s.page, s.part, s.phase, s.tries], ['story', 'again1', 1, 'jobs', [1, 0, 0]]);
-  assert.deepEqual([s.p1.reports, s.players[0].item, phone(s).left], [[2, 2, 0], null, 600]);
-  assert.deepEqual([s.p1.march.counts, s.p1.scales.heavy, s.work], [march.counts, scales.heavy, work]);
-  assert.ok(!ids(s).includes(bag) && s.floor.length === 5, 'a delivered bag stays at the scales');
-  s = turn(s);
-  assert.equal(phone(s).hint, HINTS.jobs[0]);
-  s = act(REPORTS.tribute(calm(s)), 'press');
-  assert.equal(s.phase, 'pull');
-  s = timeOut(s);
-  assert.deepEqual([s.phase, s.page, s.p1.reports], ['pull', 'again1', [2, 2, 2]]);
-  assert.equal(phone(turn(s)).hint, HINTS.pull[0]);
-
-  // Nobody waits twice for the same jam.
-  s = act(calm(serve(1)), 'scales');
-  s = send(s, 'p1', { kind: 'take', n: (s.p1.scales.heavy + 1) % 9 });
-  assert.equal(phone(s).act.jam, 30);
-  assert.equal(phone(act(calm(turn(timeOut(s))), 'scales')).act.jam, 0);
-
-  // The first star stays found.
-  s = calm(serve(1));
-  s.p1.star.done = 1;
-  assert.equal(timeOut(s).p1.star.done, 1);
 });
 
 test('the order names everyone who helped, even after they leave', () => {
@@ -1490,12 +1528,12 @@ test('nothing stops the press', () => {
   // A thumb held all the while must lift before it walks.
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
   s = idle(s, PRINT_AT.end - s.print.ms);
-  assert.deepEqual([s.stage, s.page, s.part, s.print, s.partElapsedMs], ['story', 'seal', 2, null, 0]);
+  assert.deepEqual([s.stage, s.page, s.part, s.print, s.partMs[1]], ['story', 'seal', 2, null, 0]);
   assert.deepEqual([s.players[0].release, s.players[0].at], [true, null]);
   assert.equal(s.report.pulled.length, 3);
   s = turn(turn(s));
   assert.deepEqual([s.stage, s.phase, phone(s).title], ['play', 'keys', 1]);
-  assert.deepEqual(timeOut(s).report, report, 'the order survives another try');
+  assert.deepEqual(s.report, report);
 
   // It ends when everyone leaves, like any other moment.
   assert.equal(leave(print(calm(serve(1))), 'p1').over, true);
@@ -1586,7 +1624,7 @@ test('whoever leaves gives back what they held, at every new station and with ev
 
 test('every page and phase has its words', () => {
   assert.equal(STORY.length, INTRO_CARDS);
-  for (const page of ['seal', 'turn', 'orders', 'study', 'awake', 'reread', 'angel', 'name', 'found', 'egypt', ...ENDING, 'again1', 'again2', 'again3']) assert.ok(PAGES[page].text, page);
+  for (const page of ['seal', 'turn', 'orders', 'study', 'awake', 'reread', 'angel', 'name', 'found', 'egypt', ...ENDING]) assert.ok(PAGES[page].text, page);
   assert.equal(PAGES.reread.image, undefined, 'that page shows the order');
   for (const phase of ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'run', 'find', 'lead', 'away']) assert.ok(PHASES[phase], phase);
   assert.equal(goalLine({ phase: 'rings', places: ['press'] }), 'Work Herod’s press.');
@@ -1620,7 +1658,7 @@ test('only the TV turns a page, every page lasts ten seconds, and a skip goes to
   // Skipping the opening shares the work out among whoever is here now.
   s = game.createRound(roster(8), 'pages');
   s = remote(leave(s, 'p4', 'p5', 'p6', 'p7', 'p8'), true);
-  assert.deepEqual([s.stage, s.part, s.size, s.partElapsedMs], ['play', 1, 3, 0]);
+  assert.deepEqual([s.stage, s.part, s.size, s.elapsedMs], ['play', 1, 3, 0]);
 
   // Two pages of one comic go together, and lead on to play or to the fire.
   s = remote(idle(print(calm(serve(3))), PRINT_AT.end), true);

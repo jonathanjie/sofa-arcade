@@ -125,3 +125,5 @@
 
 @media (prefers-reduced-motion: reduce) { .ne-cut::after, .ne-seam, .ne-here { animation: none !important; } }
 @container (max-width: 520px) { .ne-shaft aside { left: calc(66px + var(--left, 0px) + var(--side) + 14px); right: calc(10px + var(--right, 0px)); } .ne-shaft .ne-strands { height: 78px; } .ne-rig { gap: 4px; } }
+/* The last hint points at a piece, and only while somebody has it open. */
+.nc-phone:has(> .nc-hint[aria-expanded=true]) .ne-shard[data-tell] { filter: drop-shadow(0 0 4px #fff3b8) drop-shadow(0 0 12px #ffc437); }

@@ -1,5 +1,5 @@
 import { LOOKS } from '../../looks.mjs';
-import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, alarmLine, awaited, clockText, goalLine, marksOf } from './copy.mjs';
+import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, alarmLine, awaited, clockText, goalLine, marksOf, timesText } from './copy.mjs';
 import { icon, paintMarks, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
@@ -27,8 +27,7 @@ const EFFECTS = {
 function cueOf({ stage, part, won, open, boots, captain, herod }, ending) {
   if (stage === 'intro') return 'lobby';
   // The family is safe before everyone has run after them.
-  if (won && stage !== 'play') return 'dawn';
-  if (ending) return 'twist';
+  if ((won && stage !== 'play') || ending) return 'dawn';
   if (stage === 'print') return 'silent';
   if (open) return 'escape';
   if (boots || captain || ['stir', 'awake'].includes(herod)) return 'twist';
@@ -42,7 +41,7 @@ export function mountTv(canvas, { sound, input }) {
   root.innerHTML = `${['dossier', 'instruments', 'together', 'order'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
     <div class="nc-tags"></div>
     <section class="nc-goal"><h2></h2><p></p><ul></ul><div class="nc-signs" role="img" hidden></div></section>
-    <section class="nc-dawn"><div>${icon('moon')}<div class="nc-track"><i></i></div>${icon('sun')}</div><strong></strong></section>
+    <section class="nc-clock">${icon('moon')}<strong></strong></section>
     <section class="nc-found"><h3>One scroll holds a key</h3><ol></ol></section>
     <section class="nc-found nc-orders no-facts" aria-label="Herod’s order" hidden></section>
     <section class="nc-found nc-facts no-facts" aria-label="What the shepherds saw" hidden></section>
@@ -123,9 +122,9 @@ export function mountTv(canvas, { sound, input }) {
       row.setAttribute('aria-label', `Signs on the box, small to large: ${signs.join(', ')}`);
       row.innerHTML = signs.map((name, n) => `<span style="--n:${n}">${sign(name)}</span>`).join('');
     }
-    find('.nc-track i').style.left = `${100 * (1 - next.left / next.night)}%`;
-    text(find('.nc-dawn strong'), next.open ? `${next.escape} seconds to get out` : `${clockText(next.left)} until dawn`);
-    find('.nc-dawn').toggleAttribute('data-late', next.open || next.left <= 90);
+    // How long they have played. Only the last run counts down.
+    text(find('.nc-clock strong'), next.open ? `${next.escape} seconds to get out` : clockText(next.time));
+    find('.nc-clock').toggleAttribute('data-run', Boolean(next.open));
     const clues = (next.clues ?? []).filter(Boolean);
     const list = find('.nc-found ol');
     if (list.childElementCount !== clues.length) {
@@ -229,7 +228,7 @@ export function mountTv(canvas, { sound, input }) {
   };
 }
 
-/** Everyone wins or loses together, so each clerk gets a line instead of a rank. */
+/** Everyone plays together, so each clerk gets a line instead of a rank. */
 export function describeClerk(playerId, view) {
   const deeds = view.scene?.deeds.find(({ id }) => id === playerId);
   if (!deeds) return '';
@@ -245,6 +244,6 @@ export function describeClerk(playerId, view) {
 }
 
 export const resultSummary = view => (view.scene?.won
-  ? { label: `They got away with ${clockText(view.scene.left)} to spare.`, colour: '#ffd477' }
-  : { label: 'Dawn came too soon.', colour: '#ff9b80' });
+  ? { label: timesText(view.scene), colour: '#ffd477' }
+  : { label: 'That’s all for tonight. Finish the story another time.', colour: '#ffd477' });
 export const playHint = 'You’re Herod’s best clerks, and he wants a report tonight. Search the palace together. When the captain comes, look busy at a desk.';

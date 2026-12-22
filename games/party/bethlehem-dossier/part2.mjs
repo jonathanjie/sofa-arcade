@@ -6,7 +6,7 @@ import {
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
   DASH_STUN_MS, ESCAPE_MS, JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, freeze, give, isCrowd, itemsOut, kindOf, letGo, nearest,
-  noise as clatter, progress, publicCaptain, roomAt, sendBack, sooner, stationOf, tell, turnPage, usersOf, walkCaptain,
+  noise as clatter, progress, publicCaptain, roomAt, sendBack, sooner, stationOf, tell, toldAll, turnPage, usersOf, walkCaptain,
 } from './core.mjs';
 import {
   STONES, boxTilt, createArchive, createBox, createRings, printed, shuffle, turnRing,
@@ -621,7 +621,7 @@ function activity(state, player) {
       kind, axes: axesOf(state, player).map(Number), bumps: well.bumps, jolt: well.jolt, watched: Number(usersOf(state, 'rim').length > 0),
       sketch: player.lookedAt && state.elapsedMs - player.lookedAt < SKETCH_MS ? shaftView(well) : null,
     };
-    case 'mould': return { kind, shards: mould.shards, gone: gone(state, 'shard'), tray: mould.tray, jam: jam('mould') };
+    case 'mould': return { kind, shards: mould.shards, gone: gone(state, 'shard'), tray: mould.tray, jam: jam('mould'), ...(toldAll(state, 'mould') ? { tell: nextPiece(state)?.[0] } : {}) };
     case 'archive': return { kind, scrolls: archive.scrolls.map(({ r, s, e }) => [r, s, e]), jam: jam('scroll') };
     case 'lamp': {
       if (player.item === 'box') return { kind, text: null, signs: box.order.map(stone => STONES[stone]) };

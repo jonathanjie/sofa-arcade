@@ -1007,6 +1007,7 @@ function mould(body, send) {
       art.style.scale = scale;
       if (pieces[n].drawn !== face) { pieces[n].drawn = face; paintShard(art, size, n, edges, gone); }
       node.toggleAttribute('data-gone', gone);
+      node.toggleAttribute('data-tell', act.tell === n);
       node.toggleAttribute('data-laid', at < BENCH);
       node.disabled = gone;
       setAttr(node, 'aria-label', gone ? `Shard ${n + 1} is still missing` : `Shard ${n + 1}, ${at < BENCH ? `in place ${at + 1}` : 'on the bench'}. ${['Top', 'Right', 'Bottom', 'Left'].map((side, i) => `${side} ${EDGE_NAMES[edges[i]]}`).join(', ')}.`);

@@ -1,6 +1,6 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { ENDING, PARTS, READ_MORE, STATION_NAMES, carryCard, clerkLine, clockText, isFarBehind, marksOf } from './copy.mjs';
+import { ENDING, LOST, PARTS, READ_MORE, STATION_NAMES, carryCard, clerkLine, clockText, isFarBehind, marksOf } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
 import { orderAct, paintOrder } from './order.mjs';
 import { createStage } from './stage.mjs';
@@ -143,7 +143,13 @@ export function mountPhone(root, { input }) {
   const hint = find('.nc-hint');
   const scrap = find('.nc-scrap');
   const arrow = find('.nc-aim');
-  function showScrap(shown) { scrap.hidden = !shown; hint.setAttribute('aria-expanded', String(shown)); }
+  let read;
+  function showScrap(shown) { scrap.hidden = !shown; hint.setAttribute('aria-expanded', String(shown)); countHint(); }
+  /** The host counts the hints that somebody has read. */
+  function countHint() {
+    const said = scrap.hidden ? '' : scrap.textContent;
+    if (said && said !== read && send({ kind: 'hint' }) !== false) read = said;
+  }
   hint.addEventListener('click', () => showScrap(scrap.hidden));
   const wake = event => { if (event.type === 'contextmenu') event.preventDefault(); };
   phone.addEventListener('contextmenu', wake);
@@ -170,9 +176,9 @@ export function mountPhone(root, { input }) {
     if (!shown) return;
     const done = page === 'end';
     const watching = page !== 'play';
-    const mark = done && !won ? 'sun' : watching ? 'letter' : 'open';
+    const mark = watching ? 'letter' : 'open';
     if (cover.dataset.mark !== mark) { cover.dataset.mark = mark; cover.querySelector('[data-icon]').innerHTML = icon(mark); }
-    text(cover.querySelector('h2'), done && !won ? 'Dawn came too soon' : watching ? 'Look at the TV' : 'You’re out!');
+    text(cover.querySelector('h2'), done && !won ? LOST.title : watching ? 'Look at the TV' : 'You’re out!');
     text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : page === 'end' && state.page === ENDING.at(-1) ? READ_MORE : watching ? '' : state.part === 3 ? 'Cheer the others along the road!' : 'Cheer the others through the door!');
   }
 
@@ -197,9 +203,9 @@ export function mountPhone(root, { input }) {
     phone.style.setProperty('--look', LOOKS[you.look].colour);
     phone.dataset.stage = state.stage;
     paintCover();
-    // Every phone shows how far the night has come.
+    // Every phone shows how long they have played.
     paintMarks(find('header ul'), marksOf(state));
-    text(find('[data-left]'), state.open ? 'Run!' : clockText(state.left));
+    text(find('[data-left]'), state.open ? 'Run!' : clockText(state.time));
     const titled = state.title && state.stage === 'play';
     const line = find('.nc-goal-line');
     line.toggleAttribute('data-title', Boolean(titled));
@@ -246,6 +252,7 @@ export function mountPhone(root, { input }) {
     hint.hidden = !nudge;
     if (!nudge) showScrap(false);
     text(scrap, nudge ?? '');
+    countHint();
     measure();
     if (!open) { panel.hidden = true; closeActivity(); return; }
     if (activityKey !== open.kind) {

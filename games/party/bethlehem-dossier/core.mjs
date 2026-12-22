@@ -79,6 +79,8 @@ export function runHints(state, goals, dt) {
   for (const [goal, busy] of Object.entries(goals)) state.stuckMs[goal] = stuckFor(state, goal) + (busy ? dt : dt / 2);
 }
 const hintLevel = (state, goal) => HINT_AT.filter(ms => stuckFor(state, goal) >= ms).length;
+/** Whether the last hint for this goal is ready. */
+export const toldAll = (state, goal) => hintLevel(state, goal) === HINT_AT.length;
 /** What the "?" says to this clerk, or null while there is nothing to say. `words` is for a goal with other words in some places. */
 export function hintFor(state, player, [goal, words = goal]) {
   const level = hintLevel(state, goal);

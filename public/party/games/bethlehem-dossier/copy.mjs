@@ -141,15 +141,11 @@ export const PAGES = {
     image: comic('08-dawn-egypt'), look: [70, 30, 1.25], text: 'The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him.',
     verse: 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.', from: 'John 3:16',
   },
-  // Out of time. The same part starts again.
-  again1: { image: comic('02-herods-desk'), text: 'Herod is tired of waiting. Finish what’s left.' },
-  again2: { image: comic('04-twist-red-seal'), text: 'Dawn came too soon. The great door is still shut. Try again.' },
-  again3: { image: comic('06-magi-beacon'), text: 'The signal fire is burning. Go back in from the edge of town.' },
 };
 /** The last comic, once the order is ash. Its final page stays up until the TV moves on. */
 export const ENDING = ['ash', 'safe', 'king', 'jesus'];
-/** Only for a night left running until the arcade closes it. Dawn itself never ends the game. */
-export const LOST = { image: comic('04-twist-red-seal'), title: 'Dawn came too soon', text: 'The soldiers are on the march. Try the night again.' };
+/** Only for a night left running until the arcade closes it. Nothing in the game itself ever runs out. */
+export const LOST = { image: comic('01-eastern-riders'), title: 'That’s all for tonight', text: 'You’ve played for hours, so the arcade is closing this night. Well done for getting so far. Come back and finish the story another time.' };
 
 /** When each thing happens at the press, in milliseconds. The host and both screens keep to this. */
 export const PRINT_AT = { lines: [1_500, 5_000, 8_500], silence: 12_000, red: 13_500, late: 17_500, gone: 19_000, end: 24_000 };
@@ -175,4 +171,10 @@ export const STATION_NAMES = {
   press: 'Herod’s press', pull: 'Herod’s press', study: 'Herod’s study', door: 'Great door', mosaic: 'Mosaic', rim: 'Well', kiln: 'Kiln',
   ladder0: 'Ladder', ladder1: 'Ladder', foldW: 'Shepherd', foldE: 'Shepherd', bell0: 'Bell', bell1: 'Bell',
 };
-export const clockText = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+const twoDigits = value => String(value).padStart(2, '0');
+export function clockText(seconds) {
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return `${hours ? `${hours}:${twoDigits(minutes)}` : minutes}:${twoDigits(seconds % 60)}`;
+}
+/** Shown quietly once the story is over: how long they played, in all and part by part. */
+export const timesText = ({ time, times }) => `You got them away in ${clockText(time)}.\n${['The report', 'The palace', 'Bethlehem'].map((name, n) => `${name} ${clockText(times[n])}`).join(' · ')}`;
