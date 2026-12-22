@@ -5,6 +5,12 @@ import { bethlehemDossier as game, finishPart, startPart } from '../../games/par
 import { stationOf } from '../../games/party/bethlehem-dossier/core.mjs';
 import { launchPartyHarness } from './harness.mjs';
 
+/** Every button a thumb could reach on this phone, by name. */
+const reachable = phone => phone.evaluate(() => [...document.querySelectorAll('button')].filter(node => {
+  const { left, top, width, height } = node.getBoundingClientRect();
+  return width && node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+}).map(node => node.textContent));
+
 /** A host, a browser and the pages opened in it. Software rendering is slow, so the tests keep the TV small. */
 async function launch(t) {
   const fixture = await launchPartyHarness(t, { gameId: 'bethlehem-dossier', manual: false });
@@ -68,11 +74,29 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
 
   await tv.getByText('Riders from the east').waitFor();
   assert.equal(await tv.locator('.nc-comic img').evaluate(image => image.complete && image.naturalWidth > 0), true);
-  await phones[0].waitForTimeout(800);
-  await phones[0].getByRole('button', { name: 'Next page' }).click();
+  // Only the TV has buttons for the story. It turns one page by mouse, one by keyboard, and skips the rest with a long press.
+  const next = tv.getByRole('button', { name: 'Next page' });
+  await tv.waitForTimeout(800);
+  await next.click();
+  await tv.getByText('Micah 5:2').waitFor();
+  for (const phone of phones) {
+    await phone.getByRole('heading', { name: 'Look at the TV' }).waitFor();
+    assert.deepEqual(await reachable(phone), [], 'a phone has nothing to press');
+  }
+  await tv.waitForTimeout(800);
+  await tv.keyboard.press('Enter');
   await tv.getByText('You’re his best clerks').waitFor();
-  await phones[0].waitForTimeout(800);
-  await phones[0].getByRole('button', { name: 'Next page' }).click();
+  const skip = tv.getByRole('button', { name: 'Hold to skip' });
+  await skip.hover();
+  await tv.mouse.down();
+  await tv.waitForTimeout(700);
+  await tv.mouse.up();
+  await tv.waitForTimeout(1_600);
+  assert.equal(await skip.isVisible(), true, 'a short press skips nothing');
+  await tv.keyboard.press('ArrowRight');
+  await tv.keyboard.down(' ');
+  await skip.waitFor({ state: 'hidden' });
+  await tv.keyboard.up(' ');
   await tv.getByRole('heading', { name: 'Finish Herod’s report' }).waitFor();
   assert.equal(await phones[0].locator('.nc-phone').getAttribute('data-turned'), null);
   assert.equal(await phones[1].locator('.nc-phone').getAttribute('data-turned'), '');
@@ -151,12 +175,13 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await until(({ page: turned }) => turned === 'seal', 'the seal');
   await tv.getByText('You told him where to look.').waitFor();
 
-  // Out of the palace. Both screens show the order again, and any phone turns the page.
+  // Out of the palace. Both screens show the order again, and the TV turns the page.
   changes.push(next => { Object.assign(next, { stage: 'play', page: null, pages: [], print: null }); startPart(next, 2); finishPart(next); });
   await tv.getByText('Get to Bethlehem first.').waitFor();
   await phone.getByText('You told him this.').waitFor();
+  assert.deepEqual(await reachable(phone), []);
   await phone.waitForTimeout(1_000);
-  await button('Next page').click();
+  await tv.getByRole('button', { name: 'Next page' }).click();
   await tv.getByRole('heading', { name: 'Get the family out of Bethlehem' }).waitFor();
   await tv.locator('.nc-street').first().waitFor();
   assert.deepEqual(await tv.locator('.nc-street').allTextContents(), ['Palm Street', 'Well Street', 'Tower Street']);
@@ -176,5 +201,26 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await tv.locator('.nc-clerk i[data-badge="bell"]').waitFor();
   await button('Step away').click();
   await until(({ players }) => players[0].at === null, 'her to step away');
+
+  // Whatever is picked up says where it goes, and the TV marks the place.
+  changes.push(next => { const { x, z } = next.players[0]; next.floor = [{ id: 'lamb0', x, z }]; });
+  await button('Pick up the lamb').dispatchEvent('pointerdown');
+  await phone.getByText('A lost lamb').waitFor();
+  await phone.getByText('Take this lost lamb to a shepherd. Walk softly.').waitFor();
+  await tv.locator('.nc-bring', { hasText: 'Shepherd' }).first().waitFor();
+
+  // The ending says who the child is, and stays until the TV moves on.
+  changes.push(next => { finishPart(next); });
+  await tv.getByText('They took the road to Egypt.').waitFor();
+  await until(({ stage }) => stage === 'story', 'the last page');
+  changes.push(next => { Object.assign(next, { stage: 'end', page: 'jesus', pages: [], cardMs: 0 }); });
+  await tv.getByText('He died for our sins and rose again.').waitFor();
+  await tv.getByText('John 3:16').waitFor();
+  await phone.getByText('Read more in the Bible').waitFor();
+  await tv.waitForTimeout(1_000);
+  assert.equal(await tv.getByRole('button', { name: 'Hold to skip' }).isVisible(), false);
+  assert.equal(state.over, false);
+  await tv.getByRole('button', { name: 'Finish' }).click();
+  await until(({ over }) => over, 'the end');
   assert.deepEqual(issues, []);
 });
