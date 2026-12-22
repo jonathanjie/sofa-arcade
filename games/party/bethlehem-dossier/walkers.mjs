@@ -115,6 +115,8 @@ export function createRoom(state) {
       const { n } = room.state.news;
       room.state = game.step(room.state, inputs, TICK);
       room.ticks++;
+      // Now and then the host restarts, because a saved night carries on from anywhere.
+      if (room.ticks % 100 === 0) room.state = JSON.parse(JSON.stringify(room.state));
       if (room.state.news.n !== n && room.state.news.text) room.log.push([room.state.elapsedMs, room.state.news.text]);
     }
     return room.state;

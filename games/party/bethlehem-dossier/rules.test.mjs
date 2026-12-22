@@ -6,7 +6,7 @@ import {
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { PAGES, PHASES, PRINT_AT, RED_LINE, STORY, alarmLine, creditLine, goalLine, myLines, orderLines } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
-import { CAUGHT_COST_MS, STUN_MS, canSee, turnPage } from './core.mjs';
+import { CAUGHT_COST_MS, STUN_MS, canSee, stationOf, turnPage } from './core.mjs';
 import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
 import { mouldHolds, shaftStep } from './puzzles-new.mjs';
 import { INTRO_CARDS, bethlehemDossier as game, finishPart, startPart } from './rules.mjs';
@@ -34,7 +34,7 @@ const send = (state, playerId, input) => {
 /** Keep the captain away so a test can look at one rule. */
 const calm = state => { Object.assign((state.p1 ?? state.p2).captain, { phase: 'away', ms: 1e9 }); return state; };
 const put = (state, x, z, n = 0) => { Object.assign(state.players[n], { x, z }); return state; };
-const at = (state, id, n = 0) => { const s = STATIONS.find(station => station.id === id); return put(state, s.x, s.z, n); };
+const at = (state, id, n = 0) => { const { x, z } = stationOf(id); return put(state, x, z, n); };
 
 function seeded(n) {
   let word = n * 7919 + 1;
@@ -190,6 +190,9 @@ const handIn = s => calm(act(s, 'press'));
 /** All three reports, then everyone on the press. */
 function print(s) {
   for (const job of Object.keys(REPORTS)) s = handIn(REPORTS[job](calm(s), s.players.length > 1));
+  return pull(s);
+}
+function pull(s) {
   assert.equal(s.phase, 'pull');
   s.players.forEach((_, n) => { s = act(s, 'pull', n); });
   s = idle(s, 2_000);
@@ -250,8 +253,9 @@ function unchain(s, names) {
   assert.equal(s.phase, 'rings');
   return turn(s);
 }
-/** From the free press to the open door. */
-function flee(s) {
+/** From the free press to the open door. `pause` runs at the start of each phase. */
+function flee(s, pause = state => state) {
+  s = pause(s);
   for (const { id } of s.floor.filter(item => item.id.startsWith('stone'))) s = act(carry(s, id), 'scales');
   s = act(s, 'press');
   // Undo the rings from the first to the last, as players must discover.
@@ -261,11 +265,12 @@ function flee(s) {
   }
   assert.equal(s.phase, 'latch');
   assert.equal(game.projectForTv(s).printing.text, MESSAGE);
-  s = turn(act(s, 'study'));
+  s = pause(s);
+  s = pause(turn(act(carry(s, 'study0'), 'study')));
   assert.equal(s.phase, 'study');
   for (const { id } of s.floor.filter(item => item.id.startsWith('great'))) s = act(carry(s, id), 'door');
   assert.equal(s.p2.great.need - s.p2.great.got, 1, 'the last great key is in the box');
-  s = calm(turn(act(openBox(calm(s)), 'door')));
+  s = pause(calm(turn(act(openBox(calm(s)), 'door'))));
   assert.equal(s.phase, 'heave');
   s.players.forEach((_, n) => { s = act(s, 'door', n); });
   for (let beat = 0; beat < 13 && s.phase === 'heave'; beat++) {
@@ -308,6 +313,54 @@ for (const count of [1, 3, 8, 16]) {
     s = idle(s, 8_100);
     assert.ok(game.isRoundOver(s));
     assert.ok(game.scores(s).every(({ score }) => score === 1));
+  });
+}
+
+for (const count of [1, 3, 8, 16]) {
+  test(`${count} can run out of time in every phase and still save the family`, () => {
+    let s = game.createRound(roster(count), `late ${count}`);
+    for (let card = 0; card < INTRO_CARDS; card++) s = send(idle(s, 1_000), 'p1', { kind: 'act' });
+    const { case: answers } = s;
+    const late = [];
+    /** Dawn comes, and the host restarts on both sides of the page. */
+    const again = before => {
+      const { part, phase, tries } = before;
+      late.push(phase);
+      let next = saved(timeOut(saved(before)));
+      assert.deepEqual([next.stage, next.page, next.part, next.phase, next.over], ['story', `again${part}`, part, phase, false]);
+      assert.deepEqual(next.tries, tries.map((n, i) => n + Number(i === part - 1)));
+      next = saved(turn(next));
+      assert.deepEqual([next.stage, next.case, next.report], ['play', answers, before.report], phase);
+      return part === 3 ? next : calm(next);
+    };
+    s = again(handIn(REPORTS.star(calm(s), count > 1)));
+    for (const job of ['soldiers', 'tribute']) s = handIn(REPORTS[job](s));
+    s = pull(again(s));
+    const { report } = s;
+    s = calm(turn(turn(idle(saved(s), PRINT_AT.end))));
+
+    const [first, ...others] = Object.keys(KEYS);
+    s = again(act(KEYS[first](s), 'press'));
+    s = saved(flee(unchain(s, others), again));
+    s = turn(escape(s));
+
+    // One lamb is home when dawn comes, and the family is awake the next time.
+    s = again(act(carry(s, 'lamb0'), 'foldW'));
+    assert.equal(s.p3.folds[0].got, 1);
+    const { home, homes } = s.case;
+    s = send(act(s, `house${home}`), 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
+    assert.deepEqual([s.stage, s.page], ['story', 'found']);
+    s = again(turn(s));
+    assert.deepEqual(late, ['jobs', 'pull', 'keys', 'rings', 'latch', 'study', 'heave', 'find', 'lead']);
+    s = saved(playTown(s).state);
+    assert.deepEqual([s.stage, s.page, s.won, s.tries, s.report], ['story', 'egypt', true, [2, 5, 2], report]);
+    s = turn(s);
+    assert.equal(s.stage, 'burn');
+    // Nobody holds it, and it burns all the same.
+    s = idle(saved(s), 25_000);
+    assert.equal(s.stage, 'end');
+    s = idle(saved(s), 8_100);
+    assert.ok(game.isRoundOver(s) && game.scores(s).every(({ score }) => score === 1));
   });
 }
 
