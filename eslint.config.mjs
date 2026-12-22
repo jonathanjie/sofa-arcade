@@ -26,6 +26,11 @@ const eslintConfig = defineConfig([
     ...BROWSER_FILES.map(({ url }) => `public${url}`),
   ]),
   {
+    // A name lost while moving code between the Dossier's parts would stop the host in the middle of a night.
+    files: ["games/party/bethlehem-dossier/*.mjs", "ui/party/games/bethlehem-dossier/*.mjs"],
+    rules: { "no-undef": "error" },
+  },
+  {
     files: ["public/assets/odd-laws-society/sources/buildings/{inspect,optimize}.cjs"],
     // These CommonJS authoring tools use require to resolve their nested sharp install.
     rules: { "@typescript-eslint/no-require-imports": "off" },

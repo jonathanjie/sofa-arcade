@@ -4,6 +4,7 @@ import {
   CLERK_RADIUS, DESKS, DESK_SEATS, DOOR, GREAT_KEYS, HALL_SPOTS, PALACE, STATIONS, STORE_SPOTS, STUDY_DOOR, deskSeat, moveClerk, sameFloor, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { goalLine } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { CAUGHT_COST_MS, STUN_MS, canSee, turnPage } from './core.mjs';
 import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
 import { bethlehemDossier as game, startPart } from './rules.mjs';
@@ -293,6 +294,7 @@ test('the box waits on the scales for anyone, goes home when Herod catches its t
   s.players[0].item = 'box';
   assert.deepEqual([act(s, 'scales', 1).players[1].at, game.projectForPhone(at(s, 'scales', 1), 'p2').prompt.label], [null, 'The scales wait']);
   s = send(act(s, 'scales'), 'p1', { kind: 'leave' });
+  s.p2.box.read = true;
   s = act(s, 'scales', 1);
   assert.equal(game.projectForPhone(s, 'p2').act.kind, 'stones');
   s.p2.box.weight = 1;
@@ -330,6 +332,48 @@ test('a weak heave slips but keeps the last quarter', () => {
   assert.deepEqual([s.p2.heave.bar, s.p2.heave.last], [5, 'good']);
   for (let i = 0; i < 4; i++) s = beat(s, ['p1']);
   assert.deepEqual([s.p2.heave.bar, s.p2.heave.last], [3, 'weak']);
+});
+
+test('a box weighed too soon can still be carried to the lamp', () => {
+  let s = calm(start(2));
+  Object.assign(s, { phase: 'study', floor: [] });
+  s = act(carry(s, 'box'), 'scales');
+  assert.equal(phone(s).act.kind, 'stones', 'whoever brought it may try the stones first');
+  assert.equal(phone(at(s, 'scales', 1), 'p2').prompt.busy, true, 'nobody takes it from under their hands');
+  s = send(s, 'p1', { kind: 'leave' });
+  assert.equal(phone(put(s, 11, 6, 1), 'p2').aim, 'scales');
+  assert.deepEqual(phone(at(s, 'scales', 1), 'p2').prompt, { label: 'Take the box', id: 'scales' });
+  s = act(s, 'scales', 1);
+  assert.deepEqual([s.players[1].item, s.players[1].at, s.p2.box.on, phone(s, 'p2').aim], ['box', null, false, 'lamp']);
+  s = send(act(s, 'lamp', 1), 'p2', { kind: 'read' });
+  s = send(act(s, 'scales', 1), 'p2', { kind: 'leave' });
+  assert.equal(act(s, 'scales').players[0].at, 'scales', 'once read it stays on the scales');
+});
+
+test('nobody is sent back into the study once it is empty', () => {
+  const base = Object.assign(calm(start(3)), { phase: 'study', floor: [{ id: 'great1', x: 19.7, z: -3.7 }] });
+  base.stuckMs = { study: 120_000, stones: 120_000 };
+  Object.assign(base.p2.box, { on: true, read: true });
+  assert.deepEqual([phone(base).places, phone(base).hint], [['study', 'door', 'scales'], HINTS.study[1]]);
+  assert.match(goalLine(phone(base)), /Don’t wake him/);
+
+  const s = structuredClone(base);
+  s.floor = [];
+  assert.deepEqual([phone(s).places, phone(s).hint, phone(s).aim], [['door', 'scales'], HINTS.stones[1], 'scales']);
+  assert.match(goalLine(phone(s)), /Open the sealed box/);
+  assert.equal(phone(carry(s, 'great1', 1), 'p2').hint, HINTS.great[1]);
+  // The box is open and its key is on the way to the door.
+  Object.assign(s.p2.box, { on: true, open: true });
+  assert.deepEqual([phone(s).places, phone(s).hint], [['door'], HINTS.great[1]]);
+  assert.match(goalLine(phone(s)), /great door/);
+});
+
+test('one clerk alone gets hints that need no partner', () => {
+  const s = calm(start(1));
+  s.stuckMs.star = 60_000;
+  for (const id of ['dial', 'window']) assert.equal(phone(act(structuredClone(s), id)).act.hint, HINTS.starAlone[0]);
+  s.stuckMs.star = 120_000;
+  assert.equal(phone(act(s, 'dial')).act.hint, HINTS.starAlone[1]);
 });
 
 test('hints wait until a job has gone a while without progress', () => {
@@ -373,6 +417,19 @@ test('nobody stays frozen for the whole run to the door', () => {
   s = idle(s, 1_000);
   assert.equal(s.players[0].caught, 1);
   assert.ok(s.players[0].stunMs <= 4_000);
+});
+
+test('the bar can go up while someone is frozen, and they soon run too', () => {
+  let s = calm(start(3));
+  s.phase = 'heave';
+  s.p2.heave.bar = s.p2.heave.need - 1;
+  s = act(act(s, 'door'), 'door', 1);
+  s.players[2].stunMs = STUN_MS;
+  while (s.p2.heave.since < 2_050) s = game.step(s, [], 50);
+  for (const id of ['p1', 'p2']) s = send(s, id, { kind: 'heave' });
+  while (s.phase === 'heave' && s.p2.heave.last === null) s = game.step(s, [], 50);
+  assert.equal(s.phase, 'run');
+  assert.ok(s.players[2].stunMs > 0 && s.players[2].stunMs <= 4_000);
 });
 
 test('one clerk holds a station, three share a desk and the stick leaves it', () => {
@@ -687,7 +744,7 @@ test('each open goal keeps its own hint timer, at half speed while nobody works 
 
 test('goals without a station have hints too', () => {
   for (const phase of ['rings', 'latch', 'study', 'heave']) {
-    let s = Object.assign(calm(start(3)), { phase, floor: [] });
+    let s = Object.assign(calm(start(3)), { phase, floor: phase === 'study' ? [{ id: 'great0', x: 19.7, z: -5.3 }] : [] });
     s = idle(s, 119_000);
     assert.equal(phone(s).hint, undefined, phase);
     s = idle(s, 1_000);
@@ -703,9 +760,11 @@ test('both screens hear which places matter, and finished ones go dark', () => {
   s = JOBS.soldiers(s);
   assert.deepEqual(phone(s).places, ['archive', 'lamp', 'dial', 'window', 'scales', 'press']);
   const at = (phase, change) => { const next = Object.assign(calm(start(3)), { phase, floor: [] }); change?.(next); return phone(next).places; };
-  assert.deepEqual([at('rings'), at('latch'), at('study'), at('heave'), at('run')], [['press'], ['study'], ['study', 'door'], ['door'], ['door']]);
-  assert.deepEqual(at('study', next => { next.floor = [{ id: 'box', x: 12, z: 6 }]; }), ['study', 'door', 'lamp', 'scales'], 'the box is out of the study');
-  assert.deepEqual(at('study', next => Object.assign(next.p2.box, { on: true, read: true })), ['study', 'door', 'scales']);
+  assert.deepEqual([at('rings'), at('latch'), at('study'), at('heave'), at('run')], [['press'], ['study'], ['door'], ['door'], ['door']], 'an empty study is dark');
+  const left = { id: 'great0', x: 19.7, z: -5.3 };
+  assert.deepEqual(at('study', next => { next.floor = [left]; }), ['study', 'door']);
+  assert.deepEqual(at('study', next => { next.floor = [left, { id: 'box', x: 12, z: 6 }]; }), ['study', 'door', 'lamp', 'scales'], 'the box is out of the study');
+  assert.deepEqual(at('study', next => Object.assign(next.p2.box, { on: true, read: true })), ['door', 'scales']);
 });
 
 test('the gold arrow leads to where an item belongs, or to the nearest job with a free seat', () => {
@@ -721,7 +780,12 @@ test('the gold arrow leads to where an item belongs, or to the nearest job with 
   s.floor = [];
   assert.equal(phone(put(s, 3, 3)).aim, 'dial');
   s = act(put(s, 3, 3), 'dial', 1);
-  assert.equal(phone(s).aim, 'archive', 'that seat is taken');
+  assert.equal(phone(s).aim, 'gate', 'that seat is taken, and the shelf is no use yet');
+  s.floor = [{ id: 'letter1', x: 5, z: 6 }];
+  assert.deepEqual(phone(s).aim, [5, 6], 'a loose letter comes before the shelf');
+  s.p2.clues = [...s.p2.archive.letters];
+  s.floor = [];
+  assert.equal(phone(s).aim, 'archive');
   assert.equal(phone(s, 'p2').aim, null, 'someone at work needs no arrow');
   s.floor = [{ id: 'key0', x: 4, z: 4 }];
   assert.deepEqual(phone(s).aim, [4, 4], 'a loose key counts as a job');

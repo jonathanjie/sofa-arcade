@@ -14,6 +14,11 @@ export const PHASES = {
   heave: 'Lift the bar together!',
   run: 'Run! Get out through the great door!',
 };
+/** The goal changes once Herod has no keys left, though the phase does not. */
+export function goalLine({ phase, places }) {
+  if (phase !== 'study' || places.includes('study')) return PHASES[phase];
+  return places.includes('scales') ? 'The study is empty. Open the sealed box.' : 'The study is empty. Take every great key to the great door.';
+}
 export const CARRYING = {
   letter: 'A sealed letter, blank by daylight', bag: 'One bag of nine. Where are the rest?', key: 'An iron key. It belongs in Herod’s press',
   study: 'The key to Herod’s study', great: 'A great key for the great door', box: 'No lock. No hinge. Light shows it and weight opens it',

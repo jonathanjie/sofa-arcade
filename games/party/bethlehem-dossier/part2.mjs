@@ -6,7 +6,7 @@ import {
   CAPTAIN_ROUTES, GREAT_KEYS, HALL_HEIGHT, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, heightAt, inStudy, throughDoorway,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  ESCAPE_MS, alone, captainFor, closeStations, createCaptain, freeze, give, isCrowd, kindOf, loseTime, nearest, noise as clatter, progress, publicCaptain, roomAt,
+  DASH_STUN_MS, ESCAPE_MS, alone, captainFor, closeStations, createCaptain, freeze, give, isCrowd, kindOf, loseTime, nearest, noise as clatter, progress, publicCaptain, roomAt,
   stationOf, tell, turnPage, usersOf, walkCaptain, watch,
 } from './core.mjs';
 import {
@@ -175,6 +175,8 @@ function wakePalace(state) {
 /** Stations that are only worth looking at for now. */
 const blocked = ({ phase, p2 }, { kind }, item) => (kind === 'door' && phase !== 'heave') || kind === 'study' || (kind === 'press' && phase === 'keys')
   || (phase === 'study' && item !== 'box' && ((kind === 'scales' && !p2.box.on) || kind === 'lamp'));
+/** A box weighed too soon can still be carried to the lamp. */
+const canLift = (state, station, item) => station.kind === 'scales' && !item && state.p2.box.on && !state.p2.box.read && roomAt(state, station);
 const fits = (kind, item) => (kind === 'press' && item === 'key') || (kind === 'study' && item === 'study') || (kind === 'door' && item === 'great');
 
 function takeRing(state, player, wanted) {
@@ -215,6 +217,11 @@ export function use(state, player, station) {
     p2.box.on = true;
     player.item = null;
     tell(state, 'fit', '');
+  } else if (canLift(state, station, item)) {
+    p2.box.on = false;
+    player.item = 'box';
+    tell(state, 'take', '');
+    return true;
   }
   // A bag can be handed over while someone else works the scales.
   if (kind === 'scales' && item === 'bag') {
@@ -238,6 +245,7 @@ export function label(state, player, station) {
   if (kind === 'door') return phase === 'heave' ? { label: 'Take the rope' } : { label: holes(great.need - great.got), busy: true };
   if (kind === 'scales' && item === 'bag') return { label: 'Add this bag' };
   if (kind === 'scales' && item === 'box') return { label: 'Weigh the box' };
+  if (canLift(state, station, item)) return { label: 'Take the box' };
   if (blocked(state, station, item)) return { label: kind === 'lamp' ? 'The lamp waits' : 'The scales wait', busy: true };
   return null;
 }
@@ -494,6 +502,9 @@ function boxAbroad({ phase, players, floor, p2: { box } }) {
   return box.on || players.some(player => player.item === 'box' && !inStudy(player)) || floor.some(item => item.id === 'box' && !inStudy(item));
 }
 
+/** Whether anything is left to steal from Herod. */
+const studyHolds = ({ floor }) => floor.some(item => (kindOf(item.id) === 'great' || item.id === 'box') && inStudy(item));
+
 /** Every open goal, and whether anyone is working on it. */
 export function goals(state) {
   const { phase, players, p2: { jobs } } = state;
@@ -514,14 +525,20 @@ export function goals(state) {
 }
 
 const GOAL_OF_ITEM = { letter: 'scroll', bag: 'bag', study: 'latch', great: 'study', box: 'stones' };
-/** The goal this clerk is on: where they are, else what they carry, else the phase. The window has its own words for the star. */
+/** The goal this clerk is on: where they are, else what they carry, else the phase. Some places and some moments have their own words. */
 export function goalOf(state, player) {
   const kind = stationOf(player.at)?.kind;
   const item = kindOf(player.item);
+  if (JOB_OF[kind] === 'star' && alone(state)) return ['star', HINTS.starAlone];
   if (kind === 'window') return ['star', HINTS.window];
   if (kind === 'press') return ['rings'];
   if (kind === 'door') return ['heave'];
   if (JOB_OF[kind]) return [state.phase === 'study' ? 'stones' : JOB_OF[kind]];
+  if (state.phase === 'study' && item !== 'box' && !inStudy(player)) {
+    if (item === 'great') return ['study', HINTS.great];
+    // Herod has nothing left, so nobody should be sent back in to him.
+    if (!studyHolds(state)) return boxAbroad(state) ? ['stones'] : ['study', HINTS.great];
+  }
   return [GOAL_OF_ITEM[item] ?? state.phase];
 }
 
@@ -532,23 +549,24 @@ export function places(state) {
   if (phase === 'keys') return [...JOB_PLACES.filter(id => stationOpen(state, stationOf(id))), 'press'];
   if (phase === 'rings') return ['press'];
   if (phase === 'latch') return ['study'];
-  if (phase === 'study') return ['study', 'door', ...(boxAbroad(state) ? [...(box.read ? [] : ['lamp']), 'scales'] : [])];
+  if (phase === 'study') return [...(studyHolds(state) ? ['study'] : []), 'door', ...(boxAbroad(state) ? [...(box.read ? [] : ['lamp']), 'scales'] : [])];
   return ['door'];
 }
 
 const BELONGS = { key: 'press', letter: 'lamp', bag: 'scales', study: 'study', great: 'door' };
 /** Where this clerk should head: a station's id or a spot. Someone in the study is shown its doorway first. */
 export function aim(state, player) {
-  const { phase, floor, p2: { box } } = state;
+  const { phase, floor, p2: { box, clues } } = state;
   const spot = item => [item.x, item.z];
   const loose = (...kinds) => floor.filter(({ id }) => kinds.includes(kindOf(id)));
   const item = kindOf(player.item);
   const inside = inStudy(player);
   if (item) return inside ? STUDY_DOOR.study : item === 'box' ? (box.read ? 'scales' : 'lamp') : BELONGS[item];
   if (phase === 'keys') {
-    // The lamp and the press are no use with empty hands.
-    const jobs = JOB_PLACES.filter(id => id !== 'lamp').map(stationOf).filter(station => stationOpen(state, station) && roomAt(state, station));
-    const choice = nearest(player, [...jobs, ...loose('key')]) ?? nearest(player, loose('letter', 'bag'));
+    // The lamp and the press are no use with empty hands, nor is the shelf until all three letters are read.
+    const useful = id => id !== 'lamp' && (id !== 'archive' || clues.every(Boolean));
+    const jobs = JOB_PLACES.filter(useful).map(stationOf).filter(station => stationOpen(state, station) && roomAt(state, station));
+    const choice = nearest(player, [...jobs, ...loose('key', 'letter')]) ?? nearest(player, loose('bag'));
     return choice && (stationOf(choice.id) ? choice.id : spot(choice));
   }
   if (phase === 'rings') return roomAt(state, stationOf('press')) ? 'press' : null;

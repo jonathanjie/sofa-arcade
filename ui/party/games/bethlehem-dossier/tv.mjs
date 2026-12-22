@@ -1,5 +1,5 @@
 import { LOOKS } from '../../looks.mjs';
-import { LOST, PAGES, PARTS, PHASES, STATION_NAMES, STORY, WON, clockText } from './copy.mjs';
+import { LOST, PAGES, PARTS, STATION_NAMES, STORY, WON, clockText, goalLine } from './copy.mjs';
 import { icon, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
@@ -76,7 +76,7 @@ export function mountTv(canvas, { sound }) {
     if (nextCue !== cue) { cue = nextCue; setCue(cue); }
     root.toggleAttribute('data-open', Boolean(next.open));
     text(find('.nc-goal h2'), PARTS[next.part].goal);
-    text(find('.nc-goal p'), PHASES[next.phase]);
+    text(find('.nc-goal p'), goalLine(next));
     text(find('.nc-title'), PARTS[next.part].title);
     find('.nc-title').hidden = !next.title || next.stage !== 'play';
     const [got, need] = next.phase === 'keys' ? next.keys : next.phase === 'study' ? next.great : [0, 0];
