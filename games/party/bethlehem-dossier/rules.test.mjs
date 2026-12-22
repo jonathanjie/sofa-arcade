@@ -1,18 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DOOR, SOLIDS, STATIONS, GREAT_KEYS, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, CLERK_RADIUS, deskSeat, DESKS, DESK_SEATS, heightAt, moveClerk } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
-import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
-import { BAR, CAUGHT_COST_MS, NIGHT_MS, STUN_MS, bethlehemDossier as game } from './rules.mjs';
+import {
+  CLERK_RADIUS, DESKS, DESK_SEATS, DOOR, GREAT_KEYS, HALL_SPOTS, PALACE, STATIONS, STORE_SPOTS, STUDY_DOOR, deskSeat, moveClerk, sameFloor, within,
+} from '../../../ui/party/games/bethlehem-dossier/world.mjs';
+import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { CAUGHT_COST_MS, STUN_MS, canSee, turnPage } from './core.mjs';
+import { HINTS, MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
+import { bethlehemDossier as game, startPart } from './rules.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
-const start = (count = 1, seed = 'test') => ({ ...game.createRound(roster(count), seed), stage: 'play' });
+/** Straight into play, without the few safe seconds everyone gets first. */
+const start = (count = 1, seed = 'test') => {
+  const state = { ...game.createRound(roster(count), seed), stage: 'play' };
+  for (const player of state.players) player.freeMs = 0;
+  return state;
+};
 const send = (state, playerId, input) => {
   const clean = game.normalizeInput(input);
   assert.ok(clean, JSON.stringify(input));
   return game.step(state, [{ playerId, input: clean }], 50);
 };
 /** Keep the captain away so a test can look at one rule. */
-const calm = state => { state.captain = { ...state.captain, phase: 'away', ms: 1e9 }; return state; };
+const calm = state => { state.p2.captain = { ...state.p2.captain, phase: 'away', ms: 1e9 }; return state; };
 const put = (state, x, z, n = 0) => { Object.assign(state.players[n], { x, z }); return state; };
 const at = (state, id, n = 0) => { const s = STATIONS.find(station => station.id === id); return put(state, s.x, s.z, n); };
 
@@ -54,25 +63,60 @@ test('every generated puzzle has complete clues and one answer', () => {
   assert.deepEqual(turnRing([0, 0, 0, 0], 3, -1), [0, 0, 0, 9]);
 });
 
-test('clerks can walk to every station, seat and letter, and never through walls', () => {
-  const clear = (x, z) => SOLIDS.every(([x0, z0, x1, z1]) =>
+/** Every spot a clerk can walk to from here, in quarter metres. */
+function explore(map, from) {
+  const clear = (x, z) => map.solids.every(([x0, z0, x1, z1]) =>
     Math.hypot(x - Math.max(x0, Math.min(x1, x)), z - Math.max(z0, Math.min(z1, z))) >= CLERK_RADIUS - 0.03);
   const seen = new Set();
-  const queue = [{ x: 11, z: 5.5 }];
+  const queue = [from];
   while (queue.length) {
     const spot = queue.pop();
     const key = `${Math.round(spot.x * 4)},${Math.round(spot.z * 4)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     assert.ok(clear(spot.x, spot.z), `inside a wall at ${key}`);
-    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) queue.push(moveClerk(spot, { x, y }, 0.06));
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) queue.push(moveClerk(spot, { x, y }, 0.06, undefined, map));
   }
-  const reached = (x, z, r) => [...seen].some(key => { const [a, b] = key.split(',').map(v => v / 4); return Math.hypot(a - x, b - z) <= r && Math.abs(heightAt(a, b) - heightAt(x, z)) < 1; });
-  for (const { id, x, z, r } of STATIONS) assert.ok(reached(x, z, r * 0.8), id);
-  for (const [x, z] of [...HALL_SPOTS, ...STORE_SPOTS]) assert.ok(reached(x, z, 0.8), `spot ${x},${z}`);
+  const spots = [...seen].map(key => { const [x, z] = key.split(',').map(value => value / 4); return { x, z }; });
+  const reached = (x, z, r) => spots.some(spot => Math.hypot(spot.x - x, spot.z - z) <= r && sameFloor(spot, { x, z }, map));
+  for (const { id, x, z, r } of map.stations) assert.ok(reached(x, z, r * 0.8), id);
+  for (let i = 0; i < 16; i++) { const { x, z } = map.spawn(i); assert.ok(clear(x, z) && reached(x, z, 0.3), `spawn ${i}`); }
+  return { spots, clear, reached };
+}
+
+test('clerks can walk to every station, seat and letter, and never through walls', () => {
+  const { spots, reached } = explore(PALACE, { x: 11, z: 5.5 });
+  for (const [x, z] of [...HALL_SPOTS, ...STORE_SPOTS, [15.6, 11.2]]) assert.ok(reached(x, z, 0.8), `spot ${x},${z}`);
   for (const desk of DESKS) for (let side = 0; side < DESK_SEATS; side++) { const seat = deskSeat(desk, side); assert.ok(reached(seat.x, seat.z, 0.5), desk.id); }
   assert.ok(reached(DOOR.x, 0.5, 0.4), 'door');
-  assert.ok([...seen].every(key => Number(key.split(',')[1]) >= 0), 'nobody slides through the wall into the study');
+  assert.ok(spots.every(({ z }) => z >= 0), 'nobody slides through the wall into the study');
+});
+
+test('Bethlehem can be walked from end to end, and every street is wide enough', () => {
+  const { spots, clear, reached } = explore(TOWN, TOWN.spawn(0));
+  for (const [x, z] of LAMB_SPOTS) assert.ok(clear(x, z) && reached(x, z, 0.3), `lamb ${x},${z}`);
+  for (const { id, x, z, box: [x0, , x1, z1] } of HOUSES) assert.ok(x > x0 && x < x1 && z > z1 && clear(x, z) && reached(x, z, 0.3), id);
+  for (const { id, x, z } of TOWN.stations.filter(({ kind }) => kind === 'hay')) for (const side of [-1, 0, 1]) assert.ok(reached(x + side * 0.45, z, 0.5), id);
+  assert.ok(spots.some(spot => within(TOWN.exit, spot)), 'the Egypt road');
+  assert.equal(HOUSES.length, 12);
+  assert.equal(new Set([...PALACE.stations, ...TOWN.stations].map(({ id }) => id)).size, PALACE.stations.length + TOWN.stations.length);
+
+  // Patrols keep to the crossings, half a metre clear of everything.
+  const gap = ([x, z]) => Math.min(...TOWN.solids.map(([x0, z0, x1, z1]) => Math.hypot(x - Math.max(x0, Math.min(x1, x)), z - Math.max(z0, Math.min(z1, z)))));
+  const between = ([ax, az], [bx, bz]) => Array.from({ length: 41 }, (_, i) => [ax + (bx - ax) * i / 40, az + (bz - az) * i / 40]);
+  assert.equal(LINKS.flat().length, 2 * (3 * 4 + 2 * 5));
+  LINKS.forEach((next, n) => next.forEach(m => assert.ok(between(NODES[n], NODES[m]).every(spot => gap(spot) >= 0.5), `${n} to ${m}`)));
+  for (const { kind, loop } of PATROLS) for (const [x, z] of loop) assert.ok(NODES.some(node => node[0] === x && node[1] === z), kind);
+});
+
+test('a house blocks sight, and the well and the palm do not', () => {
+  const guard = (x, z, dir) => ({ x, z, dir });
+  assert.equal(canSee(guard(7, 3.9, Math.PI / 2), { x: 10, z: 3.9 }, TOWN), true);
+  assert.equal(canSee(guard(7, 1, Math.PI / 2), { x: 12.6, z: 1 }, TOWN), false, 'through a house');
+  assert.equal(canSee(guard(13.6, 13.7, Math.PI / 2), { x: 16, z: 13.7 }, TOWN), false, 'through the tower');
+  assert.equal(canSee(guard(10.5, 8.3, Math.PI / 2), { x: 12.6, z: 8.3 }, TOWN), true, 'over the well');
+  assert.equal(canSee(guard(10.5, 2.5, Math.PI / 2), { x: 12.5, z: 2.5 }, TOWN), true, 'past the palm');
+  assert.equal(canSee(guard(7, 3.9, Math.PI / 2), { x: 12.5, z: 3.9 }, TOWN, { sight: 5, cos: Math.cos(40 * Math.PI / 180) }), false, 'patrols see less far');
 });
 
 const idle = (state, ms) => { for (let t = 0; t < ms; t += 50) state = game.step(state, [], 50); return state; };
@@ -91,12 +135,12 @@ function openBox(s) {
   for (const name of signs.toReversed()) {
     const n = STONES.indexOf(name);
     s = send(s, 'p1', { kind: 'put', n, pan: 2 });
-    if (s.box.open) break;
+    if (s.p2.box.open) break;
     if (game.projectForPhone(s, 'p1').act.tilt > 0) s = send(s, 'p1', { kind: 'put', n, pan: 0 });
   }
-  assert.ok(s.box.open);
+  assert.ok(s.p2.box.open);
   assert.equal(s.news.kind, 'lock', 'working it out never brings the captain');
-  assert.equal(s.players[0].item, `great${s.great.need - 1}`);
+  assert.equal(s.players[0].item, `great${s.p2.great.need - 1}`);
   return s;
 }
 
@@ -105,26 +149,26 @@ const JOBS = {
     for (let i = 0; i < 3; i++) {
       s = act(s, 'dial');
       if (helper) s = act(s, 'window', 1);
-      s = send(s, 'p1', { kind: 'turn', n: s.star.skies[i].notch });
+      s = send(s, 'p1', { kind: 'turn', n: s.p2.star.skies[i].notch });
       if (helper) s = send(s, 'p2', { kind: 'hold', on: true });
       s = idle(send(s, 'p1', { kind: 'hold', on: true }), 2_000);
-      assert.equal(s.star.done, i + 1);
+      assert.equal(s.p2.star.done, i + 1);
     }
     return s;
   },
   scroll(s) {
     for (const n of [0, 1, 2]) s = send(act(carry(s, `letter${n}`), 'lamp'), 'p1', { kind: 'read' });
-    assert.ok(s.clues.every(Boolean));
-    return send(act(s, 'archive'), 'p1', { kind: 'take', n: s.archive.answer });
+    assert.ok(s.p2.clues.every(Boolean));
+    return send(act(s, 'archive'), 'p1', { kind: 'take', n: s.p2.archive.answer });
   },
   bag(s) {
     for (const { id } of s.floor.filter(item => item.id.startsWith('bag'))) s = send(act(carry(s, id), 'scales'), 'p1', { kind: 'leave' });
     s = act(s, 'scales');
-    return send(s, 'p1', { kind: 'take', n: s.scales.heavy });
+    return send(s, 'p1', { kind: 'take', n: s.p2.scales.heavy });
   },
   soldiers(s) {
     s = act(s, 'abacus');
-    s.march.counts.forEach((n, rod) => { s = send(s, 'p1', { kind: 'bead', rod, n }); });
+    s.p2.march.counts.forEach((n, rod) => { s = send(s, 'p1', { kind: 'bead', rod, n }); });
     return send(s, 'p1', { kind: 'pull' });
   },
 };
@@ -133,10 +177,10 @@ for (const [count, jobs] of [[1, ['star', 'scroll']], [2, ['bag', 'star']], [4, 
   test(`${count} can play the whole night by its rules`, () => {
     let s = calm(start(count));
     s = act(carry(s, 'key0'), 'press');
-    assert.equal(s.keys.got, 1);
+    assert.equal(s.p2.keys.got, 1);
     for (const job of jobs) {
       s = calm(JOBS[job](s, count > 1));
-      assert.equal(s.jobs[job], true, job);
+      assert.equal(s.p2.jobs[job], true, job);
       assert.match(s.players[0].item, /^key/);
       s = calm(act(s, 'press'));
     }
@@ -145,21 +189,21 @@ for (const [count, jobs] of [[1, ['star', 'scroll']], [2, ['bag', 'star']], [4, 
     // Undo the rings from the first to the last, as players must discover.
     for (const ring of [0, 1, 2, 3]) {
       s = send(s, 'p1', { kind: 'grab', ring });
-      while (s.rings[ring]) s = send(s, 'p1', { kind: 'ring', by: -1 });
+      while (s.p2.rings[ring]) s = send(s, 'p1', { kind: 'ring', by: -1 });
     }
     assert.equal(s.phase, 'latch');
     assert.equal(game.projectForTv(s).printing.text, MESSAGE);
     s = turn(act(s, 'study'));
     assert.equal(s.phase, 'study');
     for (const { id } of s.floor.filter(item => item.id.startsWith('great'))) s = act(carry(s, id), 'door');
-    assert.equal(s.great.need - s.great.got, 1, 'the last great key is in the box');
+    assert.equal(s.p2.great.need - s.p2.great.got, 1, 'the last great key is in the box');
     s = openBox(s);
     s = act(s, 'door');
     s = calm(turn(s));
     assert.equal(s.phase, 'heave');
     s.players.forEach((_, n) => { s = act(s, 'door', n); });
-    for (let beat = 0; beat < BAR + 1 && s.phase === 'heave'; beat++) {
-      while (s.phase === 'heave' && s.heave.since < 2_050) s = game.step(s, [], 50);
+    for (let beat = 0; beat < 13 && s.phase === 'heave'; beat++) {
+      while (s.phase === 'heave' && s.p2.heave.since < 2_050) s = game.step(s, [], 50);
       for (const { id } of s.players) s = send(s, id, { kind: 'heave' });
       s = idle(s, 600);
     }
@@ -174,28 +218,28 @@ for (const [count, jobs] of [[1, ['star', 'scroll']], [2, ['bag', 'star']], [4, 
 
 test('the star needs two hands, and a wrong hold clouds the sky', () => {
   let s = act(act(calm(start(2)), 'dial'), 'window', 1);
-  s = send(s, 'p1', { kind: 'turn', n: s.star.skies[0].notch });
+  s = send(s, 'p1', { kind: 'turn', n: s.p2.star.skies[0].notch });
   s = idle(send(s, 'p1', { kind: 'hold', on: true }), 3_000);
-  assert.equal(s.star.done, 0, 'the dial alone is not enough');
+  assert.equal(s.p2.star.done, 0, 'the dial alone is not enough');
   assert.equal(game.projectForPhone(s, 'p2').act.turned, 2);
-  s = send(send(s, 'p1', { kind: 'hold', on: false }), 'p1', { kind: 'turn', n: (s.star.skies[0].notch + 1) % 12 });
+  s = send(send(s, 'p1', { kind: 'hold', on: false }), 'p1', { kind: 'turn', n: (s.p2.star.skies[0].notch + 1) % 12 });
   s = idle(send(send(s, 'p1', { kind: 'hold', on: true }), 'p2', { kind: 'hold', on: true }), 2_100);
-  assert.equal(s.star.done, 0);
+  assert.equal(s.p2.star.done, 0);
   assert.equal(game.projectForPhone(s, 'p2').act.cloud, 1);
 });
 
 test('the scales grey out bags proved light, and a wrong bag jams them', () => {
   let s = act(calm(start(1)), 'scales');
-  s.scales.heavy = 4;
+  s.p2.scales.heavy = 4;
   for (const [n, pan] of [[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 2]]) s = send(s, 'p1', { kind: 'put', n, pan });
   s = send(s, 'p1', { kind: 'weigh' });
-  assert.deepEqual(s.scales.light, [0, 1, 2, 6, 7, 8]);
+  assert.deepEqual(s.p2.scales.light, [0, 1, 2, 6, 7, 8]);
   s = calm(send(s, 'p1', { kind: 'take', n: 3 }));
   assert.equal(game.projectForPhone(s, 'p1').act.jam, 30);
   s = send(s, 'p1', { kind: 'take', n: 4 });
-  assert.equal(s.jobs.bag, false, 'a jammed job takes nothing');
+  assert.equal(s.p2.jobs.bag, false, 'a jammed job takes nothing');
   s = send(idle(s, 30_000), 'p1', { kind: 'take', n: 4 });
-  assert.equal(s.jobs.bag, true);
+  assert.equal(s.p2.jobs.bag, true);
 
   // Someone else can hand a bag over while the scales are busy.
   s = calm(start(3));
@@ -212,9 +256,9 @@ test('Herod catches only clerks who move while he is awake, and takes his key ba
   s.floor = [{ id: 'great1', x: 1, z: 6 }];
   s.players[0].item = 'great0';
   s = put(put(s, 18, -2), 19, -2, 1);
-  Object.assign(s.herod, { mood: 'stir', ms: 50 });
+  Object.assign(s.p2.herod, { mood: 'stir', ms: 50 });
   s = game.step(s, [], 50);
-  assert.equal(s.herod.mood, 'awake');
+  assert.equal(s.p2.herod.mood, 'awake');
   assert.equal(game.projectForTv(s).herod, 'awake');
   assert.doesNotMatch(JSON.stringify(game.projectForPhone(s, 'p2')), /awake/, 'phones never give him away');
   s.players[0].stick = { x: 1, y: 0 };
@@ -225,7 +269,7 @@ test('Herod catches only clerks who move while he is awake, and takes his key ba
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 0, 0]);
   assert.ok(s.players[0].z > 0, 'thrown out into the hall');
   assert.deepEqual(s.floor.find(({ id }) => id === 'great0'), { id: 'great0', x: GREAT_KEYS[0][0], z: GREAT_KEYS[0][1] });
-  assert.equal(s.lostMs, CAUGHT_COST_MS);
+  assert.equal(s.partLostMs, CAUGHT_COST_MS);
 });
 
 test('the doorway carries a clerk between the hall and the study', () => {
@@ -251,41 +295,41 @@ test('the box waits on the scales for anyone, goes home when Herod catches its t
   s = send(act(s, 'scales'), 'p1', { kind: 'leave' });
   s = act(s, 'scales', 1);
   assert.equal(game.projectForPhone(s, 'p2').act.kind, 'stones');
-  s.box.weight = 1;
-  const big = s.box.order[5];
+  s.p2.box.weight = 1;
+  const big = s.p2.box.order[5];
   for (let i = 0; i < 5; i++) {
-    assert.equal(s.captain.phase, 'away');
+    assert.equal(s.p2.captain.phase, 'away');
     s = send(s, 'p2', { kind: 'put', n: big, pan: 2 });
     if (i < 4) s = send(s, 'p2', { kind: 'put', n: big, pan: 0 });
   }
-  assert.equal(s.captain.phase, 'boots');
+  assert.equal(s.p2.captain.phase, 'boots');
 
   s = calm(start(1));
   Object.assign(s, { phase: 'study', floor: [] });
   s.players[0].item = 'box';
   s = put(s, 18, -2);
-  Object.assign(s.herod, { mood: 'stir', ms: 50 });
+  Object.assign(s.p2.herod, { mood: 'stir', ms: 50 });
   s = game.step(s, [], 50);
   Object.assign(s.players[0], { stick: { x: 1, y: 0 }, stickAt: s.elapsedMs });
   s = idle(s, 500);
-  const [x, z] = GREAT_KEYS[s.great.need - 1];
+  const [x, z] = GREAT_KEYS[s.p2.great.need - 1];
   assert.deepEqual(s.floor.find(({ id }) => id === 'box'), { id: 'box', x, z });
 });
 
 test('a weak heave slips but keeps the last quarter', () => {
   let s = calm(start(4));
   s.phase = 'heave';
-  s.heave.bar = 4;
+  s.p2.heave.bar = 4;
   s = act(act(s, 'door'), 'door', 1);
   const beat = (state, ids) => {
-    while (state.heave.since < 2_050) state = game.step(state, [], 50);
+    while (state.p2.heave.since < 2_050) state = game.step(state, [], 50);
     for (const id of ids) state = send(state, id, { kind: 'heave' });
     return idle(state, 600);
   };
   s = beat(s, ['p1', 'p2']);
-  assert.deepEqual([s.heave.bar, s.heave.last], [5, 'good']);
+  assert.deepEqual([s.p2.heave.bar, s.p2.heave.last], [5, 'good']);
   for (let i = 0; i < 4; i++) s = beat(s, ['p1']);
-  assert.deepEqual([s.heave.bar, s.heave.last], [3, 'weak']);
+  assert.deepEqual([s.p2.heave.bar, s.p2.heave.last], [3, 'weak']);
 });
 
 test('hints wait until a job has gone a while without progress', () => {
@@ -298,7 +342,7 @@ test('hints wait until a job has gone a while without progress', () => {
 
 test('the captain catches clerks he sees unless they are at a desk', () => {
   const s = start(2);
-  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
   s.players[0].item = 'letter0';
   s.floor = s.floor.filter(({ id }) => id !== 'letter0');
   put(s, 6, 6.6);
@@ -308,7 +352,7 @@ test('the captain catches clerks he sees unless they are at a desk', () => {
   assert.deepEqual(next.players.map(({ caught }) => caught), [1, 0]);
   assert.equal(next.players[0].item, null);
   assert.ok(next.floor.some(({ id }) => id === 'letter0'));
-  assert.equal(next.lostMs, CAUGHT_COST_MS);
+  assert.equal(next.partLostMs, CAUGHT_COST_MS);
 
   // Frozen for the full half minute, then free again.
   next = calm(next);
@@ -325,7 +369,7 @@ test('the captain catches clerks he sees unless they are at a desk', () => {
 test('nobody stays frozen for the whole run to the door', () => {
   let s = put(start(2), 6, 6.6);
   Object.assign(s, { phase: 'run', openedMs: 0 });
-  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
   s = idle(s, 1_000);
   assert.equal(s.players[0].caught, 1);
   assert.ok(s.players[0].stunMs <= 4_000);
@@ -351,11 +395,11 @@ test('one clerk holds a station, three share a desk and the stick leaves it', ()
 
 test('one visit costs the group once, and a dropped or forgotten item stays within reach', () => {
   let s = start(3);
-  s.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
+  s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1, costly: true };
   for (const n of [0, 1, 2]) put(s, 6 + n * 0.8, 6.6, n);
   s = idle(carry(s, 'key0'), 1_000);
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 1, 1]);
-  assert.equal(s.lostMs, CAUGHT_COST_MS);
+  assert.equal(s.partLostMs, CAUGHT_COST_MS);
   assert.ok(s.floor.some(({ id, x }) => id === 'key0' && Math.abs(x - 6) < 0.1), 'it falls at their feet');
 
   // A phone put down with a letter in hand cannot hold up everyone else.
@@ -365,27 +409,340 @@ test('one visit costs the group once, and a dropped or forgotten item stays with
 });
 
 test('projections hide answers and stay inside the packet limit with 16 clerks', () => {
-  const s = calm(start(16));
-  for (const player of s.players) player.style = '12345670';
-  s.clues = [...s.archive.letters];
-  for (const station of ['scales', 'archive', 'dial', 'window', 'abacus', 'gate', 'lamp', 'desk0', 'press']) {
-    s.players[0].at = station;
-    const view = game.projectForPhone(s, 'p1');
-    assert.ok(Buffer.byteLength(JSON.stringify(view)) < game.phoneSnapshotBytes - 300, station);
-    assert.doesNotMatch(JSON.stringify(view), /heavy|answer/);
+  const base = calm(start(16));
+  // Everyone in one place, styled and carrying something, with a second hint and the captain in view.
+  for (const player of base.players) Object.assign(player, { style: '12345670', x: 11.23, z: 6.27, dir: -2.35, caught: 1, item: 'letter0' });
+  base.players[0].item = null;
+  base.p2.clues = [...base.p2.archive.letters];
+  base.p2.captain = { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1, costly: true };
+  base.floor = base.floor.map(item => ({ ...item, x: 11.23, z: 6.27 }));
+  for (const goal of Object.keys(HINTS)) base.stuckMs[goal] = 120_000;
+  const check = (state, where) => {
+    const view = phone(state);
+    const bytes = Buffer.byteLength(JSON.stringify(view));
+    assert.ok(bytes < game.phoneSnapshotBytes - 300, `${where}: ${bytes}`);
+    assert.doesNotMatch(JSON.stringify(view), /"(heavy|answer|route|seeds)"/);
+    assert.ok(view.hint ?? view.act?.hint ?? state.phase === 'run', `${where} has a hint`);
+  };
+  for (const phase of ['keys', 'rings', 'latch', 'study', 'heave', 'run']) {
+    const s = structuredClone(base);
+    s.phase = phase;
+    check(s, phase);
+    s.players[0].stunMs = 20_000;
+    check(s, phase);
+    s.players[0].stunMs = 0;
+    for (const station of STATIONS) { s.players[0].at = station.id; check(s, `${phase} ${station.id}`); }
   }
-  s.clues = [null, null, null];
-  assert.ok(!JSON.stringify(game.projectForTv(s)).includes(s.archive.letters[0]));
+  base.p2.clues = [null, null, null];
+  assert.ok(!JSON.stringify(game.projectForTv(base)).includes(base.p2.archive.letters[0]));
 });
 
-test('dawn ends the round, departures free their item, and bad input is refused', () => {
-  let s = calm(start(2));
-  s.players[0].item = 'letter1';
-  s.floor = s.floor.filter(({ id }) => id !== 'letter1');
+test('departures free their item, and bad input is refused', () => {
+  let s = carry(calm(start(2)), 'letter1');
   s = game.step(s, [], 50, { departures: [{ playerId: 'p1', reason: 'expired' }] });
   assert.ok(s.floor.some(({ id }) => id === 'letter1'));
-  s.elapsedMs = NIGHT_MS;
-  s = game.step(s, [], 50);
-  assert.deepEqual([s.stage, s.won], ['end', false]);
+  assert.equal(game.step(s, [], 50, { departures: [{ playerId: 'p2', reason: 'expired' }] }).over, true, 'the round ends when everyone leaves');
   for (const bad of [null, [], {}, { kind: 'move', x: 2, y: 0 }, { kind: 'move', x: NaN, y: 0 }, { kind: 'act', x: 1 }, { kind: 'take', n: 12 }, { kind: 'swap', a: 1, b: 1 }, { kind: 'put', n: 1 }]) assert.equal(game.normalizeInput(bad), null);
+});
+
+const phone = (state, id = 'p1') => game.projectForPhone(state, id);
+const leave = (state, ...ids) => game.step(state, [], 50, { departures: ids.map(playerId => ({ playerId, reason: 'expired' })) });
+const join = (state, id) => game.addPlayer(state, { id, name: id, look: 15 });
+/** Let the part's clock run out. */
+const timeOut = state => { state.partElapsedMs = 1e9; return game.step(state, [], 50); };
+const ids = state => state.floor.map(({ id }) => id).sort();
+
+test('each part has its own clock, longer for one or two, and the dash stops it', () => {
+  assert.equal(phone(start(2)).left, 20 * 60);
+  assert.equal(phone(start(3)).left, 17 * 60);
+  let s = calm(start(3));
+  assert.equal(game.projectForTv(idle(s, 3_000)).title, 1);
+  s = idle(s, 4_000);
+  assert.deepEqual([phone(s).title, phone(s).left, game.projectForTv(s).night], [0, 17 * 60 - 4, 17 * 60]);
+  const { partElapsedMs } = s;
+  Object.assign(s, { phase: 'run', openedMs: s.elapsedMs });
+  s = idle(s, 5_000);
+  assert.equal(s.partElapsedMs, partElapsedMs);
+  assert.ok(game.durationMs > 3 * 60 * 60_000 - 1 && game.resumeVersion === 2);
+});
+
+/** A night stopped in each phase of part two, with something finished and something in hand. */
+const STOPPED = {
+  keys(s) {
+    s = JOBS.star(s, true);
+    s = calm(act(s, 'press'));
+    s = send(act(carry(s, 'letter0'), 'lamp'), 'p1', { kind: 'read' });
+    s = send(act(carry(s, 'bag8', 2), 'scales', 2), 'p3', { kind: 'leave' });
+    // One key found and never fitted, one letter in hand.
+    return carry(carry(s, 'key0', 1), 'letter1');
+  },
+  rings(s) {
+    s.p2.keys.got = 3;
+    s = turn(act(carry(s, 'key0'), 'press'));
+    s.p2.rings = [0, 0, 4, 7];
+    return act(s, 'press');
+  },
+  latch(s) {
+    s.phase = 'latch';
+    s.floor = [];
+    s.players[0].item = 'study0';
+    return s;
+  },
+  study(s) {
+    s = turn(act(STOPPED.latch(s), 'study'));
+    s = act(carry(s, 'great0'), 'door');
+    s = send(act(carry(s, 'box'), 'lamp'), 'p1', { kind: 'read' });
+    return carry(act(s, 'scales'), 'great1', 1);
+  },
+  heave(s) {
+    s.phase = 'heave';
+    s.floor = [];
+    s.p2.heave.bar = 7;
+    return act(s, 'door');
+  },
+};
+for (const [phase, stop] of Object.entries(STOPPED)) {
+  test(`running out of time in ${phase} starts part two again and keeps what was finished`, () => {
+    let s = calm(start(3));
+    s.players[2].clues = 7;
+    s = stop(s);
+    assert.equal(s.phase, phase);
+    const before = s.p2;
+    s.players[1].stunMs = 20_000;
+    s = timeOut(s);
+    assert.deepEqual([s.stage, s.page, s.part, s.phase, s.over, s.won, s.tries[1]], ['story', 'again2', 2, phase, false, false, 1]);
+    assert.equal(phone(s).left, 17 * 60, 'a full clock');
+    for (const player of s.players) assert.deepEqual([player.item, player.at, player.stunMs, player.freeMs], [null, null, 0, 5_000]);
+    assert.deepEqual(s.players.map(({ x, z }) => [x, z]), [0, 1, 2].map(i => { const { x, z } = PALACE.spawn(i); return [x, z]; }));
+    assert.equal(s.players[2].clues, 7, 'deeds are kept');
+    assert.deepEqual([s.p2.archive, s.p2.march.counts, s.p2.star.skies, s.p2.box.order, s.p2.scales.heavy], [before.archive, before.march.counts, before.star.skies, before.box.order, before.scales.heavy], 'the same answers');
+    assert.equal(s.p2.captain.phase, 'away');
+    if (phase === 'keys') {
+      assert.deepEqual([s.p2.keys.got, s.p2.jobs.star, s.p2.clues[0]], [2, true, before.archive.letters[0]]);
+      assert.deepEqual(ids(s).filter(id => !id.startsWith('bag')), ['letter1', 'letter2'], 'the loose key counts as fitted');
+      assert.ok(!ids(s).includes('bag8'), 'a delivered bag stays at the scales');
+    }
+    if (phase === 'rings') assert.deepEqual([s.p2.rings, ids(s)], [[0, 0, 4, 7], []]);
+    if (phase === 'latch') assert.deepEqual(s.floor, [{ id: 'study0', x: 15.6, z: 11.2 }]);
+    if (phase === 'study') {
+      assert.deepEqual([s.p2.great.got, s.p2.box.on, s.p2.box.read], [1, true, true]);
+      assert.deepEqual(s.floor.find(({ id }) => id === 'great1'), { id: 'great1', x: GREAT_KEYS[1][0], z: GREAT_KEYS[1][1] });
+      assert.deepEqual(ids(s), ['great1', 'great2', 'great3']);
+    }
+    if (phase === 'heave') assert.deepEqual([s.p2.heave.bar, s.p2.heave.need], [0, 12]);
+    s = turn(s);
+    assert.deepEqual([s.stage, phone(s).title], ['play', 1]);
+    assert.equal(phone(s).hint, HINTS[phase][0], 'the first hint is ready at once');
+    // It can happen again.
+    assert.equal(timeOut(calm(s)).tries[1], 2);
+  });
+}
+
+test('enough keys found, fitted or not, means the next try starts at the press', () => {
+  let s = calm(start(3));
+  s.p2.keys.got = 3;
+  s = timeOut(carry(s, 'key0'));
+  assert.deepEqual([s.phase, s.page], ['rings', 'again2']);
+  s = turn(s);
+  assert.deepEqual([s.stage, s.page], ['story', 'orders'], 'nobody misses the page about the orders');
+  assert.equal(turn(s).stage, 'play');
+
+  // The free key still lying where it began was never found.
+  s = calm(start(3));
+  s.p2.keys.got = 3;
+  s = timeOut(s);
+  assert.deepEqual([s.phase, s.p2.keys.got, ids(s).includes('key0')], ['keys', 3, true]);
+});
+
+test('the door drops when nobody gets out, and one clerk outside is enough', () => {
+  const run = count => {
+    const s = calm(start(count));
+    s.p2.heave.bar = s.p2.heave.need;
+    return Object.assign(s, { phase: 'run', openedMs: s.elapsedMs, partElapsedMs: 60_000 });
+  };
+  for (const [count, bar] of [[1, 6], [3, 9]]) {
+    const s = idle(run(count), 30_000);
+    assert.deepEqual([s.stage, s.phase, s.openedMs, s.p2.heave.bar, s.partElapsedMs], ['play', 'heave', null, bar, 60_000]);
+    assert.deepEqual([s.p2.captain.phase, s.p2.captain.ms], ['away', 45_000]);
+    assert.equal(phone(s).act, null);
+    assert.equal(game.projectForTv(s).heave.bar, 9, 'both screens draw twelve notches');
+    assert.ok(idle(s, 1_000).partElapsedMs > 60_000, 'the clock runs again');
+  }
+  let s = run(3);
+  Object.assign(put(s, DOOR.x, 0.95).players[0], { stick: { x: 0.7, y: -0.7 }, stickAt: s.elapsedMs });
+  s = idle(s, 200);
+  assert.equal(s.players[0].out, true);
+  s = idle(s, 30_000);
+  assert.deepEqual([s.stage, s.won], ['end', true]);
+});
+
+test('one or two clerks lift the bar in eight heaves', () => {
+  assert.equal(start(2).p2.heave.need, 8);
+  assert.equal(start(3).p2.heave.need, 12);
+});
+
+test('nobody carries anything, or stays frozen, into the next part', () => {
+  let s = start(5);
+  carry(s, 'key0');
+  Object.assign(s.players[1], { stunMs: 25_000, caught: 1 });
+  Object.assign(s.players[2], { at: 'desk0', sketch: { beast: 'lion', mark: 'palm' }, out: true });
+  Object.assign(s.players[3], { stick: { x: 1, y: 0 }, stickAt: s.elapsedMs });
+  startPart(s, 3);
+  assert.deepEqual([s.part, s.size, s.p2, s.floor, s.partElapsedMs], [3, 5, null, [], 0]);
+  for (const [i, player] of s.players.entries()) {
+    assert.deepEqual([player.item, player.stunMs, player.at, player.sketch, player.out, player.freeMs], [null, 0, null, null, false, 8_000]);
+    assert.deepEqual({ x: player.x, z: player.z, dir: player.dir }, TOWN.spawn(i));
+  }
+  assert.equal(s.players[1].caught, 1);
+
+  // A thumb still on the stick must lift before it walks. A new push walks at once.
+  const { x } = s.players[3];
+  s = send(s, 'p4', { kind: 'move', x: -1, y: 0 });
+  assert.equal(s.players[3].x, x);
+  s = send(send(s, 'p4', { kind: 'move', x: 0, y: 0 }), 'p4', { kind: 'move', x: -1, y: 0 });
+  assert.ok(s.players[3].x < x);
+  assert.ok(send(s, 'p1', { kind: 'move', x: -1, y: 0 }).players[0].x < TOWN.spawn(0).x);
+
+  s = join(s, 'p6');
+  assert.deepEqual([s.players[5].x, s.players[5].z, s.players[5].freeMs], [TOWN.spawn(5).x, TOWN.spawn(5).z, 5_000]);
+  s = leave(s, 'p1');
+  assert.deepEqual([s.players.length, phone(s, 'p6').part, game.projectForTv(s).players.length], [5, 3, 5]);
+
+  // Clerks turn against Herod where they stand.
+  startPart(s, 1);
+  Object.assign(s.players[0], { x: 20, z: 6 });
+  startPart(s, 2);
+  assert.deepEqual([s.players[0].x, s.players[0].z, s.phase], [20, 6, 'keys']);
+});
+
+test('a thumb lifted during a page counts as lifted', () => {
+  let s = calm(start(1));
+  s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
+  s = timeOut(s);
+  assert.equal(s.players[0].release, true);
+  s = turn(send(s, 'p1', { kind: 'move', x: 0, y: 0 }));
+  const { x } = s.players[0];
+  assert.ok(send(s, 'p1', { kind: 'move', x: 1, y: 0 }).players[0].x > x);
+});
+
+test('story pages wait their turn, and joiners and leavers may come and go while one is up', () => {
+  let s = calm(start(2));
+  turnPage(s, 'orders');
+  turnPage(s, 'study');
+  s = leave(join(s, 'p3'), 'p2');
+  assert.deepEqual([s.stage, s.page, s.players.map(({ id }) => id)], ['story', 'orders', ['p1', 'p3']]);
+  s = turn(s);
+  assert.equal(s.page, 'study');
+  assert.equal(turn(s).stage, 'play');
+  assert.equal(join({ ...s, stage: 'end' }, 'p4'), null);
+});
+
+test('joiners never raise a quota, and leavers lower what is left', () => {
+  let s = calm(start(2));
+  for (const id of ['p3', 'p4']) s = join(s, id);
+  assert.deepEqual([s.size, s.p2.keys.need, s.p2.great.need, phone(s).left], [2, 3, 3, 20 * 60]);
+  s = timeOut(s);
+  assert.deepEqual([s.size, s.p2.keys.need], [2, 3], 'not even on another try');
+
+  s = calm(start(4));
+  s.p2.keys.got = 3;
+  s = leave(s, 'p4');
+  assert.deepEqual([s.size, s.p2.keys.need, s.phase], [4, 4, 'keys'], 'three clerks are still a crowd');
+  s = leave(s, 'p3');
+  assert.deepEqual([s.p2.keys.need, s.p2.great.need, s.phase, s.page], [3, 3, 'rings', 'orders'], 'the keys already fitted are now enough');
+
+  s = calm(start(3));
+  s = turn(act(STOPPED.latch(s), 'study'));
+  s.p2.great.got = 3;
+  s = put(carry(s, 'great3', 1), 18, -2, 1);
+  s = leave(s, 'p3');
+  assert.deepEqual([s.phase, s.page, s.players[1].item, s.floor.length], ['heave', 'awake', null, 0]);
+  assert.ok(s.players[1].z > 0, 'nobody is left in the study');
+
+  s = calm(start(3));
+  Object.assign(s, { phase: 'heave' }).p2.heave.bar = 10;
+  s = leave(s, 'p3');
+  assert.deepEqual([s.p2.heave.need, s.p2.heave.bar, s.phase], [8, 7, 'heave'], 'one good heave is left');
+});
+
+test('each open goal keeps its own hint timer, at half speed while nobody works on it', () => {
+  let s = act(calm(start(3)), 'scales');
+  s = idle(s, 60_000);
+  assert.deepEqual([phone(s).act.hint, phone(s).hint], [HINTS.bag[0], undefined], 'a panel shows its own hint');
+  assert.equal(phone(s, 'p2').hint, HINTS.keys[0], 'someone is at work, so the phase runs at full speed');
+  assert.equal(phone(act(s, 'dial', 1), 'p2').act.hint, undefined, 'the star has waited at half speed');
+  s = idle(s, 60_000);
+  assert.equal(phone(s).act.hint, HINTS.bag[1]);
+  assert.equal(phone(act(s, 'dial', 1), 'p2').act.hint, HINTS.star[0]);
+  assert.equal(phone(act(s, 'window', 1), 'p2').act.hint, HINTS.window[0], 'the window has its own words');
+
+  // Progress starts the timer again. A hint on foot is about what you carry.
+  s = carry(s, 'letter0', 1);
+  assert.equal(phone(s, 'p2').hint, HINTS.scroll[0]);
+  s = send(act(s, 'lamp', 1), 'p2', { kind: 'read' });
+  assert.equal(phone(carry(s, 'letter1', 1), 'p2').hint, undefined);
+  assert.equal(phone(carry(s, 'letter1', 1), 'p3').hint, HINTS.keys[1]);
+  assert.equal(phone(act(s, 'desk0', 2), 'p3').hint, HINTS.keys[1], 'a desk has no panel');
+});
+
+test('goals without a station have hints too', () => {
+  for (const phase of ['rings', 'latch', 'study', 'heave']) {
+    let s = Object.assign(calm(start(3)), { phase, floor: [] });
+    s = idle(s, 119_000);
+    assert.equal(phone(s).hint, undefined, phase);
+    s = idle(s, 1_000);
+    assert.equal(phone(s).hint, HINTS[phase][0]);
+    s = idle(s, 120_000);
+    assert.equal(phone(s).hint, HINTS[phase][1]);
+  }
+});
+
+test('both screens hear which places matter, and finished ones go dark', () => {
+  let s = calm(start(3));
+  assert.deepEqual(game.projectForTv(s).places, ['archive', 'lamp', 'dial', 'window', 'abacus', 'scales', 'gate', 'road', 'press']);
+  s = JOBS.soldiers(s);
+  assert.deepEqual(phone(s).places, ['archive', 'lamp', 'dial', 'window', 'scales', 'press']);
+  const at = (phase, change) => { const next = Object.assign(calm(start(3)), { phase, floor: [] }); change?.(next); return phone(next).places; };
+  assert.deepEqual([at('rings'), at('latch'), at('study'), at('heave'), at('run')], [['press'], ['study'], ['study', 'door'], ['door'], ['door']]);
+  assert.deepEqual(at('study', next => { next.floor = [{ id: 'box', x: 12, z: 6 }]; }), ['study', 'door', 'lamp', 'scales'], 'the box is out of the study');
+  assert.deepEqual(at('study', next => Object.assign(next.p2.box, { on: true, read: true })), ['study', 'door', 'scales']);
+});
+
+test('the gold arrow leads to where an item belongs, or to the nearest job with a free seat', () => {
+  const base = calm(start(3));
+  for (const [item, to] of [['key0', 'press'], ['letter0', 'lamp'], ['bag0', 'scales'], ['study0', 'study'], ['great0', 'door'], ['box', 'lamp']]) {
+    assert.equal(phone(carry(structuredClone(base), item)).aim, to, item);
+  }
+  const read = carry(structuredClone(base), 'box');
+  read.p2.box.read = true;
+  assert.equal(phone(read).aim, 'scales');
+
+  let s = structuredClone(base);
+  s.floor = [];
+  assert.equal(phone(put(s, 3, 3)).aim, 'dial');
+  s = act(put(s, 3, 3), 'dial', 1);
+  assert.equal(phone(s).aim, 'archive', 'that seat is taken');
+  assert.equal(phone(s, 'p2').aim, null, 'someone at work needs no arrow');
+  s.floor = [{ id: 'key0', x: 4, z: 4 }];
+  assert.deepEqual(phone(s).aim, [4, 4], 'a loose key counts as a job');
+
+  s = Object.assign(structuredClone(base), { phase: 'study', floor: [{ id: 'great1', x: 19.7, z: -3.7 }, { id: 'box', x: 20.6, z: -2.2 }] });
+  assert.equal(phone(s).aim, 'study');
+  assert.deepEqual(phone(put(s, 20, -2)).aim, [20.6, -2.2]);
+  s.players[0].item = 'great0';
+  assert.deepEqual(phone(s).aim, STUDY_DOOR.study, 'the way out of the study comes first');
+  Object.assign(s.players[0], { item: null, stunMs: 5_000 });
+  assert.equal(phone(s).aim, null);
+});
+
+test('a frozen phone always sees the captain, and phones hear only about items nearby', () => {
+  const s = start(2);
+  s.p2.captain = { phase: 'walk', ms: 0, x: 2, z: 2.9, dir: 0, route: [[2, 6.6]], visits: 1, costly: true };
+  s.floor = [{ id: 'letter0', x: 3, z: 6 }, { id: 'letter1', x: 21, z: 6 }];
+  put(put(s, 22, 6.6), 22, 5, 1);
+  assert.equal(phone(s).captain, null);
+  s.players[0].stunMs = 10_000;
+  assert.deepEqual(phone(s).captain, { x: 2, z: 2.9, d: 0 });
+  assert.equal(phone(s, 'p2').captain, null);
+  assert.deepEqual(phone(s).items.map(({ id }) => id), ['letter1']);
 });

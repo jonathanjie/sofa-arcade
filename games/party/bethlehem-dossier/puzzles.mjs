@@ -110,7 +110,6 @@ export function printed(rings) {
   return MESSAGE.replace(/[A-Z]/g, char => String.fromCharCode(65 + (char.charCodeAt(0) - 65 + rings[letter++ % 4]) % 26));
 }
 
-/** Shown only when a clerk opens the hint. The first nudges and the second tells. */
 /** Signs cut into the six weighing stones, and drawn on the sealed box in ink that only the lamp shows. */
 export const STONES = Object.freeze(['sun', 'moon', 'fish', 'jar', 'palm', 'crown']);
 
@@ -126,12 +125,17 @@ export function createBox(random) {
 /** 1 when the stones are too heavy, -1 when they are too light, 0 when the box opens. */
 export const boxTilt = ({ order, weight, put }) => Math.sign(put.reduce((sum, on, stone) => sum + on * 2 ** order.indexOf(stone), 0) - weight);
 
+/** One pair for each goal, shown only when a clerk opens the hint. The first nudges and the second tells. The window shares the star's timer. */
 export const HINTS = Object.freeze({
-  stones: ['The stones are not equal. A light upstairs knows their order.', 'Warm the box at the hall lamp to see the signs from lightest to heaviest. Try the heaviest stone first, and take back any that is too much.'],
-  dial: ['Someone should be looking at the real sky.', 'Turn the ring until each beast stands over the same landmark as in the window. Then both press the seal together.'],
+  keys: ['Every puzzle in these two rooms hides an iron key.', 'Go to a gold ring on the floor and solve what stands there. Carry each key to Herod’s press.'],
+  star: ['Someone should be looking at the real sky.', 'Turn the ring until each beast stands over the same landmark as in the window. Then both press the seal together.'],
   window: ['Someone is waiting at the star dial for what you can see.', 'Tell the dial which beast stands over which landmark. Then both press the seal together.'],
-  abacus: ['Who passes the gate? Who passes the road?', 'Look out through the barred arches downstairs. Set each rod to how many of that soldier go by.'],
-  scales: ['Eight of these weigh the same.', 'Weigh three bags against three. The heavy side holds the key. If they balance, it is in the rest.'],
-  archive: ['The sealed letters know which scroll.', 'Find three sealed letters, warm each at the lamp, and take the one scroll that fits them all.'],
-  press: ['Watch what the chain drags with it.', 'Start with the first ring and work along. The first word is HEROD.'],
+  soldiers: ['Who passes the gate? Who passes the road?', 'Look out through the barred arches downstairs. Set each rod to how many of that soldier go by.'],
+  bag: ['Eight of these weigh the same.', 'Weigh three bags against three. The heavy side holds the key. If they balance, it is in the rest.'],
+  scroll: ['The sealed letters know which scroll.', 'Find three sealed letters, warm each at the lamp, and take the one scroll that fits them all.'],
+  rings: ['Watch what the chain drags with it.', 'Start with the first ring and work along. The first word is HEROD.'],
+  latch: ['The press gave up more than a message.', 'It printed a key. Carry it to the small door between the lamp and the great door.'],
+  study: ['Only the TV shows when he stirs.', 'Someone watches the TV and calls out. Everyone in the study stands still until he sleeps again.'],
+  stones: ['The stones are not equal. A light upstairs knows their order.', 'Warm the box at the hall lamp to see the signs from lightest to heaviest. Try the heaviest stone first, and take back any that is too much.'],
+  heave: ['The drum keeps time for the rope.', 'At least half of you must take the rope. Pull together every time the drum beats.'],
 });

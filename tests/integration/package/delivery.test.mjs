@@ -199,7 +199,7 @@ test('isolated ZIP runs its host and serves the complete local browser graph wit
     assert.ok(visited.has('/'), 'Rendered document entry crawled');
     for (const pathname of [
       '/server/rooms.mjs', '/server/lan.mjs', '/games/registry.mjs',
-      '/games/party/bethlehem-dossier/rules.mjs', '/games/party/bethlehem-dossier/puzzles.mjs',
+      '/games/party/bethlehem-dossier/rules.mjs', '/games/party/bethlehem-dossier/puzzles.mjs', '/games/party/bethlehem-dossier/part2.mjs',
       '/games/odd-laws-society/engine.mjs', '/games/odd-laws-society/projection.mjs', '/games/odd-laws-society/fixtures/private.json',
       '/games/odd-laws-society/harness/private-state.json',
       '/assets/odd-laws-society/sources/characters/generation-prompts.json',

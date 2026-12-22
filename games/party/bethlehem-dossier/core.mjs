@@ -1,0 +1,241 @@
+/**
+ * What every part of the night shares: seats, items, prompts, guards, being caught, hints and story pages.
+ * `part` below is one of part1.mjs, part2.mjs and part3.mjs. rules.mjs decides which one is running.
+ */
+import { CAPTAIN_DOOR, PALACE, hidden, sameFloor } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
+import { TOWN, mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { HINTS } from './puzzles.mjs';
+
+export const CAUGHT_COST_MS = 10_000;
+export const STUN_MS = 30_000;
+/** The last run of a part is as long as a full freeze, so nobody is held longer than this once it starts. */
+export const DASH_STUN_MS = 4_000;
+export const FREE_MS = 5_000;
+/** How long everyone has to run once the way out is open. */
+export const ESCAPE_MS = 30_000;
+export const CARD_MS = 9_000;
+/** The first hint. The second comes after twice as long. */
+const HINT_MS = 60_000;
+const STICK_TIMEOUT_MS = 700;
+const PICKUP_RADIUS = 1.2;
+const CAPTAIN_SPEED = 3.1;
+const TURN_SPEED = 4.2;
+const CAPTAIN_EYES = { sight: 6, cos: Math.cos(50 * Math.PI / 180) };
+export const NOTICE_MS = 450;
+/** Guards never look twice at a clerk who is busy at a desk, or see one under the hay. */
+const HIDING = ['desk', 'hay'];
+
+const byId = new Map([...PALACE.stations, ...TOWN.stations].map(station => [station.id, station]));
+export const stationOf = id => byId.get(id);
+export const round2 = value => Math.round(value * 100) / 100;
+export const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) <= r;
+export const kindOf = item => item?.replace(/\d+$/, '') ?? null;
+export const isCrowd = count => count > 2;
+/** The running part's own state. */
+export const own = state => state[`p${state.part}`];
+export const usersOf = (state, id) => state.players.filter(player => player.at === id);
+export const alone = state => state.players.length === 1;
+export const roomAt = (state, station) => usersOf(state, station.id).length < (station.seats ?? 1);
+
+export function tell(state, kind, text) {
+  state.news = { n: state.news.n + 1, kind, text };
+}
+
+/** Pause for a page of the story. Nobody can be caught while it is up. A second page waits for the first. */
+export function turnPage(state, page) {
+  if (state.stage === 'story') { state.pages.push(page); return; }
+  Object.assign(state, { stage: 'story', page, cardMs: CARD_MS });
+  for (const player of state.players) player.walking = false;
+}
+
+/** The final dash of a part costs no time. */
+export function loseTime(state) {
+  if (state.openedMs === null) state.partLostMs += CAUGHT_COST_MS;
+}
+
+/* Hints. Each open goal has its own timer, so one stubborn puzzle never spoils another. */
+
+/** A second try starts with the first hint showing. */
+const stuckFor = (state, goal) => state.stuckMs[goal] ?? (state.tries[state.part - 1] ? HINT_MS : 0);
+export function progress(state, ...goals) {
+  for (const goal of goals) state.stuckMs[goal] = 0;
+}
+/** `goals` maps each open goal to whether anyone is working on it. A goal nobody works on runs at half speed. */
+export function runHints(state, goals, dt) {
+  for (const [goal, busy] of Object.entries(goals)) state.stuckMs[goal] = stuckFor(state, goal) + (busy ? dt : dt / 2);
+}
+export function hintFor(state, goal, lines = HINTS[goal]) {
+  const level = Math.min(2, Math.floor(stuckFor(state, goal) / HINT_MS));
+  return lines && level ? lines[level - 1] : null;
+}
+
+/* Items and seats. */
+
+/** Whatever a clerk carries lands at their feet. */
+export function letGo(state, player) {
+  if (!player.item) return;
+  state.floor.push({ id: player.item, x: player.x, z: player.z });
+  player.item = null;
+}
+
+export function give(state, player, id) {
+  if (player.item) state.floor.push({ id, x: player.x, z: player.z });
+  else player.item = id;
+}
+
+export function standUp(player) {
+  Object.assign(player, { at: null, holding: false, ring: null });
+}
+
+/** Nobody stays at a station that has just closed. */
+export function closeStations(state, stationOpen) {
+  for (const player of state.players) if (player.at && !stationOpen(state, stationOf(player.at))) standUp(player);
+}
+
+export const pushing = (state, { stick, stickAt }, least = 0.3) => state.elapsedMs - stickAt < STICK_TIMEOUT_MS && Math.hypot(stick.x, stick.y) > least;
+
+function target(state, player, part) {
+  if (player.at || player.stunMs || player.out) return null;
+  const map = mapOf(state.part);
+  let best = null;
+  const offer = (distance, value) => { if (!best || distance < best.distance) best = { distance, ...value }; };
+  if (!player.item) {
+    for (const item of state.floor) {
+      const distance = Math.hypot(item.x - player.x, item.z - player.z);
+      if (distance < PICKUP_RADIUS && sameFloor(item, player, map)) offer(distance - 0.6, { item });
+    }
+  }
+  for (const station of map.stations) {
+    if (!part.stationOpen(state, station)) continue;
+    const distance = Math.hypot(station.x - player.x, station.z - player.z);
+    if (distance <= station.r && sameFloor(station, player, map)) offer(distance / station.r, { station });
+  }
+  return best;
+}
+
+export function press(state, player, part) {
+  const found = target(state, player, part);
+  if (found?.item) {
+    state.floor = state.floor.filter(item => item !== found.item);
+    player.item = found.item.id;
+    tell(state, 'take', '');
+  } else if (found?.station) {
+    const { station } = found;
+    if (part.use?.(state, player, station) || !roomAt(state, station)) return;
+    player.at = station.id;
+    player.holding = false;
+    // A stick already held must be let go first, so nobody bounces straight out of their seat.
+    player.release = pushing(state, player);
+    if (station.spread) {
+      const taken = usersOf(state, station.id).filter(other => other !== player).map(({ side }) => side);
+      player.side = [1, 0, 2].find(side => !taken.includes(side));
+      Object.assign(player, { x: station.x + (player.side - 1) * station.spread, z: station.z, dir: Math.PI });
+    }
+  } else if (player.item && !player.at && !player.stunMs) {
+    letGo(state, player);
+    tell(state, 'drop', '');
+  }
+}
+
+const PICK_UP = { letter: 'Pick up the letter', bag: 'Pick up the bag', key: 'Take the key', study: 'Take the key', great: 'Take the great key', box: 'Take the sealed box' };
+
+/** What the round button says. `busy` greys it out. */
+export function prompt(state, player, part) {
+  const found = target(state, player, part);
+  if (found?.item) return { label: PICK_UP[kindOf(found.item.id)], id: found.item.id };
+  if (found?.station) {
+    const { station } = found;
+    const { id } = station;
+    const special = part.label?.(state, player, station);
+    if (special) return { ...special, id };
+    if (!roomAt(state, station)) return { label: station.kind === 'desk' ? 'This desk is full' : `${usersOf(state, id)[0].name} is here`, id, busy: true };
+    return { label: station.label, id };
+  }
+  return player.item && !player.at && !player.stunMs ? { label: 'Put it down', id: null } : null;
+}
+
+/** Of several spots, the one nearest this clerk. */
+export const nearest = (player, spots) => spots.reduce((best, spot) => (
+  !best || Math.hypot(spot.x - player.x, spot.z - player.z) < Math.hypot(best.x - player.x, best.z - player.z) ? spot : best), null);
+
+/* Guards. */
+
+/** Walk along `walker.route`. They turn on the spot, so their gaze sweeps round each corner. */
+export function follow(walker, speed, dt) {
+  let step = speed * dt / 1000;
+  while (step > 0 && walker.route.length) {
+    const [x, z] = walker.route[0];
+    const distance = Math.hypot(x - walker.x, z - walker.z);
+    const heading = distance > 1e-6 ? Math.atan2(x - walker.x, z - walker.z) : walker.dir;
+    const turn = Math.atan2(Math.sin(heading - walker.dir), Math.cos(heading - walker.dir));
+    const maxTurn = TURN_SPEED * dt / 1000;
+    if (Math.abs(turn) > maxTurn) { walker.dir += Math.sign(turn) * maxTurn; return; }
+    walker.dir = heading;
+    const walked = Math.min(step, distance);
+    walker.x += Math.sin(heading) * walked;
+    walker.z += Math.cos(heading) * walked;
+    step -= walked;
+    if (walked === distance) walker.route.shift();
+  }
+}
+
+export const createCaptain = ms => ({ phase: 'away', ms, ...CAPTAIN_DOOR, dir: Math.PI / 2, route: [], visits: 0, costly: true });
+
+/** The captain is away, then his boots sound, then he walks `route` and leaves. Returns true as he goes. */
+export function walkCaptain(state, dt, { route, boots, rest }) {
+  const { captain } = own(state);
+  if (captain.phase !== 'walk') {
+    captain.ms -= dt;
+    if (captain.ms > 0) return false;
+    if (captain.phase === 'away') { Object.assign(captain, { phase: 'boots', ms: boots }); tell(state, 'boots', ''); return false; }
+    Object.assign(captain, {
+      phase: 'walk', ms: 0, ...CAPTAIN_DOOR, dir: Math.PI / 2, visits: captain.visits + 1, costly: true, route: [...route, [CAPTAIN_DOOR.x, CAPTAIN_DOOR.z]],
+    });
+  }
+  follow(captain, CAPTAIN_SPEED, dt);
+  if (captain.route.length) return false;
+  Object.assign(captain, { phase: 'away', ms: rest });
+  tell(state, 'clear', '');
+  return true;
+}
+
+/** A clatter brings the captain early. */
+export function noise(state, text, boots) {
+  tell(state, 'noise', text);
+  const { captain } = own(state);
+  if (captain.phase === 'away') Object.assign(captain, { phase: 'boots', ms: boots });
+}
+
+/** `eyes` is how far a guard sees and the cosine of half the angle. */
+export function canSee(guard, person, map = PALACE, { sight, cos } = CAPTAIN_EYES) {
+  const dx = person.x - guard.x;
+  const dz = person.z - guard.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > sight || !sameFloor(guard, person, map) || hidden(guard, person, map)) return false;
+  return distance < 0.9 || (dx * Math.sin(guard.dir) + dz * Math.cos(guard.dir)) / distance > cos;
+}
+
+export function freeze(state, player) {
+  letGo(state, player);
+  standUp(player);
+  Object.assign(player, { seenMs: 0, stunMs: state.openedMs === null ? STUN_MS : DASH_STUN_MS, caught: player.caught + 1, walking: false });
+}
+
+/** Freeze anyone these guards have looked at for long enough. Returns the clerks just caught. The part decides what that costs. */
+export function watch(state, dt, guards, eyes) {
+  const map = mapOf(state.part);
+  const caught = [];
+  for (const player of state.players) {
+    const safe = player.out || player.stunMs || player.freeMs || HIDING.includes(stationOf(player.at)?.kind);
+    const seen = !safe && guards.some(guard => canSee(guard, player, map, eyes));
+    player.seenMs = seen ? player.seenMs + dt : Math.max(0, player.seenMs - dt);
+    if (player.seenMs < NOTICE_MS) continue;
+    freeze(state, player);
+    caught.push(player);
+  }
+  return caught;
+}
+
+export const publicCaptain = ({ phase, x, z, dir }) => (phase === 'walk' ? { x: round2(x), z: round2(z), d: round2(dir) } : null);
+/** The lamp only reaches so far. The TV always shows where he is, and so do frozen phones, so their owners can call it out. */
+export const captainFor = (captain, player) => (player.stunMs || near(captain, player, 7.5) ? publicCaptain(captain) : null);
