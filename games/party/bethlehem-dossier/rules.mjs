@@ -232,9 +232,9 @@ function takeInput(state, player, input, part) {
   if (input.kind === 'move') {
     steer(state, player, input);
     if (pushing(state, player) && !player.release && SEATED.includes(stationOf(player.at)?.kind)) standUp(player);
-  } else if (player.stunMs) return;
+  } else if (input.kind === 'hint') readHint(state, part.goalOf(state, player));
+  else if (player.stunMs) return;
   else if (input.kind === 'act') press(state, player, part);
-  else if (input.kind === 'hint') readHint(state, part.goalOf(state, player));
   else if (input.kind === 'leave') standUp(player);
   else if (player.at) part.operate(state, player, input);
 }

@@ -284,7 +284,7 @@ function findFamily(state, player) {
 function wakeFamily(state) {
   const { home } = state.case;
   const { x, z } = HOUSES[home];
-  state.p3.family = { x, z, dir: 0, trail: null, shelter: home, hiding: false, stillMs: STILL_MS, seenMs: 0 };
+  state.p3.family = { x, z, dir: 0, trail: null, shelter: home, passed: [home], hiding: false, stillMs: STILL_MS, seenMs: 0 };
 }
 
 /** Nobody walks through walls, so they only cut a corner with room to spare. */
@@ -340,6 +340,9 @@ function followLantern(state, dt) {
   const door = HOUSES.findIndex(house => near(house, family, 1.6));
   if (door < 0 || door === family.shelter) return;
   family.shelter = door;
+  // Going back and forth past the same doors is not getting anywhere.
+  if (family.passed.includes(door)) return;
+  family.passed.push(door);
   progress(state, 'lead');
 }
 

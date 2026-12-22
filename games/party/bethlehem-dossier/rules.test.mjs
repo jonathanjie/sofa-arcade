@@ -617,7 +617,7 @@ test('one clerk holds a station, three share a desk and the stick leaves it', ()
   assert.equal(s.players[0].at, null);
 });
 
-test('one visit costs the group once, and a dropped or forgotten item stays within reach', () => {
+test('being caught costs only the freeze, and a dropped or forgotten item stays within reach', () => {
   let s = start(3);
   s.p2.captain = { phase: 'walk', ms: 0, x: 3, z: 6.6, dir: Math.PI / 2, route: [[21.4, 6.6]], visits: 1 };
   for (const n of [0, 1, 2]) put(s, 6 + n * 0.8, 6.6, n);
@@ -1051,6 +1051,26 @@ test('the last hint for every puzzle is enough to solve it', () => {
   }
 });
 
+test('trying the same thing again and again never holds back the last hint', () => {
+  // The same fair weighing, once every half minute.
+  let s = act(calm(serve(1)), 'scales');
+  for (const [n, pan] of [[0, 1], [1, 2]]) s = send(s, 'p1', { kind: 'put', n, pan });
+  for (let t = 0; t < HINT_AT.at(-1); t += 30_000) s = calm(idle(send(s, 'p1', { kind: 'weigh' }), 30_000));
+  assert.match(phone(s).act.hint, /is the heavy one/);
+
+  // The bar goes up one and slips back one.
+  s = calm(start(1));
+  s.phase = 'heave';
+  s = act(s, 'door');
+  for (let beat = 0; s.elapsedMs < HINT_AT.at(-1) + 10_000; beat++) {
+    while (s.p2.heave.since < 2_050) s = game.step(s, [], 50);
+    if (beat % 2) s = send(s, 'p1', { kind: 'heave' });
+    s = idle(s, 600);
+  }
+  assert.equal(s.phase, 'heave');
+  assert.match(phone(s).act.hint, /^Go to the great door/);
+});
+
 test('hints read are counted for each part, and never pushed on anyone', () => {
   let s = act(calm(serve(2)), 'scales');
   s = send(s, 'p1', { kind: 'hint' });
@@ -1064,6 +1084,11 @@ test('hints read are counted for each part, and never pushed on anyone', () => {
   startPart(s, 2);
   s = send(act(stuck(calm(s)), 'dial'), 'p1', { kind: 'hint' });
   assert.deepEqual(s.hints, [2, 1, 0]);
+  // Someone frozen can read a hint too.
+  s = calm(start(1));
+  Object.assign(stuck(s).players[0], { stunMs: STUN_MS });
+  assert.ok(phone(s).hint);
+  assert.deepEqual(send(s, 'p1', { kind: 'hint' }).hints, [0, 1, 0]);
   assert.equal(game.normalizeInput({ kind: 'hint', n: 1 }), null);
 });
 

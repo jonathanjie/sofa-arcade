@@ -488,8 +488,18 @@ test('a patrol that sees them only sends them back to a doorway', () => {
   // The last doorway they walked past is the one they choose.
   s = put(standing(12, 3.9), 13, 3.9);
   s.p3.patrols = [];
+  s.stuckMs.lead = 60_000;
   s = walkTo(s, 19, 3.9);
   assert.equal(s.p3.family.shelter, 2);
+  assert.ok(s.stuckMs.lead < 60_000, 'a new door is progress');
+  // Leading them to and fro past the same doors is not, so the last hint still comes.
+  s = walkTo(walkTo(s, 9.5, 3.9, 0.3), 19, 3.9, 0.3);
+  s.stuckMs.lead = HINT_AT.at(-1);
+  s = walkTo(s, 9.5, 3.9, 0.3);
+  assert.equal(s.p3.family.shelter, 1);
+  s = walkTo(s, 19, 3.9, 0.3);
+  assert.equal(s.p3.family.shelter, 2);
+  assert.equal(phone(s).hint, FULL_HINT.lead(s));
 });
 
 test('the family passing the arch wins, even if every clerk is then caught', () => {

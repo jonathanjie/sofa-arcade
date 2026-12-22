@@ -151,8 +151,12 @@ function weighBags(state, player, input) {
     const weight = bags => bags.length + (bags.includes(scales.heavy) ? 0.5 : 0);
     const tilt = Math.sign(weight(pans[1]) - weight(pans[0]));
     scales.log = [...scales.log, { left: pans[0], right: pans[1], tilt }].slice(-3);
-    // Only a fair weighing proves anything.
-    if (pans[0].length === pans[1].length) { scales.light = proven(scales); progress(state, 'tribute'); }
+    // Only a fair weighing proves anything, and weighing the same bags again proves nothing new.
+    if (pans[0].length === pans[1].length) {
+      const light = proven(scales);
+      if (light.length > scales.light.length) progress(state, 'tribute');
+      scales.light = light;
+    }
     if (scales.quiet > 0) { scales.quiet--; tell(state, 'weigh', ''); } else noise(state, 'SCREECH! The scales need a rest.');
   }
 }

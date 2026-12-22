@@ -54,7 +54,7 @@ const noise = (state, text) => clatter(state, text, BOOTS_MS);
 /** Every shard, or every stone, that someone has yet to bring back. */
 const away = (state, kind) => itemsOut(state).filter(id => kindOf(id) === kind);
 const gone = (state, kind) => away(state, kind).map(id => Number(id.slice(kind.length)));
-const newHeave = (need, bar = 0) => ({ since: BEAT_SLACK_MS + 1, n: 0, bar, need, pulls: [], last: null });
+const newHeave = (need, bar = 0) => ({ since: BEAT_SLACK_MS + 1, n: 0, bar, best: bar, need, pulls: [], last: null });
 
 /** Lay out the palace. The same seed gives the same answers. */
 export function create(state, random) {
@@ -474,9 +474,10 @@ function runHeave(state, dt) {
   const good = pulled >= Math.ceil(crew.length * 0.6) && crew.length >= Math.ceil(state.players.length / 2);
   heave.last = good ? 'good' : 'weak';
   const quarter = heave.need / 4;
-  if (good) progress(state, 'heave');
   // It slips, but never below the last quarter.
   heave.bar = good ? heave.bar + 1 : Math.max(Math.floor(heave.bar / quarter) * quarter, heave.bar - 1);
+  // Winning back what has slipped is not getting anywhere.
+  if (heave.bar > heave.best) { heave.best = heave.bar; progress(state, 'heave'); }
   if (heave.bar < heave.need) return;
   Object.assign(state, { phase: 'run', openedMs: state.elapsedMs });
   tidy(state);
