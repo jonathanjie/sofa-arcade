@@ -78,10 +78,10 @@ export function hintFor(state, goal, lines = HINTS[goal]) {
 /** Everything on the floor or in someone's hands. */
 export const itemsOut = state => [...state.floor.map(({ id }) => id), ...state.players.flatMap(({ item }) => item ?? [])];
 
-/** Whatever a clerk carries lands at their feet. */
+/** Whatever a clerk carries lands at their feet. A thread stays where it was laid. */
 export function letGo(state, player) {
   if (!player.item) return;
-  state.floor.push({ id: player.item, x: player.x, z: player.z });
+  if (kindOf(player.item) !== 'thread') state.floor.push({ id: player.item, x: player.x, z: player.z });
   player.item = null;
 }
 
@@ -108,7 +108,8 @@ export function closeStations(state, stationOpen) {
 export const pushing = (state, { stick, stickAt }, least = 0.3) => state.elapsedMs - stickAt < STICK_TIMEOUT_MS && Math.hypot(stick.x, stick.y) > least;
 
 function target(state, player, part) {
-  if (player.at || player.stunMs || player.out) return null;
+  // With a thread in hand, the button only lets go of it.
+  if (player.at || player.stunMs || player.out || kindOf(player.item) === 'thread') return null;
   const map = mapOf(state.part);
   let best = null;
   const offer = (distance, value) => { if (!best || distance < best.distance) best = { distance, ...value }; };
@@ -118,7 +119,8 @@ function target(state, player, part) {
       if (distance < PICKUP_RADIUS && sameFloor(item, player, map)) offer(distance - 0.6, { item });
     }
   }
-  for (const station of map.stations) {
+  // A part can add places of its own that come and go.
+  for (const station of [...map.stations, ...(part.spots?.(state, player) ?? [])]) {
     if (!part.stationOpen(state, station)) continue;
     const distance = Math.hypot(station.x - player.x, station.z - player.z);
     if (distance <= station.r && sameFloor(station, player, map)) offer(distance / station.r, { station });
@@ -151,7 +153,7 @@ export function press(state, player, part) {
 }
 
 const PICK_UP = { letter: 'Pick up the letter', bag: 'Pick up the bag', key: 'Take the key', study: 'Take the key', great: 'Take the great key', box: 'Take the sealed box', scroll: 'Take the report',
-  lamb: 'Pick up the lamb', lantern: 'Take the lantern' };
+  shard: 'Pick up the shard', stone: 'Pick up the stone', lamb: 'Pick up the lamb', lantern: 'Take the lantern' };
 
 /** What the round button says. `busy` greys it out. */
 export function prompt(state, player, part) {
@@ -165,7 +167,7 @@ export function prompt(state, player, part) {
     if (!roomAt(state, station)) return { label: station.kind === 'desk' ? 'This desk is full' : `${usersOf(state, id)[0].name} is here`, id, busy: true };
     return { label: station.label, id };
   }
-  return player.item && !player.at && !player.stunMs ? { label: 'Put it down', id: null } : null;
+  return player.item && !player.at && !player.stunMs ? { label: kindOf(player.item) === 'thread' ? 'Let go of the thread' : 'Put it down', id: null } : null;
 }
 
 /** Of several spots, the one nearest this clerk. */

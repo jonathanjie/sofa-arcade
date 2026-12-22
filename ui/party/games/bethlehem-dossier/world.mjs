@@ -39,6 +39,9 @@ export const DESK_SEATS = 3;
 const DESK_SPREAD = 0.62;
 export const deskSeat = (desk, side) => ({ x: desk.x + (side - 1) * DESK_SPREAD, z: desk.z + 0.85 });
 
+/** The mosaic, five tiles by five. It is turned 45 degrees, so its rows run left to right on the screens. */
+export const FLOOR = Object.freeze({ x: 11.5, z: 4.62, tile: 0.84, side: 5, speed: 2.2 });
+
 /** One person fits at a station unless it has more `seats`. A `spread` sits them that far apart, side by side. */
 export const STATIONS = Object.freeze([
   { id: 'archive', kind: 'archive', x: 5.5, z: 1.6, r: 2.7, label: 'Search the scrolls' },
@@ -53,16 +56,22 @@ export const STATIONS = Object.freeze([
   { id: 'press', kind: 'press', x: 14.9, z: 9.9, r: 1.9, seats: 4, label: 'Use Herod’s press' },
   // The same press once the three reports are in. Everyone pulls it together, so it needs no panel.
   { id: 'pull', kind: 'pull', x: 14.9, z: 9.9, r: 1.9, seats: 16, label: 'Pull the press' },
+  // The mosaic takes its presses at its pegs and loose threads. This only marks its place.
+  { id: 'mosaic', kind: 'mosaic', x: FLOOR.x, z: FLOOR.z, r: 0.6, label: 'Mend the mosaic' },
+  { id: 'rim', kind: 'shaft', x: 11.4, z: 13.7, r: 1, seats: 3, label: 'Look down the well' },
+  { id: 'crank0', kind: 'crank', x: 10.1, z: 15, r: 0.85, label: 'Turn the crank' },
+  { id: 'crank1', kind: 'crank', x: 12.7, z: 15, r: 0.85, label: 'Turn the crank' },
+  { id: 'kiln', kind: 'mould', x: 18, z: 10.7, r: 1.2, label: 'Mend the mould' },
   { id: 'study', kind: 'study', x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1], r: 1.5, label: 'Go into the study' },
   ...DESKS.map(desk => ({ id: desk.id, kind: 'desk', x: desk.x, z: desk.z + 0.85, r: 1.35, seats: DESK_SEATS, spread: DESK_SPREAD, label: 'Look busy' })),
 ].map(Object.freeze));
 
-/** Letters can turn up in these corners. */
-export const HALL_SPOTS = Object.freeze([[9.6, 1.4], [13.6, 6.6], [13.4, 4.4], [23, 7.1], [9.9, 4.2]]);
-export const STORE_SPOTS = Object.freeze([[3.4, 15.2], [7.2, 12], [12, 15.1], [19.2, 11.4], [18.4, 9.2]]);
+/** Letters, shards and weighing stones turn up in these corners, all of them clear of the mosaic. */
+export const HALL_SPOTS = Object.freeze([[9.6, 1.4], [4.6, 6.6], [17.6, 6.9], [23, 7.1], [14.6, 1.6], [20.6, 5.9]]);
+export const STORE_SPOTS = Object.freeze([
+  [3.4, 15.2], [7.2, 12], [7, 15.3], [18.4, 9.2], [16.2, 11.6], [19.2, 15.3], [8.8, 10.6], [16.2, 15.3], [3, 9.3], [13.4, 13.1],
+]);
 
-/** The mosaic, five tiles by five. It is turned 45 degrees, so its rows run left to right on the screens. */
-export const FLOOR = Object.freeze({ x: 11.5, z: 4.62, tile: 0.84, side: 5, speed: 2.2 });
 const alongFloor = (x, z) => ({ u: (x - FLOOR.x - z + FLOOR.z) * Math.SQRT1_2, v: (x - FLOOR.x + z - FLOOR.z) * Math.SQRT1_2 });
 const offFloor = (u, v) => ({ x: FLOOR.x + (u + v) * Math.SQRT1_2, z: FLOOR.z + (v - u) * Math.SQRT1_2 });
 /** The middle of the nearest column or row. */
@@ -99,6 +108,8 @@ export const SOLIDS = Object.freeze([
   // Furniture.
   box(2.6, 0, 8.4, 0.95), box(11, 0, 12.6, 1.2), box(22.9, 3.4, 23.8, 5.4), box(0.1, 2.2, 1.2, 3.6),
   box(4, 10, 6, 11), box(13.9, 8, 15.9, 9),
+  // The well and the kiln.
+  box(10.6, 14.4, 12.2, 15.6), box(18.7, 10, 20, 11.4),
   // Herod's couch.
   box(21, -5.8, 23.6, -4.2),
   ...DESKS.map(({ x, z }) => box(x - 0.95, z - 0.4, x + 0.95, z + 0.3)),
@@ -201,3 +212,6 @@ export function moveClerk(from, stick, seconds, speed, map = PALACE) {
   }
   return { x, z };
 }
+
+/** One step of a clerk's walk. The host and the clerk's own phone both use this, so they agree. A thread in hand keeps to the mosaic's tiles. */
+export const walk = (from, stick, seconds, map, item) => (item?.startsWith('thread') ? floorStep(from, stick, seconds) : moveClerk(from, stick, seconds, undefined, map));

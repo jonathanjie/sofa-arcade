@@ -435,6 +435,8 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 
 - Phones: add `part, places, aim, hint?`. From the print stage on add `order:[street,sign,spear,torch,horse]` and `mine`: 1 street, 2 soldiers, 4 sign, 8 there when it was printed. 0 means they joined later and get the red line.
 - Send only floor items within 11 m.
+- In part 2 both screens also get `eagle: 0|1` once the mosaic is open for good, `well: {depth}` and `kiln: 0–8`. `floor` is null outside phase `keys` and once the eagle is open, and `kiln` is null whenever the kiln is shut. The scales panel adds `gone:[n…]`, the stones still missing.
+- A peg or loose end is no station. Its prompt has the id `thread0..2`. Station `mosaic` only marks the place.
 - In part 3 omit the palace fields `dial, rods, rings, press, study, locks, keys, great, clues`. Send `homes` as one 36-digit string, `torches` as six digits, `patrols:[[kind,x,z,d]…]`, `family:[x,z,d,walking]`, `marks`, `lambs:[got,need,got,need]`.
 - `print` on phones: `{t, stop:0|1}`; input `{kind:'stop'}`. On the TV: `{t, taps}`, with `who:[[{name,look}…]×3]` for the names. `copy.mjs` holds the times (`PRINT_AT`) and the lines.
 - `burn` on phones: `{done, on}`; input `{kind:'hold', on}`. On the TV: `{done, hands, need}`. `done` runs from 0 to 1. The TV gets `quiet:1` for the first 3 s of `end`.
@@ -456,7 +458,7 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 | Part | Kept |
 |---|---|
 | 1 | Finished jobs, counted as handed in. Star rounds done |
-| 2, `keys` | Keys found (counted as fitted), clues read, tied threads, shards delivered. If that is enough, start at `rings` |
+| 2, `keys` | Keys found (counted as fitted), clues read, tied threads, shards delivered and laid, the hook at the last ledge it passed. If that is enough, start at `rings` |
 | 2, `rings` | Ring positions and stones delivered |
 | 2, `latch` or `study` | Doors open, great keys fitted, box progress. Loose great keys go back to the couch; an unused study key lies at (15.6,11.2) |
 | 2, `heave` | Phase kept, bar 0 |

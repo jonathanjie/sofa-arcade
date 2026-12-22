@@ -2,15 +2,16 @@
  * Part two: Escape the palace. Unchain the press, print the study key, rob Herod, then lift the bar and run.
  */
 import {
-  CAPTAIN_ROUTES, GREAT_KEYS, HALL_HEIGHT, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, heightAt, inStudy, throughDoorway,
+  CAPTAIN_ROUTES, GREAT_KEYS, HALL_HEIGHT, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, cellAt, cellSpot, floorEdge, heightAt, inStudy, throughDoorway,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  DASH_STUN_MS, ESCAPE_MS, JAM_MS, captainFor, captainWatches, closeStations, createCaptain, freeStations, freeze, give, isCrowd, itemsOut, kindOf, loseTime, nearest, noise as clatter,
-  progress, publicCaptain, roomAt, stationOf, tell, turnPage, usersOf, walkCaptain,
+  DASH_STUN_MS, ESCAPE_MS, JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, freeze, give, isCrowd, itemsOut, kindOf, letGo, loseTime, nearest,
+  noise as clatter, progress, publicCaptain, roomAt, sendBack, stationOf, tell, turnPage, usersOf, walkCaptain,
 } from './core.mjs';
 import {
   HINTS, STONES, boxTilt, createArchive, createBox, createRings, printed, shuffle, turnRing,
 } from './puzzles.mjs';
+import { SHAFT_TOP, apart, createFloor, createMould, createShaft, mouldHolds, shaftStep, tileLetter } from './puzzles-new.mjs';
 
 const FIRST_VISIT_MS = 75_000;
 const BETWEEN_VISITS_MS = 65_000;
@@ -31,21 +32,43 @@ const FREE_KEY = [8.6, 6.9];
 const STUDY_KEY_SPOT = [15.6, 11.2];
 const PHASES = ['keys', 'rings', 'latch', 'study', 'heave', 'run'];
 
+/** The hook takes one turn of each crank this often, and slips at the third wall it hits. */
+const CRANK_MS = 150;
+const BUMPS = 3;
+/** Whoever has looked down the well remembers it this long at the cranks. */
+const SKETCH_MS = 25_000;
+/** A thread drops when its clerk is this far off the mosaic. */
+const STRAY = 0.3;
+const THREADS = ['red', 'blue', 'gold'];
+const THREAD_REACH = 0.6;
+
 /**
- * Each job hides an iron key, and one more lies in the hall. `JOB_OF` says which stations belong to a job, and `finishJob` ends it.
- * The press asks for fewer keys until the mosaic, the well and the mould join this list.
+ * Each job hides an iron key, and one more lies in the hall. The press never asks for all five, so no puzzle can stop the night.
+ * `JOB_OF` says which stations belong to a job, and `finishJob` ends it.
  */
-const JOBS = ['scroll'];
-const JOB_OF = { archive: 'scroll', lamp: 'scroll' };
-const quota = count => ({ keys: Math.min(isCrowd(count) ? 4 : 3, JOBS.length + 1), ...(isCrowd(count) ? { great: 5, bar: 12 } : { great: 3, bar: 8 }) });
+const JOBS = ['scroll', 'mosaic', 'well', 'mould'];
+const JOB_OF = { archive: 'scroll', lamp: 'scroll', shaft: 'well', crank: 'well', mould: 'mould' };
+/** What a group of this size has to do. Shards and stones are how many lie about instead of where they belong. */
+const quota = count => ({ ...(isCrowd(count) ? { keys: 4, great: 5, bar: 12, shards: 6 } : { keys: 3, great: 3, bar: 8, shards: 0 }), stones: count > 5 ? 6 : isCrowd(count) ? 3 : 0 });
+const mostNow = state => quota(Math.min(state.size, state.players.length));
 const noise = (state, text) => clatter(state, text, BOOTS_MS);
+/** Every shard, or every stone, that someone has yet to bring back. */
+const away = (state, kind) => itemsOut(state).filter(id => kindOf(id) === kind);
+const gone = (state, kind) => away(state, kind).map(id => Number(id.slice(kind.length)));
 const newHeave = (need, bar = 0) => ({ since: BEAT_SLACK_MS + 1, n: 0, bar, need, pulls: [], last: null });
 
 /** Lay out the palace. `kept` is what carryOver saved from the last try. The same seed gives the same answers. */
 export function create(state, random, kept) {
   const most = quota(state.size);
   const archive = createArchive(random);
-  const letterSpots = shuffle([shuffle(HALL_SPOTS, random)[0], ...shuffle(STORE_SPOTS, random).slice(0, 2)], random);
+  const [hall, store] = [HALL_SPOTS, STORE_SPOTS].map(spots => shuffle(spots, random));
+  const letterSpots = shuffle([hall[0], ...store.slice(0, 2)], random);
+  /** These things in any order, each with a spot of its own. */
+  const scatter = (kind, count, spots) => {
+    const order = shuffle([...Array(count).keys()], random);
+    return shuffle(spots, random).slice(0, count).map(([x, z], n) => ({ id: `${kind}${order[n]}`, x, z }));
+  };
+  const shards = scatter('shard', 8, [...hall.slice(1), ...store.slice(2)]);
   state.phase = kept?.phase ?? 'keys';
   state.p2 = {
     archive, clues: [null, null, null], keyCount: 1,
@@ -54,7 +77,10 @@ export function create(state, random, kept) {
     rings: createRings(random), printedMs: null, box: createBox(random), boxHome: most.great - 1,
     herod: { mood: 'asleep', ms: 4_000, waking: 0, costly: true },
     naps: Array.from({ length: 40 }, () => [2_500 + Math.floor(random() * 2_500), 2_000 + Math.floor(random() * 1_200)]),
-    heave: newHeave(most.bar), jammedUntil: { scroll: 0 }, storeLit: false,
+    floor: createFloor(random), well: { ...createShaft(random), best: 0, bumps: 0, jolt: 0, moveAt: [0, 0] }, mould: { ...createMould(random), tray: Array(6).fill(null) },
+    // The weighing stones lie about once the press is free. By then the letters and shards have gone from their spots.
+    stones: scatter('stone', STONES.length, [...hall, ...store]),
+    heave: newHeave(most.bar), jammedUntil: { scroll: 0, mould: 0 }, storeLit: false,
     captain: createCaptain(FIRST_VISIT_MS),
     routes: Array.from({ length: 24 }, (_, i) => (i === 0 ? 'hall' : i === 1 ? 'store' : ['hall', 'store', 'both'][Math.floor(random() * 3)])),
     ...kept?.p2,
@@ -65,7 +91,8 @@ export function create(state, random, kept) {
     letterSpots.forEach((spot, n) => { if (!p2.clues[n] && !p2.jobs.scroll) lay(`letter${n}`, spot); });
     // The first clerk to walk over this one learns what the night is about.
     if (!kept?.freeKey) lay('key0', FREE_KEY);
-  }
+    state.floor.push(...kept ? shards.filter(({ id }) => kept.shards.includes(id)) : shards.slice(0, most.shards));
+  } else state.floor.push(...p2.stones.filter(({ id }) => kept.stones.includes(id)));
   if (state.phase === 'latch') lay('study0', STUDY_KEY_SPOT);
   if (state.phase === 'study') for (const id of kept.great) lay(id, GREAT_KEYS[id === 'box' ? p2.boxHome : Number(id.slice(5))]);
   if (kept) shrink(state);
@@ -74,17 +101,20 @@ export function create(state, random, kept) {
 /** What stays finished when dawn comes too soon. Keys found count as fitted, wherever they were left. */
 export function carryOver(state) {
   const { p2, phase } = state;
-  const { jobs, clues, keyCount, rings, box, boxHome, great, keys, heave, storeLit } = p2;
+  const { jobs, clues, keyCount, rings, box, boxHome, great, keys, heave, storeLit, floor, well, mould } = p2;
   const out = itemsOut(state);
   const freeKey = !state.floor.some(({ id, x, z }) => id === 'key0' && x === FREE_KEY[0] && z === FREE_KEY[1]);
   const found = out.filter(id => kindOf(id) === 'key' && (id !== 'key0' || freeKey)).length;
   return {
     phase, freeKey,
-    great: out.filter(id => kindOf(id) === 'great' || id === 'box'),
+    great: out.filter(id => kindOf(id) === 'great' || id === 'box'), shards: away(state, 'shard'), stones: away(state, 'stone'),
     p2: {
       jobs, clues, keyCount, rings, box, boxHome, great, storeLit,
       keys: { ...keys, got: keys.got + found },
-      heave: newHeave(heave.need),
+      heave: newHeave(heave.need), mould,
+      // Only a tied thread stays, and the hook waits at the last ledge it passed.
+      floor: { ...floor, lines: floor.lines.map((line, n) => (isTied(floor, n) ? line : '')) },
+      well: { ...well, hook: lastLedge(well), bumps: 0 },
     },
   };
 }
@@ -92,7 +122,9 @@ export function carryOver(state) {
 /** Fewer clerks never have more left to do. Runs when someone leaves, and when a try begins again. */
 export function shrink(state) {
   const { keys, great, heave } = state.p2;
-  const most = quota(Math.min(state.size, state.players.length));
+  const most = mostNow(state);
+  sendBack(state, 'shard', most.shards);
+  sendBack(state, 'stone', most.stones);
   keys.need = Math.min(keys.need, most.keys);
   great.need = Math.min(great.need, most.great);
   heave.need = Math.min(heave.need, most.bar);
@@ -102,22 +134,29 @@ export function shrink(state) {
   if (state.phase === 'study' && great.got >= great.need) wakePalace(state);
 }
 
-export function stationOpen({ phase, openedMs, p2 }, { kind }) {
-  if (phase === 'study' && (kind === 'scales' || kind === 'lamp')) return !p2.box.open;
+export function stationOpen(state, { kind }) {
+  const { phase, openedMs, p2 } = state;
   if (kind === 'desk') return true;
+  // The sealed box needs the scales, and so does any stone that is missing from them.
+  if (kind === 'scales') return phase === 'study' ? !p2.box.open : ['rings', 'latch'].includes(phase) && away(state, 'stone').length > 0;
+  if (kind === 'lamp' && phase === 'study') return !p2.box.open;
   if (kind === 'press') return ['keys', 'rings'].includes(phase);
   if (kind === 'study') return phase === 'latch';
   if (kind === 'door') return openedMs === null;
+  if (kind === 'thread') return mosaicOpen(state);
   if (kind === 'lamp' && p2.clues.every(Boolean)) return false;
   return phase === 'keys' && p2.jobs[JOB_OF[kind]] === false;
 }
 
-/** Letters are no use once their job is done, or once the press has all its keys. */
+/** Things are no use once their job is done, or once the press has all its keys. */
 function tidy(state) {
-  const { jobs } = state.p2;
+  const { jobs, box } = state.p2;
   closeStations(state, stationOpen);
   const keys = state.phase === 'keys';
-  const useful = { letter: keys && !jobs.scroll, key: keys };
+  const useful = {
+    letter: keys && !jobs.scroll, thread: keys && !jobs.mosaic, shard: keys && !jobs.mould, key: keys,
+    stone: ['rings', 'latch', 'study'].includes(state.phase) && !box.open,
+  };
   const spent = id => useful[kindOf(id)] === false;
   state.floor = state.floor.filter(({ id }) => !spent(id));
   for (const player of state.players) if (player.item && spent(player.item)) player.item = null;
@@ -136,6 +175,7 @@ function finishJob(state, player, job, text) {
 function unchain(state) {
   state.phase = 'rings';
   tidy(state);
+  state.floor.push(...state.p2.stones.slice(0, mostNow(state).stones));
   tell(state, 'lock', 'The chains fall off the press.');
   turnPage(state, 'orders');
 }
@@ -156,7 +196,7 @@ function wakePalace(state) {
 
 /** Stations that are only worth looking at for now. */
 const blocked = ({ phase, p2 }, { kind }, item) => (kind === 'door' && phase !== 'heave') || kind === 'study' || (kind === 'press' && phase === 'keys')
-  || (phase === 'study' && item !== 'box' && ((kind === 'scales' && !p2.box.on) || kind === 'lamp'));
+  || (item !== 'box' && ((kind === 'scales' && !p2.box.on) || (kind === 'lamp' && phase === 'study')));
 /** A box weighed too soon can still be carried to the lamp. */
 const canLift = (state, station, item) => station.kind === 'scales' && !item && state.p2.box.on && !state.p2.box.read && roomAt(state, station);
 const fits = (kind, item) => (kind === 'press' && item === 'key') || (kind === 'study' && item === 'study') || (kind === 'door' && item === 'great');
@@ -166,6 +206,100 @@ function takeRing(state, player, wanted) {
   const free = [0, 1, 2, 3].filter(ring => !taken.includes(ring));
   if (wanted === undefined) player.ring = free[0] ?? null;
   else if (free.includes(wanted)) player.ring = wanted;
+}
+
+/* The mosaic. Threads are laid by walking, and only a clerk with a thread in hand marks the tiles. */
+
+const mosaicOpen = ({ phase, p2 }) => phase === 'keys' && !p2.jobs.mosaic;
+const holderOf = (state, n) => state.players.find(({ item }) => item === `thread${n}`);
+/** The two pegs a thread must join. */
+const pegsOf = ({ pegs }, n) => pegs.slice(n * 2, n * 2 + 2);
+const isTied = (floor, n) => floor.lines[n].length > 1 && pegsOf(floor, n).includes(floor.lines[n].at(-1));
+const cellOf = letter => letter.charCodeAt(0) - 97;
+/** Whether another clerk could take a thread and get on with it. */
+const threadFree = ({ players, p2: { floor } }) => {
+  const held = THREADS.map((_, n) => players.some(({ item }) => item === `thread${n}`));
+  return !held.some(Boolean) || held.some((taken, n) => !taken && !isTied(floor, n));
+};
+
+/** Every peg, and every loose end. Hands must be empty to take one. */
+export function spots(state, { item }) {
+  if (item || !mosaicOpen(state)) return [];
+  const { floor } = state.p2;
+  return THREADS.flatMap((colour, n) => [...new Set(pegsOf(floor, n) + floor.lines[n].slice(-1))]
+    .map(tile => ({ id: `thread${n}`, kind: 'thread', ...cellSpot(cellOf(tile)), r: THREAD_REACH, label: `Take the ${colour} thread`, tile })));
+}
+
+/** From a loose end the thread goes on. From a peg it starts again. */
+function takeThread(state, player, { id, tile }) {
+  const n = Number(id.slice(6));
+  const { floor } = state.p2;
+  if (holderOf(state, n)) return;
+  if (pegsOf(floor, n).includes(tile)) floor.lines[n] = tile;
+  player.item = id;
+  tell(state, 'take', '');
+}
+
+function layThread(state, player) {
+  const { floor } = state.p2;
+  const n = Number(player.item.slice(6));
+  const cell = cellAt(player.x, player.z);
+  if (floorEdge(player.x, player.z) > STRAY) { letGo(state, player); tell(state, 'drop', ''); return; }
+  if (cell === null) return;
+  const tile = tileLetter(cell);
+  const line = floor.lines[n];
+  if (line.includes(tile)) { floor.lines[n] = line.slice(0, line.indexOf(tile) + 1); return; }
+  const end = pegsOf(floor, n).includes(tile);
+  if (apart(cellOf(line.at(-1)), cell) !== 1 || (floor.pegs.includes(tile) && !end) || floor.lines.join('').includes(tile)) return;
+  floor.lines[n] += tile;
+  if (!end) return;
+  player.item = null;
+  if (!THREADS.every((_, other) => isTied(floor, other))) tell(state, 'fit', '');
+  else if (floor.lines.join('').length === 25) finishJob(state, player, 'mosaic', `The eagle opened! ${player.name} has its key.`);
+  else tell(state, 'wrong', '');
+}
+
+/* The well. */
+
+const lastLedge = ({ best, ledges }) => (best ? ledges[best - 1] : SHAFT_TOP);
+/** Which ways this clerk's crank moves the hook. While the other crank is empty, one works both. */
+const axesOf = (state, { at }) => [0, 1].map(axis => at === `crank${axis}` || !usersOf(state, `crank${axis}`).length);
+
+function turnCrank(state, player, { kind, axis, by }) {
+  const { well } = state.p2;
+  if (kind !== 'crank' || !axesOf(state, player)[axis] || state.elapsedMs < well.moveAt[axis]) return;
+  well.moveAt[axis] = state.elapsedMs + CRANK_MS;
+  const next = shaftStep(well.cells, well.hook, axis, by);
+  if (next === null) {
+    well.jolt++;
+    if (++well.bumps < BUMPS) { tell(state, 'weigh', ''); return; }
+    Object.assign(well, { bumps: 0, hook: lastLedge(well) });
+    noise(state, 'CLANG! The hook slipped in the well.');
+    return;
+  }
+  well.hook = next;
+  const ledge = well.ledges.indexOf(next) + 1;
+  if (ledge > well.best) { well.best = ledge; progress(state, 'well'); }
+  if (next === well.key) finishJob(state, player, 'well', `${player.name} hooked a key out of the well!`); else tell(state, 'turn', '');
+}
+
+/* The mould. */
+
+const BENCH = 6;
+function mendMould(state, player, { kind, n, cell, turn }) {
+  const { mould, jammedUntil } = state.p2;
+  if (jammedUntil.mould > state.elapsedMs) return;
+  if (kind === 'lay' && !gone(state, 'shard').includes(n)) {
+    mould.tray = mould.tray.map(shard => (shard?.[0] === n ? null : shard));
+    // Whatever lay there goes back to the bench.
+    if (cell < BENCH) mould.tray[cell] = [n, turn];
+  } else if (kind === 'pour' && mould.tray.every(Boolean)) {
+    if (mouldHolds(mould.shards, mould.tray)) finishJob(state, player, 'mould', `${player.name} cast a new key!`);
+    else {
+      jammedUntil.mould = state.elapsedMs + JAM_MS;
+      noise(state, `CRACK! ${player.name} poured into a broken mould.`);
+    }
+  }
 }
 
 /** Hand over what this clerk carries, if it belongs here. Returns true when that used up the press of the button. */
@@ -194,6 +328,20 @@ export function use(state, player, station) {
     }
     return true;
   }
+  if (kind === 'thread') { takeThread(state, player, station); return true; }
+  // A shard or a stone can be handed over while someone else works there.
+  if (kind === 'mould' && item === 'shard') {
+    player.item = null;
+    progress(state, 'mould');
+    tell(state, 'fit', '');
+    return false;
+  }
+  if (kind === 'scales' && item === 'stone') {
+    player.item = null;
+    progress(state, 'stones');
+    tell(state, 'fit', '');
+    return !p2.box.on;
+  }
   if (blocked(state, station, item)) return true;
   if (kind === 'scales' && item === 'box') {
     p2.box.on = true;
@@ -216,6 +364,9 @@ export function label(state, player, station) {
   const { phase, p2: { keys, great } } = state;
   const item = kindOf(player.item);
   if (fits(kind, item)) return { label: 'Fit the key' };
+  if (kind === 'thread') { const holder = holderOf(state, Number(station.id.slice(6))); return holder ? { label: `${holder.name} has this thread`, busy: true } : null; }
+  if (kind === 'mould' && item === 'shard') return { label: 'Add this shard' };
+  if (kind === 'scales' && item === 'stone') return { label: 'Add this stone' };
   if (kind === 'press' && phase === 'keys') return { label: holes(keys.need - keys.got), busy: true };
   if (kind === 'study') return { label: 'Locked', busy: true };
   if (kind === 'door') return phase === 'heave' ? { label: 'Take the rope' } : { label: holes(great.need - great.got), busy: true };
@@ -227,7 +378,7 @@ export function label(state, player, station) {
 
 function weighBox(state, player, { kind, n, pan }) {
   const { box } = state.p2;
-  if (kind !== 'put' || n >= STONES.length || box.put[n] === Number(pan > 0)) return;
+  if (kind !== 'put' || n >= STONES.length || box.put[n] === Number(pan > 0) || gone(state, 'stone').includes(n)) return;
   box.put[n] = Number(pan > 0);
   const tilt = boxTilt(box);
   if (tilt === 0) {
@@ -247,6 +398,8 @@ export function operate(state, player, input) {
   const { kind } = stationOf(player.at) ?? {};
   const { p2 } = state;
   if (kind === 'scales') weighBox(state, player, input);
+  else if (kind === 'crank') turnCrank(state, player, input);
+  else if (kind === 'mould') mendMould(state, player, input);
   else if (kind === 'archive') {
     if (input.kind !== 'take' || p2.jammedUntil.scroll > state.elapsedMs) return;
     if (input.n === p2.archive.answer) finishJob(state, player, 'scroll', `${player.name} found a key rolled in a scroll!`);
@@ -375,6 +528,7 @@ function dropDoor(state) {
 /** Move everything that moves by itself. Returns true once this part is won. */
 export function step(state, dt) {
   const { captain, routes } = state.p2;
+  for (const player of usersOf(state, 'rim')) player.lookedAt = state.elapsedMs;
   watchHerod(state, dt);
   runHeave(state, dt);
   const route = CAPTAIN_ROUTES[state.openedMs === null ? routes[captain.visits % routes.length] : 'hall'];
@@ -392,6 +546,7 @@ export function step(state, dt) {
 export function walked(state, player) {
   if (heightAt(player.x, player.z) < HALL_HEIGHT - 0.1) state.p2.storeLit = true;
   if (state.phase === 'study') Object.assign(player, throughDoorway(player));
+  if (kindOf(player.item) === 'thread') layThread(state, player);
 }
 
 /** The sealed box only becomes a puzzle once someone has carried it out of the study. */
@@ -409,7 +564,9 @@ export function goals(state) {
   const at = (...ids) => ids.some(id => usersOf(state, id).length);
   const carried = (...kinds) => players.some(({ item }) => kinds.includes(kindOf(item)));
   if (phase === 'keys') {
-    const work = { scroll: at('archive', 'lamp') || carried('letter') };
+    const work = {
+      scroll: at('archive', 'lamp') || carried('letter'), mosaic: carried('thread'), well: at('rim', 'crank0', 'crank1'), mould: at('kiln') || carried('shard'),
+    };
     const open = Object.entries(work).filter(([job]) => !jobs[job]);
     return { keys: carried('key') || open.some(([, busy]) => busy), ...Object.fromEntries(open) };
   }
@@ -419,7 +576,7 @@ export function goals(state) {
   return phase === 'heave' ? { heave: at('door') } : {};
 }
 
-const GOAL_OF_ITEM = { letter: 'scroll', study: 'latch', great: 'study', box: 'stones' };
+const GOAL_OF_ITEM = { letter: 'scroll', thread: 'mosaic', shard: 'mould', study: 'latch', great: 'study', box: 'stones' };
 /** The goal this clerk is on: where they are, else what they carry, else the phase. Some places and some moments have their own words. */
 export function goalOf(state, player) {
   const kind = stationOf(player.at)?.kind;
@@ -427,7 +584,9 @@ export function goalOf(state, player) {
   if (kind === 'press') return ['rings'];
   if (kind === 'door') return ['heave'];
   if (kind === 'scales' || (kind === 'lamp' && state.phase === 'study')) return ['stones'];
+  if (JOB_OF[kind] === 'well' && alone(state)) return ['well', HINTS.wellAlone];
   if (JOB_OF[kind]) return [JOB_OF[kind]];
+  if (item === 'stone' && boxAbroad(state)) return ['stones'];
   if (state.phase === 'study' && item !== 'box' && !inStudy(player)) {
     if (item === 'great') return ['study', HINTS.great];
     // Herod has nothing left, so nobody should be sent back in to him.
@@ -436,36 +595,39 @@ export function goalOf(state, player) {
   return [GOAL_OF_ITEM[item] ?? state.phase];
 }
 
-const JOB_PLACES = ['archive', 'lamp'];
+const JOB_PLACES = ['archive', 'lamp', 'rim', 'crank0', 'crank1', 'kiln'];
 /** The places that matter now. */
 export function places(state) {
   const { phase, p2: { box } } = state;
-  if (phase === 'keys') return [...JOB_PLACES.filter(id => stationOpen(state, stationOf(id))), 'press'];
-  if (phase === 'rings') return ['press'];
-  if (phase === 'latch') return ['study'];
-  if (phase === 'study') return [...(studyHolds(state) ? ['study'] : []), 'door', ...(boxAbroad(state) ? [...(box.read ? [] : ['lamp']), 'scales'] : [])];
+  if (phase === 'keys') return [...JOB_PLACES.filter(id => stationOpen(state, stationOf(id))), ...(mosaicOpen(state) ? ['mosaic'] : []), 'press'];
+  const stones = away(state, 'stone').length ? ['scales'] : [];
+  if (phase === 'rings') return ['press', ...stones];
+  if (phase === 'latch') return ['study', ...stones];
+  if (phase === 'study') return [...(studyHolds(state) ? ['study'] : []), 'door', ...(boxAbroad(state) ? [...(box.read ? [] : ['lamp']), 'scales'] : stones)];
   return ['door'];
 }
 
-const BELONGS = { key: 'press', letter: 'lamp', study: 'study', great: 'door' };
+const BELONGS = { key: 'press', letter: 'lamp', shard: 'kiln', stone: 'scales', study: 'study', great: 'door' };
 /** Where this clerk should head: a station's id or a spot. Someone in the study is shown its doorway first. */
 export function aim(state, player) {
   const { phase, floor, p2: { box, clues } } = state;
   const spot = item => [item.x, item.z];
+  const headFor = choice => choice && (stationOf(choice.id) ? choice.id : spot(choice));
   const loose = (...kinds) => floor.filter(({ id }) => kinds.includes(kindOf(id)));
   const item = kindOf(player.item);
   const inside = inStudy(player);
-  if (item) return inside ? STUDY_DOOR.study : item === 'box' ? (box.read ? 'scales' : 'lamp') : BELONGS[item];
+  if (item) return inside ? STUDY_DOOR.study : item === 'box' ? (box.read ? 'scales' : 'lamp') : BELONGS[item] ?? null;
   if (phase === 'keys') {
-    // The lamp and the press are no use with empty hands, nor is the shelf until all three letters are read.
-    const useful = id => id !== 'lamp' && (id !== 'archive' || clues.every(Boolean));
-    const choice = nearest(player, [...freeStations(state, JOB_PLACES.filter(useful), stationOpen), ...loose('key', 'letter')]);
-    return choice && (stationOf(choice.id) ? choice.id : spot(choice));
+    // The lamp and the press are no use with empty hands, nor is the shelf until all three letters are read, nor the kiln while shards lie about.
+    const useful = id => id !== 'lamp' && (id !== 'archive' || clues.every(Boolean)) && (id !== 'kiln' || !loose('shard').length);
+    return headFor(nearest(player, [
+      ...freeStations(state, JOB_PLACES.filter(useful), stationOpen), ...(mosaicOpen(state) && threadFree(state) ? [stationOf('mosaic')] : []), ...loose('key', 'letter', 'shard'),
+    ]));
   }
-  if (phase === 'rings') return roomAt(state, stationOf('press')) ? 'press' : null;
-  if (phase === 'latch') return loose('study').map(spot)[0] ?? 'study';
+  if (phase === 'rings') return headFor(nearest(player, [...freeStations(state, ['press'], stationOpen), ...loose('stone')]));
+  if (phase === 'latch') return headFor(loose('study')[0] ?? nearest(player, loose('stone')) ?? stationOf('study'));
   if (phase === 'study') {
-    const [here, there] = [true, false].map(side => loose('great', 'box').filter(thing => inStudy(thing) === side));
+    const [here, there] = [true, false].map(side => loose('great', 'box', 'stone').filter(thing => inStudy(thing) === side));
     if (inside) return here.length ? spot(nearest(player, here)) : STUDY_DOOR.study;
     if (there.length) return spot(nearest(player, there));
     if (box.on && !box.open && roomAt(state, stationOf('scales'))) return 'scales';
@@ -478,10 +640,17 @@ function activity(state, player) {
   const station = stationOf(player.at);
   if (!station) return null;
   const { kind } = station;
-  const { archive, box, jammedUntil } = state.p2;
+  const { archive, box, jammedUntil, well, mould } = state.p2;
   const jam = job => Math.max(0, Math.ceil((jammedUntil[job] - state.elapsedMs) / 1000));
   switch (kind) {
-    case 'scales': return { kind: 'stones', stones: STONES, put: box.put, tilt: boxTilt(box) };
+    case 'scales': return { kind: 'stones', stones: STONES, put: box.put, gone: gone(state, 'stone'), tilt: boxTilt(box) };
+    case 'shaft': return { kind, ...shaftView(well), bumps: well.bumps, crew: [0, 1].map(axis => usersOf(state, `crank${axis}`).length) };
+    // Nobody at a crank sees the shaft. Whoever has just looked down it still remembers.
+    case 'crank': return {
+      kind, axes: axesOf(state, player).map(Number), bumps: well.bumps, jolt: well.jolt, watched: Number(usersOf(state, 'rim').length > 0),
+      sketch: player.lookedAt && state.elapsedMs - player.lookedAt < SKETCH_MS ? shaftView(well) : null,
+    };
+    case 'mould': return { kind, shards: mould.shards, gone: gone(state, 'shard'), tray: mould.tray, jam: jam('mould') };
     case 'archive': return { kind, scrolls: archive.scrolls.map(({ r, s, e }) => [r, s, e]), jam: jam('scroll') };
     case 'lamp': {
       if (player.item === 'box') return { kind, text: null, signs: box.order.map(stone => STONES[stone]) };
@@ -491,6 +660,14 @@ function activity(state, player) {
     case 'door': return { kind: 'heave', ...heaveView(state) };
     default: return { kind };
   }
+}
+
+const shaftView = ({ cells, hook, key, ledges }) => ({ cells, hook, key, ledges });
+
+/** A raised hand shows the whole room that the well needs a second pair of hands, or of eyes. */
+export function help(state, { kind }) {
+  const empty = (...ids) => ids.every(id => !usersOf(state, id).length);
+  return !alone(state) && ((kind === 'shaft' && empty('crank0', 'crank1')) || (kind === 'crank' && empty('rim')));
 }
 
 function pressView(state) {
@@ -517,6 +694,10 @@ export function project(state, player) {
     clues: p2.clues, locks: [past > 1, past > 2, past > 3].map(Number),
     study: Number(past > 2), rings: p2.rings, press: Number(past > 0), lit: Number(p2.storeLit),
     keys: [p2.keys.got, p2.keys.need], great: [p2.great.got, p2.great.need],
+    // Threads lie on the floor for everyone to see, with the look of whoever holds each one.
+    floor: mosaicOpen(state) ? { p: p2.floor.pegs, l: p2.floor.lines, h: THREADS.map((_, n) => holderOf(state, n)?.look ?? null) } : null,
+    eagle: Number(p2.jobs.mosaic), well: { depth: p2.jobs.well ? 0 : Math.floor(p2.well.hook / 7) },
+    kiln: stationOpen(state, stationOf('kiln')) ? p2.mould.shards.length - away(state, 'shard').length : null,
   };
   if (player) return { ...shared, act: activity(state, player), captain: captainFor(captain, player), boots: Number(captain.phase !== 'away') };
   return {

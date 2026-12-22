@@ -60,7 +60,8 @@ const TILES = SIDE * SIDE;
 /** Tiles are written as letters, a to y, row by row. */
 export const tileLetter = cell => String.fromCharCode(97 + cell);
 const BESIDE = Array.from({ length: TILES }, (_, n) => [n >= SIDE && n - SIDE, n % SIDE < SIDE - 1 && n + 1, n < TILES - SIDE && n + SIDE, n % SIDE > 0 && n - 1].filter(cell => cell !== false));
-const apart = (a, b) => Math.abs(a % SIDE - b % SIDE) + Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE));
+/** Steps between two tiles, along rows and columns. */
+export const apart = (a, b) => Math.abs(a % SIDE - b % SIDE) + Math.abs(Math.floor(a / SIDE) - Math.floor(b / SIDE));
 
 /** A walk through every tile, taking the tightest corners first. */
 function wander(random) {
