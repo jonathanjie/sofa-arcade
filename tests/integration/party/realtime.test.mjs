@@ -55,10 +55,32 @@ test('a blocked phone closes without delaying another phone or the TV', { timeou
   const slow = await harness.connect(await harness.join(room.code, 1));
   Object.defineProperty(lastServerSocket, 'bufferedAmount', { value: PARTY_LIMITS.sendBufferBytes - 1 });
   await harness.until(() => healthy.packets.some(packet => packet.type === 'snapshot'), { ticks: 10 });
-  await harness.until(() => tv.view.players.some(player => player.id === slow.playerId && !player.connected), { ticks: 10 });
+  // A pause in the Wi-Fi is forgiven. A phone that takes nothing for seconds is gone.
+  for (let ticks = 0; ticks < 60; ticks++) await harness.advance();
+  assert.equal(tv.view.players.find(player => player.id === slow.playerId).connected, true);
+  await harness.until(() => tv.view.players.some(player => player.id === slow.playerId && !player.connected), { ticks: 40 });
   assert.equal(await slow.disconnected, 1011);
   healthy.send({ type: 'ready', value: true });
   await harness.until(() => tv.view.players.find(player => player.id === healthy.playerId).ready, { ticks: 10 });
+});
+
+test('a phone whose messages arrive all at once after a pause in the Wi-Fi keeps its connection', { timeout: 5000 }, async t => {
+  const harness = await launchPartyHarness(t, { gameId: 'tap-race' });
+  const room = await harness.create();
+  const tv = await harness.connect(room);
+  const phones = [await harness.connect(await harness.join(room.code, 0)), await harness.connect(await harness.join(room.code, 1))];
+  for (const phone of phones) phone.send({ type: 'ready', value: true });
+  await harness.until(() => tv.view.players.every(player => player.ready), { ticks: 12 });
+  tv.send({ type: 'start', round: 0 });
+  await harness.until(() => phones[0].view.phase === 'playing', { ticks: 80 });
+  // Someone holding the stick sends about 17 messages a second. This is one second of them, with no time in between.
+  for (let n = 0; n < 17; n++) phones[0].input({ kind: 'tap' });
+  await harness.until(() => phones[0].view.state.distance === 17, { ticks: 10 });
+  await harness.advance(200);
+  assert.equal(tv.view.players.find(player => player.id === phones[0].playerId).connected, true);
+  // A flood is still cut off.
+  for (let n = 0; n < 200; n++) phones[0].input({ kind: 'tap' });
+  assert.equal(await phones[0].disconnected, 1008);
 });
 
 test('a silent phone loses its connection, then its held credential', { timeout: 5000 }, async t => {
