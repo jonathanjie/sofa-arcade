@@ -121,6 +121,7 @@
     {"path": "ui/party/games/bethlehem-dossier/tags.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/tv.mjs"},
     {"path": "ui/party/games/bethlehem-dossier/world.mjs"},
+    {"path": "ui/party/games/bethlehem-dossier/town-map.mjs"},
     {"path": "ui/party/vendor/three.core.min.js"},
     {"path": "ui/party/vendor/three.module.min.js"},
     {"path": "ui/party/kit/animation.mjs"},

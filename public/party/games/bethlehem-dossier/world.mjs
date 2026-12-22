@@ -6,6 +6,9 @@
  * x runs along the back wall and z towards the viewer. The records hall is the
  * upper floor (z < 8) and the storeroom is the lower one, joined by one stair.
  * Herod's study lies behind the back wall (z < 0), higher still, through a doorway.
+ *
+ * PALACE at the end gathers all of it into one map object. Bethlehem has another in town-map.mjs.
+ * Code outside a map asks the map, and never tests where a floor or a room begins.
  */
 export const HALL_HEIGHT = 2;
 export const STAIR = Object.freeze({ x0: 10, x1: 13, z0: 8, z1: 11 });
@@ -23,6 +26,8 @@ export const CLERK_SPEED = 4.4;
 /** Everyone creeps while Herod sleeps. */
 export const STUDY_SPEED = 2.2;
 export const CLERK_RADIUS = 0.38;
+/** Places without a panel. Press to join, and push the stick to leave. */
+export const SEATED = Object.freeze(['desk', 'hay', 'pull', 'torch']);
 
 export const DESKS = Object.freeze([
   { x: 3.6, z: 4.6 }, { x: 7.4, z: 4.6 }, { x: 16.2, z: 4.6 }, { x: 19.4, z: 4.6 },
@@ -31,21 +36,23 @@ export const DESKS = Object.freeze([
 
 /** Three clerks fit behind each desk, on the side facing the viewer. */
 export const DESK_SEATS = 3;
-export const deskSeat = (desk, side) => ({ x: desk.x + (side - 1) * 0.62, z: desk.z + 0.85 });
+const DESK_SPREAD = 0.62;
+export const deskSeat = (desk, side) => ({ x: desk.x + (side - 1) * DESK_SPREAD, z: desk.z + 0.85 });
 
+/** One person fits at a station unless it has more `seats`. A `spread` sits them that far apart, side by side. */
 export const STATIONS = Object.freeze([
   { id: 'archive', kind: 'archive', x: 5.5, z: 1.6, r: 2.7, label: 'Search the scrolls' },
   { id: 'lamp', kind: 'lamp', x: 11.8, z: 1.9, r: 1.5, label: 'Use the lamp' },
   { id: 'dial', kind: 'dial', x: 1.7, z: 2.9, r: 1.5, label: 'Turn the star dial' },
-  { id: 'window', kind: 'window', x: 21.8, z: 0.95, r: 1.5, label: 'Watch the sky' },
+  { id: 'window', kind: 'window', x: 21.8, z: 0.95, r: 1.5, seats: 2, label: 'Watch the sky' },
   { id: 'abacus', kind: 'abacus', x: 22.2, z: 4.4, r: 1.6, label: 'Use the abacus' },
-  { id: 'door', kind: 'door', x: DOOR.x, z: 1, r: 2, label: 'Look at the locks' },
+  { id: 'door', kind: 'door', x: DOOR.x, z: 1, r: 2, seats: 16, label: 'Look at the locks' },
   { id: 'scales', kind: 'scales', x: 5, z: 11.7, r: 1.7, label: 'Use the scales' },
-  { id: 'gate', kind: 'lookout', x: 7.9, z: 9.1, r: 1.3, label: 'Watch the gate' },
-  { id: 'road', kind: 'lookout', x: 2.7, z: 13.2, r: 1.3, label: 'Watch the road' },
-  { id: 'press', kind: 'press', x: 14.9, z: 9.9, r: 1.9, label: 'Use Herod’s press' },
+  { id: 'gate', kind: 'lookout', x: 7.9, z: 9.1, r: 1.3, seats: 2, label: 'Watch the gate' },
+  { id: 'road', kind: 'lookout', x: 2.7, z: 13.2, r: 1.3, seats: 2, label: 'Watch the road' },
+  { id: 'press', kind: 'press', x: 14.9, z: 9.9, r: 1.9, seats: 4, label: 'Use Herod’s press' },
   { id: 'study', kind: 'study', x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1], r: 1.5, label: 'Go into the study' },
-  ...DESKS.map(desk => ({ id: desk.id, kind: 'desk', x: desk.x, z: desk.z + 0.85, r: 1.35, label: 'Look busy' })),
+  ...DESKS.map(desk => ({ id: desk.id, kind: 'desk', x: desk.x, z: desk.z + 0.85, r: 1.35, seats: DESK_SEATS, spread: DESK_SPREAD, label: 'Look busy' })),
 ].map(Object.freeze));
 
 /** Letters can turn up in these corners. */
@@ -71,15 +78,68 @@ export const SOLIDS = Object.freeze([
   ...DESKS.map(({ x, z }) => box(x - 0.95, z - 0.4, x + 0.95, z + 0.3)),
 ]);
 
-/** Floor height. The stair is a ramp for movement. */
-export function heightAt(x, z) {
-  if (z < STUDY.z1) return STUDY_HEIGHT;
-  if (z <= STAIR.z0) return HALL_HEIGHT;
-  if (z < STAIR.z1 && x > STAIR.x0 - 0.1 && x < STAIR.x1 + 0.1) return HALL_HEIGHT * (STAIR.z1 - z) / (STAIR.z1 - STAIR.z0);
-  return 0;
+export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+export const inStudy = ({ z }) => z < STUDY.z1;
+
+/** The doorway between the hall and the study carries a clerk from one floor to the other. */
+export function throughDoorway({ x, z }) {
+  if (Math.abs(x - STUDY_DOOR.hall[0]) >= 0.75) return null;
+  const to = inStudy({ z }) ? z > -0.62 && STUDY_DOOR.hall : z < 0.5 && STUDY_DOOR.study;
+  return to ? { x: to[0], z: to[1] } : null;
 }
 
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+export const PALACE = Object.freeze({
+  id: 'palace', solids: SOLIDS, stations: STATIONS,
+  /** Nothing in the palace is tall enough to hide behind. */
+  blockers: Object.freeze([]),
+  /** Reaching this strip once the door is open means a clerk is out. */
+  exit: box(DOOR.x0, 0, DOOR.x1, 0.9),
+  /** The middle of the TV's picture. */
+  centre: Object.freeze([12.3, 2.1, 7.7]),
+  /** Floor height. The stair is a ramp for movement. */
+  heightAt(x, z) {
+    if (z < STUDY.z1) return STUDY_HEIGHT;
+    if (z <= STAIR.z0) return HALL_HEIGHT;
+    if (z < STAIR.z1 && x > STAIR.x0 - 0.1 && x < STAIR.x1 + 0.1) return HALL_HEIGHT * (STAIR.z1 - z) / (STAIR.z1 - STAIR.z0);
+    return 0;
+  },
+  /** Keep a step inside the walls. Only the doorway joins the study to the hall, so nobody slides through the wall. */
+  confine(from, x, z) {
+    const study = inStudy(from);
+    const room = study ? STUDY : z > 8 ? STORE : HALL;
+    return {
+      x: clamp(x, room.x0 + CLERK_RADIUS, room.x1 - CLERK_RADIUS),
+      z: study ? clamp(z, STUDY.z0 + CLERK_RADIUS, STUDY.z1 - 0.5) : clamp(z, HALL.z0 + CLERK_RADIUS, STORE.z1 - CLERK_RADIUS),
+    };
+  },
+  speedAt: (x, z) => (inStudy({ z }) ? STUDY_SPEED : CLERK_SPEED),
+  /** Where a phone looks. Near an edge the clerk leaves the middle, so the picture stays full of palace. */
+  lookAt: (x, z) => [clamp(x, 6, 18), inStudy({ z }) ? Math.max(-4, z) : clamp(z, 3.2, 12)],
+  /** Clerks start in rows beside the desks. */
+  spawn: i => ({ x: 10 + (i % 4) * 1.1, z: 5.2 + Math.floor(i / 4) * 0.62, dir: 2.35 }),
+});
+export const { heightAt } = PALACE;
+
+/** Whether two spots share a floor, near enough to reach from one to the other. */
+export const sameFloor = (a, b, map = PALACE) => Math.abs(map.heightAt(a.x, a.z) - map.heightAt(b.x, b.z)) <= 1;
+export const within = ([x0, z0, x1, z1], { x, z }) => x > x0 && x < x1 && z > z0 && z < z1;
+
+/** Whether anything tall stands on the straight line between two people. */
+export function hidden(from, to, map = PALACE) {
+  return map.blockers.some(([x0, z0, x1, z1]) => {
+    // Clip the line against each pair of walls. Something is left only if it passes through the box.
+    let enter = 0;
+    let leave = 1;
+    for (const [start, end, low, high] of [[from.x, to.x, x0, x1], [from.z, to.z, z0, z1]]) {
+      const run = end - start;
+      if (Math.abs(run) < 1e-9) { if (start <= low || start >= high) return false; continue; }
+      const [a, b] = [(low - start) / run, (high - start) / run];
+      enter = Math.max(enter, Math.min(a, b));
+      leave = Math.min(leave, Math.max(a, b));
+    }
+    return enter < leave;
+  });
+}
 
 /** Thumbstick axes are screen axes. Turn them by the camera's 45 degrees. */
 export function stickToWorld(x, y) {
@@ -87,14 +147,14 @@ export function stickToWorld(x, y) {
   return { x: (x + y) / length * Math.SQRT1_2, z: (y - x) / length * Math.SQRT1_2 };
 }
 
-/** Move a clerk and slide along anything solid. */
-export function moveClerk(from, stick, seconds, speed = CLERK_SPEED) {
+/** Move a clerk and slide along anything solid. Without a `speed`, the map sets the pace. */
+export function moveClerk(from, stick, seconds, speed, map = PALACE) {
   const heading = stickToWorld(stick.x, stick.y);
-  const step = speed * seconds;
+  const step = (speed ?? map.speedAt(from.x, from.z)) * seconds;
   let x = from.x + heading.x * step;
   let z = from.z + heading.z * step;
   for (let pass = 0; pass < 2; pass++) {
-    for (const [x0, z0, x1, z1] of SOLIDS) {
+    for (const [x0, z0, x1, z1] of map.solids) {
       const nearX = clamp(x, x0, x1);
       const nearZ = clamp(z, z0, z1);
       const dx = x - nearX;
@@ -111,11 +171,7 @@ export function moveClerk(from, stick, seconds, speed = CLERK_SPEED) {
         if (exits[0][1] === 'x') x = exits[0][2]; else z = exits[0][2];
       }
     }
-    // Only the doorway joins the study to the hall, so nobody slides through the wall.
-    const inStudy = from.z < STUDY.z1;
-    const room = inStudy ? STUDY : z > 8 ? STORE : HALL;
-    x = clamp(x, room.x0 + CLERK_RADIUS, room.x1 - CLERK_RADIUS);
-    z = inStudy ? clamp(z, STUDY.z0 + CLERK_RADIUS, STUDY.z1 - 0.5) : clamp(z, HALL.z0 + CLERK_RADIUS, STORE.z1 - CLERK_RADIUS);
+    ({ x, z } = map.confine(from, x, z));
   }
   return { x, z };
 }
