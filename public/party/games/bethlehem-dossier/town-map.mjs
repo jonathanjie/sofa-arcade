@@ -29,13 +29,14 @@ const each = (id, spots, rest) => spots.map(([x, z], n) => ({ id: `${id}${n}`, x
 /** Hay is not solid. Up to three people hide in each stack. */
 const STATIONS = freeze([
   ...HOUSES.map(({ id, x, z }) => ({ id, kind: 'knock', x, z, r: 0.9, label: 'Knock' })),
-  ...each('ladder', [[7, 1.1], [19, 1.1]], { kind: 'hills', r: 1.1, seats: 2, label: 'Look to the hills' }),
+  // Neither ladder can be seen from a patrol's own round.
+  ...each('ladder', [[13, 1.1], [19, 1.1]], { kind: 'hills', r: 1.1, seats: 2, label: 'Look to the hills' }),
   // Nobody stays at a shepherd. The lamb is handed over.
   { id: 'foldW', kind: 'fold', x: 1, z: 1.2, r: 1.1, seats: 0, label: 'Hand over the lamb' },
   { id: 'foldE', kind: 'fold', x: 19, z: 12.2, r: 1.1, seats: 0, label: 'Hand over the lamb' },
   ...each('bell', [[14.6, 2.75], [20.3, 8.35]], { kind: 'bell', r: 0.95, label: 'Ring the bell' }),
   ...each('torch', [[1.7, 12.2], [4.6, 13.95], [7.7, 12.2], [1.7, 6.7], [9.9, 13.95], [4.3, 8.45]], { kind: 'torch', r: 1.3, seats: 4, label: 'Put out the torch' }),
-  ...each('hay', [[13, 1.1], [25, 1.1], [5.4, 2.75], [17.4, 2.75], [5.7, 8.35], [17.4, 8.35], [23.4, 8.35], [8.5, 13.75], [17.8, 13.75]],
+  ...each('hay', [[7, 1.1], [25, 1.1], [5.4, 2.75], [17.4, 2.75], [5.7, 8.35], [17.4, 8.35], [23.4, 8.35], [8.5, 13.75], [17.8, 13.75]],
     { kind: 'hay', r: 0.95, seats: 3, spread: 0.45, label: 'Hide' }),
 ]);
 
@@ -52,11 +53,11 @@ export const LINKS = freeze(NODES.map((_, n) => NODES.flatMap((_node, m) => {
   return Math.abs(across) + Math.abs(along) === 1 ? [m] : [];
 })));
 
-/** Each patrol starts at its first point. The horses only ride for three or more clerks. */
+/** Each patrol starts at its first point. The horses only ride for three or more clerks, and begin by riding away from them. */
 export const PATROLS = freeze([
   { kind: 'spear', speed: 2.2, loop: freeze([[7, 3.9], [19, 3.9], [19, 9.6], [7, 9.6]]) },
   { kind: 'torch', speed: 2.2, loop: freeze([[13, 14.9], [0.85, 14.9], [0.85, 9.6], [13, 9.6]]) },
-  { kind: 'horse', speed: 2.9, crowd: true, loop: freeze([[0.85, 14.9], [25, 14.9], [25, 3.9], [0.85, 3.9]]) },
+  { kind: 'horse', speed: 2.9, crowd: true, loop: freeze([[25, 3.9], [0.85, 3.9], [0.85, 14.9], [25, 14.9]]) },
 ]);
 
 export const TOWN = Object.freeze({
