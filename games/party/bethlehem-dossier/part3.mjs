@@ -3,16 +3,16 @@
  * Patrols walk the streets all the while, and come to any noise.
  */
 import {
-  HOUSES, LAMB_SPOTS, NODES, PATROLS, PLINTHS, STREETS, TOWN,
+  EGYPT_ROAD, HOUSES, LAMB_SPOTS, NODES, PATROLS, PLINTHS, STREETS, TOWN,
 } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hidden, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, letGo, loseTime, near, nearest, progress, round2, sendBack, stationOf, tell,
+  DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, lateness, letGo, near, nearest, progress, round2, sendBack, sooner, stationOf, tell,
   turnPage, turnTo, usersOf, watch,
 } from './core.mjs';
 import { ROOFS, SIGNS, YARDS, createKnocks } from './puzzles-new.mjs';
-import { HINTS, shuffle } from './puzzles.mjs';
+import { shuffle } from './puzzles.mjs';
 
 /** The shepherds, in the order of their facts: one knows the roof and the other the yard. */
 const FOLDS = ['foldW', 'foldE'];
@@ -21,15 +21,14 @@ const BELLS = ['bell0', 'bell1'].map(stationOf);
 const TORCHES = PLINTHS.map((_, n) => stationOf(`torch${n}`));
 /** Putting out both torches of a pair opens a road from any house. */
 export const ROADS = [[0, 3], [0, 5], [1, 2], [1, 4]];
-const EGYPT = [0.6, 14.7];
 
 export const EYES = { sight: 5, cos: Math.cos(40 * Math.PI / 180) };
+/** Late in the night every patrol walks up to this much faster. */
+const LATE_HURRY = 0.1;
 /** A patrol that has been called hurries, and looks round for a while when it gets there. */
 const HURRY = 1.2;
 const LOOK_MS = 4_000;
 const SWEEP = Math.PI / 3;
-/** Being caught, or the family being seen, costs time at most this often. */
-const LOSS_EVERY_MS = 30_000;
 
 /** A stick pushed this far for this long startles a lamb. Then it is quiet for a while. */
 const FULL_STRIDE = 0.6;
@@ -66,13 +65,13 @@ const facing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 const lambsLeft = ({ folds }) => folds.reduce((sum, { got, need }) => sum + need - got, 0);
 const indexOf = ({ id }) => Number(id.replace(/\D/g, ''));
 
-/** Lay out the town. `kept` is what carryOver saved from the last try. The same seed gives the same answers. */
-export function create(state, random, kept) {
+/** Lay out the town. The same seed gives the same answers. */
+export function create(state, random) {
   const spots = shuffle(LAMB_SPOTS, random);
   const need = lambsFor(state.size);
-  state.phase = kept?.phase ?? 'find';
+  state.phase = 'find';
   state.p3 = {
-    folds: kept?.folds ?? FOLDS.map(() => ({ got: 0, need })),
+    folds: FOLDS.map(() => ({ got: 0, need })),
     knocks: createKnocks(random), doorsUntil: 0, said: null, woken: null,
     // Whoever has watched the hills needs no arrow back to them.
     watched: [],
@@ -80,22 +79,12 @@ export function create(state, random, kept) {
     bells: BELLS.map(() => ({ count: 0, lastAt: 0, restUntil: 0 })),
     patrols: PATROLS.filter(({ crowd }) => !crowd || isCrowd(state.size)).map(({ kind, loop }) => (
       { kind, ...spotOf(loop[0]), dir: facing(spotOf(loop[0]), spotOf(loop[1])), next: 0, route: [], call: null })),
-    family: null, warned: false, lostAt: null,
+    family: null, warned: false,
   };
-  if (state.phase === 'lead') {
-    const { x, z } = HOUSES[state.case.home];
-    wakeFamily(state);
-    state.floor.push({ id: 'lantern', x, z: z + 0.6 });
-  } else {
-    if (kept) shrink(state);
-    spots.slice(0, lambsLeft(state.p3)).forEach(([x, z], n) => state.floor.push({ id: `lamb${n}`, x, z }));
-  }
+  spots.slice(0, lambsLeft(state.p3)).forEach(([x, z], n) => state.floor.push({ id: `lamb${n}`, x, z }));
 }
 
-/** What stays finished when dawn comes too soon. */
-export const carryOver = ({ phase, p3: { folds } }) => ({ phase, folds });
-
-/** Fewer clerks never have more left to do. Runs when someone leaves, and when a try begins again. */
+/** Fewer clerks never have more left to do. Runs when someone leaves. */
 export function shrink(state) {
   if (state.phase !== 'find') return;
   const most = lambsFor(Math.min(state.size, state.players.length));
@@ -128,9 +117,17 @@ function tidy(state) {
   for (const player of state.players) if (player.item && !useful[kindOf(player.item)]) player.item = null;
 }
 
+/** The first happy shepherd tells everyone what the angel said. Whoever finds the house without them hears it there. */
+function hearAngel(state) {
+  if (state.heard) return;
+  state.heard = true;
+  turnPage(state, 'angel');
+}
+
 function shareFact(state, n) {
   progress(state, 'find', 'lambs');
   tell(state, 'clue', factText(state.case.facts[n]));
+  hearAngel(state);
 }
 
 /** Hand over a lamb. Nobody stays with a shepherd, so the press of the button is always used up. */
@@ -177,8 +174,9 @@ function noise(state, text, spot) {
   call(state, spot);
 }
 
-function walkPatrol(patrol, dt) {
-  const { speed, loop } = PATROLS.find(({ kind }) => kind === patrol.kind);
+function walkPatrol(state, patrol, dt) {
+  const { speed: usual, loop } = PATROLS.find(({ kind }) => kind === patrol.kind);
+  const speed = usual * (1 + LATE_HURRY * lateness(state));
   if (patrol.route.length) { follow(patrol, patrol.call ? speed * HURRY : speed, dt); return; }
   if (!patrol.call) {
     patrol.next = (patrol.next + 1) % loop.length;
@@ -192,14 +190,6 @@ function walkPatrol(patrol, dt) {
   if (patrol.call.ms < (bell ? ANSWER_MS : LOOK_MS)) return;
   const corner = closest(loop, each => walkTo(patrol, each));
   Object.assign(patrol, { call: null, next: loop.indexOf(corner), route: wayTo(patrol, corner) });
-}
-
-/** The group loses time for being seen, but not again and again. */
-function lose(state) {
-  const { p3, elapsedMs } = state;
-  if (p3.lostAt !== null && elapsedMs - p3.lostAt < LOSS_EVERY_MS) return;
-  p3.lostAt = elapsedMs;
-  loseTime(state);
 }
 
 /** A lamb held at full stride bleats. */
@@ -227,7 +217,7 @@ function burnTorches(state, dt) {
       for (const player of crew) player.torches++;
       closeStations(state, stationOpen);
       tell(state, 'douse', '');
-    } else if (relit && state.elapsedMs - torch.outAt >= RELIGHT_MS && patrols.some(patrol => near(patrol, spot, TORCH_REACH)) && !(family && near(family, spot, TORCH_REACH + 1))) {
+    } else if (relit && state.elapsedMs - torch.outAt >= sooner(state, RELIGHT_MS) && patrols.some(patrol => near(patrol, spot, TORCH_REACH)) && !(family && near(family, spot, TORCH_REACH + 1))) {
       torch.outAt = null;
       tell(state, 'relight', 'A patrol lit a torch again.');
     }
@@ -285,6 +275,8 @@ function findFamily(state, player) {
   player.item = 'lantern';
   wakeFamily(state);
   tell(state, 'lock', '');
+  hearAngel(state);
+  turnPage(state, 'name');
   turnPage(state, 'found');
 }
 
@@ -292,7 +284,7 @@ function findFamily(state, player) {
 function wakeFamily(state) {
   const { home } = state.case;
   const { x, z } = HOUSES[home];
-  state.p3.family = { x, z, dir: 0, trail: null, shelter: home, hiding: false, stillMs: STILL_MS, seenMs: 0, wait: null, torch: null };
+  state.p3.family = { x, z, dir: 0, trail: null, shelter: home, passed: [home], hiding: false, stillMs: STILL_MS, seenMs: 0, wait: null, torch: null };
 }
 
 /** Nobody walks through walls, so they only cut a corner with room to spare. */
@@ -358,6 +350,9 @@ function followLantern(state, dt) {
   const door = HOUSES.findIndex(house => near(house, family, 1.6));
   if (door < 0 || door === family.shelter) return;
   family.shelter = door;
+  // Going back and forth past the same doors is not getting anywhere.
+  if (family.passed.includes(door)) return;
+  family.passed.push(door);
   progress(state, 'lead');
 }
 
@@ -373,7 +368,6 @@ function hideFamily(state, dt) {
   const { x, z } = HOUSES[family.shelter];
   // They stay in the doorway until the soldiers look away.
   Object.assign(family, { x, z, dir: 0, trail: null, hiding: true, stillMs: STILL_MS, seenMs: 0 });
-  lose(state);
   tell(state, 'caught', 'A patrol saw them! They slipped into a doorway.');
 }
 
@@ -415,11 +409,8 @@ export function step(state, dt) {
   hearLambs(state, dt);
   burnTorches(state, dt);
   judgeBells(state);
-  for (const patrol of p3.patrols) walkPatrol(patrol, dt);
-  for (const player of watch(state, dt, p3.patrols, EYES)) {
-    lose(state);
-    tell(state, 'caught', `A patrol caught ${player.name}!`);
-  }
+  for (const patrol of p3.patrols) walkPatrol(state, patrol, dt);
+  for (const player of watch(state, dt, p3.patrols, EYES)) tell(state, 'caught', `A patrol caught ${player.name}!`);
   leadFamily(state, dt);
   return state.openedMs !== null && (state.players.every(({ out }) => out) || state.elapsedMs - state.openedMs >= ESCAPE_MS);
 }
@@ -441,7 +432,7 @@ const GOAL_OF_ITEM = { lamb: 'lambs', lantern: 'lead' };
 /** The goal this clerk is on: where they are, else what they carry, else the phase. */
 export function goalOf({ phase }, player) {
   const kind = stationOf(player.at)?.kind;
-  if (kind === 'hills') return ['knock', HINTS.hills];
+  if (kind === 'hills') return ['knock', 'hills'];
   return [GOAL_OF_KIND[kind] ?? GOAL_OF_ITEM[kindOf(player.item)] ?? phase];
 }
 
@@ -457,9 +448,9 @@ export function aim(state, player) {
   const item = kindOf(player.item);
   if (item === 'lantern') {
     const { wait, torch, x, z } = p3.family;
-    return wait === 'light' ? TORCHES[torch].id : wait ? [x, z] : EGYPT;
+    return wait === 'light' ? TORCHES[torch].id : wait ? [x, z] : EGYPT_ROAD;
   }
-  if (phase === 'away') return EGYPT;
+  if (phase === 'away') return EGYPT_ROAD;
   if (item) return nearest(player, FOLDS.map(stationOf).filter(fold => stationOpen(state, fold)))?.id ?? null;
   // A lost lamb or a lantern on the ground comes first.
   const loose = nearest(player, floor);

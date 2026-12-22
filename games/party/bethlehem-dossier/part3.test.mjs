@@ -3,17 +3,17 @@ import test from 'node:test';
 import { HOUSES, NODES, STREETS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
-import { CAUGHT_COST_MS, STUN_MS, canSee, near, stationOf } from './core.mjs';
+import { HINT_AT, LATE_MS, STUN_MS, canSee, near, stationOf } from './core.mjs';
 import { EYES, ROADS, inLight } from './part3.mjs';
-import { HINTS } from './puzzles.mjs';
-import { HOMES } from './puzzles-new.mjs';
+import { FULL_HINT, HINTS } from './hints.mjs';
+import { HOMES, streetOf } from './puzzles-new.mjs';
 import { bethlehemDossier as game, startPart } from './rules.mjs';
 import { clear, foresee, plan, playTown, suspects } from './walkers.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Clerk ${i + 1}`, look: i }));
 /** Straight into Bethlehem, with Herod's order already printed. */
 const start = (count = 1, seed = 'town') => {
-  const state = { ...game.createRound(roster(count), seed), stage: 'play' };
+  const state = { ...game.createRound(roster(count), seed), stage: 'play', heard: true };
   const { street, sign, counts } = state.case;
   state.report = { street, sign, counts, who: [[], [], []], pulled: [] };
   startPart(state, 3);
@@ -53,8 +53,10 @@ const push = (state, dx, dz, speed, ms, id = 'p1') => {
 };
 const leave = (state, ...ids) => game.step(state, [], 50, { departures: ids.map(playerId => ({ playerId, reason: 'expired' })) });
 const join = (state, id) => game.addPlayer(state, { id, name: id, look: 15 });
-const timeOut = state => { state.partElapsedMs = 1e9; return game.step(state, [], 50); };
-const turn = state => { assert.equal(state.stage, 'story'); return send(idle(state, 1_000), 'p1', { kind: 'act' }); };
+/** Whoever holds the TV asks for the next page, or skips the rest of the comic. */
+const remote = (state, skip = false) => game.step(state, [{ host: true, playerId: null, input: { kind: 'page', n: state.turn, skip } }], 50);
+/** Turn the story page that is showing. */
+const turn = state => { assert.equal(state.stage, 'story'); return remote(idle(state, 1_000)); };
 const saved = state => JSON.parse(JSON.stringify(state));
 const lambsOut = state => state.floor.filter(({ id }) => id.startsWith('lamb')).length;
 
@@ -64,8 +66,8 @@ const found = (count, seed) => {
   const { home, homes } = s.case;
   s = act(s, `house${home}`);
   s = send(s, 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
-  assert.deepEqual([s.stage, s.page, s.phase], ['story', 'found', 'lead']);
-  return turn(s);
+  assert.deepEqual([s.stage, s.page, s.phase], ['story', 'name', 'lead']);
+  return turn(turn(s));
 };
 /** The same with the family standing somewhere else. */
 const standing = (x, z, count = 1) => {
@@ -101,11 +103,11 @@ test('every house needs two torches out, and only the four roads open', () => {
   }
 });
 
-test('the family can reach the Egypt road from every house, past two patrols or three', () => {
+test('the family can reach the Egypt road from every house, past two patrols or three, early and late', () => {
   let solved = 0;
   let tried = 0;
-  for (const count of [1, 3]) {
-    const patrols = foresee(start(count), 80_000);
+  for (const count of [1, 3]) for (const elapsedMs of [0, LATE_MS]) {
+    const patrols = foresee(Object.assign(start(count), { elapsedMs }), 80_000);
     for (const home of HOMES) for (const from of [0, 11_000, 23_000]) {
       const times = ROADS.map(road => {
         const torches = Array.from({ length: 6 }, (_, n) => ({ outAt: road.includes(n) ? 0 : null }));
@@ -116,13 +118,23 @@ test('the family can reach the Egypt road from every house, past two patrols or 
       });
       tried += times.length;
       solved += times.filter(Number.isFinite).length;
-      assert.ok(Math.min(...times) <= 30, `house ${home} with ${count} at ${from}: ${times}`);
+      assert.ok(Math.min(...times) <= 30, `house ${home} with ${count} at ${elapsedMs} and ${from}: ${times}`);
     }
   }
-  assert.ok(solved >= tried * 0.98, `${solved} of ${tried}`);
+  // Now and then the soldiers shut one road for a while, but never all four.
+  assert.ok(solved >= tried * 0.97, `${solved} of ${tried}`);
 });
 
 /* ---------- Whole games, on foot ---------- */
+
+test('the last hour of the night is still fair to every group', () => {
+  for (const [count, seed] of [[1, 'seed7'], [1, 'seed23'], [2, 'seed8'], [4, 'seed7'], [8, 'seed16'], [16, 'seed7']]) {
+    const first = start(count, seed);
+    first.elapsedMs = LATE_MS * 3;
+    const { state, log } = playTown(first);
+    assert.deepEqual([state.stage, state.page, state.won], ['story', 'egypt', true], `${count} ${seed}: ${log.map(([ms, text]) => `${Math.round(ms / 1000)} ${text}`).join(' | ')}`);
+  }
+});
 
 for (const [count, seeds] of [[1, ['seed7', 'seed11', 'seed23', 'seed43']], [2, ['seed8']], [3, ['seed7', 'seed16']], [8, ['seed7']], [16, ['seed7']]]) {
   test(`${count} can walk through Bethlehem with every patrol about`, () => {
@@ -130,7 +142,7 @@ for (const [count, seeds] of [[1, ['seed7', 'seed11', 'seed23', 'seed43']], [2, 
       const first = start(count, seed);
       const { state, log } = playTown(first);
       const told = `${seed}: ${log.map(([ms, text]) => `${Math.round(ms / 1000)} ${text}`).join(' | ')}`;
-      assert.deepEqual([state.stage, state.page, state.won, state.tries[2]], ['story', 'egypt', true, 0], told);
+      assert.deepEqual([state.stage, state.page, state.won], ['story', 'egypt', true], told);
       assert.equal(state.players.reduce((sum, { lambs }) => sum + lambs, 0), first.p3.folds.reduce((sum, { need }) => sum + need, 0));
       assert.equal(state.players.reduce((sum, { led }) => sum + led, 0), 1);
       assert.ok(state.players.reduce((sum, { torches }) => sum + torches, 0) >= 2);
@@ -182,21 +194,16 @@ test('a noise calls the nearest patrol, which hurries, looks round and goes back
   assert.ok(loop(patrolOf(s, 'spear')), JSON.stringify(patrolOf(s, 'spear')));
 });
 
-test('patrols catch clerks they see, but not behind a house or in the hay, and the group loses time once in half a minute', () => {
+test('patrols catch clerks they see, but not behind a house or in the hay', () => {
   let s = post(quiet(4), 'spear', 7, 3.9, Math.PI / 2);
   // In plain view, behind a house, in the hay, and just behind the soldiers.
   put(put(put(put(s, 10, 3.9), 9, 9.6, 1), 5.4, 2.75, 2), 6.4, 3.9, 3);
   s.players[2].at = 'hay2';
   s = idle(carry(s, 'lamb0'), 500);
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 0, 0, 1]);
-  assert.deepEqual([s.partLostMs, s.players[0].stunMs > STUN_MS - 200, s.players[0].item], [CAUGHT_COST_MS, true, null]);
+  assert.deepEqual([s.stage, s.players[0].stunMs > STUN_MS - 200, s.players[0].item], ['play', true, null]);
   assert.ok(s.floor.some(({ id, x }) => id === 'lamb0' && x === 10), 'the lamb is let go at their feet');
   assert.match(s.news.text, /A patrol caught Clerk/);
-  const caught = (state, n) => idle(Object.assign(put(state, 10, 3.9, n), { players: state.players.map((player, i) => (i === n ? { ...player, at: null, seenMs: 0 } : player)) }), 500);
-  s = caught(s, 1);
-  assert.deepEqual([s.players[1].caught, s.partLostMs], [1, CAUGHT_COST_MS], 'so soon after, it costs nothing more');
-  s = caught(idle(s, 30_000), 2);
-  assert.deepEqual([s.players[2].caught, s.partLostMs], [1, CAUGHT_COST_MS * 2]);
 });
 
 test('horses ride for three or more, and everyone starts with twenty safe seconds', () => {
@@ -206,7 +213,6 @@ test('horses ride for three or more, and everyone starts with twenty safe second
   s = idle(put(s, 23, 3.9), 19_900);
   assert.equal(s.players[0].caught, 0);
   assert.equal(idle(s, 700).players[0].caught, 1);
-  assert.deepEqual([phone(start(2)).left, phone(start(3)).left], [14 * 60, 12 * 60]);
   // Someone still reading Herod's order has not been seen when their safety ends.
   for (const count of [1, 3, 8, 16]) assert.ok(idle(start(count), 22_000).players.every(player => !player.caught && !player.seenMs), `${count} clerks`);
 });
@@ -272,6 +278,26 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
   assert.equal(factText(['yard', 'goat', 1]), 'There’s a goat in the yard.');
 });
 
+test('the first happy shepherd tells everyone what the angel said, and the family tells them the name', () => {
+  let s = Object.assign(quiet(1), { heard: false });
+  s = act(carry(s, 'lamb0'), 'foldW');
+  assert.deepEqual([s.stage, s.page, s.news.text], ['story', 'angel', factText(s.case.facts[0])]);
+  s = act(carry(turn(s), 'lamb1'), 'foldE');
+  assert.equal(s.stage, 'play', 'nobody hears it twice');
+  // Whoever guesses the house without a shepherd hears it there.
+  for (const heard of [true, false]) {
+    s = Object.assign(quiet(1), { heard });
+    const { home, homes } = s.case;
+    s = send(act(s, `house${home}`), 'p1', { kind: 'knock', n: s.p3.knocks[homes[home].sign] });
+    assert.deepEqual([s.page, ...s.pages], [...heard ? [] : ['angel'], 'name', 'found']);
+    assert.equal(remote(s, true).stage, 'play');
+  }
+  // A shepherd's word may come because somebody left, and the page waits its turn.
+  s = Object.assign(quiet(3), { heard: false });
+  s = leave(act(carry(s, 'lamb0'), 'foldW'), 'p3');
+  assert.deepEqual([s.stage, s.page, s.heard, s.p3.folds[0]], ['story', 'angel', true, { got: 1, need: 1 }]);
+});
+
 /* ---------- The knock ---------- */
 
 test('only the hills show the knocks, and a wrong one shuts every door for half a minute', () => {
@@ -300,8 +326,8 @@ test('only the hills show the knocks, and a wrong one shuts every door for half 
 
   s = carry(idle(s, 30_000), 'lamb0');
   s = send(act(send(s, 'p1', { kind: 'leave' }), `house${home}`), 'p1', { kind: 'knock', n: right });
-  assert.deepEqual([s.page, s.phase, s.players.map(({ item, at }) => [item, at]), lambsOut(s)], ['found', 'lead', [['lantern', null], [null, null]], 0]);
-  s = turn(s);
+  assert.deepEqual([s.page, s.phase, s.players.map(({ item, at }) => [item, at]), lambsOut(s)], ['name', 'lead', [['lantern', null], [null, null]], 0]);
+  s = turn(turn(s));
   assert.deepEqual(phone(s).family, [HOUSES[home].x, HOUSES[home].z, 0, 0]);
   for (const id of ['ladder0', 'house0', 'foldW']) assert.notEqual(phone(put(s, stationOf(id).x, stationOf(id).z, 1), 'p2').prompt?.id, id, `${id} is shut`);
 });
@@ -452,31 +478,40 @@ test('a patrol that sees them only sends them back to a doorway', () => {
   const night = () => { const s = standing(10, 3.9); s.players[0].freeMs = 1e9; s.p3.family.shelter = 1; return put(s, 10.8, 3.9); };
   // Standing still, they are not noticed even in plain view.
   let s = idle(post(night(), 'spear', 14, 3.9, -Math.PI / 2), 5_000);
-  assert.deepEqual([spotOf(s), s.partLostMs], [[10, 3.9], 0]);
+  assert.deepEqual(spotOf(s), [10, 3.9]);
   s = walkTo(s, 12.6, 3.9);
-  assert.deepEqual([spotOf(s), s.partLostMs, s.p3.family.trail], [[HOUSES[1].x, HOUSES[1].z], CAUGHT_COST_MS, null]);
+  assert.deepEqual([spotOf(s), s.p3.family.trail], [[HOUSES[1].x, HOUSES[1].z], null]);
   assert.match(s.news.text, /slipped into a doorway/);
   assert.equal(phone(idle(structuredClone(s), 50)).wait, 'hiding');
   assert.ok(!('stunMs' in s.p3.family), 'nobody ever seizes them');
   // They stay hidden for as long as the patrol watches the door.
   s = idle(put(s, 10.8, 3.2), 11_000);
-  assert.equal(s.partLostMs, CAUGHT_COST_MS);
+  assert.deepEqual(spotOf(s), [HOUSES[1].x, HOUSES[1].z]);
   // Close by, they are noticed even standing still.
   s = post(night(), 'spear', 10, 4.9, 0);
   s = idle(s, 500);
-  assert.equal(s.partLostMs, CAUGHT_COST_MS);
+  assert.deepEqual(spotOf(s), [HOUSES[1].x, HOUSES[1].z]);
   // The last doorway they walked past is the one they choose.
   s = put(standing(12, 3.9), 13, 3.9);
   s.p3.patrols = [];
+  s.stuckMs.lead = 60_000;
   s = walkTo(s, 19, 3.9);
   assert.equal(s.p3.family.shelter, 2);
+  assert.ok(s.stuckMs.lead < 60_000, 'a new door is progress');
+  // Leading them to and fro past the same doors is not, so the last hint still comes.
+  s = walkTo(walkTo(s, 9.5, 3.9, 0.3), 19, 3.9, 0.3);
+  s.stuckMs.lead = HINT_AT.at(-1);
+  s = walkTo(s, 9.5, 3.9, 0.3);
+  assert.equal(s.p3.family.shelter, 1);
+  s = walkTo(s, 19, 3.9, 0.3);
+  assert.equal(s.p3.family.shelter, 2);
+  assert.equal(phone(s).hint, FULL_HINT.lead(s));
 });
 
 test('the family passing the arch wins, even if every clerk is then caught', () => {
   let s = put(standing(2.5, 14.9, 3), 1.6, 14.9);
   s.p3.torches = s.p3.torches.map(() => ({ outAt: s.elapsedMs, ms: 0 }));
   s.players[2].stunMs = 25_000;
-  s.partElapsedMs = 60_000;
   s = push(s, -1, 0, 1, 3_000);
   assert.deepEqual([s.phase, s.won, s.openedMs !== null, phone(s).family, phone(s).open], ['away', true, true, null, 1]);
   assert.deepEqual([s.players[0].out, s.players[0].led, s.players[0].item, s.floor.length], [true, 1, null, 0]);
@@ -486,7 +521,6 @@ test('the family passing the arch wins, even if every clerk is then caught', () 
   Object.assign(s.players[1], { freeMs: 0 });
   s = idle(s, 1_000);
   assert.ok(s.players[1].caught && s.players[1].stunMs <= 4_000);
-  assert.equal(s.partLostMs, 0, 'the last run costs no time');
   s = idle(s, 25_000);
   // Nobody is still frozen, or in the hay, while the order burns.
   s.players[1].stunMs = 8_000;
@@ -497,36 +531,7 @@ test('the family passing the arch wins, even if every clerk is then caught', () 
   assert.equal(turn(s).stage, 'burn');
 });
 
-/* ---------- Trying again, coming and going ---------- */
-
-test('running out of time in Bethlehem keeps the lambs, the clues and the house', () => {
-  let s = start(3);
-  s = act(carry(act(carry(s, 'lamb0'), 'foldW'), 'lamb1'), 'foldW');
-  s = act(carry(s, 'lamb2'), 'foldE');
-  s.p3.torches[2].outAt = 5;
-  const before = s;
-  s = timeOut(carry(s, 'lamb3'));
-  assert.deepEqual([s.stage, s.page, s.part, s.phase, s.tries], ['story', 'again3', 3, 'find', [0, 0, 1]]);
-  assert.deepEqual([phone(s).lambs, phone(s).marks, phone(s).torches, lambsOut(s)], [[2, 2, 1, 2], [s.case.facts[0]], '111111', 1]);
-  assert.deepEqual([s.case, s.p3.knocks, s.report], [before.case, before.p3.knocks, before.report], 'the same answers');
-  s.players.forEach(({ x, z, item }, i) => assert.deepEqual([x, z, item], [TOWN.spawn(i).x, TOWN.spawn(i).z, null]));
-  s = turn(s);
-  assert.equal(phone(s).hint, HINTS.find[0], 'the first hint is ready at once');
-
-  for (const count of [1, 3]) for (let n = 0; n < 12; n++) {
-    s = found(count, `again ${n}`);
-    s.p3.torches[1].outAt = 1;
-    s = turn(timeOut(put(s, 13, 9.6)));
-    const { x, z } = HOUSES[s.case.home];
-    assert.deepEqual([s.phase, s.p3.family.x, s.p3.family.z, phone(s).torches], ['lead', x, z, '111111']);
-    const lantern = s.floor.find(({ id }) => id === 'lantern');
-    assert.ok(near(lantern, { x, z }, 2) && clear(lantern.x, lantern.z), `${s.case.home}`);
-    assert.deepEqual(phone(s).aim, [lantern.x, lantern.z]);
-    s.p3.patrols = [];
-    s = send(put(s, lantern.x, lantern.z), 'p1', { kind: 'act' });
-    assert.equal(s.players[0].item, 'lantern');
-  }
-});
+/* ---------- Coming and going ---------- */
 
 test('people can come and go anywhere in Bethlehem, and a saved night carries on', () => {
   const nights = {
@@ -618,6 +623,29 @@ test('hints in Bethlehem come after a minute, and tell more after two', () => {
   assert.equal(phone(idle(s, 60_000)).hint, HINTS.lead[1]);
 });
 
+test('the last hints in Bethlehem name the house, the knock and the bells', () => {
+  for (let n = 0; n < 12; n++) {
+    let s = quiet(3, `told ${n}`);
+    const say = () => { for (const goal of Object.keys(HINTS)) s.stuckMs[goal] = HINT_AT.at(-1); const view = phone(s); return view.act?.hint ?? view.hint; };
+    assert.match(say(), /^The shepherds still want 4 lambs\./);
+    s.p3.folds = s.p3.folds.map(({ need }) => ({ got: need, need }));
+    const [, place, street] = say().match(/^It is the (\w+) house from the left on ([^.]+)\./);
+    const row = HOUSES.map((house, home) => ({ ...house, home })).filter(({ home }) => STREETS[streetOf(home)].name === street).sort((a, b) => a.x - b.x);
+    const { home } = place === 'last' ? row.at(-1) : row[['first', 'second', 'third'].indexOf(place)];
+    assert.equal(home, s.case.home);
+    s = act(s, 'bell0');
+    s.p3.patrols = start(3).p3.patrols;
+    const { counts } = s.case;
+    assert.ok(say().includes(`${counts.spear} times for the spears`) && say().includes(`${counts.horse} times for the horses`));
+    s.p3.patrols = [];
+    s = act(send(s, 'p1', { kind: 'leave' }), `house${home}`);
+    const beats = say().match(/the knock is ([^.]+)\./)[1].split(', ').reduce((word, beat) => word * 2 + Number(beat === 'long'), 0);
+    s = send(s, 'p1', { kind: 'knock', n: beats });
+    assert.deepEqual([s.stage, s.phase], ['story', 'lead'], `told ${n}`);
+  }
+  assert.ok(FULL_HINT.lead().includes('Egypt road'));
+});
+
 test('packets stay small with sixteen clerks together, and never tell a secret', () => {
   const view = (state, where) => {
     const packet = phone(state);
@@ -630,7 +658,7 @@ test('packets stay small with sixteen clerks together, and never tell a secret',
     return bytes;
   };
   let most = 0;
-  for (const phase of ['find', 'lead', 'away']) {
+  for (const stuckMs of HINT_AT) for (const phase of ['find', 'lead', 'away']) {
     const s = phase === 'find' ? start(16) : found(16);
     s.phase = phase;
     if (phase === 'away') Object.assign(s, { openedMs: s.elapsedMs }).p3.family = null;
@@ -640,7 +668,7 @@ test('packets stay small with sixteen clerks together, and never tell a secret',
     s.floor = Array.from({ length: phase === 'find' ? 8 : 0 }, (_, n) => ({ id: `lamb${n}`, x: 11.23, z: 9.27 }));
     s.players[0].item = null;
     s.elapsedMs = 9_876_543;
-    for (const goal of Object.keys(HINTS)) s.stuckMs[goal] = 120_000;
+    for (const goal of Object.keys(HINTS)) s.stuckMs[goal] = stuckMs;
     most = Math.max(most, view(s, phase));
     s.players[0].stunMs = 20_000;
     most = Math.max(most, view(s, `${phase}, frozen`));

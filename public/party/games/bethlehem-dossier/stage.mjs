@@ -18,6 +18,9 @@ function threadSpot({ p, l }, n, { x, z }) {
 }
 
 const TOWARDS_CAMERA = new THREE.Vector3(...VIEW);
+/** The night pales as they play, and stops well short of dawn. */
+const DEEP_NIGHT = { air: '#05080f', sky: '#7f9cd6', ground: '#1a1420', moon: '#9db8f2' };
+const LAST_NIGHT = { air: '#1b2a4c', sky: '#a9b4e6', ground: '#3a2c3a', moon: '#cfcdf4' };
 const turnTowards = (from, to, amount) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * amount;
 
 function glowTexture(document) {
@@ -43,7 +46,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = follow ? 1.15 : 1.25;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#05080f');
+  scene.background = new THREE.Color(DEEP_NIGHT.air);
   const camera = lineup ? new THREE.PerspectiveCamera(27, 1, 1, 80) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
   const palace = createPalace({ close: follow });
   const furniture = createFurniture({ close: follow });
@@ -55,10 +58,10 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
   let town = null;
 
   // Night: a dim cold fill, moonlight raking in from the open side, and small fierce flames doing the rest.
-  const sky = new THREE.HemisphereLight('#7f9cd6', '#1a1420', follow ? 0.75 : 1.05);
+  const sky = new THREE.HemisphereLight(DEEP_NIGHT.sky, DEEP_NIGHT.ground, follow ? 0.75 : 1.05);
   scene.add(sky);
   const skylight = sky.intensity;
-  const moon = new THREE.DirectionalLight('#9db8f2', follow ? 1.05 : 1.45);
+  const moon = new THREE.DirectionalLight(DEEP_NIGHT.moon, follow ? 1.05 : 1.45);
   const moonlight = moon.intensity;
   moon.position.set(27, 17, 19);
   moon.target.position.set(11, 0, 8);
@@ -131,8 +134,16 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     }
   }
 
+  const paler = new THREE.Color();
+  /** `late` is how late the host says it is, from 0 to 1. */
+  function paint(late) {
+    for (const [colour, name] of [[scene.background, 'air'], [sky.color, 'sky'], [sky.groundColor, 'ground'], [moon.color, 'moon']]) colour.set(DEEP_NIGHT[name]).lerp(paler.set(LAST_NIGHT[name]), late);
+    sky.intensity *= 1 + 0.55 * late;
+    moon.intensity *= 1 + 0.2 * late;
+    town?.paint(late);
+  }
   /** Show the palace or the town. The town is built the first time it is wanted, and neither is ever thrown away. */
-  function enter(outside, part) {
+  function enter(outside, part, late = 0) {
     if (outside && !town) {
       town = createTown({ close: follow });
       scene.add(town.group);
@@ -142,6 +153,7 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     // Part one is the palace on a working evening, and the town has the whole sky over it.
     sky.intensity = skylight * (outside ? 1.35 : part === 1 ? 1.2 : 1);
     moon.intensity = moonlight * (outside ? 1.35 : 1);
+    paint(late);
   }
   /** Houses hide the ground behind them, so a ring back there is drawn over everything. Says whether this is such a place. */
   function mark(mesh, { x, z }) {
@@ -230,19 +242,25 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
     }
   }
 
-  function placePlaces(ids) {
+  /** `bring` lists the places that something in a clerk's hands belongs to. Their rings are larger, and may be a bare spot. */
+  function placePlaces(places, bring) {
+    const ids = [...new Set([...places, ...bring])];
     while (placeRings.length < ids.length) {
       const ring = new THREE.Mesh(placeGeometry, ringMaterial(C.gold, 0.8));
       placeRings.push(ring);
       scene.add(ring);
     }
     placeRings.forEach((ring, n) => {
-      const spot = map.stations.find(({ id }) => id === ids[n]);
+      const id = ids[n];
+      const spot = Array.isArray(id) ? { x: id[0], z: id[1] } : map.stations.find(station => station.id === id);
       ring.visible = Boolean(spot);
       if (!spot) return;
       ring.position.set(spot.x, map.heightAt(spot.x, spot.z) + 0.06, spot.z);
       mark(ring, spot);
+      const wanted = bring.includes(id);
       ring.material.opacity = still ? 0.8 : 0.7 + Math.sin(clock * 2.5) * 0.2;
+      ring.material.color.set(wanted ? '#ffe9a0' : C.gold);
+      ring.scale.setScalar(!wanted ? 1 : still ? 1.3 : 1.3 + Math.sin(clock * 4) * 0.14);
     });
   }
 
@@ -286,10 +304,10 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       keepUp(seconds);
       map = mapOf(view.part);
       const outside = map.id === 'town';
-      enter(outside, view.part);
+      enter(outside, view.part, view.late);
       placeClerks(view, seconds);
       placeItems(view.items);
-      placePlaces(view.places ?? []);
+      placePlaces(view.places ?? [], view.bring ?? []);
       captain.visible = Boolean(view.captain) && !outside;
       if (view.captain) {
         const { x, z, d } = view.captain;

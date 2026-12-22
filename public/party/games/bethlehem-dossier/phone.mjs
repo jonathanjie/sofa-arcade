@@ -1,6 +1,6 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { PARTS, clerkLine, clockText, marksOf } from './copy.mjs';
+import { ENDING, LOST, PARTS, READ_MORE, STATION_NAMES, boundFor, carryCard, clerkLine, clockText, marksOf } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
 import { orderAct, paintOrder } from './order.mjs';
 import { createSteadyStage } from './steady-stage.mjs';
@@ -12,8 +12,10 @@ import { SEATED, cellSpot, inStudy, sameFloor, walk } from './world.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
-/** A second tap on a page must not land on the game behind it. */
+/** A tap meant for the story must not land on the game behind it. */
 const SETTLE_MS = 600;
+/** How long a phone says what its clerk has just picked up. */
+const CARD_MS = 4_000;
 /** Beyond this push a lamb bleats. */
 const LOUD = 0.6;
 /** A page is on the screen after this many frames. */
@@ -71,14 +73,15 @@ export function mountPhone(root, { input }) {
   root.innerHTML = `<link rel="stylesheet" href="${new URL('./dossier.css', import.meta.url).href}">${['activities', 'instruments', 'together', 'escape', 'village', 'order'].map(name => `<link rel="stylesheet" href="${new URL(`./${name}.css`, import.meta.url).href}">`).join('')}
   <div class="nc-phone" data-stage="intro">
     <canvas class="nc-canvas" aria-label="The room around your clerk"></canvas>
-    <p class="nc-nopicture">Your clerk is on the TV. The stick and the button still work here.</p><div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div><span class="nc-aim" aria-hidden="true" hidden>${icon('aim')}</span>
+    <p class="nc-nopicture">Your clerk is on the TV. The stick and the button still work here.</p><div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div><span class="nc-aim" aria-hidden="true" hidden><i>${icon('aim')}</i><b></b></span>
     <header><ul></ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes hidden></button></div></header>
+    <div class="nc-card" role="status" hidden><i></i><p><strong></strong><span></span></p></div>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
     <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button></section>
     <button type="button" class="nc-hint" aria-label="Hint" aria-expanded="false" hidden>?</button><p class="nc-scrap" role="status" hidden></p>
     <section class="nc-panel nc-note-sheet" data-clues hidden><h2></h2><button type="button" data-close>Close</button><div class="nc-clues"></div><div class="nc-order-sheet"></div></section>
-    <section class="nc-cover"><div data-icon></div><h2></h2><p></p><button type="button" class="nc-go" data-next>Next page</button></section>
+    <section class="nc-cover"><div data-icon></div><h2></h2><p></p></section>
   </div>`;
   const find = selector => root.querySelector(selector);
   const phone = find('.nc-phone');
@@ -102,7 +105,11 @@ export function mountPhone(root, { input }) {
   // What covers the picture: the foot of the header, and the boxes of the stick and the buttons.
   let headerFoot = 0;
   let blocks = [[0, 0, 0, 0]];
+  let cardBox = null;
   let hintAt;
+  // What this clerk had in hand, and until when the phone explains it.
+  let carried;
+  let cardUntil = 0;
   let activity;
   let activityKey;
   let covered = 0;
@@ -122,18 +129,22 @@ export function mountPhone(root, { input }) {
   let settled = 0;
   const settle = () => { settled = performance.now() + SETTLE_MS; };
   const press = () => { if (performance.now() >= settled) send({ kind: 'act' }); };
-  const turnPage = () => { press(); settle(); };
   // Act on touch rather than release. The button is used while running.
   actButton.addEventListener('pointerdown', event => { event.preventDefault(); press(); });
   actButton.addEventListener('keydown', event => { if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); press(); } });
-  find('[data-next]').addEventListener('click', turnPage);
-  find('[data-leave]').addEventListener('click', () => { if (activityKey === 'reread') turnPage(); else send({ kind: 'leave' }); });
+  find('[data-leave]').addEventListener('click', () => send({ kind: 'leave' }));
   find('[data-notes]').addEventListener('click', () => { notes.hidden = false; thumb.lose(); });
   find('[data-close]').addEventListener('click', () => { notes.hidden = true; });
   const hint = find('.nc-hint');
   const scrap = find('.nc-scrap');
   const arrow = find('.nc-aim');
-  function showScrap(shown) { scrap.hidden = !shown; hint.setAttribute('aria-expanded', String(shown)); text(hint, shown ? '×' : '?'); }
+  let read;
+  function showScrap(shown) { scrap.hidden = !shown; hint.setAttribute('aria-expanded', String(shown)); text(hint, shown ? '×' : '?'); countHint(); }
+  /** The host counts the hints that somebody has read. */
+  function countHint() {
+    const said = scrap.hidden ? '' : scrap.textContent;
+    if (said && said !== read && send({ kind: 'hint' }) !== false) read = said;
+  }
   hint.addEventListener('click', () => showScrap(scrap.hidden));
   scrap.addEventListener('click', () => showScrap(false));
   const wake = event => { if (event.type === 'contextmenu') event.preventDefault(); };
@@ -168,13 +179,11 @@ export function mountPhone(root, { input }) {
     cover.hidden = !shown;
     if (!shown) return;
     const done = page === 'end';
-    const reading = page === 'intro' || page === 'story';
-    find('[data-next]').hidden = !reading;
     const watching = page !== 'play';
-    const mark = done && !won ? 'sun' : watching ? 'letter' : 'open';
+    const mark = watching ? 'letter' : 'open';
     if (cover.dataset.mark !== mark) { cover.dataset.mark = mark; cover.querySelector('[data-icon]').innerHTML = icon(mark); }
-    text(cover.querySelector('h2'), done && !won ? 'Dawn came too soon' : watching ? 'Look at the TV' : 'You’re out!');
-    text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : watching ? '' : state.part === 3 ? 'Cheer the others along the road!' : 'Cheer the others through the door!');
+    text(cover.querySelector('h2'), done && !won ? LOST.title : watching ? 'Look at the TV' : 'You’re out!');
+    text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : page === 'end' && state.page === ENDING.at(-1) ? READ_MORE : watching ? '' : state.part === 3 ? 'Cheer the others along the road!' : 'Cheer the others through the door!');
   }
 
   /** Read once a packet, because asking makes the browser lay out the page. Offsets ignore the turn of an upright page. */
@@ -186,6 +195,9 @@ export function mountPhone(root, { input }) {
     };
     headerFoot = boxOf(find('header'))[3];
     blocks = [find('.nc-stick'), ...(state.prompt ? [actButton] : []), hint, scrap].filter(node => !node.hidden).map(boxOf);
+    const card = find('.nc-card');
+    // The card stands in the middle of its own left edge.
+    cardBox = card.hidden ? null : boxOf(card).map((at, n) => (n % 2 ? at : at - card.offsetWidth / 2));
   }
 
   function closeActivity() {
@@ -199,9 +211,9 @@ export function mountPhone(root, { input }) {
     phone.style.setProperty('--look', LOOKS[you.look].colour);
     phone.dataset.stage = state.stage;
     paintCover();
-    // Every phone shows how far the night has come.
+    // Every phone shows how long they have played.
     paintMarks(find('header ul'), marksOf(state));
-    text(find('[data-left]'), state.open ? 'Run!' : clockText(state.left));
+    text(find('[data-left]'), state.open ? 'Run!' : clockText(state.time));
     const titled = state.title && state.stage === 'play';
     const line = find('.nc-goal-line');
     line.toggleAttribute('data-title', Boolean(titled));
@@ -229,6 +241,17 @@ export function mountPhone(root, { input }) {
     find('.nc-order-sheet').hidden = letters;
     paintClues(find('.nc-clues'), clues);
     if (order) paintOrder(find('.nc-order-sheet'), state);
+    // The moment something is picked up, say what it is and where it goes. An open hint is being read, so it is not covered.
+    if (carried !== undefined && you.item && you.item !== carried) cardUntil = performance.now() + CARD_MS;
+    carried = you.item;
+    const card = find('.nc-card');
+    card.hidden = !you.item || !scrap.hidden || performance.now() > cardUntil || state.stage !== 'play' || Boolean(boots) || Boolean(you.stun);
+    if (!card.hidden) {
+      const { title, text: told } = carryCard(you.i, boundFor(state));
+      if (card.dataset.item !== you.i) { card.dataset.item = you.i; card.querySelector('i').innerHTML = icon(you.i); }
+      text(card.querySelector('strong'), title);
+      text(card.querySelector('span'), told);
+    }
     const open = state.stage === 'play' ? !SEATED.includes(act?.kind) && act : orderAct(state);
     // Someone frozen needs the whole picture.
     const nudge = state.stage !== 'play' || you.out || you.stun ? null : open ? act.hint : state.hint;
@@ -237,6 +260,7 @@ export function mountPhone(root, { input }) {
     hint.hidden = !nudge;
     if (!nudge) showScrap(false);
     text(scrap, nudge ?? '');
+    countHint();
     measure();
     if (!open) { panel.hidden = true; closeActivity(); return; }
     if (activityKey !== open.kind) {
@@ -245,11 +269,8 @@ export function mountPhone(root, { input }) {
       const body = find('.nc-body');
       body.replaceChildren();
       body.dataset.kind = open.kind;
-      // Nobody steps away from the press or the fire, and a page is only turned.
-      const leave = find('[data-leave]');
-      leave.hidden = ['print', 'burn'].includes(open.kind);
-      leave.classList.toggle('nc-go', open.kind === 'reread');
-      text(leave, open.kind === 'reread' ? 'Next page' : 'Step away');
+      // Nobody steps away from the press or the fire, and only the TV turns a page.
+      find('[data-leave]').hidden = ['print', 'burn', 'reread'].includes(open.kind);
       panel.hidden = false;
       notes.hidden = true;
       thumb.lose();
@@ -269,11 +290,27 @@ export function mountPhone(root, { input }) {
 
   /** A gold arrow leads to the next job until its gold ring can be seen. */
   function pointTheWay(self, map) {
-    const { aim } = state;
+    const { aim, you } = state;
     const spot = Array.isArray(aim) ? { x: aim[0], z: aim[1] } : map.stations.find(({ id }) => id === aim);
     const at = spot && arrowTo(stage.project(self.x, self.z, 0.9), stage.project(spot.x, spot.z, 0.3), [30, headerFoot + 20, size.width - 30, size.height - 30], blocks);
     arrow.hidden = !at;
-    if (at) arrow.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) rotate(${at.angle}rad)`;
+    // The place has a name, beside the arrow until its ring can be seen and then above the ring.
+    const name = STATION_NAMES[aim] ?? (you.i !== 'lantern' ? '' : state.wait ? 'The family' : 'Egypt road');
+    if (at) {
+      arrow.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
+      arrow.firstElementChild.style.transform = `rotate(${at.angle}rad)`;
+      const side = at.x > size.width - 130 ? 'left' : at.x < 130 ? 'right' : at.y > size.height / 2 ? 'above' : 'below';
+      // About how wide the name is, because asking would make the browser lay out the page. With no room clear of the stick, the buttons and the card it stays away, since the line at the top says it too.
+      const wide = name.length * 8.5 + 18;
+      const covers = way => {
+        const [x, y] = { left: [at.x - 19 - wide / 2, at.y], right: [at.x + 19 + wide / 2, at.y], above: [at.x, at.y - 31], below: [at.x, at.y + 31] }[way];
+        return x - wide / 2 < 4 || x + wide / 2 > size.width - 4 || y > size.height - 14 || [...blocks, ...(cardBox ? [cardBox] : [])].some(([l, t, r, b]) => x + wide / 2 > l && x - wide / 2 < r && y + 14 > t && y - 14 < b);
+      };
+      const free = [side, 'left', 'right', 'above', 'below'].find(way => !covers(way));
+      text(arrow.lastElementChild, free ? name : '');
+      arrow.dataset.side = free ?? side;
+    }
+    return spot && !at && name && you.i && !state.wait ? { ...stage.project(spot.x, spot.z, 1.9), name } : null;
   }
 
   function drawFrame(now) {
@@ -305,14 +342,15 @@ export function mountPhone(root, { input }) {
     const guards = you.stun ? [...(state.captain ? [['boots', state.captain.x, state.captain.z]] : []), ...(state.patrols ?? [])] : [];
     const wide = you.stun ? frameAll([self, ...guards.map(([, x, z]) => ({ x, z }))], map, size, [blocks[0][2] + 10, headerFoot + TAG, size.width - 10, size.height - 10])
       : you.i === 'thread' ? wholeFloor(map) : {};
-    if (!stage.draw({ ...state, clerks: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, ...wide })) {
+    if (!stage.draw({ ...state, clerks: [self, ...state.others], bring: you.i && state.aim ? [state.aim] : [] }, seconds, { self, prompt: state.prompt?.id, ...wide })) {
       arrow.hidden = true;
       tags.begin();
       tags.end();
       return;
     }
-    pointTheWay(self, map);
+    const goal = pointTheWay(self, map);
     tags.begin();
+    if (goal) tags.place('goal', { x: goal.x, y: Math.max(goal.y, headerFoot + 34) }, `${goal.name}${you.i}`, 'nc-place nc-bring', node => { node.innerHTML = icon(you.i); node.append(goal.name); }, true);
     for (const clerk of [self, ...state.others]) {
       const shown = clerk.b && stage.clerkAt(clerk.look);
       if (shown) tags.place(clerk.look, stage.project(shown.x, shown.z, 1.75), clerk.b, 'nc-clerk', node => {

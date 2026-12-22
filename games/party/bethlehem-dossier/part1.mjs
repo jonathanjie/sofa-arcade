@@ -2,10 +2,10 @@
 import { CAPTAIN_ROUTES } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
   JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, give, isCrowd, itemsOut, kindOf, nearest, noise as clatter, progress, publicCaptain, round2,
-  sendBack, stationOf, tell, usersOf, walkCaptain,
+  sendBack, sooner, stationOf, tell, usersOf, walkCaptain,
 } from './core.mjs';
 import { STREET_MARKS } from './puzzles-new.mjs';
-import { HINTS, NOTCHES, ROADS, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
+import { NOTCHES, ROADS, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
 
 /** A bigger group is done sooner, and must still meet the captain while he gives plenty of warning. */
 const firstVisit = count => (count > 4 ? 45_000 : isCrowd(count) ? 75_000 : 135_000);
@@ -33,35 +33,23 @@ const isAway = (state, n) => itemsOut(state).includes(`bag${n}`);
 /** Open until its report is worked out. */
 const isOpen = (state, job) => state.phase === 'jobs' && !state.p1.reports[JOBS.indexOf(job)];
 
-/** Lay out the jobs. `kept` is what carryOver saved from the last try. The same seed gives the same answers. */
-export function create(state, random, kept) {
+/** Lay out the jobs. The same seed gives the same answers. */
+export function create(state, random) {
   const { street, counts } = state.case;
   const spots = shuffle(BAG_SPOTS, random);
   const scattered = shuffle([...Array(BAGS).keys()], random);
-  state.phase = kept?.phase ?? 'jobs';
+  state.phase = 'jobs';
   state.p1 = {
     // Each report is 0 until it is worked out, 1 while it is on its way, and 2 at the press.
     reports: [0, 0, 0], pullMs: 0, captain: createCaptain(firstVisit(state.size)),
     star: { ...createStar(random, { rounds: 2, mark: STREET_MARKS[street] }), done: 0, holdMs: 0, cloudMs: 0 },
     march: { ...createMarch(random, counts), rods: [0, 0, 0], said: null, wrong: 0 },
     scales: { heavy: Math.floor(random() * BAGS), light: [], put: Array(BAGS).fill(0), log: [], quiet: QUIET_WEIGHINGS, jammedUntil: 0 },
-    ...kept?.p1,
   };
-  for (const n of kept?.bags ?? scattered.slice(0, bagsAway(state.size))) {
+  for (const n of scattered.slice(0, bagsAway(state.size))) {
     const [x, z] = spots[scattered.indexOf(n)];
     state.floor.push({ id: `bag${n}`, x, z });
   }
-  if (kept) shrink(state);
-}
-
-/** What stays finished when Herod runs out of patience. A report on its way counts as handed in. */
-export function carryOver(state) {
-  const { reports, star, scales } = state.p1;
-  const done = reports.map(report => report && 2);
-  return {
-    phase: done.every(Boolean) ? 'pull' : 'jobs', bags: [...Array(BAGS).keys()].filter(n => isAway(state, n)),
-    p1: { reports: done, star: { ...star, holdMs: 0, cloudMs: 0 }, scales: { ...scales, quiet: QUIET_WEIGHINGS, jammedUntil: 0 } },
-  };
 }
 
 /** Fewer clerks never have more left to do. Bags beyond their share go back to the scales. */
@@ -163,8 +151,12 @@ function weighBags(state, player, input) {
     const weight = bags => bags.length + (bags.includes(scales.heavy) ? 0.5 : 0);
     const tilt = Math.sign(weight(pans[1]) - weight(pans[0]));
     scales.log = [...scales.log, { left: pans[0], right: pans[1], tilt }].slice(-3);
-    // Only a fair weighing proves anything.
-    if (pans[0].length === pans[1].length) { scales.light = proven(scales); progress(state, 'tribute'); }
+    // Only a fair weighing proves anything, and weighing the same bags again proves nothing new.
+    if (pans[0].length === pans[1].length) {
+      const light = proven(scales);
+      if (light.length > scales.light.length) progress(state, 'tribute');
+      scales.light = light;
+    }
     if (scales.quiet > 0) { scales.quiet--; tell(state, 'weigh', ''); } else noise(state, 'SCREECH! The scales need a rest.');
   }
 }
@@ -224,7 +216,7 @@ export function step(state, dt) {
   const { p1 } = state;
   creditWork(state, dt);
   watchStars(state, dt);
-  if (walkCaptain(state, dt, { route: CAPTAIN_ROUTES.hall, boots: boots(state), rest: BETWEEN_VISITS_MS })) p1.scales.quiet = QUIET_WEIGHINGS;
+  if (walkCaptain(state, dt, { route: CAPTAIN_ROUTES.hall, boots: boots(state), rest: sooner(state, BETWEEN_VISITS_MS) })) p1.scales.quiet = QUIET_WEIGHINGS;
   captainWatches(state, dt);
   p1.pullMs = state.phase === 'pull' && usersOf(state, 'pull').length >= crewNeeded(state) ? p1.pullMs + dt : 0;
   return p1.pullMs >= PULL_MS;
@@ -241,7 +233,7 @@ export function goals(state) {
 /** The goal this clerk is on: where they are, else what they carry, else the phase. */
 export function goalOf(state, player) {
   const { kind } = stationOf(player.at) ?? {};
-  if (JOB_OF[kind] === 'star') return ['star', alone(state) ? HINTS.starAlone : HINTS[kind === 'window' ? 'window' : 'star']];
+  if (JOB_OF[kind] === 'star') return ['star', alone(state) ? 'starAlone' : kind === 'window' ? 'window' : 'star'];
   return [JOB_OF[kind] ?? (kindOf(player.item) === 'bag' ? 'tribute' : state.phase)];
 }
 

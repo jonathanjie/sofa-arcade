@@ -5,12 +5,13 @@ import {
   CAPTAIN_ROUTES, GREAT_KEYS, HALL_HEIGHT, HALL_SPOTS, STORE_SPOTS, STUDY_DOOR, cellAt, cellSpot, floorEdge, heightAt, inStudy, throughDoorway,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  DASH_STUN_MS, ESCAPE_MS, JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, freeze, give, isCrowd, itemsOut, kindOf, letGo, loseTime, nearest,
-  noise as clatter, progress, publicCaptain, roomAt, sendBack, stationOf, tell, turnPage, usersOf, walkCaptain,
+  DASH_STUN_MS, ESCAPE_MS, JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, freeze, give, isCrowd, itemsOut, kindOf, letGo, nearest,
+  noise as clatter, progress, publicCaptain, roomAt, sendBack, sooner, stationOf, tell, toldAll, turnPage, usersOf, walkCaptain,
 } from './core.mjs';
 import {
-  HINTS, STONES, boxTilt, createArchive, createBox, createRings, printed, shuffle, turnRing,
+  STONES, boxTilt, createArchive, createBox, createRings, printed, shuffle, turnRing,
 } from './puzzles.mjs';
+import { nextPiece } from './hints.mjs';
 import { SHAFT_TOP, apart, createFloor, createMould, createShaft, mouldHolds, shaftStep, tileLetter } from './puzzles-new.mjs';
 
 const FIRST_VISIT_MS = 75_000;
@@ -28,8 +29,6 @@ const BEAT_SLACK_MS = 350;
 /** Both screens draw the bar with this many notches, however many heaves it takes. */
 const BAR_NOTCHES = 12;
 const FREE_KEY = [8.6, 6.9];
-/** Where a dropped study key waits after a second try begins. */
-const STUDY_KEY_SPOT = [15.6, 11.2];
 const PHASES = ['keys', 'rings', 'latch', 'study', 'heave', 'run'];
 
 /** The hook takes one turn of each crank this often, and slips at the third wall it hits. */
@@ -55,10 +54,10 @@ const noise = (state, text) => clatter(state, text, BOOTS_MS);
 /** Every shard, or every stone, that someone has yet to bring back. */
 const away = (state, kind) => itemsOut(state).filter(id => kindOf(id) === kind);
 const gone = (state, kind) => away(state, kind).map(id => Number(id.slice(kind.length)));
-const newHeave = (need, bar = 0) => ({ since: BEAT_SLACK_MS + 1, n: 0, bar, need, pulls: [], last: null });
+const newHeave = (need, bar = 0) => ({ since: BEAT_SLACK_MS + 1, n: 0, bar, best: bar, need, pulls: [], last: null });
 
-/** Lay out the palace. `kept` is what carryOver saved from the last try. The same seed gives the same answers. */
-export function create(state, random, kept) {
+/** Lay out the palace. The same seed gives the same answers. */
+export function create(state, random) {
   const most = quota(state.size);
   const archive = createArchive(random);
   const [hall, store] = [HALL_SPOTS, STORE_SPOTS].map(spots => shuffle(spots, random));
@@ -69,13 +68,13 @@ export function create(state, random, kept) {
     return shuffle(spots, random).slice(0, count).map(([x, z], n) => ({ id: `${kind}${order[n]}`, x, z }));
   };
   const shards = scatter('shard', 8, [...hall.slice(1), ...store.slice(2)]);
-  state.phase = kept?.phase ?? 'keys';
+  state.phase = 'keys';
   state.p2 = {
     archive, clues: [null, null, null], keyCount: 1,
     jobs: Object.fromEntries(JOBS.map(job => [job, false])),
     keys: { got: 0, need: most.keys }, great: { got: 0, need: most.great },
     rings: createRings(random), printedMs: null, box: createBox(random), boxHome: most.great - 1,
-    herod: { mood: 'asleep', ms: 4_000, waking: 0, costly: true },
+    herod: { mood: 'asleep', ms: 4_000, waking: 0 },
     naps: Array.from({ length: 40 }, () => [2_500 + Math.floor(random() * 2_500), 2_000 + Math.floor(random() * 1_200)]),
     floor: createFloor(random), well: { ...createShaft(random), best: 0, bumps: 0, jolt: 0, moveAt: [0, 0] }, mould: { ...createMould(random), tray: Array(6).fill(null) },
     // The weighing stones lie about once the press is free. By then the letters and shards have gone from their spots.
@@ -83,43 +82,15 @@ export function create(state, random, kept) {
     heave: newHeave(most.bar), jammedUntil: { scroll: 0, mould: 0 }, storeLit: false, escaped: false,
     captain: createCaptain(FIRST_VISIT_MS),
     routes: Array.from({ length: 24 }, (_, i) => (i === 0 ? 'hall' : i === 1 ? 'store' : ['hall', 'store', 'both'][Math.floor(random() * 3)])),
-    ...kept?.p2,
   };
-  const { p2 } = state;
   const lay = (id, [x, z]) => state.floor.push({ id, x, z });
-  if (state.phase === 'keys') {
-    letterSpots.forEach((spot, n) => { if (!p2.clues[n] && !p2.jobs.scroll) lay(`letter${n}`, spot); });
-    // The first clerk to walk over this one learns what the night is about.
-    if (!kept?.freeKey) lay('key0', FREE_KEY);
-    state.floor.push(...kept ? shards.filter(({ id }) => kept.shards.includes(id)) : shards.slice(0, most.shards));
-  } else state.floor.push(...p2.stones.filter(({ id }) => kept.stones.includes(id)));
-  if (state.phase === 'latch') lay('study0', STUDY_KEY_SPOT);
-  if (state.phase === 'study') for (const id of kept.great) lay(id, GREAT_KEYS[id === 'box' ? p2.boxHome : Number(id.slice(5))]);
-  if (kept) shrink(state);
+  letterSpots.forEach((spot, n) => lay(`letter${n}`, spot));
+  // The first clerk to walk over this one learns what the night is about.
+  lay('key0', FREE_KEY);
+  state.floor.push(...shards.slice(0, most.shards));
 }
 
-/** What stays finished when dawn comes too soon. Keys found count as fitted, wherever they were left. */
-export function carryOver(state) {
-  const { p2, phase } = state;
-  const { jobs, clues, keyCount, rings, box, boxHome, great, keys, heave, storeLit, floor, well, mould } = p2;
-  const out = itemsOut(state);
-  const freeKey = !state.floor.some(({ id, x, z }) => id === 'key0' && x === FREE_KEY[0] && z === FREE_KEY[1]);
-  const found = out.filter(id => kindOf(id) === 'key' && (id !== 'key0' || freeKey)).length;
-  return {
-    phase, freeKey,
-    great: out.filter(id => kindOf(id) === 'great' || id === 'box'), shards: away(state, 'shard'), stones: away(state, 'stone'),
-    p2: {
-      jobs, clues, keyCount, rings, box, boxHome, great, storeLit,
-      keys: { ...keys, got: keys.got + found },
-      heave: newHeave(heave.need), mould,
-      // Only a tied thread stays, and the hook waits at the last ledge it passed.
-      floor: { ...floor, lines: floor.lines.map((line, n) => (isTied(floor, n) ? line : '')) },
-      well: { ...well, hook: lastLedge(well), bumps: 0 },
-    },
-  };
-}
-
-/** Fewer clerks never have more left to do. Runs when someone leaves, and when a try begins again. */
+/** Fewer clerks never have more left to do. Runs when someone leaves. */
 export function shrink(state) {
   const { keys, great, heave } = state.p2;
   const most = mostNow(state);
@@ -169,7 +140,7 @@ function finishJob(state, player, job, text) {
   tidy(state);
   give(state, player, `key${p2.keyCount++}`);
   progress(state, 'keys');
-  tell(state, 'lock', text);
+  tell(state, 'lock', `${text} Take it to Herod’s press.`);
 }
 
 function unchain(state) {
@@ -386,7 +357,7 @@ function weighBox(state, player, { kind, n, pan }) {
     player.keys++;
     tidy(state);
     give(state, player, `great${state.p2.boxHome}`);
-    tell(state, 'lock', `${player.name} balanced the box. A great key!`);
+    tell(state, 'lock', `${player.name} balanced the box. A great key! Take it to the great door.`);
   } else if (tilt > 0 && pan > 0) {
     if (++box.clangs > QUIET_CLANGS) noise(state, 'CLANG! The stones hit the table.');
     else tell(state, 'weigh', '');
@@ -402,7 +373,7 @@ export function operate(state, player, input) {
   else if (kind === 'mould') mendMould(state, player, input);
   else if (kind === 'archive') {
     if (input.kind !== 'take' || p2.jammedUntil.scroll > state.elapsedMs) return;
-    if (input.n === p2.archive.answer) finishJob(state, player, 'scroll', `${player.name} found a key rolled in a scroll!`);
+    if (input.n === p2.archive.answer) finishJob(state, player, 'scroll', `${player.name} found a key rolled in the prophet Micah’s scroll!`);
     else {
       p2.jammedUntil.scroll = state.elapsedMs + JAM_MS;
       noise(state, `CRASH! ${player.name} pulled the wrong scroll.`);
@@ -434,7 +405,7 @@ export function operate(state, player, input) {
         p2.printedMs = state.elapsedMs;
         tidy(state);
         give(state, player, 'study0');
-        tell(state, 'print', '');
+        tell(state, 'print', `${player.name} has the key to Herod’s study. Take it to his door.`);
       }
     }
   } else if (kind === 'door' && input.kind === 'heave') {
@@ -467,7 +438,7 @@ function watchHerod(state, dt) {
       Object.assign(herod, { mood: 'stir', ms: herod.waking < 2 ? 1_600 : 900 });
       tell(state, 'stir', '');
     } else if (herod.mood === 'stir') {
-      Object.assign(herod, { mood: 'awake', ms: awake, since: 0, costly: true });
+      Object.assign(herod, { mood: 'awake', ms: awake, since: 0 });
       tell(state, 'wake', '');
     } else {
       // A small group makes more trips, so he sleeps longer after each key.
@@ -484,8 +455,6 @@ function watchHerod(state, dt) {
     takeBack(state, player);
     freeze(state, player);
     Object.assign(player, { x: STUDY_DOOR.hall[0], z: STUDY_DOOR.hall[1] + 0.6 });
-    if (herod.costly) loseTime(state);
-    herod.costly = false;
     tell(state, 'caught', `HEROD SAW ${player.name.toUpperCase()}!`);
   }
 }
@@ -505,9 +474,10 @@ function runHeave(state, dt) {
   const good = pulled >= Math.ceil(crew.length * 0.6) && crew.length >= Math.ceil(state.players.length / 2);
   heave.last = good ? 'good' : 'weak';
   const quarter = heave.need / 4;
-  if (good) progress(state, 'heave');
   // It slips, but never below the last quarter.
   heave.bar = good ? heave.bar + 1 : Math.max(Math.floor(heave.bar / quarter) * quarter, heave.bar - 1);
+  // Winning back what has slipped is not getting anywhere.
+  if (heave.bar > heave.best) { heave.best = heave.bar; progress(state, 'heave'); }
   if (heave.bar < heave.need) return;
   Object.assign(state, { phase: 'run', openedMs: state.elapsedMs });
   tidy(state);
@@ -516,7 +486,7 @@ function runHeave(state, dt) {
   if (captain.phase === 'away') Object.assign(captain, { phase: 'boots', ms: BOOTS_MS + 2_000 });
 }
 
-/** Nobody got through in time, so the bar must go up again. */
+/** Nobody got through in time. That costs a few more heaves and nothing else. */
 function dropDoor(state) {
   const { need } = state.p2.heave;
   Object.assign(state, { phase: 'heave', openedMs: null });
@@ -532,7 +502,7 @@ export function step(state, dt) {
   watchHerod(state, dt);
   runHeave(state, dt);
   const route = CAPTAIN_ROUTES[state.openedMs === null ? routes[captain.visits % routes.length] : 'hall'];
-  walkCaptain(state, dt, { route, boots: BOOTS_MS, rest: BETWEEN_VISITS_MS });
+  walkCaptain(state, dt, { route, boots: BOOTS_MS, rest: sooner(state, BETWEEN_VISITS_MS) });
   captainWatches(state, dt);
   if (state.openedMs === null) return false;
   // Someone who got out may leave the game before the others have followed.
@@ -586,13 +556,13 @@ export function goalOf(state, player) {
   if (kind === 'press') return ['rings'];
   if (kind === 'door') return ['heave'];
   if (kind === 'scales' || (kind === 'lamp' && state.phase === 'study')) return ['stones'];
-  if (JOB_OF[kind] === 'well' && alone(state)) return ['well', HINTS.wellAlone];
+  if (JOB_OF[kind] === 'well' && alone(state)) return ['well', 'wellAlone'];
   if (JOB_OF[kind]) return [JOB_OF[kind]];
   if (item === 'stone' && boxAbroad(state)) return ['stones'];
   if (state.phase === 'study' && item !== 'box' && !inStudy(player)) {
-    if (item === 'great') return ['study', HINTS.great];
+    if (item === 'great') return ['study', 'great'];
     // Herod has nothing left, so nobody should be sent back in to him.
-    if (!studyHolds(state)) return boxAbroad(state) ? ['stones'] : ['study', HINTS.great];
+    if (!studyHolds(state)) return boxAbroad(state) ? ['stones'] : ['study', 'great'];
   }
   return [GOAL_OF_ITEM[item] ?? state.phase];
 }
@@ -652,7 +622,7 @@ function activity(state, player) {
       kind, axes: axesOf(state, player).map(Number), bumps: well.bumps, jolt: well.jolt, watched: Number(usersOf(state, 'rim').length > 0),
       sketch: player.lookedAt && state.elapsedMs - player.lookedAt < SKETCH_MS ? shaftView(well) : null,
     };
-    case 'mould': return { kind, shards: mould.shards, gone: gone(state, 'shard'), tray: mould.tray, jam: jam('mould') };
+    case 'mould': return { kind, shards: mould.shards, gone: gone(state, 'shard'), tray: mould.tray, jam: jam('mould'), ...(toldAll(state, 'mould') ? { tell: nextPiece(state)?.[0] } : {}) };
     case 'archive': return { kind, scrolls: archive.scrolls.map(({ r, s, e }) => [r, s, e]), jam: jam('scroll') };
     case 'lamp': {
       if (player.item === 'box') return { kind, text: null, signs: box.order.map(stone => STONES[stone]) };

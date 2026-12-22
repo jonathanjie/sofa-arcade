@@ -107,6 +107,8 @@ export function createRoom(state) {
   room.run = (scripts, ms) => {
     const running = new Map(Object.entries(scripts));
     for (let t = 0; t < ms && running.size; t += TICK) {
+      // Whoever holds the TV skips the comics.
+      while (room.state.stage === 'story' && !room.state.won) room.state = game.step(room.state, [{ host: true, playerId: null, input: { kind: 'page', n: room.state.turn, skip: true } }], TICK);
       const inputs = [];
       for (const [id, script] of running) {
         const { value, done } = script.next();

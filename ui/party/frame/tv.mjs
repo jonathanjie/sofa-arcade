@@ -480,7 +480,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       if (!renderer || playingGame !== view.gameId) {
         disposeRenderer();
         playingGame = view.gameId;
-        renderer = partyGameView(playingGame).mountTv(canvas, { art, sound });
+        renderer = partyGameView(playingGame).mountTv(canvas, { art, sound, input: value => actions.input(value) });
         renderer.setReducedMotion(motion.checked);
         stage.toggleAttribute('data-adaptive', typeof renderer.resize === 'function');
         resize();

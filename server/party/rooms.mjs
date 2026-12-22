@@ -122,7 +122,8 @@ export function createPartyRooms({ now, wallClock = Date.now, store = null, reso
     if (!isActive(room.phase) || !canResume(room)) return false;
     if (!room.host.connection) return true;
     const seats = [...room.activeRound.players].map(id => room.seats.get(id));
-    if (!seats.some(seat => seat?.connection)) return true;
+    // Phones go dark while everyone watches the TV. A press on the TV still counts, and the game moves just far enough to hear it.
+    if (!seats.some(seat => seat?.connection)) return !room.activeRound.inputs.some(({ host }) => host);
     if (room.regroupBy === Infinity) room.regroupBy = time + PARTY_ROOM_LIMITS.regroupMs;
     if (room.regroupBy > time && !seats.every(seat => seat?.connection)) return true;
     room.regroupBy = null;
@@ -346,16 +347,20 @@ export function createPartyRooms({ now, wallClock = Date.now, store = null, reso
 
   function acceptInput(room, seat, message, connection) {
     const time = now();
-    if (seat.connection !== connection || seat === room.host) return false;
+    if (seat.connection !== connection) return false;
+    // Phones play. The TV only has a say in games that give it something to do, and through a reader of its own.
+    const fromTv = seat === room.host;
+    if (fromTv && !room.game.normalizeHostInput) return false;
     if (!takeBudget(seat.inputBudget, time, PARTY_LIMITS.inputsPerSecond, PARTY_LIMITS.inputBurst)) return false;
     if (!exactFields(message, 'type', 'round', 'seq', 'input') || message.type !== 'input' || !validSequence(message.seq)
       || message.seq <= connection.lastSeq || room.phase !== 'playing'
-      || message.round !== room.round || time >= room.activeRound.endsAt || !room.activeRound.players.has(seat.id) || !room.seats.has(seat.id)) return false;
-    const input = room.game.normalizeInput(message.input);
+      || message.round !== room.round || time >= room.activeRound.endsAt
+      || (!fromTv && (!room.activeRound.players.has(seat.id) || !room.seats.has(seat.id)))) return false;
+    const input = fromTv ? room.game.normalizeHostInput(message.input) : room.game.normalizeInput(message.input);
     if (input == null) return false;
     if (room.activeRound.inputs.length >= PARTY_LIMITS.queuedInputs) return false;
     connection.lastSeq = message.seq;
-    room.activeRound.inputs.push({ playerId: seat.id, input, receivedMs: time - room.activeRound.startsAt });
+    room.activeRound.inputs.push({ ...(fromTv ? { host: true, playerId: null } : { playerId: seat.id }), input, receivedMs: time - room.activeRound.startsAt });
     return true;
   }
 
