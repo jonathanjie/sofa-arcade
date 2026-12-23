@@ -8,15 +8,15 @@ First playable: the opening, part 1 (garden), the skip to Sunday evening, a shor
 
 | File | What is in it | State now |
 | --- | --- | --- |
-| `ui/…/garden-scene.mjs` | Part 1 picture, both screens | Plain 2D boxes |
-| `ui/…/house-scene.mjs` | Part 3 picture, both screens | Plain 2D boxes |
+| `ui/…/garden-scene.mjs`, `garden-world.mjs`, `garden-beasts.mjs`, `garden-signs.mjs` | Part 1 in 3D, both screens | Done |
+| `ui/…/house-scene.mjs`, `house-build.mjs`, `house-people.mjs`, `house-sound.mjs` | Part 3 in 3D, both screens, and its sound | Done |
 | `ui/…/garden-panels.mjs`, `garden-panels.css` | `ropes`, `seal`, `post`, `watch`, `creak`, `haul`: one canvas behind real buttons | Done |
 | `ui/…/garden-hand.mjs` | What is in a player's hands in part 1, the job they stand at, and the phone's SHUT stamp for a lock they worked on | Done |
 | `ui/…/garden-art.mjs`, `stonework.mjs` | Ropes, bells, rings, fire and dust. Carved stone, wax and bronze, lit by hand | Done |
-| `ui/…/house-panels.mjs` | `wall`, `door`, `ready`, `tally`, `shut` | Works, plain |
+| `ui/…/house-panels.mjs`, `house-panels.css`, `house-art.mjs` | `wall`, `door`, `ready`, `tally`, `shut` | Done |
 | `ui/…/tv.mjs` | TV: goal, names, story, the moments nobody can hurry | Done |
 | `ui/…/phone.mjs` | Phone: stick, button, arrow, hint, cover | Done |
-| `ui/…/copy.mjs` | Every word on screen, and the pages | Page art missing |
+| `ui/…/copy.mjs` | Every word on screen, and the pages | Done |
 | `ui/…/board.mjs` | The SHUT board, the 5 of 5 screen, stamps, the crew's silver, the night log, the phone's lock row | Done |
 | `ui/…/crew-marks.mjs` | Each look's maker's mark, the lock icons and the purse | Done |
 | `ui/…/lobby.mjs` | The garden line-up. Ready stamps your mark in wax. | Done. No walking about. |
@@ -28,7 +28,7 @@ First playable: the opening, part 1 (garden), the skip to Sunday evening, a shor
 | `marks.mjs`, `scenes.mjs`, `panel-kit.mjs` | Icons, one scene at a time, shared buttons | Done |
 | `rules`, `core`, `garden`, `watch`, `house`, `puzzles`, `hints` (here) | The host | Done for this scope |
 
-`ui/…` is `ui/party/games/nobody-got-past-us`. `plain-scene.mjs` goes once both scenes are 3D. `crew.mjs` is only for tests.
+`ui/…` is `ui/party/games/nobody-got-past-us`. `crew.mjs` is only for tests.
 
 A new browser file must be listed in `server/party-delivery.mjs` and `desktop/runtime-manifest.json`. Then run `node scripts/prepare-game.mjs`.
 
@@ -38,7 +38,7 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 
 - `draw(view, seconds, { self, prompt, zoom })`. `view` is the packet plus `people`, a list like `players` below. With `follow`, look at `self`. `prompt` is the id of what the button would use.
 - `project(x, z, lift)` gives `{ x, y }` in CSS pixels. `clerkAt(look)` gives the person as last drawn, or undefined.
-- `resize(width, height, ratio)`, `setStill(on)`, `prepare()`, `isLost()`, `cost()`, `dispose()`.
+- `resize(width, height, ratio)`, `setStill(on)`, `prepare()` (build and draw once behind a story page), `isLost()`, `cost()`, `dispose()`.
 
 `scenes.mjs` rebuilds a scene whose 3D was taken away. Use the maps' own `solids`, `heightAt` and spots, so the picture agrees with the walls. Jesus is never a figure: light, words and still pages only.
 
@@ -159,7 +159,6 @@ The TV may send only `page { n, skip }`, where `n` is its `turn`.
 ## Not built yet
 
 - Part 2, the guardroom, and its pages. One page, `evening`, stands in for it.
-- Pictures for every page except `cross` and `offer`, and a real cover.
 - Choosing your own mark in the lobby. Each look brings its mark.
-- Its own music. The Dossier's cues stand in.
+- Its own music. The Dossier's cues stand in for the garden and the pages.
 - House extras: jars, linked shutters with a lookout on the roof, slits to look through, boots, sliding the table, leading friends upstairs.

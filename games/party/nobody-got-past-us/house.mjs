@@ -138,9 +138,9 @@ function carryBeam(state, dt) {
   const step = CARRY_SPEED * dt / 1000;
   const moved = ([x, z, a]) => ({ x: beam.x + (x - middle * (Math.sin(beam.a + a) - sin)) , z: beam.z + (z - middle * (Math.cos(beam.a + a) - cos)), a: beam.a + a });
   const all = [vx * step, vz * step, turn * step];
-  // Against something, it slides along or stops. An end that somebody holds still stays still.
+  // Against something, it slides along, swings where it is, or stops. An end that somebody holds still stays still.
   const pushingAll = held.every(({ push }) => push.x || push.z);
-  const tries = [all, all.map(value => value / 2), ...(pushingAll ? [[all[0], all[1], 0], [all[0], 0, 0], [0, all[1], 0]] : [])];
+  const tries = [all, all.map(value => value / 2), ...(pushingAll ? [[all[0], all[1], 0], [0, 0, all[2]], [all[0], 0, 0], [0, all[1], 0]] : [])];
   const next = tries.map(moved).find(at => !beamHits(at, room));
   if (next && Math.hypot(next.x - beam.x, next.z - beam.z) + Math.abs(next.a - beam.a) > 1e-5) Object.assign(beam, next);
   for (const { player } of held) if (player) sign(locks.beam, player);
@@ -434,8 +434,8 @@ export function aim(state, player) {
   if (phase === 'shut') { const job = jobOf(state, player); return job ? `shut-${job.lock}` : null; }
   if (phase === 'home') return player.free ? [DOOR_OUT.x, DOOR_OUT.z] : `shut-${player.lock}`;
   if (p3.knock && (state.players.length <= NO_DOORMAN || player.job === 'knock')) {
-    // One or two look at the wall once, and then the phone remembers it.
-    if (state.players.length <= KEEPS_WALL && !player.read && !state.players.some(({ at: seat, read }) => seat === 'door' && read)) return 'wall';
+    // One or two look at the wall once, and then the phone remembers it. While one reads, the other goes to the door.
+    if (state.players.length <= KEEPS_WALL && !player.read && !state.players.some(({ id, at: seat, read }) => (seat === 'door' && read) || (seat === 'wall' && id !== player.id))) return 'wall';
     if (!usersOf(state, 'door').length) return 'door';
     if (state.players.length > KEEPS_WALL && !usersOf(state, 'wall').length) return 'wall';
   }

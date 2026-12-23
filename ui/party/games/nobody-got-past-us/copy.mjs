@@ -38,6 +38,8 @@ export const PAGES = Object.freeze({
 });
 export const OPENING = Object.freeze(['judas', 'barabbas', 'cross', 'tomb', 'bench']);
 export const AFTER_QUAKE = Object.freeze(['seal', 'evening']);
+/** The part whose place a story page can get ready behind it. The host moves on only when the page is turned. */
+export const nextPart = ({ part, page }) => (AFTER_QUAKE.includes(page) ? 3 : part);
 /** Straight after “Peace be to you”. Nothing skips these. */
 export const AFTER_PEACE = Object.freeze(['hands', 'fish', 'pouch', 'lamb', 'paid']);
 export const LAST_PAGES = Object.freeze(['thomas', 'offer', 'credits', 'notes']);
@@ -110,6 +112,7 @@ export function phoneLine(view) {
   const { stage, phase, act, you, lock } = view;
   if (stage !== 'play') return goalLine(view);
   if (act?.kind === 'shut') return act.wait ? `Hold the door. ${act.wait} still to come.` : act.open ? 'Open your own lock.' : 'Shut it.';
+  if (act?.kind === 'post' && view.bell !== undefined) return 'Does your bell match this post?';
   const doing = JOBS[act?.kind ?? you.b];
   if (doing) return doing;
   if (phase === 'last' && lock) return `Your lock: ${LOCK_NAMES[lock].toLowerCase()}. Put your hand on it.`;

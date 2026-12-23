@@ -4,7 +4,7 @@ import { icon } from '../bethlehem-dossier/icons.mjs';
 import { mountThumbstick } from '../bethlehem-dossier/phone.mjs';
 import { createTags } from '../bethlehem-dossier/tags.mjs';
 import { arrowTo } from '../bethlehem-dossier/view.mjs';
-import { LAST_PAGES, PARTS, TAKE_JOB, clockText, coverText, phoneLine, placeName } from './copy.mjs';
+import { LAST_PAGES, PARTS, TAKE_JOB, clockText, coverText, nextPart, phoneLine, placeName } from './copy.mjs';
 import { mountHand } from './garden-hand.mjs';
 import { paintLocks } from './board.mjs';
 import { makerOf, purse, waxMark } from './crew-marks.mjs';
@@ -13,6 +13,7 @@ import { HOUSE_PANELS } from './house-panels.mjs';
 import { SEATED, mapOf, walk } from './maps.mjs';
 import { markFor } from './marks.mjs';
 import { createScenes } from './scenes.mjs';
+import { READY_FRAMES } from './timeline.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
@@ -67,6 +68,9 @@ export function mountPhone(root, { input }) {
   let sayUntil = 0;
   let last = performance.now();
   let frame;
+  /** Frames spent behind a story page, and the part already built there. */
+  let covered = 0;
+  let built;
   const send = value => (enabled ? input(value) : false);
 
   const hand = mountHand(phone);
@@ -230,7 +234,13 @@ export function mountPhone(root, { input }) {
     frame = view.requestAnimationFrame(drawFrame);
     const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
-    if (!state || state.stage !== 'play' || state.you.out || !panel.hidden) return;
+    if (!state) return;
+    if (state.stage === 'story') {
+      const next = nextPart(state);
+      if (built !== next && ++covered >= READY_FRAMES) { built = next; covered = 0; scenes.prepare(next); }
+    }
+    if (state.stage !== 'play' || state.you.out || !panel.hidden) return;
+    built = state.part;
     const { you, act } = state;
     const map = mapOf(state.part, state.room);
     // Walk at once on this phone, then settle onto the host's position.

@@ -1,15 +1,19 @@
 /** The phone: a stick, one button and a picture that follows you, with a panel for each puzzle. */
 import { LOOKS } from '../../looks.mjs';
-import { icon, paintMarks } from '../bethlehem-dossier/icons.mjs';
+import { icon } from '../bethlehem-dossier/icons.mjs';
 import { mountThumbstick } from '../bethlehem-dossier/phone.mjs';
 import { createTags } from '../bethlehem-dossier/tags.mjs';
 import { arrowTo } from '../bethlehem-dossier/view.mjs';
-import { LAST_PAGES, PARTS, TAKE_JOB, clockText, coverText, phoneLine, placeName } from './copy.mjs';
+import { LAST_PAGES, PARTS, TAKE_JOB, clockText, coverText, nextPart, phoneLine, placeName } from './copy.mjs';
+import { mountHand } from './garden-hand.mjs';
+import { paintLocks } from './board.mjs';
+import { makerOf, purse, waxMark } from './crew-marks.mjs';
 import { GARDEN_PANELS } from './garden-panels.mjs';
 import { HOUSE_PANELS } from './house-panels.mjs';
 import { SEATED, mapOf, walk } from './maps.mjs';
-import { lockMarks, markFor } from './marks.mjs';
+import { markFor } from './marks.mjs';
 import { createScenes } from './scenes.mjs';
+import { READY_FRAMES } from './timeline.mjs';
 
 const SEND_MS = 60;
 const KEEP_MS = 220;
@@ -23,7 +27,7 @@ const PANELS = { ...GARDEN_PANELS, ...HOUSE_PANELS };
 export function mountPhone(root, { input }) {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  root.innerHTML = `<link rel="stylesheet" href="${new URL('./past.css', import.meta.url).href}">
+  root.innerHTML = `<link rel="stylesheet" href="${new URL('./past.css', import.meta.url).href}"><link rel="stylesheet" href="${new URL('./story.css', import.meta.url).href}">
   <div class="nc-phone gp-phone" data-stage="story">
     <div class="gp-scene" aria-hidden="true"></div>
     <p class="nc-nopicture">You are on the TV. The stick and the button still work here.</p><div class="nc-tags"></div><span class="nc-aim" aria-hidden="true" hidden><i>${icon('aim')}</i><b></b></span>
@@ -34,7 +38,7 @@ export function mountPhone(root, { input }) {
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
     <section class="nc-panel" hidden><h2></h2><div class="gp-body"></div><button type="button" data-leave>Step away</button></section>
     <button type="button" class="nc-hint" data-at="walk" aria-label="Hint" aria-expanded="false" hidden>?</button><p class="nc-scrap" data-at="walk" role="status" hidden></p>
-    <section class="nc-cover"><h2></h2><p></p><button type="button" class="nc-go" data-take hidden>${TAKE_JOB.button}</button><div class="gp-coins" aria-hidden="true" hidden>${'<i></i>'.repeat(30)}</div></section>
+    <section class="nc-cover"><div class="gp-mine" hidden></div>${purse(1).replace('<i ', '<i hidden ')}<h2></h2><p></p><button type="button" class="nc-go" data-take hidden>${TAKE_JOB.button}</button><div class="gp-coins" aria-hidden="true" hidden>${'<i></i>'.repeat(30)}</div></section>
   </div>`;
   const find = selector => root.querySelector(selector);
   const phone = find('.nc-phone');
@@ -64,8 +68,12 @@ export function mountPhone(root, { input }) {
   let sayUntil = 0;
   let last = performance.now();
   let frame;
+  /** Frames spent behind a story page, and the part already built there. */
+  let covered = 0;
+  let built;
   const send = value => (enabled ? input(value) : false);
 
+  const hand = mountHand(phone);
   const thumb = mountThumbstick(find('.nc-stick'), next => { stick = next; });
   /** Send changes promptly, repeat while held, and always deliver the stop. */
   function flush(now) {
@@ -123,8 +131,20 @@ export function mountPhone(root, { input }) {
     if (!shown) return;
     cover.toggleAttribute('data-dark', Boolean(dark));
     const paid = job && job.t !== null;
+    cover.toggleAttribute('data-job', Boolean(job && !paid));
     text(cover.querySelector('h2'), stage === 'play' ? 'You are home.' : job ? (paid ? TAKE_JOB.done : TAKE_JOB.goal) : coverText(state));
     text(cover.querySelector('p'), dark ? '' : stage === 'play' ? 'Wait for the others.' : job ? (job.mine && !paid ? 'Waiting for the others…' : '') : page === 'judas' ? 'Then hold your phone sideways, like this.' : LAST_PAGES.includes(page) && page !== 'notes' ? 'You can read Luke 24 tonight.' : '');
+    // The first button anyone presses: it presses their own mark into the wax.
+    const mine = find('.gp-mine');
+    mine.hidden = !job || paid;
+    if (job && !paid) {
+      const key = `${you.look}${job.mine}`;
+      if (mine.dataset.key !== key) { mine.dataset.key = key; mine.innerHTML = `${waxMark(you.look, job.mine ? '' : 'empty')}<span>Your mark: ${makerOf(you.look)[0]}</span>`; }
+    }
+    // The silver goes here at the same moment as on the TV. No words: the TV has them.
+    const silver = cover.querySelector('.gp-purse');
+    silver.hidden = page !== 'paid' && page !== 'pouch';
+    silver.dataset.pouch = page === 'paid' ? 'gone' : '1';
     find('[data-take]').hidden = !job || Boolean(job.mine) || paid;
     find('.gp-coins').hidden = !paid;
   }
@@ -151,7 +171,7 @@ export function mountPhone(root, { input }) {
     phone.dataset.stage = state.stage;
     phone.dataset.part = state.part;
     paintCover();
-    paintMarks(find('header ul'), lockMarks(state));
+    paintLocks(find('header ul'), state);
     text(find('[data-left]'), clockText(state.time));
     const pouch = find('.gp-pouch');
     pouch.dataset.pouch = you.pouch;
@@ -214,7 +234,13 @@ export function mountPhone(root, { input }) {
     frame = view.requestAnimationFrame(drawFrame);
     const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
-    if (!state || state.stage !== 'play' || state.you.out || !panel.hidden) return;
+    if (!state) return;
+    if (state.stage === 'story') {
+      const next = nextPart(state);
+      if (built !== next && ++covered >= READY_FRAMES) { built = next; covered = 0; scenes.prepare(next); }
+    }
+    if (state.stage !== 'play' || state.you.out || !panel.hidden) return;
+    built = state.part;
     const { you, act } = state;
     const map = mapOf(state.part, state.room);
     // Walk at once on this phone, then settle onto the host's position.
@@ -256,6 +282,7 @@ export function mountPhone(root, { input }) {
       enabled = active;
       if (!next) return;
       state = next;
+      hand.update(next);
       paint();
     },
     dispose() {
@@ -265,6 +292,7 @@ export function mountPhone(root, { input }) {
       view.removeEventListener('resize', turn);
       thumb.dispose();
       closeActivity();
+      hand.dispose();
       scenes.dispose();
       root.replaceChildren();
     },

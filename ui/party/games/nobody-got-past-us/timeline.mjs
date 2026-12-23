@@ -14,6 +14,9 @@ export const HUSH_AT = Object.freeze({ music: 0, crickets: 2_000, birds: 4_000, 
 /** Phones go dark and say "Look up" at two moments only. */
 export const isDark = ({ stage, t }) => (stage === 'quake' && t >= QUAKE_AT.shake) || stage === 'ending';
 
+/** Pictures of a story page drawn before the next place is built behind it, so the page is up first. */
+export const READY_FRAMES = 4;
+
 /** A knock repeats this often until somebody answers it. */
 export const KNOCK_MS = 6_000;
 const TAP_MS = 260;

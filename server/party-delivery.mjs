@@ -112,7 +112,6 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/nobody-got-past-us/marks.mjs',
   'games/nobody-got-past-us/panel-kit.mjs',
   'games/nobody-got-past-us/phone.mjs',
-  'games/nobody-got-past-us/plain-scene.mjs',
   'games/nobody-got-past-us/scenes.mjs',
   'games/nobody-got-past-us/sounds.mjs',
   'games/nobody-got-past-us/timeline.mjs',

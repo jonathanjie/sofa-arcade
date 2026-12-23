@@ -5,13 +5,13 @@ import { bindAudio, setCue } from '../bethlehem-dossier/music.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
 import { createTags } from '../bethlehem-dossier/tags.mjs';
 import { createLog, paintBoard, paintBroken, paintCrew, paintFinal, signature, stamp } from './board.mjs';
-import { AFTER_PEACE, LAST_PAGES, LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, placeName } from './copy.mjs';
+import { AFTER_PEACE, LAST_PAGES, LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, nextPart, placeName } from './copy.mjs';
 import { createHouseSound } from './house-sound.mjs';
 import { mapOf } from './maps.mjs';
 import { markFor } from './marks.mjs';
 import { createScenes } from './scenes.mjs';
 import { SWING_MS, chime, knock } from './sounds.mjs';
-import { ENDING_AT, QUAKE_AT } from './timeline.mjs';
+import { ENDING_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
 
 /** Which of the arcade's sounds plays for each piece of news. */
 const EFFECTS = {
@@ -75,6 +75,9 @@ export function mountTv(canvas, { sound, input }) {
   let knocked = null;
   let bellAt = 0;
   let cue;
+  /** Frames drawn behind a story page, and the part already built there. */
+  let covered = 0;
+  let built;
   let last = performance.now();
   let frame;
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
@@ -204,7 +207,14 @@ export function mountTv(canvas, { sound, input }) {
     const { stage } = scene;
     find('.nc-news').hidden = now > newsUntil || now < slamUntil || stage !== 'play';
     find('.gp-slam').hidden = now > slamUntil || stage !== 'play';
-    if (stage === 'story') { tags.begin(); tags.end(); return; }
+    if (stage === 'story') {
+      tags.begin();
+      tags.end();
+      const next = nextPart(scene);
+      if (built !== next && ++covered >= READY_FRAMES) { built = next; covered = 0; scenes.prepare(next); }
+      return;
+    }
+    built = scene.part;
     const people = scene.players.filter(({ out }) => !out);
     if (!scenes.draw({ ...scene, people }, seconds)) return;
     tags.begin();

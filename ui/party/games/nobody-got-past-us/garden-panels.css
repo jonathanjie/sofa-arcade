@@ -58,11 +58,11 @@
 .party .gp-phone > .gp-hand-words { position: absolute; z-index: 2; left: 50%; bottom: calc(10px + min(118px, 40cqh) + var(--bottom)); translate: -50%; width: max-content; max-width: 60cqw; margin: 0; padding: 3px 14px 7px; border-radius: 8px; background: #0b1628e0; color: #ffe2a3; font-size: 18px; line-height: 1.1; text-align: center; pointer-events: none; }
 .party .gp-phone > .gp-hand-words[data-now] { background: var(--gold); color: #14131c; font-size: 26px; animation: gp-no .3s 2; }
 /* The stamp comes down on whatever this player shut. */
-.gp-slam { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: radial-gradient(circle, #05080fd0, #05080f60 60%, #05080f00); pointer-events: none; animation: gp-slam-away .35s 1.35s forwards; }
-.gp-slam div { position: relative; display: grid; justify-items: center; gap: 2px; padding: 10px 34px 14px; border: 6px solid #c8322c; border-radius: 12px; rotate: -7deg; background: #1a0908d8; color: #ff6a5c; animation: gp-slam-down .42s cubic-bezier(.2, 0, .3, 1); }
-.gp-slam i { font-size: 34px; }
-.party .gp-slam b { font: 400 min(27cqh, 104px)/.95 var(--nc-carved); letter-spacing: .04em; text-transform: uppercase; }
-.gp-slam span { color: var(--cream); font-size: 22px; }
+.gp-phone > .gp-slam { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: radial-gradient(circle, #05080fd0, #05080f60 60%, #05080f00); pointer-events: none; animation: gp-slam-away .35s 1.35s forwards; }
+.gp-phone > .gp-slam div { position: relative; display: grid; justify-items: center; gap: 2px; padding: 10px 34px 14px; border: 6px solid #c8322c; border-radius: 12px; rotate: -7deg; background: #1a0908d8; color: #ff6a5c; animation: gp-slam-down .42s cubic-bezier(.2, 0, .3, 1); }
+.gp-phone > .gp-slam i { font-size: 34px; }
+.party .gp-phone > .gp-slam b { font: 400 min(27cqh, 104px)/.95 var(--nc-carved); letter-spacing: .04em; text-transform: uppercase; }
+.gp-phone > .gp-slam span { color: var(--cream); font-size: 22px; }
 @keyframes gp-slam-down { 0% { scale: 3; opacity: 0; } 45% { scale: .94; opacity: 1; translate: 0; } 60% { translate: 5px -3px; } 75% { translate: -4px 2px; } 100% { scale: 1; translate: 0; } }
 @keyframes gp-slam-away { to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .gp-slam div, .party .gp-phone > .gp-hand-words[data-now] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gp-phone > .gp-slam div, .party .gp-phone > .gp-hand-words[data-now] { animation: none; } }

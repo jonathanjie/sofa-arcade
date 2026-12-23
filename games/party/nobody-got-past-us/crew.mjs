@@ -17,7 +17,7 @@ const REST = { kind: 'move', x: 0, y: 0 };
 const stickFor = (dx, dz) => ({ kind: 'move', x: (dx - dz) * 0.707, y: (dx + dz) * 0.707 });
 const sum = list => list.reduce((total, n) => total + n, 0);
 
-function createPerson(room, id) {
+export function createPerson(room, id) {
   /** Where this one stands in the list now, because people come and go. */
   let n = 0;
   let route = null;
@@ -25,6 +25,7 @@ function createPerson(room, id) {
   let sat = 0;
   let seat = null;
   let beamWay = null;
+  let looseUntil = 0;
   /** The end of the beam that turned out to be the wrong one. */
   let noWay = null;
   const me = () => room.state.players.find(player => player.id === id);
@@ -98,8 +99,12 @@ function createPerson(room, id) {
     const reach = (BEAM.length - 1) / 2;
     // Alone, Tirzah's end is the hinge.
     const hinge = act.alone ? (mine ? -reach : reach) : null;
+    // Wedged: everyone backs off the same way for a second, then looks again.
+    if (beamWay?.stuck > 40 && !act.alone) { looseUntil = room.state.elapsedMs + 1_000; beamWay = null; }
+    if (room.state.elapsedMs < looseUntil) { const way = Math.floor(room.state.elapsedMs / 1_500) * 2.4; return stickFor(Math.cos(way), Math.sin(way)); }
     if (!beamWay || beamWay.mine !== mine || beamWay.stuck > 60) {
       const way = [0.16, 0.08, 0.03].map(spare => beamRoute(beam, things, spare, hinge)).find(Boolean);
+      if (!way && !act.alone) { looseUntil = room.state.elapsedMs + 1_000; return REST; }
       if (!way) { noWay = mine; return { kind: 'leave' }; }
       beamWay = { mine, way, stuck: 0, last: { ...beam } };
     }

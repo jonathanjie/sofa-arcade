@@ -105,6 +105,9 @@ function roleSpot(id, trouble) {
   return alongPath(found.place, { block: 0, lamp: 0.3, open: 0.88 }[role]);
 }
 
+/** How far the TV's picture moves right, as a part of its width, to make room for the list of locks. */
+const BOARD = 0.085;
+
 /** `follow` tracks one person for a phone. Without it the picture holds the whole garden. */
 export function createGardenScene(canvas, { follow = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -676,6 +679,7 @@ export function createGardenScene(canvas, { follow = false } = {}) {
 
   const RIGHT = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2);
   const [eye, look] = [new THREE.Vector3(), new THREE.Vector3()];
+  let aside = 0;
   function frameCamera(zoom, after, t) {
     const aspect = width / height;
     const tall = follow ? phoneTall(aspect) : max(20.6, 35 / aspect);
@@ -696,8 +700,10 @@ export function createGardenScene(canvas, { follow = false } = {}) {
       camera = flat;
       flat.top = tall / 2;
       flat.bottom = -flat.top;
-      flat.right = tall * aspect / 2;
-      flat.left = -flat.right;
+      const wide = tall * aspect;
+      // On the TV the garden stands clear of the list on the left.
+      flat.right = wide * (0.5 - aside);
+      flat.left = flat.right - wide;
       flat.zoom = zoom;
       flat.position.copy(centre).addScaledVector(TOWARDS_CAMERA, 60).addScaledVector(RIGHT, jx);
       flat.position.y += jy;
@@ -733,6 +739,8 @@ export function createGardenScene(canvas, { follow = false } = {}) {
         centre.lerp(point, centre.distanceTo(point) > 6 ? 1 : smooth(9, seconds));
       }
       zoomed += (zoom - zoomed) * (still ? 1 : smooth(5, seconds));
+      const list = !follow && view.stage === 'play' ? BOARD : 0;
+      aside += (list - aside) * (still || clock < 1 ? 1 : smooth(3, seconds));
       frameCamera(zoomed, after, t);
       softAt = flameAt = 0;
       weather(view, seconds, after);

@@ -1,0 +1,153 @@
+/* The story, the SHUT board, wax marks and silver. past.css holds the rest. */
+.gp-wax { position: relative; flex: none; display: grid; place-items: center; width: 2.5em; height: 2.4em; border-radius: 46% 54% 51% 49% / 53% 47% 55% 45%; background: radial-gradient(circle at 34% 28%, #ef7a68, #c8342f 34%, #a22328 62%, #6c1925 100%); box-shadow: inset 0 0 0 .24em #a2232890, inset 0 .1em .3em .24em #4a0f18a0, 0 .12em .3em #000a; color: #ffdfae; font-style: normal; rotate: -7deg; }
+.gp-wax svg { width: 1.35em !important; height: 1.35em !important; filter: drop-shadow(0 1px 0 #5a1018); }
+.gp-wax[data-empty] { background: #05080f60; box-shadow: inset 0 0 0 .12em #f4e7ce60; color: #f4e7ce70; }
+.gp-wax:not([data-empty]) { animation: gp-press .28s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+@keyframes gp-press { from { scale: 2.1; opacity: 0; } }
+.gp-wax[data-cracked] { animation: none; }
+.gp-wax[data-cracked]::after { content: ""; position: absolute; inset: -.1em; background: #131a2c; clip-path: polygon(52% 0, 60% 0, 53% 22%, 63% 41%, 50% 60%, 58% 78%, 51% 100%, 45% 100%, 50% 79%, 42% 60%, 55% 41%, 45% 22%); }
+.gp-sign { display: inline-flex; align-items: center; gap: .22em; color: var(--look); white-space: nowrap; }
+.gp-sign svg { width: 1em !important; height: 1em !important; }
+
+/* A purse. `gone` lets the silver leave by itself. */
+.gp-purse { position: relative; flex: none; display: block; width: 2.2em; height: 2.4em; font-style: normal; }
+.party .gp-purse svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.gp-purse[data-pouch="0"], .gp-purse[data-pouch="1"] .gp-flat, .gp-purse[data-pouch="2"] .gp-full, .gp-purse[data-pouch=gone] .gp-full { opacity: 0; }
+.gp-purse[data-pouch="1"] { animation: gp-drop .5s cubic-bezier(.4, 0, .6, 1.4) backwards; }
+@keyframes gp-drop { from { translate: 0 -3em; opacity: 0; } }
+.gp-purse[data-pouch=gone] .gp-full { animation: gp-gone 1.8s 2.2s backwards; }
+.gp-purse[data-pouch=gone] .gp-flat { animation: gp-dawn 1.8s 2.2s backwards; }
+@keyframes gp-gone { from { opacity: 1; } }
+
+/* The board under the goal */
+.gp-tv > .nc-goal { width: 23vw; }
+.gp-tv .gp-board { display: grid; gap: .7vh; margin-top: 1.6vh; }
+.gp-tv .gp-board li { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .55em; width: auto; height: auto; min-height: 6.1vh; padding: .3em .5em .35em .6em; border-radius: 5px; background: #0b1628f4; box-shadow: inset 3px 0 0 #6b5233; color: #f4e7ce; font-size: clamp(15px, 1.35vw, 29px); }
+.gp-tv .gp-board li > svg { color: #f0b03c; }
+.gp-board li[data-state=ready] { box-shadow: inset 3px 0 0 #f4e7ce; }
+.gp-board li[data-state=shut] { box-shadow: inset 3px 0 0 #b8282e; }
+.gp-tv .gp-board li > div { justify-self: start; text-align: left; }
+.party .gp-tv > .nc-goal h2 { text-wrap: balance; }
+.gp-tv[data-phase=home] .gp-board { display: none; }
+.gp-board b { display: block; line-height: 1.1; }
+.gp-board small { display: flex; flex-wrap: wrap; gap: 0 .55em; font-size: .78em; line-height: 1.2; }
+.gp-board small:empty { display: none; }
+.gp-board em { min-width: 3.4em; padding: .16em .4em .2em; border-radius: 3px; box-shadow: inset 0 0 0 2px #f4e7ce38; min-height: 1.5em; text-align: center; font: 400 .95em/1.15 var(--nc-carved); }
+.gp-board [data-state=ready] em { box-shadow: none; color: #fff; font-family: var(--nc-hand); }
+.gp-board [data-state=ready] em::before { content: "✓ "; }
+.gp-board [data-state=shut] em { background: #b8282e; box-shadow: inset 0 0 0 2px #ffdfae50; color: #fff1dc; rotate: -5deg; letter-spacing: .04em; }
+
+/* SHUT, large: the same shape in both halves of the night. */
+.gp-stamped { position: relative; display: block; width: 4.1em; height: 1.72em; margin: auto; rotate: -5deg; font: 400 1em/1 var(--nc-carved); letter-spacing: .04em; }
+.gp-stamped em { position: absolute; inset: 0; display: grid; place-items: center; border-radius: .16em; background: radial-gradient(circle at 30% 20%, #d13a37, #a22328 70%); box-shadow: inset 0 0 0 .07em #8c1a20, inset 0 0 0 .14em #ffdfae90; color: #fff1dc; font-style: normal; clip-path: polygon(0 0, 54% 0, 45% 30%, 56% 58%, 47% 100%, 0 100%); }
+.gp-stamped em + em { clip-path: polygon(54% 0, 100% 0, 100% 100%, 47% 100%, 56% 58%, 45% 30%); }
+.gp-tv > .gp-slam { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2vh; text-align: center; background: radial-gradient(ellipse 36% 38% at 50% 50%, #05080fd0 30%, #05080f00); }
+.gp-tv > .gp-slam > b { font-size: clamp(26px, 3.2vw, 68px); line-height: 1; }
+.gp-tv > .gp-slam .gp-stamped { font-size: clamp(48px, 7.4vw, 160px); animation: gp-slam .24s cubic-bezier(.5, 0, .9, .4) backwards; }
+@keyframes gp-slam { from { scale: 2.6; opacity: 0; } }
+.party .gp-tv > .gp-slam p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .8em; max-width: 50vw; margin: .3em 0 0; font-size: clamp(20px, 2.2vw, 46px); }
+
+.gp-final { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1.4vh; text-align: center; background: radial-gradient(ellipse 72% 60% at 50% 50%, #05080fd8 40%, #05080f30); }
+.gp-final:not([data-look=""]) { align-content: end; padding-bottom: 7vh; background: linear-gradient(#05080f00 45%, #05080fd8 78%); }
+.party .gp-final h2 { font: 400 clamp(44px, 6.6vw, 140px)/1 var(--nc-carved); }
+.party .gp-final > p { margin: 0 0 3vh; color: var(--gold); font-size: clamp(28px, 3.4vw, 72px); line-height: 1.1; }
+.gp-final ol { display: grid; grid-template-columns: repeat(5, 17vw); justify-content: center; margin: 0; padding: 0; list-style: none; }
+.gp-final li { display: grid; align-content: start; justify-items: center; gap: 1.4vh; font-size: clamp(20px, 2vw, 42px); }
+.gp-final li > b { line-height: 1.1; }
+.gp-final .gp-stamped { font-size: clamp(25px, 3.1vw, 66px); }
+.gp-final small { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .6em; max-width: 15vw; font-size: .82em; line-height: 1.25; }
+.gp-final:not([data-look=""]) :is(h2, p, li:not([data-on])) { display: none; }
+.gp-final:not([data-look=""]) ol { grid-template-columns: auto; }
+.gp-final:not([data-look=""]) li { font-size: clamp(28px, 3.4vw, 72px); }
+.gp-final:not([data-look=""]) small { max-width: 80vw; font-size: .75em; gap: 0 1em; }
+.gp-final:not([data-look=""]) .gp-stamped { font-size: clamp(52px, 7.4vw, 156px); }
+/* Four crack. The wall never does. */
+.gp-final[data-cracked] { animation: gp-shake .11s linear infinite alternate, gp-away 1.3s 1.5s forwards; }
+.gp-final[data-cracked] li:not([data-lock=gaps]) .gp-stamped em { transition: translate .5s cubic-bezier(.3, 0, .8, .6), rotate .5s; translate: -.16em .07em; rotate: -5deg; }
+.gp-final[data-cracked] li:not([data-lock=gaps]) .gp-stamped em + em { translate: .18em .2em; rotate: 8deg; }
+.gp-final[data-cracked] :is(h2, p) { opacity: 0; transition: opacity .4s; }
+@keyframes gp-shake { from { translate: -3px 2px; } to { translate: 3px -2px; } }
+@keyframes gp-away { to { opacity: 0; } }
+
+/* The lines nobody can hurry. They stand low, clear of the table and of the chalk on the wall. */
+.gp-tv .gp-moment:is([data-kind=here], [data-kind=peace], [data-kind=count]) { align-content: end; padding-bottom: 9vh; background: linear-gradient(#05080f00 52%, #05080fb8 84%); }
+.party .gp-moment:is([data-kind=here], [data-kind=peace], [data-kind=count]) p { background: none; text-shadow: 0 2px 16px #000, 0 0 40px #000; }
+.party .gp-moment[data-kind=here] p { font-size: clamp(34px, 5vw, 106px); }
+.party .gp-moment[data-kind=peace] p { color: #fff6df; font-size: clamp(46px, 7.4vw, 158px); animation: gp-dawn 1.6s; }
+@keyframes gp-dawn { from { opacity: 0; } }
+
+/* Only the words speak in the great moments. */
+.gp-tv:not([data-stage=play]) .nc-tags { visibility: hidden; }
+
+/* The night log */
+.gp-log { position: absolute; right: var(--nc-side, 3vw); top: 8.5vh; width: 23vw; padding: 1.1vh 1.1vw 1.5vh; border-radius: 4px; background: linear-gradient(100deg, #e9d9b4, #d6bd8c); color: #2a1a10; box-shadow: 0 3px 14px #000a; rotate: .6deg; }
+.party .gp-tv .gp-log h3 { font-size: clamp(16px, 1.45vw, 31px); color: #7c1b1f; }
+.gp-log ol { display: grid; gap: .5vh; margin: .7vh 0 0; padding: 0; list-style: none; font-size: clamp(15px, 1.35vw, 29px); line-height: 1.18; }
+.gp-log li { padding-top: .4vh; border-top: 1px solid #7a5a3450; }
+.gp-log li:last-child { animation: gp-dawn .7s; }
+
+/* Pages */
+.gp-tv .nc-comic img { object-position: 50% 0; animation: gp-turn .7s; }
+@keyframes gp-turn { from { opacity: 0; scale: 1.03; } }
+.gp-tv .nc-comic > div { padding-top: 13vh; background: linear-gradient(#0b162800, #0b1628c8 32%, #0b1628f7 72%); }
+.party .gp-tv .nc-comic p { max-width: 36em; margin-top: 0; }
+.party .gp-tv .nc-comic [data-name] { font: 400 clamp(44px, 6vw, 126px)/1 var(--nc-carved); }
+.party .gp-tv .nc-comic [data-then] { margin-top: 1.4vh; }
+.gp-tv .nc-comic blockquote { margin-top: 1.2vh; }
+.gp-tv .nc-comic[data-text-first] blockquote { margin-top: 0; }
+.gp-tv [data-lines]:not(:empty) { display: grid; gap: .9vh; margin-top: 1.2vh; }
+.party .gp-tv .nc-comic [data-lines] p { display: flex; gap: .6em; }
+.gp-tv [data-lines] b { flex: none; min-width: 4.4em; font-size: 1em; }
+.gp-tv[data-stage=job] .nc-comic > div { display: none; }
+.gp-tv[data-stage=job] > .nc-goal { z-index: 2; width: 60vw; }
+.party .gp-tv[data-stage=job] > .nc-goal h2 { width: max-content; padding: .1em .5em .2em; border-radius: 6px; background: #0b1628d8; font-size: clamp(34px, 4.4vw, 92px); }
+/* Under the goal, clear of the silver. */
+.gp-tv[data-stage=job] .gp-moment { z-index: 2; align-content: start; justify-items: start; padding: 15vh var(--nc-side, 3vw) 0; }
+.party .gp-tv[data-stage=job] .gp-moment p { font-size: clamp(24px, 2.5vw, 52px); }
+.gp-tv .nc-pages { z-index: 9; }
+.gp-crew { position: absolute; z-index: 1; left: 0; right: 0; bottom: max(3vh, var(--nc-bottom, 3vh)); display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6vh 2vw; margin: 0; padding: 0 3vw; list-style: none; font-size: clamp(18px, 1.9vw, 40px); }
+.gp-crew li { display: grid; justify-items: center; grid-template-columns: auto auto; gap: .2em .4em; align-items: end; }
+.gp-crew b { grid-column: 1 / -1; padding: 0 .6em .1em; border-radius: 1em; background: var(--look); color: #14131c; font-size: .82em; line-height: 1.3; }
+.gp-crew[data-many] { gap: 1vh 1.2vw; font-size: clamp(14px, 1.35vw, 29px); }
+/* On a page with words, the crew stands to their right. */
+.gp-tv[data-stage=story] .gp-crew { left: auto; bottom: max(3vh, var(--nc-bottom, 3vh)); width: 34vw; justify-content: flex-end; padding: 0; right: var(--nc-side, 3vw); }
+.party .gp-tv[data-stage=story] .gp-crew:not([hidden]) + div > * { max-width: 56vw; }
+.gp-tv[data-stage=story] .gp-crew[data-many][data-crew=silver] .gp-wax { display: none; }
+.gp-tv[data-stage=story] .gp-crew[data-many] li { grid-template-columns: auto; }
+.gp-crew[data-crew=broken] .gp-purse { display: none; }
+.gp-crew[data-crew=broken] li { grid-template-columns: auto; }
+
+/* Pictures whose lowest third matters slide up, out from behind the words. */
+.gp-tv .nc-comic:is([data-shown=offer], [data-shown=thomas]) img { height: 122%; margin-top: -9%; animation: none; }
+.gp-tv .nc-comic[data-shown=offer] img { margin-top: -12%; }
+.gp-tv .nc-comic[data-shown=offer] > div { padding-top: 7vh; }
+
+/* Phone */
+.gp-mine { display: grid; justify-items: center; gap: 6px; font-size: 20px; }
+.gp-mine .gp-wax { font-size: 25px; }
+.gp-phone .nc-cover > .gp-purse { font-size: 58px; }
+.gp-phone .nc-cover[data-job] { grid-template-columns: auto auto; column-gap: 34px; row-gap: 12px; }
+.gp-phone .nc-cover[data-job] .gp-mine { grid-row: 1 / 4; }
+.gp-phone .nc-cover[data-job] :is(h2, p, button) { grid-column: 2; }
+.gp-phone .nc-cover[data-job] .gp-wax { font-size: 40px; }
+.gp-phone .nc-cover[data-job] p:empty { display: none; }
+/* Real coins: a rim, a worn head and a cold shine. */
+.gp-phone .gp-coins { grid-template-columns: repeat(10, 32px); gap: 6px 5px; }
+.gp-phone .gp-coins i { width: 34px; height: 30px; background: radial-gradient(ellipse at 45% 42%, #8e9ab0 0 16%, #0000 18%), radial-gradient(ellipse at 40% 32%, #f7f8f5, #b3bccb 42%, #8793aa 58%, #dfe5ee 61% 66%, #7f8ba3 69%); box-shadow: 0 3px 0 #56617a, 0 6px 7px #000b; }
+.gp-phone .gp-coins i:nth-child(4n + 1) { rotate: 24deg; translate: 2px 3px; } .gp-phone .gp-coins i:nth-child(5n) { rotate: -18deg; translate: -3px -2px; }
+.gp-phone .nc-cover .gp-wax[data-empty] { color: #f4e7ce90; }
+
+/* Lobby */
+.gp-lobby { position: absolute; inset: 0; overflow: hidden; background: #0b1628 url("/assets/party/nobody-got-past-us/page-garden.webp") 50% 100% / cover; }
+.gp-lobby[data-morning] { background-image: url("/assets/party/nobody-got-past-us/page-offer.webp"); }
+.gp-stand { position: absolute; height: var(--h); translate: -50% -100%; animation: gp-arrive .5s backwards; }
+@keyframes gp-arrive { from { opacity: 0; translate: -50% -96%; } }
+.party .gp-stand canvas { display: block; width: auto; height: 100%; image-rendering: auto; filter: drop-shadow(0 10px 6px #000a); }
+.gp-stand::before { content: ""; position: absolute; z-index: -1; left: 18%; right: 18%; bottom: -1%; height: 6%; border-radius: 50%; background: #02040acc; filter: blur(5px); }
+.gp-stand span { position: absolute; left: 50%; bottom: 7%; translate: -50%; font-size: calc(var(--h) * .068); opacity: 0; }
+.gp-stand[data-back] span { bottom: 38%; }
+.gp-stand[data-ready] span { opacity: 1; animation: gp-press .3s cubic-bezier(.3, 1.6, .5, 1); }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"]::before { background: radial-gradient(ellipse 46% 40% at 8% 6%, #0b1628e0 30%, #0b162800), linear-gradient(#0b1628d0, #0b162800 24%), linear-gradient(#0b162800 80%, #0b1628d8); }
+
+@media (prefers-reduced-motion: reduce) { .gp-wax, .gp-stand, .gp-slam .gp-stamped, .gp-purse, .gp-purse g, .gp-final[data-cracked], .gp-tv .nc-comic img { animation: none !important; } }
+.gp-tv[data-still] :is(.gp-wax, .gp-purse, .gp-purse g, .gp-slam .gp-stamped, .gp-final[data-cracked], .nc-comic img), .gp-lobby[data-still] * { animation: none !important; }

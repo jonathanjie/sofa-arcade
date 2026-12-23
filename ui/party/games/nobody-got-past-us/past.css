@@ -10,6 +10,7 @@
 /* TV */
 .gp-tv > .nc-goal { width: 27vw; }
 .gp-tv :is(.gp-ringing, .gp-talk) { position: absolute; left: 50%; translate: -50%; margin: 0; border-radius: 6px; background: #0b1628e8; font-size: clamp(20px, 1.9vw, 40px); }
+.gp-tv .nc-clock { padding: .1em .5em .15em; border-radius: 6px; background: #0b1628c8; }
 .gp-ringing { top: 11vh; display: flex; align-items: center; gap: .6em; padding: .3em 1em .4em; }
 .gp-ringing b { display: flex; gap: .4em; color: var(--gold); font-size: 1.7em; }
 .gp-ringing i { display: block; transform-origin: 50% 0; animation: gp-swing var(--swing) ease-in-out infinite alternate; }
