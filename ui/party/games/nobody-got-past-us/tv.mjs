@@ -1,13 +1,14 @@
 /** The TV: the whole place, everyone's name, one goal, and the story. It never shows a clue, because the host never sends it one. */
 import { LOOKS } from '../../looks.mjs';
-import { icon, paintMarks } from '../bethlehem-dossier/icons.mjs';
+import { icon } from '../bethlehem-dossier/icons.mjs';
 import { bindAudio, setCue } from '../bethlehem-dossier/music.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
 import { createTags } from '../bethlehem-dossier/tags.mjs';
-import { AFTER_PEACE, LAST_PAGES, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, placeName } from './copy.mjs';
+import { createLog, paintBoard, paintBroken, paintCrew, paintFinal, signature, stamp } from './board.mjs';
+import { AFTER_PEACE, LAST_PAGES, LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, placeName } from './copy.mjs';
 import { createHouseSound } from './house-sound.mjs';
 import { mapOf } from './maps.mjs';
-import { lockMarks, markFor } from './marks.mjs';
+import { markFor } from './marks.mjs';
 import { createScenes } from './scenes.mjs';
 import { SWING_MS, chime, knock } from './sounds.mjs';
 import { ENDING_AT, QUAKE_AT } from './timeline.mjs';
@@ -20,6 +21,9 @@ const EFFECTS = {
 };
 const NEWS_MS = 4_200;
 const BELL_MS = 2_600;
+/** How long a fresh SHUT stamp stands large in the middle. */
+const SLAM_MS = 1_900;
+const LATER_MS = 4_500;
 
 /** The music for this moment. */
 function cueOf({ stage, page, part, phase, t }) {
@@ -36,16 +40,19 @@ export function mountTv(canvas, { sound, input }) {
   const document = canvas.ownerDocument;
   const root = document.createElement('div');
   root.className = 'nc-tv gp-tv';
-  root.innerHTML = `<link rel="stylesheet" href="${new URL('./past.css', import.meta.url).href}">
+  root.innerHTML = `<link rel="stylesheet" href="${new URL('./past.css', import.meta.url).href}"><link rel="stylesheet" href="${new URL('./story.css', import.meta.url).href}">
     <div class="gp-scene"></div><div class="nc-tags"></div>
-    <section class="nc-goal"><h2></h2><ul></ul></section>
+    <section class="nc-goal"><h2></h2><ul class="gp-board" aria-label="The five locks"></ul></section>
     <section class="nc-clock">${icon('moon')}<strong></strong></section>
+    <section class="gp-log" hidden></section>
     <p class="gp-ringing" role="status" hidden><b>${icon('bell')}</b><span>A bell is ringing. Whose?</span></p>
     <p class="nc-news" role="status" hidden></p>
     <p class="gp-talk" role="status" hidden><b></b><span></span><cite></cite></p>
     <p class="nc-title" role="status" hidden></p>
+    <section class="gp-slam" role="status" hidden></section>
+    <section class="gp-final" role="status" hidden></section>
     <section class="gp-moment" role="status" hidden></section>
-    <section class="nc-comic" hidden><img alt=""><div><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><div data-columns></div><small></small></div></section>`;
+    <section class="nc-comic" hidden><img alt=""><ul class="gp-crew" hidden></ul><div><h2 data-name></h2><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><p data-then></p><div data-columns></div><small></small></div></section>`;
   canvas.after(root);
   const find = selector => root.querySelector(selector);
   const tags = createTags(find('.nc-tags'));
@@ -54,12 +61,17 @@ export function mountTv(canvas, { sound, input }) {
   const releaseAudio = bindAudio(sound, 'host');
   const house = createHouseSound(sound);
   const comic = find('.nc-comic');
+  const log = createLog(find('.gp-log'));
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
   // Load every page up front, so the story never opens on a blank picture.
   for (const { image } of Object.values(PAGES)) if (image) new Image().src = image;
   let scene = null;
   let news = 0;
   let newsUntil = 0;
+  let slamUntil = 0;
+  let stamped = 0;
+  let laterUntil = 0;
+  let phase;
   let knocked = null;
   let bellAt = 0;
   let cue;
@@ -79,7 +91,9 @@ export function mountTv(canvas, { sound, input }) {
     comic.toggleAttribute('data-verse', Boolean(page.verse));
     comic.toggleAttribute('data-plain', !page.image);
     const put = (selector, words = '') => { const at = comic.querySelector(selector); text(at, words); at.hidden = !words; };
+    put('[data-name]', page.title);
     put('[data-text]', page.text);
+    put('[data-then]', page.then);
     put('q', page.verse);
     put('[data-also]', page.also);
     put('cite', page.from);
@@ -87,6 +101,18 @@ export function mountTv(canvas, { sound, input }) {
     comic.querySelector('blockquote').hidden = !page.verse && !page.from;
     comic.querySelector('[data-lines]').replaceChildren(...(page.lines ?? []).map(([who, words]) => { const line = node('p', words); line.prepend(node('b', who)); return line; }));
     comic.querySelector('[data-columns]').replaceChildren(...(page.columns ?? []).map(([title, lines]) => { const column = document.createElement('section'); const list = document.createElement('ul'); list.append(...lines.map(line => node('li', line))); column.append(node('h3', title), list); return column; }));
+  }
+
+  /** The stamp comes down in the middle of the picture, then waits on the board. */
+  function slam({ stamp: { n, lock }, names }) {
+    if (n === stamped) return;
+    stamped = n;
+    // A TV that joins late does not slam an old one.
+    if (!lock || !scene) return;
+    const by = node('p', '');
+    by.append(...names[lock].map(name => signature(document, name)));
+    find('.gp-slam').replaceChildren(node('b', LOCK_NAMES[lock]), stamp(document), by);
+    slamUntil = performance.now() + SLAM_MS;
   }
 
   /** Each tap once, on time, as the host's clock passes it. */
@@ -100,13 +126,23 @@ export function mountTv(canvas, { sound, input }) {
   function push(view) {
     const next = view.scene;
     if (!next) return;
+    if (scene) slam(next); else stamped = next.stamp.n;
     scene = next;
     const playing = next.stage === 'play';
     root.dataset.stage = next.stage;
     root.dataset.part = next.part;
     root.toggleAttribute('data-last', Boolean(next.last));
     const results = view.phase === 'results';
-    show(next.stage === 'story' ? next.page : null);
+    const silver = next.stage === 'job';
+    root.dataset.phase = next.stage === 'play' ? next.phase : '';
+    show(silver ? 'bench' : next.stage === 'story' ? next.page : null);
+    const crew = silver ? 'silver' : PAGES[next.stage === 'story' ? next.page : null]?.crew;
+    const row = find('.gp-crew');
+    row.hidden = !crew;
+    if (crew === 'silver') paintCrew(row, next); else if (crew) paintBroken(row, next.kept);
+    row.dataset.crew = crew ?? '';
+    if (next.phase === 'home' && phase && phase !== 'home') laterUntil = performance.now() + LATER_MS;
+    if (playing) phase = next.phase;
     pages.update((next.stage === 'story' || next.job?.t === null) && !results ? next.turn : null, next.last);
     // The host ignores a skip on these pages, so there is no button for it.
     if (next.fixed || next.stage === 'job') find('[data-skip]').hidden = true;
@@ -116,19 +152,31 @@ export function mountTv(canvas, { sound, input }) {
     text(find('.nc-goal h2'), goalLine(next));
     find('.nc-goal').hidden = !playing && next.stage !== 'job';
     find('.nc-goal ul').hidden = !playing;
-    paintMarks(find('.nc-goal ul'), lockMarks(next));
+    if (playing) paintBoard(find('.gp-board'), next);
+    log.update(next, next.news.n !== news);
     text(find('.nc-clock strong'), clockText(next.time));
     find('.nc-clock').hidden = !playing;
-    text(find('.nc-title'), PARTS[next.part].title);
-    find('.nc-title').hidden = !next.title;
+    const later = playing && performance.now() < laterUntil;
+    text(find('.nc-title'), later ? LATER : PARTS[next.part].title);
+    find('.nc-title').hidden = !next.title && !later;
     const talk = playing && TALK[next.talk];
     find('.gp-talk').hidden = !talk;
     if (talk) { text(find('.gp-talk b'), talk[0]); text(find('.gp-talk span'), talk[1]); text(find('.gp-talk cite'), talk[2] ?? ''); }
     const shut = lockShown(next);
-    const lines = next.stage === 'job' ? [next.job.t === null ? `${next.job.taken} of ${next.job.of} took the job.` : 'Thirty pieces of silver each.'] : shut ? [`${LOCK_NAMES[shut]}. Shut.`, next.names[shut].map(({ name }) => name).join(', ')] : momentLines(next);
+    const lines = next.stage === 'job' ? [next.job.t === null ? `${next.job.taken} of ${next.job.of} took the job.` : 'Thirty pieces of silver each.'] : shut ? [] : momentLines(next);
+    // The same screen both times, so the room knows it again.
+    const final = find('.gp-final');
+    const five = !shut && lines.length === 2 && next.stage !== 'past';
+    const cracked = next.stage === 'quake' && next.t >= QUAKE_AT.shake && next.t < QUAKE_AT.still;
+    final.hidden = !five && !cracked && !shut;
+    final.toggleAttribute('data-cracked', cracked);
+    final.dataset.part = next.part;
+    final.dataset.look = shut ?? '';
+    if (!final.hidden) paintFinal(final, next, ['5 of 5 shut.', PARTS[next.part].stamp]);
+    for (const item of final.querySelectorAll('li')) item.toggleAttribute('data-on', item.dataset.lock === shut);
     const moment = find('.gp-moment');
-    moment.hidden = !lines.length;
-    moment.toggleAttribute('data-low', Boolean(shut));
+    moment.hidden = !lines.length || five;
+    moment.dataset.kind = next.stage !== 'ending' ? next.stage : next.t >= ENDING_AT.peace ? 'peace' : next.t >= ENDING_AT.here ? 'here' : 'count';
     if (moment.dataset.key !== lines.join()) { moment.dataset.key = lines.join(); moment.replaceChildren(...lines.map(line => node('p', line))); }
     const housed = house.update(next);
     playKnock(playing ? next.knock : null);
@@ -143,7 +191,8 @@ export function mountTv(canvas, { sound, input }) {
     if (next.news.n !== news) {
       news = next.news.n;
       if (EFFECTS[next.news.kind] && !housed) sound.effect(EFFECTS[next.news.kind]);
-      if (next.news.text) { text(find('.nc-news'), next.news.text); newsUntil = performance.now() + NEWS_MS; }
+      // The night log says these.
+      if (next.news.text && !(next.news.kind === 'done' && !find('.gp-log').hidden)) { text(find('.nc-news'), next.news.text); newsUntil = performance.now() + NEWS_MS; }
     }
   }
 
@@ -153,7 +202,8 @@ export function mountTv(canvas, { sound, input }) {
     last = now;
     if (!scene) return;
     const { stage } = scene;
-    find('.nc-news').hidden = now > newsUntil || stage !== 'play';
+    find('.nc-news').hidden = now > newsUntil || now < slamUntil || stage !== 'play';
+    find('.gp-slam').hidden = now > slamUntil || stage !== 'play';
     if (stage === 'story') { tags.begin(); tags.end(); return; }
     const people = scene.players.filter(({ out }) => !out);
     if (!scenes.draw({ ...scene, people }, seconds)) return;

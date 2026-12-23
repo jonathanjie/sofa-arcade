@@ -14,9 +14,14 @@ First playable: the opening, part 1 (garden), the skip to Sunday evening, a shor
 | `ui/…/garden-hand.mjs` | What is in a player's hands in part 1, the job they stand at, and the phone's SHUT stamp for a lock they worked on | Done |
 | `ui/…/garden-art.mjs`, `stonework.mjs` | Ropes, bells, rings, fire and dust. Carved stone, wax and bronze, lit by hand | Done |
 | `ui/…/house-panels.mjs` | `wall`, `door`, `ready`, `tally`, `shut` | Works, plain |
-| `ui/…/tv.mjs` | TV: goal, names, story, the moments nobody can hurry | Works, plain |
-| `ui/…/phone.mjs` | Phone: stick, button, arrow, hint, cover | Works, plain |
+| `ui/…/tv.mjs` | TV: goal, names, story, the moments nobody can hurry | Done |
+| `ui/…/phone.mjs` | Phone: stick, button, arrow, hint, cover | Done |
 | `ui/…/copy.mjs` | Every word on screen, and the pages | Page art missing |
+| `ui/…/board.mjs` | The SHUT board, the 5 of 5 screen, stamps, the crew's silver, the night log, the phone's lock row | Done |
+| `ui/…/crew-marks.mjs` | Each look's maker's mark, the lock icons and the purse | Done |
+| `ui/…/lobby.mjs` | The garden line-up. Ready stamps your mark in wax. | Done. No walking about. |
+| `ui/…/story.css` | Styles for the story, board, silver and lobby | Done |
+| `art/` | The page pictures. `node games/party/nobody-got-past-us/art/render.mjs [name…]` draws them to `ui/media`. | Done |
 | `ui/…/past.css` | All styles, on top of `dossier.css` | Works, plain |
 | `ui/…/sounds.mjs` | Bell notes and knocks | Plain tones |
 | `maps.mjs`, `timeline.mjs` | Where things stand, and when. **The host uses both, so changing a number changes the rules.** | Done |
@@ -88,7 +93,7 @@ A part must not reuse a name from the top of this table. A test checks it.
 | `stamp` | `{ n, lock }`. A new `n` means “stamp SHUT now” |
 | `news` | `{ n, kind, text }`. A new `n` plays a sound. Show `text` if there is any |
 | `turn last fixed` | For the page buttons. `fixed` pages have no skip |
-| `job` | `{ taken, of, t }`. `t` is null until the silver spills |
+| `job` | `{ taken, of, by, t }`. `by` lists the ids that pressed. `t` is null until the silver spills |
 | `ropes`, `sealed` | Ropes as tied: `{ rings, rusted, knots, ends, pull }` |
 | `rings` | The notes of bells ringing now, 0 low to 3 high. Never where |
 | `knock` | `{ t, round, taps }`: when each tap falls, in milliseconds. Never whether it is a friend |
@@ -155,6 +160,6 @@ The TV may send only `page { n, skip }`, where `n` is its `turn`.
 
 - Part 2, the guardroom, and its pages. One page, `evening`, stands in for it.
 - Pictures for every page except `cross` and `offer`, and a real cover.
-- A line-up of its own for the lobby. The Dossier's palace stands in.
+- Choosing your own mark in the lobby. Each look brings its mark.
 - Its own music. The Dossier's cues stand in.
 - House extras: jars, linked shutters with a lookout on the roof, slits to look through, boots, sliding the table, leading friends upstairs.

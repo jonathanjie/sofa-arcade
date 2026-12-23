@@ -313,7 +313,7 @@ export const nobodyGotPastUs = {
     return {
       ...shared(state), ...PARTS[state.part].project(state), turn: state.turn, last: Number(state.then === 'over' && !state.pages.length), fixed: Number(state.stage === 'story' && isFixed(state)),
       names: namesOn(locks), kept: state.page === 'seal' && state.kept ? state.kept.locks : null, stamp: state.stamp,
-      job: state.job && { taken: state.job.taken.length, of: state.players.length, t: state.job.spillMs },
+      job: state.job && { taken: state.job.taken.length, of: state.players.length, by: state.job.taken, t: state.job.spillMs },
       players: state.players.map(player => ({ ...publicPlayer(state, player), id: player.id, name: player.name, out: Number(player.out), pouch: player.pouch, idle: Number(state.stage === 'play' && idleFor(state, player) >= 30_000 && !player.at) })),
       awake: awake(state).length, items: publicItems(state.floor), news: state.news, times: [state.partMs[1], state.partMs[3]].map(ms => Math.floor(ms / 1000)), hints: state.hinted.length,
     };

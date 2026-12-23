@@ -87,7 +87,11 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/bethlehem-dossier/town.mjs',
   'games/bethlehem-dossier/mosaic.mjs',
   'games/bethlehem-dossier/view.mjs',
+  'games/nobody-got-past-us/board.mjs',
   'games/nobody-got-past-us/copy.mjs',
+  'games/nobody-got-past-us/crew-marks.mjs',
+  'games/nobody-got-past-us/lobby.mjs',
+  'games/nobody-got-past-us/story.css',
   'games/nobody-got-past-us/garden-panels.mjs',
   'games/nobody-got-past-us/garden-art.mjs',
   'games/nobody-got-past-us/garden-hand.mjs',
@@ -134,6 +138,9 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   }))),
   ['01-eastern-riders', '02-herods-desk', '03-kataluma-night', '04-twist-red-seal', '05-defection', '06-magi-beacon', '07-flight-to-egypt', '08-dawn-egypt', '09-five-packets', '10-locked-room', '11-road-to-bethlehem', '12-gifts', '13-josephs-dream', '14-angel-shepherds', '15-heavenly-army', '16-manger', '17-cross', '18-empty-tomb'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/comic-${name}.webp`, source: `ui/media/party/bethlehem-dossier/comic-${name}.webp`,
+  })),
+  ['silver', 'barabbas', 'cross', 'tomb', 'bench', 'seal', 'evening', 'hands', 'fish', 'pouch', 'lamb', 'paid', 'thomas', 'offer', 'garden'].map(name => Object.freeze({
+    url: `/assets/party/nobody-got-past-us/page-${name}.webp`, source: `ui/media/party/nobody-got-past-us/page-${name}.webp`,
   })),
   ['caesar-dressing.woff2', 'fondamento.woff2', 'LICENSES.txt'].map(file => Object.freeze({ url: `/assets/party/fonts/${file}`, source: `ui/media/party/fonts/${file}` })),
 ));
