@@ -10,7 +10,9 @@ First playable: the opening, part 1 (garden), the skip to Sunday evening, a shor
 | --- | --- | --- |
 | `ui/…/garden-scene.mjs` | Part 1 picture, both screens | Plain 2D boxes |
 | `ui/…/house-scene.mjs` | Part 3 picture, both screens | Plain 2D boxes |
-| `ui/…/garden-panels.mjs` | `ropes`, `seal`, `post`, `watch`, `creak`, `haul` | Works, plain |
+| `ui/…/garden-panels.mjs`, `garden-panels.css` | `ropes`, `seal`, `post`, `watch`, `creak`, `haul`: one canvas behind real buttons | Done |
+| `ui/…/garden-hand.mjs` | What is in a player's hands in part 1, the job they stand at, and the phone's SHUT stamp for a lock they worked on | Done |
+| `ui/…/garden-art.mjs`, `stonework.mjs` | Ropes, bells, rings, fire and dust. Carved stone, wax and bronze, lit by hand | Done |
 | `ui/…/house-panels.mjs` | `wall`, `door`, `ready`, `tally`, `shut` | Works, plain |
 | `ui/…/tv.mjs` | TV: goal, names, story, the moments nobody can hurry | Works, plain |
 | `ui/…/phone.mjs` | Phone: stick, button, arrow, hint, cover | Works, plain |
@@ -118,7 +120,7 @@ A part must not reuse a name from the top of this table. A test checks it.
 | `seal` | `cut[4 × [hook, dots]], said` (right corners, or null), `rub[[place, corner, hook, dots]]` when alone |
 | `post` | `place, carving { corner, hook, dots }, sides, note, hung, tested`. With `sides`, each side of the stone shows only a hook or only dots |
 | `watch` | `place, note, wrong` |
-| `creak`, `haul` | `rings, knots, ends, left`, then `rope` for creak or `haul, done` for haul |
+| `creak`, `haul` | `rings, rusted, knots, ends, left`, then `rope` for creak or `haul, done` for haul |
 | `beam` | `alone, still, hands`. The stick moves this end |
 | `wall` | `wall[[a, b, c, used]]` |
 | `door` | `knock, heard[a, b, c], say, done 0–1`, and `wall` for one or two players who have read it |

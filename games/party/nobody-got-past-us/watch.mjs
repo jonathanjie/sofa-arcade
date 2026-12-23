@@ -306,9 +306,9 @@ export function panel(state, player, { kind, place }) {
   const { night, ropes } = state.p1;
   const loose = night.list.find(trouble => trouble.kind === 'rope');
   if (kind === 'post') return { kind: 'watch', place, note: noteOf(state, place), wrong: Number(state.elapsedMs - (player.wrongAt ?? -9_999) < 1_500) };
-  if (kind === 'creak') return { kind: 'creak', rope: loose.rope, knots: ropes.knots, ends: ropes.ends, rings: ropes.rings, left: loose.left };
+  if (kind === 'creak') return { kind: 'creak', rope: loose.rope, knots: ropes.knots, ends: ropes.ends, rings: ropes.rings, rusted: ropes.rusted, left: loose.left };
   if (kind === 'haul') return {
-    kind: 'haul', haul: player.haul ?? null, knots: ropes.knots, ends: ropes.ends, rings: ropes.rings, left: loose.left, done: round2(loose.work / HAUL_MS),
+    kind: 'haul', haul: player.haul ?? null, knots: ropes.knots, ends: ropes.ends, rings: ropes.rings, rusted: ropes.rusted, left: loose.left, done: round2(loose.work / HAUL_MS),
     ...(alone(state) ? { rope: loose.rope } : {}),
   };
   return null;

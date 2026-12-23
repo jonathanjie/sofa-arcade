@@ -5,6 +5,7 @@ import { mountThumbstick } from '../bethlehem-dossier/phone.mjs';
 import { createTags } from '../bethlehem-dossier/tags.mjs';
 import { arrowTo } from '../bethlehem-dossier/view.mjs';
 import { LAST_PAGES, PARTS, TAKE_JOB, clockText, coverText, phoneLine, placeName } from './copy.mjs';
+import { mountHand } from './garden-hand.mjs';
 import { GARDEN_PANELS } from './garden-panels.mjs';
 import { HOUSE_PANELS } from './house-panels.mjs';
 import { SEATED, mapOf, walk } from './maps.mjs';
@@ -66,6 +67,7 @@ export function mountPhone(root, { input }) {
   let frame;
   const send = value => (enabled ? input(value) : false);
 
+  const hand = mountHand(phone);
   const thumb = mountThumbstick(find('.nc-stick'), next => { stick = next; });
   /** Send changes promptly, repeat while held, and always deliver the stop. */
   function flush(now) {
@@ -256,6 +258,7 @@ export function mountPhone(root, { input }) {
       enabled = active;
       if (!next) return;
       state = next;
+      hand.update(next);
       paint();
     },
     dispose() {
@@ -265,6 +268,7 @@ export function mountPhone(root, { input }) {
       view.removeEventListener('resize', turn);
       thumb.dispose();
       closeActivity();
+      hand.dispose();
       scenes.dispose();
       root.replaceChildren();
     },
