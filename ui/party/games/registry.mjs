@@ -42,7 +42,7 @@ const views = new Map([
     stylesheet: new URL('./bethlehem-dossier/dossier.css', import.meta.url).href,
   }],
   ['nobody-got-past-us', {
-    mountTv: guardsTv, mountPhone: guardsPhone, roundName: 'night', showRoundTimer: false,
+    mountTv: guardsTv, mountPhone: guardsPhone, roundName: 'game', showRoundTimer: false,
     playHint: guardsHint, resultSummary: guardsSummary, describeResult: guardsResult,
     // The Dossier's wardrobe is shared for good.
     mountLobby: guardsLobby, portrait: guardPortrait, mountWardrobe: clerksWardrobe, rememberedStyle: clerksStyle,

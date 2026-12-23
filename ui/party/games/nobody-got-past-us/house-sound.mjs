@@ -94,6 +94,8 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
   /** Each piece of news this part makes, and what it sounds like. */
   const NEWS = {
     fit: at => wood(at, 0.45), ready: at => { wood(at, 0.55); wood(at + 0.17, 0.4); }, shut: slam,
+    thud: at => { hit(at, { pitch: 92, to: 44, seconds: 0.4, loud: 0.8 }); wood(at, 0.8); }, bang: at => { wood(at, 0.8); burst(at, { frequency: 700, q: 0.5, seconds: 0.5, loud: 0.12 }); },
+    chalk: at => { for (const n of [0, 0.09]) burst(at + n, { kind: 'highpass', frequency: 3_200, seconds: 0.06, loud: 0.22 }); }, cloth: at => burst(at, { kind: 'lowpass', frequency: 1_400, q: 0.4, seconds: 0.7, loud: 0.35 }),
     friend: at => { creak(at); wood(at + 1.5, 0.3); }, patrol: at => { burst(at, { frequency: 300, seconds: 0.3, loud: 0.7 }); wood(at + 0.08, 0.8); boots(at + 1.1, 7, 0.5, true); },
     clear: at => boots(at + 0.2, 8, 0.55, true), unlock: at => { creak(at); }, out: at => { creak(at); wood(at + 1.1, 0.5); },
   };

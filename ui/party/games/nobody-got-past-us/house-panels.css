@@ -19,6 +19,7 @@
 .gp-house .gp-body:has(.gp-spot) { justify-content: center; gap: 12px; }
 .party .gp-house .gp-body:has(.gp-spot) .gp-line { font-size: 22px; }
 .gp-house .gp-body > .gp-spot { position: absolute; }
+.party .gp-house .gp-body[data-kind=tally] .gp-line[data-large] { font-size: 34px; color: var(--gold); }
 @container (max-width: 520px) {
   .gp-taps { gap: 11px; padding-inline: 4px; }
   .gp-taps span { gap: 4px; }

@@ -1,10 +1,10 @@
 /** When things happen in the moments nobody can hurry. The host, the TV and the phones all count from the same start, in milliseconds. */
 
 /** The quake: the screen everyone waited for, then bells, shaking, silence and a look inside. */
-export const QUAKE_AT = Object.freeze({ shut: 0, bells: 3_000, shake: 4_000, still: 7_000, look: 9_000, end: 14_000 });
+export const QUAKE_AT = Object.freeze({ shut: 0, bells: 3_000, shake: 4_000, still: 7_000, look: 9_000, end: 16_500 });
 /** The ending. `locks` are the five looks at a lock that did not break. */
 export const ENDING_AT = Object.freeze({
-  shut: 0, people: 1_000, screen: 2_500, locks: Object.freeze([4_500, 6_000, 7_500, 9_000, 10_500]), count: 12_000, here: 14_500, light: 16_500, peace: 18_000, end: 22_000,
+  shut: 0, people: 1_000, screen: 2_500, locks: Object.freeze([4_500, 6_000, 7_500, 9_000, 10_500]), count: 12_000, here: 14_500, light: 16_500, peace: 18_000, end: 26_000,
 });
 /** Over the empty lane. */
 export const PAST_AT = Object.freeze({ who: 1_500, jesus: 5_500, end: 14_000 });

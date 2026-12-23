@@ -156,16 +156,15 @@ const windowIn = (ctx, w, h, { back, sky, leaf }, open) => {
   const [x, y, wide, tall] = [w * LEAF.x, h * LEAF.y, w * LEAF.w, h * LEAF.h];
   ctx.fillStyle = '#3a2415'; ctx.fillRect(x - 9, y - 9, wide + 18, tall + 18);
   ctx.drawImage(sky, x, y, wide, tall);
-  const part = mix(1, 0.16, open);
-  for (const s of [0, 1]) { const across = wide / 2 * part; ctx.drawImage(leaf, s ? x + wide - across : x, y, across, tall); ctx.fillStyle = `rgba(6,8,20,${open * 0.45})`; ctx.fillRect(s ? x + wide - across : x, y, across, tall); }
+  for (const s of [0, 1]) { const own = Array.isArray(open) ? open[s] : open; const part = mix(1, 0.16, own); const across = wide / 2 * part; ctx.drawImage(leaf, s ? x + wide - across : x, y, across, tall); ctx.fillStyle = `rgba(6,8,20,${own * 0.45})`; ctx.fillRect(s ? x + wide - across : x, y, across, tall); }
 };
 const WINDOW = (w, h, ratio) => ({ back: plaster(w, h, ratio), sky: night(w * LEAF.w, h * LEAF.h, ratio), leaf: boards(w * LEAF.w / 2, h * LEAF.h, ratio, { count: 3, straps: [0.2, 0.8] }), bar: timber(w * 0.9, h * 0.13, ratio), hook: hook(w * 0.11, h * 0.2, ratio) });
 const LOCK_ART = {
   ready: {
     back: { way: ACROSS, words: 'Slide the bar along to its bracket.', make: (w, h, ratio) => ({ door: boards(w, h, ratio), bar: timber(w * 0.8, h * 0.15, ratio), hook: hook(w * 0.13, h * 0.24, ratio) }),
       draw(ctx, w, h, p, { door: back, bar, hook: iron2 }) { ctx.drawImage(back, 0, 0, w, h); piece(ctx, bar, mix(-w * 0.66, w * 0.1, p), h * 0.46, w * 0.8, h * 0.15); for (const x of [0.1, 0.77]) ctx.drawImage(iron2, w * x, h * 0.42, w * 0.13, h * 0.24); } },
-    shutters: { way: ACROSS, words: 'Pull the shutters closed. No light may show.', make: WINDOW, draw: (ctx, w, h, p, pieces) => windowIn(ctx, w, h, pieces, 1 - p) },
-    hatch: { way: [0, -1], words: 'Haul the ladder up.', make: (w, h, ratio) => ({ back: plaster(w, h, ratio), sky: night(w * 0.62, h * 0.3, ratio), side: timber(h * 1.05, w * 0.06, ratio, []), rung: timber(w * 0.34, h * 0.045, ratio, []) }),
+    shutters: { way: ACROSS, words: 'Shut one half. Then the other, fast!', slipped: 'The wind blew it open!', make: WINDOW, draw: (ctx, w, h, p, pieces) => windowIn(ctx, w, h, pieces, [1 - clamp(p * 2, 0, 1), 1 - clamp(p * 2 - 1, 0, 1)]) },
+    hatch: { way: [0, -1], reach: 0.24, words: 'Hand over hand. Do not stop!', slipped: 'It slipped! Keep pulling.', make: (w, h, ratio) => ({ back: plaster(w, h, ratio), sky: night(w * 0.62, h * 0.3, ratio), side: timber(h * 1.05, w * 0.06, ratio, []), rung: timber(w * 0.34, h * 0.045, ratio, []) }),
       draw(ctx, w, h, p, { back, sky, side, rung }) {
         ctx.drawImage(back, 0, 0, w, h);
         ctx.fillStyle = '#3a2415'; ctx.fillRect(w * 0.16, 0, w * 0.68, h * 0.33); ctx.drawImage(sky, w * 0.19, 0, w * 0.62, h * 0.3);
@@ -196,7 +195,7 @@ const TRUST_MS = 900;
 function pulling(kind) {
   return (body, send) => {
     let act = null; let art; let pieces; let made; let box;
-    let from = null; let pull = 0; let shown = null; let ahead = 0; let aheadAt = -9_999; let bump = 0; let ready = 0;
+    let from = null; let pull = 0; let shown = null; let ahead = 0; let aheadAt = -9_999; let bump = 0; let ready = 0; let slipped = 0;
     const cut = () => { const key = act && box && `${act.lock} ${box.w} ${box.h}`; if (!key || made === key) return; made = key; art = LOCK_ART[kind][act.lock]; pieces = art.make(box.w, box.h, box.ratio); };
     const goes = () => (act.open ? art.way.map(value => -value) : art.way);
     /** Where the piece stands: every pull that counted, and the one in the hand. */
@@ -252,7 +251,7 @@ function pulling(kind) {
       if (from === null) return;
       const at = localPoint(event, handle);
       const [x, y] = goes();
-      const part = ((at.x - from.x) * x + (at.y - from.y) * y) / Math.min(at.width, at.height) / REACH;
+      const part = ((at.x - from.x) * x + (at.y - from.y) * y) / Math.min(at.width, at.height) / (art?.reach ?? REACH);
       pull = clamp(part, 0, act.wait ? 0.12 : 1);
       if (part >= 1) finish();
     });
@@ -263,13 +262,14 @@ function pulling(kind) {
     return {
       update(next) {
         if (act && (act.done !== next.done || act.jolt !== next.jolt || act.lock !== next.lock)) { ahead = 0; if (act.lock !== next.lock) shown = null; }
+        if (act && act.lock === next.lock && next.done < act.done && !next.jolt) { slipped = performance.now() + 1_800; bump = 1; buzz([40, 40, 40]); }
         if (act?.wait && !next.wait) { ready = performance.now(); buzz([30, 60, 30]); }
         act = next;
         cut();
-        const words = next.wait ? 'Hold the door.' : next.jolt ? 'It shook loose. Pull it tight.' : next.open ? { beam: 'Lift the beam.', back: 'Lift the bar.', shutters: 'Slide the bar back.', hatch: 'Push the hatch up.', bolt: 'Slide the bolt back.' }[next.lock] : ready ? 'Now! Slide the bolt.' : art?.words ?? LOCK_ART[kind][next.lock].words;
+        const words = next.wait ? 'Hold the door.' : next.jolt ? 'It shook loose. Pull it tight.' : next.open ? { beam: 'Lift the beam.', back: 'Lift the bar.', shutters: 'Slide the bar back.', hatch: 'Push the hatch up.', bolt: 'Slide the bolt back.' }[next.lock] : ready ? 'Now! Slide the bolt.' : performance.now() < slipped && art?.slipped ? art.slipped : art?.words ?? LOCK_ART[kind][next.lock].words;
         text(title, LOCK_NAMES[next.lock]);
         text(line, words);
-        line.toggleAttribute('data-wrong', Boolean(next.jolt));
+        line.toggleAttribute('data-wrong', Boolean(next.jolt) || performance.now() < slipped);
         handle.setAttribute('aria-label', words);
         text(count, next.wait ? `${next.wait} still to come.` : '');
         count.hidden = !next.wait;
@@ -284,22 +284,57 @@ function pulling(kind) {
 
 /* ---------- The doorpost ---------- */
 
+/** Everyone says how many came in while a cloth covers the chalk. Then it comes off, and the people are counted one by one. */
 function tally(body, send) {
-  let n = 0; let shown = 0; let wood; let chalk; let box;
-  const draw = () => { chalk = document.createElement('canvas'); chalk.width = box.w * box.ratio; chalk.height = box.h * 0.6 * box.ratio; chalkPeople(chalk.getContext('2d'), chalk.width, chalk.height, shown); };
-  const panel = open(body, '<p class="gp-line">How many came in through this door?</p><div class="gp-row"><button type="button" data-by="-1" aria-label="One less">−</button><output>0</output><button type="button" data-by="1" aria-label="One more">+</button></div><button type="button" class="nc-go" data-say>That many</button>', {
+  let n = 0; let shown = null; let act; let wood; let chalk; let box; let bare = 0; let key;
+  const draw = () => { chalk = document.createElement('canvas'); chalk.width = box.w * box.ratio; chalk.height = box.h * 0.6 * box.ratio; chalkPeople(chalk.getContext('2d'), chalk.width, chalk.height, shown ?? 0); };
+  const panel = open(body, '<p class="gp-line" role="status"></p><div class="gp-row"><button type="button" data-by="-1" aria-label="One less">−</button><output>0</output><button type="button" data-by="1" aria-label="One more">+</button></div><button type="button" class="nc-go" data-say>That many</button>', {
     sized(next) { box = next; wood = boards(next.w, next.h, next.ratio, { count: 3, straps: [] }); draw(); },
-    paint(ctx, { w, h }) { ctx.drawImage(wood, 0, 0, w, h); ctx.drawImage(chalk, 0, h * 0.18, w, h * 0.6); },
+    paint(ctx, { w, h }, seconds, now) {
+      ctx.drawImage(wood, 0, 0, w, h);
+      ctx.drawImage(chalk, 0, h * 0.18, w, h * 0.6);
+      bare = calm() ? Number(shown !== null) : clamp(bare + (shown === null ? -seconds : seconds) * 1.6, 0, 1);
+      if (bare >= 1) return;
+      // The cloth hangs in folds over the doorpost, and slides off to the floor.
+      ctx.save();
+      ctx.translate(0, ease(bare) * h * 1.05);
+      const cloth = ctx.createLinearGradient(0, 0, w, 0);
+      for (let k = 0; k <= 12; k++) cloth.addColorStop(k / 12, ['#5d3b2a', '#9a6a48', '#744a33', '#3f271c'][k % 4]);
+      ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.rect(w * 0.05, h * 0.12, w * 0.92, h * 0.74); ctx.fill();
+      ctx.fillStyle = cloth; ctx.beginPath(); ctx.moveTo(w * 0.04, h * 0.1);
+      for (let k = 0; k <= 12; k++) ctx.lineTo(w * (0.04 + 0.92 * k / 12), h * (0.1 + 0.012 * Math.sin(k * 1.7)));
+      for (let k = 12; k >= 0; k--) ctx.lineTo(w * (0.04 + 0.92 * k / 12), h * (0.84 + 0.022 * Math.sin(k * 2.1 + (calm() ? 0 : now / 900))));
+      ctx.fill();
+      ctx.fillStyle = '#ffe9c4'; ctx.font = `700 ${Math.min(h * 0.4, 120)}px "NC Hand", Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = 0.85;
+      ctx.fillText('?', w / 2, h * 0.47);
+      ctx.restore();
+    },
   });
   panel.art.parentElement.parentElement.classList.add('gp-post');
+  const [line, row, say] = ['.gp-line', '.gp-row', '[data-say]'].map(name => body.querySelector(name));
   const off = onTap(body, '[data-by], [data-say]', node => {
-    if (node.dataset.say !== undefined) { send({ kind: 'count', n }); return; }
+    if (node.dataset.say !== undefined) { send({ kind: 'count', n }); buzz(25); return; }
     n = clamp(n + Number(node.dataset.by), 0, 30);
     text(body.querySelector('output'), String(n));
+    if (act && act.mine !== null) text(say, act.mine === n ? `You said ${n}` : `Change ${act.mine} to ${n}`);
     buzz(8);
   });
   return {
-    update(act) { if (shown === act.tally) return; shown = act.tally; panel.art.setAttribute('role', 'img'); panel.art.setAttribute('aria-label', `Chalk people on the doorpost: ${'one, '.repeat(shown)}`); if (box) draw(); },
+    update(next, view) {
+      act = next;
+      const over = Boolean(view.poll?.done);
+      const now = JSON.stringify([act, over]);
+      if (now === key) return;
+      key = now;
+      if (shown !== act.shown) { shown = act.shown; if (box) draw(); if (shown) buzz(12); }
+      if (over && act.mine === shown) buzz([30, 40, 60]);
+      panel.art.setAttribute('role', 'img');
+      panel.art.setAttribute('aria-label', shown === null ? 'A cloth covers the doorpost' : `Chalk people on the doorpost: ${shown}`);
+      row.hidden = say.hidden = shown !== null;
+      text(say, act.mine === null ? 'That many' : act.mine === n ? `You said ${act.mine}` : `Change ${act.mine} to ${n}`);
+      line.toggleAttribute('data-large', shown !== null);
+      text(line, over ? (act.mine === shown ? `${shown}. You were right!` : act.mine === null ? `${shown} came in.` : `${shown} came in. You said ${act.mine}.`) : shown !== null ? String(shown) : act.mine === null ? 'Think back. Count only those who came in.' : 'Now wait for the others.');
+    },
     dispose() { off(); body.parentElement.classList.remove('gp-post'); panel.dispose(); },
   };
 }

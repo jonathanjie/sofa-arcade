@@ -28,6 +28,8 @@ export function createPerson(room, id) {
   let looseUntil = 0;
   /** The end of the beam that turned out to be the wrong one. */
   let noWay = null;
+  /** The next post to listen at. */
+  let tryPost = null;
   const me = () => room.state.players.find(player => player.id === id);
   const map = () => (room.state.part === 1 ? GARDEN : houseMap(room.state.p3.room));
 
@@ -46,7 +48,7 @@ export function createPerson(room, id) {
   function panel(view) {
     const { state } = room;
     const { act } = view;
-    const first = state.players.find(({ at }) => at === me().at).id === id;
+    const first = act.kind !== 'tally' && state.players.find(({ at }) => at === me().at).id === id;
     switch (act.kind) {
       case 'ropes': {
         if (!act.ends.flat().includes(null)) return act.on ? null : { kind: 'hold', on: true };
@@ -61,6 +63,8 @@ export function createPerson(room, id) {
         return null;
       }
       case 'seal': {
+        // "The ropes are ready! One more to pull."
+        if (state.p1.ropes.shortMs !== undefined && !state.p1.locks.ropes.shut && state.players.length < 4) return { kind: 'leave' };
         const read = new Set(state.players.flatMap(({ rub }) => Object.keys(rub)));
         if (read.size < 4) return state.players.length === 1 ? { kind: 'leave' } : null;
         const { answer } = state.p1.seal;
@@ -72,8 +76,10 @@ export function createPerson(room, id) {
         return sat > 40 ? { kind: 'leave' } : null;
       case 'watch': {
         if (state.p1.night.list.some(({ seen, place }) => !seen && place === act.place) && sat > 20) return { kind: 'alarm' };
+        // Too few to stand at every post, so they try another.
+        if (state.players.length < 7 && sat > 100 && state.p1.night.list.some(({ seen }) => !seen)) { tryPost = state.p1.night.list.find(({ seen }) => !seen).place; return { kind: 'leave' }; }
         // The first few hurry to trouble, and the rest go on watching.
-        return n < 2 * atOnce(state.players.length) && view.trouble.length && sat > 20 ? { kind: 'leave' } : null;
+        return n < 2 * atOnce(state.players.length, state.p1.night.n) && view.trouble.length && sat > 20 ? { kind: 'leave' } : null;
       }
       case 'haul': { const { rope } = state.p1.night.list.find(({ kind }) => kind === 'rope'); return act.haul === rope ? null : { kind: 'haul', n: rope }; }
       // In a small group, one of them lets go and runs to the door.
@@ -87,7 +93,7 @@ export function createPerson(room, id) {
       case 'wall': return sat > 40 && (state.players.length === 1 || !state.p3.knock) ? { kind: 'leave' } : null;
       case 'ready': return room.ticks % 15 ? null : { kind: 'drag' };
       case 'shut': return room.ticks % 15 || act.wait ? null : { kind: 'drag' };
-      case 'tally': return { kind: 'count', n: act.tally };
+      case 'tally': return act.shown === null && act.mine === null && room.ticks % 40 === n ? { kind: 'count', n: state.p3.tally - Number(n === 1) } : null;
       default: return null;
     }
   }
@@ -140,9 +146,12 @@ export function createPerson(room, id) {
     // A thumb that was down when somebody sat must lift before it walks again.
     if (view.you.at !== seat) { seat = view.you.at; sat = 0; if (!seat) beamWay = null; return REST; }
     sat++;
+    if (!seat && me().release) return REST;
+    if (view.act) return panel(view);
     if (seat) {
-      if (view.act) return panel(view);
-      return null;
+      // A lamp follows its fox. At a low fire, breathe when it is your turn, and not faster than a person can.
+      if (view.you.b === 'lamp') return { kind: 'move', x: Math.max(-1, Math.min(1, view.trouble.find(({ id: own }) => seat.endsWith(`-${own}`))?.fox ?? 0)), y: 0 };
+      return view.prompt?.label === 'Blow!' && room.ticks % 8 === 0 ? { kind: 'act' } : null;
     }
     // Trees that lean mean stop. The TV shows them first.
     if (view.you.i === 'torch' && game.projectForTv(state).wind) return REST;
@@ -151,11 +160,13 @@ export function createPerson(room, id) {
     if (view.you.i?.startsWith('rock')) {
       // Everyone agrees aloud which gap this one is for.
       const { needs, filled } = state.p1.gaps;
-      const ids = [view.you.item, ...state.players.filter(({ item }) => item?.startsWith('rock') && item !== view.you.item).map(({ item }) => item), ...state.floor.filter(({ id: item }) => item.startsWith('rock')).map(({ id: item }) => item)];
+      const ids = [view.you.item, ...(state.p1.tirzah.task?.lock === 'gaps' ? state.p1.tirzah.task.items : []), ...state.players.filter(({ item }) => item?.startsWith('rock') && item !== view.you.item).map(({ item }) => item), ...state.floor.filter(({ id: item }) => item.startsWith('rock')).map(({ id: item }) => item)];
       const places = Object.keys(needs);
       const fit = fillGaps(ids.map(item => Number(item.at(-1))), places.map(place => needs[place] - sum(filled[place].map(item => Number(item.at(-1))))));
       if (fit) goal = `gap-${places[fit[0]]}`;
     }
+    if (tryPost) { const free = !state.players.some(({ at }) => at === `post-${tryPost}`); if (free && state.phase.startsWith('watch') && state.p1.night.list.some(({ seen, place }) => !seen && place === tryPost)) goal = `post-${tryPost}`; else tryPost = null; }
+    if (!goal && view.you.i && !view.prompt?.busy && room.ticks % 20 === 0) return { kind: 'act' };
     if (!goal) return REST;
     const spot = Array.isArray(goal) ? { x: goal[0], z: goal[1] } : stationsOf(state, state.part === 1 ? garden : house).find(station => station.id === goal);
     if (!spot) return REST;

@@ -10,15 +10,19 @@ import { createHouseSound } from './house-sound.mjs';
 import { mapOf } from './maps.mjs';
 import { markFor } from './marks.mjs';
 import { createScenes } from './scenes.mjs';
-import { SWING_MS, chime, knock } from './sounds.mjs';
+import { SWING_MS, chime, clinks, knock, whistle } from './sounds.mjs';
+import { drawFace } from './house-art.mjs';
 import { ENDING_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
 
 /** Which of the arcade's sounds plays for each piece of news. */
 const EFFECTS = {
   silver: 'detent', spill: 'balance', take: 'slide', drop: 'detent', print: 'stamp', wrong: 'error', fit: 'stamp', light: 'slide', wind: 'slide', blown: 'error', ring: 'beacon', clank: 'error', help: 'pin', shut: 'beacon',
   watch: 'twist', alarm: 'error', found: 'twist', low: 'twist', creak: 'twist', done: 'pin', slip: 'error', last: 'twist', clink: 'detent', allbells: 'beacon', quake: 'stamp', friend: 'pin', patrol: 'error', clear: 'pin',
-  ready: 'stamp', counted: 'pin', bolted: 'stamp', unlock: 'slide', out: 'pin', call: 'twist',
+  ready: 'stamp', counted: 'pin', bolted: 'stamp', unlock: 'slide', out: 'pin', call: 'twist', puff: 'slide', cloth: 'slide', chalk: 'detent',
 };
+/** How long a helmet looks in, after somebody opened to the wrong knock. */
+const FACE_MS = 1_600;
+const SHAKE_MS = 420;
 const NEWS_MS = 4_200;
 const BELL_MS = 2_600;
 /** How long a fresh SHUT stamp stands large in the middle. */
@@ -48,6 +52,8 @@ export function mountTv(canvas, { sound, input }) {
     <p class="gp-ringing" role="status" hidden><b>${icon('bell')}</b><span>A bell is ringing. Whose?</span></p>
     <p class="nc-news" role="status" hidden></p>
     <p class="gp-talk" role="status" hidden><b></b><span></span><cite></cite></p>
+    <section class="gp-votes" hidden><b></b><ul></ul></section>
+    <section class="gp-face" hidden><canvas width="600" height="260"></canvas></section>
     <p class="nc-title" role="status" hidden></p>
     <section class="gp-slam" role="status" hidden></section>
     <section class="gp-final" role="status" hidden></section>
@@ -74,6 +80,9 @@ export function mountTv(canvas, { sound, input }) {
   let phase;
   let knocked = null;
   let bellAt = 0;
+  let faceUntil = 0;
+  let shakeUntil = 0;
+  let windy = 0;
   let cue;
   /** Frames drawn behind a story page, and the part already built there. */
   let covered = 0;
@@ -118,6 +127,18 @@ export function mountTv(canvas, { sound, input }) {
     slamUntil = performance.now() + SLAM_MS;
   }
 
+  /** Who the room is waiting for: their numbers in the count, or the names with a lock still to shut. */
+  function paintVotes({ poll, late = [], players, stage }) {
+    const box = find('.gp-votes');
+    const list = stage !== 'play' ? [] : poll ? players.map(({ name, look }, n) => ({ name, look, mark: poll.said[n] === null ? '…' : poll.shown === null ? '✓' : String(poll.said[n]), right: poll.done && poll.said[n] === poll.shown })) : late.map(one => ({ ...one, mark: '' }));
+    box.hidden = !list.length;
+    text(box.firstElementChild, poll ? 'You said' : 'Still to come');
+    const key = JSON.stringify(list);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.lastElementChild.replaceChildren(...list.map(({ name, look, mark, right }) => { const item = node('li', name); item.style.setProperty('--look', LOOKS[look].colour); item.toggleAttribute('data-right', Boolean(right)); if (mark) item.append(node('em', mark)); return item; }));
+  }
+
   /** Each tap once, on time, as the host's clock passes it. */
   function playKnock(next) {
     const key = next && `${next.round}`;
@@ -149,6 +170,11 @@ export function mountTv(canvas, { sound, input }) {
     pages.update((next.stage === 'story' || next.job?.t === null) && !results ? next.turn : null, next.last);
     // The host ignores a skip on these pages, so there is no button for it.
     if (next.fixed || next.stage === 'job') find('[data-skip]').hidden = true;
+    // The silver is leaving. Nobody turns the page before it has gone.
+    find('.nc-pages [data-next]').hidden = Boolean(next.hold);
+    paintVotes(next);
+    if (next.wind === 1 && !windy && playing) whistle();
+    windy = next.wind ?? 0;
     if (next.stage === 'job') text(find('.nc-pages [data-next]'), 'Everyone takes it');
     const nextCue = cueOf(next);
     if (nextCue !== cue) { cue = nextCue; setCue(cue, 0, 'well'); }
@@ -193,6 +219,9 @@ export function mountTv(canvas, { sound, input }) {
     }
     if (next.news.n !== news) {
       news = next.news.n;
+      if (next.news.kind === 'spill') clinks(next.players.length);
+      if (next.news.kind === 'patrol') { faceUntil = performance.now() + FACE_MS; const pen = find('.gp-face canvas').getContext('2d'); pen.clearRect(0, 0, 600, 260); drawFace(pen, 0, 0, 600, 260, false); }
+      if (['thud', 'bang'].includes(next.news.kind)) shakeUntil = performance.now() + SHAKE_MS;
       if (EFFECTS[next.news.kind] && !housed) sound.effect(EFFECTS[next.news.kind]);
       // The night log says these.
       if (next.news.text && !(next.news.kind === 'done' && !find('.gp-log').hidden)) { text(find('.nc-news'), next.news.text); newsUntil = performance.now() + NEWS_MS; }
@@ -205,6 +234,8 @@ export function mountTv(canvas, { sound, input }) {
     last = now;
     if (!scene) return;
     const { stage } = scene;
+    find('.gp-face').hidden = now > faceUntil || stage !== 'play';
+    root.toggleAttribute('data-shake', now < shakeUntil);
     find('.nc-news').hidden = now > newsUntil || now < slamUntil || stage !== 'play';
     find('.gp-slam').hidden = now > slamUntil || stage !== 'play';
     if (stage === 'story') {
@@ -218,12 +249,20 @@ export function mountTv(canvas, { sound, input }) {
     const people = scene.players.filter(({ out }) => !out);
     if (!scenes.draw({ ...scene, people }, seconds)) return;
     tags.begin();
-    if (stage === 'play') for (const { id, x, z } of mapOf(scene.part, scene.room).stations) {
+    // A place's name fades while a person or an animal is behind it.
+    const tall = root.clientHeight;
+    const heads = stage === 'play' ? [...people, ...(scene.trouble ?? [])].map(({ x, z }) => scenes.project(x, z, 0.8)) : [];
+    const hides = ({ x, y }) => heads.some(head => Math.abs(head.x - x) < tall * 0.1 && head.y > y - tall * 0.085 && head.y < y + tall * 0.04);
+    // The chalk is counted in close-up, where names would only be in the way.
+    const close = scene.poll && scene.poll.shown !== null;
+    if (stage === 'play' && !close) for (const { id, x, z } of mapOf(scene.part, scene.room).stations) {
       if (!scene.places.includes(id) || !placeName(id) || people.some(({ b, x: px, z: pz }) => b && Math.hypot(px - x, pz - z) < 0.8)) continue;
-      tags.place(id, scenes.project(x, z, 2.1), placeName(id), 'nc-place', at => { at.textContent = placeName(id); }, true);
+      const at = scenes.project(x, z, 2.1);
+      const dim = hides(at);
+      tags.place(id, at, `${placeName(id)}${dim}`, 'nc-place', tag => { tag.textContent = placeName(id); tag.toggleAttribute('data-dim', dim); }, true);
     }
     // Names step back for the last seconds, so the room is one crowd.
-    if (stage !== 'ending' || scene.t < ENDING_AT.here) for (const player of people) {
+    if (!close && (stage !== 'ending' || scene.t < ENDING_AT.here)) for (const player of people) {
       const shown = scenes.clerkAt(player.look);
       if (!shown) continue;
       tags.place(player.id, scenes.project(shown.x, shown.z, 1.95), `${player.b}${player.i}${player.idle}`, 'nc-clerk', at => {
@@ -268,6 +307,6 @@ export const resultSummary = view => {
 /** Everyone plays together, so nobody gets a rank. */
 export const describeResult = (playerId, view) => {
   const shut = Object.entries(view.scene?.names ?? {}).filter(([, by]) => by.some(({ look }) => look === view.scene.players.find(({ id }) => id === playerId)?.look)).map(([lock]) => LOCK_NAMES[lock]);
-  return shut.length ? `Shut: ${shut.join(', ')}` : '';
+  return shut.length ? `Shut ${shut.slice(0, 2).join(', ')}${shut.length > 2 ? ` +${shut.length - 2}` : ''}` : '';
 };
 export const playHint = 'Jesus is dead and buried. You are hired to guard his tomb. Shut every way in.';

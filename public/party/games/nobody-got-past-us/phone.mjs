@@ -30,7 +30,7 @@ export function mountPhone(root, { input }) {
   root.innerHTML = `<link rel="stylesheet" href="${new URL('./past.css', import.meta.url).href}"><link rel="stylesheet" href="${new URL('./story.css', import.meta.url).href}">
   <div class="nc-phone gp-phone" data-stage="story">
     <div class="gp-scene" aria-hidden="true"></div>
-    <p class="nc-nopicture">You are on the TV. The stick and the button still work here.</p><div class="nc-tags"></div><span class="nc-aim" aria-hidden="true" hidden><i>${icon('aim')}</i><b></b></span>
+    <p class="nc-nopicture">Find yourself on the TV. Follow the arrow.</p><div class="nc-tags"></div><span class="nc-aim" aria-hidden="true" hidden><i>${icon('aim')}</i><b></b></span>
     <header><ul></ul><p class="nc-goal-line"></p><div><i class="gp-pouch" role="img"></i><strong data-left></strong></div></header>
     <p class="gp-say" role="status" hidden></p>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
@@ -202,6 +202,8 @@ export function mountPhone(root, { input }) {
     measure();
     if (!open) { panel.hidden = true; closeActivity(); return; }
     text(panel.querySelector('h2'), phoneLine(state));
+    // Everyone counts from where they stand, so there is nowhere to step away from.
+    find('[data-leave]').hidden = !you.at;
     if (activityKey !== open.kind) {
       closeActivity();
       activityKey = open.kind;
@@ -217,6 +219,19 @@ export function mountPhone(root, { input }) {
   }
 
   /** A gold arrow leads to the next job until its gold ring can be seen. */
+  function pointFlat(self, map) {
+    const { aim, aimAt = aim } = state;
+    const spot = Array.isArray(aimAt) ? { x: aimAt[0], z: aimAt[1] } : map.stations.find(({ id }) => id === aim);
+    const [dx, dz] = spot ? [spot.x - self.x, spot.z - self.z] : [0, 0];
+    arrow.hidden = !spot || Math.hypot(dx, dz) < 0.8;
+    if (arrow.hidden) return;
+    // The way to push the stick, in the middle of the screen, with how far it is.
+    const angle = Math.atan2(dx + dz, dx - dz);
+    arrow.style.transform = `translate(${size.width / 2}px, ${headerFoot + (size.height - headerFoot) * 0.34}px) translate(-50%, -50%)`;
+    arrow.firstElementChild.style.transform = `rotate(${angle}rad)`;
+    arrow.dataset.side = 'below';
+    text(arrow.lastElementChild, `${placeName(aim)} ${Math.round(Math.hypot(dx, dz))} steps`.trim());
+  }
   function pointTheWay(self, map) {
     const { aim, aimAt = aim } = state;
     const spot = Array.isArray(aimAt) ? { x: aimAt[0], z: aimAt[1] } : map.stations.find(({ id }) => id === aim);
@@ -261,7 +276,7 @@ export function mountPhone(root, { input }) {
     const drawn = scenes.draw({ ...state, people: [self, ...state.others] }, seconds, { self, prompt: state.prompt?.id, zoom: act?.kind === 'beam' ? 0.72 : 1 });
     tags.begin();
     const goal = drawn && pointTheWay(self, map);
-    if (!drawn) arrow.hidden = true;
+    if (!drawn) pointFlat(self, map);
     if (goal?.name) tags.place('goal', { x: goal.x, y: Math.max(goal.y, headerFoot + 34) }, goal.name, 'nc-place nc-bring', node => { node.textContent = goal.name; }, true);
     for (const person of drawn ? [self, ...state.others] : []) {
       const shown = person.b && scenes.clerkAt(person.look);

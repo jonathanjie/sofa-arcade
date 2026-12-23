@@ -88,9 +88,13 @@ function target(state, player, part) {
   return best;
 }
 
+/** Seats where the stick works the thing in your hands, so only the button leaves. */
+export const HELD = ['beam', 'lamp'];
+
 export function press(state, player, part) {
   if (player.at) {
-    if (stationOf(state, part, player.at)?.kind === 'beam') standUp(player);
+    const seat = stationOf(state, part, player.at);
+    if (HELD.includes(seat?.kind)) standUp(player); else if (seat) part.pressAgain?.(state, player, seat);
     return;
   }
   const found = target(state, player, part);
@@ -106,7 +110,7 @@ export function press(state, player, part) {
     if (!roomAt(state, station)) return;
     Object.assign(player, { at: station.id, holding: false, release: pushing(state, player), work: 0 });
     // People side by side at one place, not inside each other.
-    if (['hand', 'shut', 'tally'].includes(station.kind)) {
+    if (['hand', 'shut'].includes(station.kind)) {
       const along = ((usersOf(state, station.id).length - 1) % 4 - 1.5) * 0.55;
       Object.assign(player, station.x < 2.5 ? { x: station.x, z: station.z + along } : { x: station.x + along, z: station.z });
     }
@@ -120,7 +124,12 @@ export function press(state, player, part) {
 const PICK_UP = { rock: 'Lift the rock', bell: 'Pick up the bell', stamp: 'Take the seal' };
 /** What the round button says. `busy` greys it out. */
 export function prompt(state, player, part) {
-  if (player.at) return stationOf(state, part, player.at)?.kind === 'beam' ? { label: 'Let go', id: player.at } : null;
+  if (player.at) {
+    const seat = stationOf(state, part, player.at);
+    if (HELD.includes(seat?.kind)) return { label: 'Let go', id: player.at };
+    const again = seat && part.seatPrompt?.(state, player, seat);
+    return again ? { ...again, id: player.at } : null;
+  }
   const found = target(state, player, part);
   if (found?.item) return { label: PICK_UP[kindOf(found.item.id)], id: found.item.id };
   if (found?.station) {

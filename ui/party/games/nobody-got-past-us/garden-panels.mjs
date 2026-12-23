@@ -149,11 +149,13 @@ function ropes(body, send) {
     if (!ends[n].includes(null)) picked = Math.max(0, ends.findIndex(pair => pair.includes(null)));
     words();
   }
+  /** One end is tied, and no free ring is the right distance away. */
+  const deadEnd = () => { const end = openEnd(picked); return end >= 0 && ends[picked][1 - end] !== null && !Array.from({ length: act.rings }, (_, ring) => ring).some(ring => !refusal(picked, end, ring)); };
   function words() {
     const all = tied();
     const short = act.need - act.hands;
     line.toggleAttribute('data-wrong', performance.now() < oops[1]);
-    text(line, performance.now() < oops[1] ? oops[0] : all ? (act.hands && short > 0 ? `${short} more to pull!` : act.need > 1 ? `Hold together. ${act.need} people.` : 'Hold it until it is tight.') : ends[picked].includes(null) && ends[picked].some(at => at !== null) ? 'Now tie its other end.' : 'Drag a rope to a ring. Knots are length.');
+    text(line, performance.now() < oops[1] ? oops[0] : all ? (act.hands && short > 0 ? `${short} more to pull!` : act.need > 1 ? `Hold together. ${act.need} people.` : 'Hold it until it is tight.') : ends[picked].includes(null) && ends[picked].some(at => at !== null) ? deadEnd() ? 'It reaches no free ring. Move another rope.' : 'Now tie its other end.' : 'Drag a rope to a ring. Knots are length.');
     pegs.hidden = all;
     pull.node.hidden = hands.hidden = !all;
     hands.innerHTML = Array.from({ length: act.need }, (_, n) => `<i ${n < act.hands ? 'data-on' : ''}></i>`).join('');
@@ -329,7 +331,7 @@ function seal(body, send) {
   });
   function words() {
     const { said, cut } = act;
-    text(line, said !== null ? `${said} of 4 match.` : pressed !== null ? '' : printed ? 'Print it again.' : 'Tap the hooks and dots.');
+    text(line, said === 4 ? '4 of 4! That is the seal!' : said !== null ? `${said} of 4 match.` : pressed !== null ? '' : printed ? 'Print it again.' : 'Tap the hooks and dots.');
     line.toggleAttribute('data-count', said !== null);
     for (const node of body.querySelectorAll('.gp-spot')) { const [hook, dots] = cut[node.dataset.corner]; node.setAttribute('aria-label', `${CORNERS[node.dataset.corner]}: ${node.dataset.hook !== undefined ? `hook ${hook ? 'right' : 'left'}` : `${dots} dots`}`); }
   }
@@ -594,7 +596,7 @@ function post(body, send) {
       line.hidden = large;
       if (large) says.innerHTML = read.map(part => `<span>${part}</span>`).join('');
       line.toggleAttribute('data-wrong', tested === 0);
-      text(line, tested === 0 ? 'Clank! Wrong bell.' : tested === 1 ? 'That is the right bell.' : ringing && !holding && hung !== null ? 'Now walk the path to test it.' : ringing && holding ? 'Do they swing the same?' : read.join(' ') || 'Find a bell and try it here.');
+      text(line, tested === 0 ? 'Clank! Wrong bell.' : tested === 1 ? 'That is the right bell.' : ringing && !holding && hung !== null ? 'Now walk under the bell to test it.' : ringing && holding ? 'Do they swing the same?' : read.join(' ') || 'Find a bell and try it here.');
     },
     dispose() { off(); canvas.dispose(); },
   };
@@ -603,24 +605,24 @@ function post(body, send) {
 /** Standing guard at a post in the first watch. Something is out there, or it is only an owl. */
 function watch(body, send) {
   const stone = standingStone();
-  let act; let bar = null; let owl = 0; let was = 0;
-  const canvas = open(body, '<p class="gp-line" role="status"></p><div class="gp-hang"><button type="button" class="gp-spot" data-do="tap"><b>Tap it</b></button><i class="gp-dark"></i></div><button type="button" class="nc-go gp-alarm" data-do="alarm">It’s here!</button>', { sized: stone.sized, draw });
+  let act; let bell = null; let owl = 0; let was = 0;
+  const canvas = open(body, '<p class="gp-line" role="status"></p><div class="gp-hang"><button type="button" class="gp-spot" data-do="tap"><b>Ring yours</b></button><i class="gp-dark"></i></div><button type="button" class="nc-go gp-alarm" data-do="alarm">It’s here!</button>', { sized: stone.sized, draw });
   const [line, tapSpot, dark] = ['.gp-line', '[data-do=tap]', '.gp-dark'].map(name => body.querySelector(name));
   document.fonts.load(`22px ${CARVED}`).then(stone.again, () => {});
-  swings(tapSpot, canvas, () => bar);
+  swings(tapSpot, canvas, () => bell);
   const off = onTap(body, '[data-do=alarm]', () => { send({ kind: 'alarm' }); buzz(30); });
   const lampTo = event => { if (event.buttons || event.type === 'pointerdown') { const p = canvas.point(event); if (stone.has(p)) stone.touch(p); } };
   canvas.canvas.addEventListener('pointerdown', lampTo);
   canvas.canvas.addEventListener('pointermove', lampTo);
   function draw(ctx, _, seconds, now) {
     if (!act) return;
-    if (bar) moveSwing(bar, seconds);
-    stone.draw(ctx, seconds, now, bar?.hit ?? 0);
+    if (bell) moveSwing(bell, seconds);
+    stone.draw(ctx, seconds, now, bell?.hit ?? 0);
     const a = boxIn(tapSpot);
     const tall = Math.min(a.h - 34, 150);
     drawArm(ctx, a.x - 24, a.x + a.w, a.y + 6, [a.cx]);
-    drawWaves(ctx, a.cx, a.y + 6 + tall * 0.6, tall * 0.26, bar);
-    drawBar(ctx, a.cx, a.y + 15, tall, bar);
+    drawWaves(ctx, a.cx, a.y + 6 + tall * 0.62, tall * 0.42, bell);
+    drawBell(ctx, a.cx, a.y + 15, tall, bell);
     owl = mix(owl, act.wrong ? 1 : 0, Math.min(1, seconds * 9));
     drawOwl(ctx, boxIn(dark), owl, now);
   }
@@ -628,11 +630,11 @@ function watch(body, send) {
     update(next) {
       act = next;
       stone.show({ place: act.place });
-      if (bar?.note !== act.note) bar = makeSwing(act.note);
+      if (bell?.note !== act.note) bell = Object.assign(makeSwing(act.note), { speed: 3 });
       if (act.wrong && !was) buzz([25, 50, 25]);
       was = act.wrong;
       line.toggleAttribute('data-wrong', Boolean(act.wrong));
-      text(line, act.wrong ? 'Only an owl.' : 'Is this the bell on the TV?');
+      text(line, act.wrong ? 'Only an owl.' : 'Ring yours. Does it match the TV?');
     },
     dispose() { off(); canvas.dispose(); },
   };

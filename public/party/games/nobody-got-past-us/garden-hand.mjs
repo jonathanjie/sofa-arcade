@@ -12,7 +12,7 @@ const MINE_MS = 25_000;
 const WORK = { ropes: 'ropes', seal: 'seal', stamp: 'seal', bell: 'bells', torch: 'fires', rock: 'gaps' };
 const SEATS = ['block', 'lamp', 'open', 'feed', 'shield', 'hand'];
 /** Some jobs do nothing until a second person comes. Say whom to shout for. */
-const NEEDS = { lamp: 'Shout: open the gap!', open: 'Shout: bring a lamp!', feed: 'Shout: shield the flame!', shield: 'Shout: feed the fire!' };
+const NEEDS = { lamp: 'Shout: open the gap!', open: 'Shout: bring a lamp!' };
 const kindOf = item => item?.match(/^[a-z]+/)[0];
 
 export function mountHand(phone) {
@@ -33,6 +33,7 @@ export function mountHand(phone) {
   const blocks = new Map();
   const touched = {};
   let state; let shown = null; let locks; let part; let rise = 0; let blown = 0; let bell = null; let lean = 0; let ember = 0; let slamming; let frame;
+  let puffed = 0; let beamAt = 0; let foxAt = 0; let burnt = 0;
   let last = performance.now();
   let walked = [0, 0];
 
@@ -94,6 +95,30 @@ export function mountHand(phone) {
     if (Math.random() < seconds * (wind === 2 ? 40 : 6)) dust.burst(x + lean * 14, y - h * 0.25, 1, { colours: ['#ffcf6a', '#ff8a2e'], speed: wind === 2 ? 160 : 30, up: 60, size: 2, life: 0.6 });
     if (wind) { ctx.strokeStyle = `rgba(214, 228, 255, ${wind === 2 ? 0.6 : 0.3})`; ctx.lineWidth = 2; ctx.lineCap = 'round'; for (let n = 0; n < 4; n++) { const t = (now / (wind === 2 ? 420 : 900) + n * 0.27) % 1; const at = t * (w + 50) - 40; const line = h * (0.14 + n * 0.17); ctx.beginPath(); ctx.moveTo(at, line); ctx.quadraticCurveTo(at + 16, line - 5, at + 32, line); ctx.stroke(); } }
   }
+  /** The dark by the wall, as wide as there is room for: two eyes that dart about, and the lamp's round patch of light. */
+  function drawFox(trouble, w, h, now) {
+    const done = trouble?.done ?? 0;
+    const lit = Boolean(trouble?.lit);
+    beamAt = mix(beamAt, trouble?.lamp ?? 0, 0.3); foxAt = mix(foxAt, trouble?.fox ?? 0, 0.3);
+    const [x, y, reach, size] = [w / 2, h * 0.47, w * 0.34, Math.min(h * 0.3, w * 0.2) * (1 - done * 0.25)];
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(3, 3, w - 6, h - 6, 16);
+    ctx.fillStyle = '#05080fe8'; ctx.fill(); ctx.clip();
+    const patch = ctx.createRadialGradient(x + beamAt * reach, y, 4, x + beamAt * reach, y, h * 0.5);
+    patch.addColorStop(0, lit ? '#ffe2a0' : '#b98a4c'); patch.addColorStop(0.62, lit ? '#d9822ec0' : '#7a4a2080'); patch.addColorStop(1, '#7a4a2000');
+    ctx.fillStyle = patch; ctx.fillRect(0, 0, w, h);
+    // Its ears and brow show only in the light.
+    ctx.translate(x + foxAt * reach, y);
+    ctx.scale(size / 34, size / 34);
+    if (lit) { ctx.fillStyle = '#b4521f'; ctx.beginPath(); ctx.moveTo(-32, -34); ctx.lineTo(-14, -20); ctx.lineTo(14, -20); ctx.lineTo(32, -34); ctx.lineTo(30, 2); ctx.lineTo(0, 34); ctx.lineTo(-30, 2); ctx.fill(); ctx.fillStyle = '#f6e6cf'; ctx.beginPath(); ctx.moveTo(-27, 8); ctx.lineTo(0, 34); ctx.lineTo(27, 8); ctx.lineTo(0, 16); ctx.fill(); }
+    const shut = now % 2_300 < 120 ? 0.1 : 1;
+    for (const side of [-1, 1]) { ctx.fillStyle = '#ffd45e'; ctx.beginPath(); ctx.ellipse(side * 13, -3, 7.5, 5.5 * shut, side * 0.35, 0, TAU); ctx.fill(); ctx.fillStyle = '#120a06'; ctx.beginPath(); ctx.ellipse(side * 13, -3, 1.9, 5 * shut, 0, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = lit ? '#1c0f08' : '#c2703a'; ctx.beginPath(); ctx.arc(0, 30, 4, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#2a3346'; ctx.beginPath(); ctx.roundRect(14, h - 15, w - 28, 7, 4); ctx.fill();
+    if (done) { ctx.fillStyle = '#ffc95c'; ctx.beginPath(); ctx.roundRect(14, h - 15, (w - 28) * Math.min(1, done), 7, 4); ctx.fill(); }
+    ctx.lineWidth = 4; ctx.strokeStyle = lit ? '#ffc95c' : '#2a3346'; ctx.beginPath(); ctx.roundRect(3, 3, w - 6, h - 6, 16); ctx.stroke();
+  }
   function drawSeat({ kind, trouble }, w, h, now) {
     const done = kind === 'hand' || kind === 'block' ? 0 : trouble?.done ?? 0;
     const [x, y, r] = [w / 2, h / 2, Math.min(w, h) * 0.44];
@@ -102,19 +127,10 @@ export function mountHand(phone) {
     ctx.beginPath(); ctx.arc(x, y, r - 3, 0, TAU); ctx.clip();
     if (kind === 'feed' || kind === 'shield') {
       ctx.fillStyle = '#3a2413'; for (const turn of [-0.5, 0.5, 0.1]) { ctx.save(); ctx.translate(x, y + r * 0.52); ctx.rotate(turn); ctx.beginPath(); ctx.roundRect(-r * 0.5, -4, r, 8, 3); ctx.fill(); ctx.restore(); }
-      drawFlame(ctx, x, y + r * 0.5, r * (0.5 + done * 0.95), now, { lean: done ? 0.05 : 0.6, strength: 0.75 + done * 0.25 });
-      if (kind === 'shield') {
-        // Two palms round the flame.
-        ctx.lineCap = 'round'; ctx.lineWidth = r * 0.17; ctx.strokeStyle = '#d9a071';
-        for (const side of [0, Math.PI]) { ctx.beginPath(); ctx.arc(x, y + r * 0.08, r * (0.72 + 0.02 * Math.sin(now / 400)), side - 0.75, side + 0.75); ctx.stroke(); }
-      }
-    } else if (kind === 'lamp' || kind === 'open') {
-      // Two eyes in the dark that shrink back from the light.
-      const far = 1 - done * 0.6;
-      ctx.fillStyle = `rgba(255, 176, 80, ${0.12 + done * 0.4})`; ctx.fillRect(0, 0, w, h);
-      const shut = now % 2_300 < 120 ? 0.1 : 1;
-      for (const side of [-1, 1]) { ctx.fillStyle = '#ffd45e'; ctx.beginPath(); ctx.ellipse(x + side * r * 0.3 * far, y - r * 0.05, r * 0.15 * far, r * 0.1 * far * shut, side * 0.35, 0, TAU); ctx.fill(); ctx.fillStyle = '#120a06'; ctx.beginPath(); ctx.ellipse(x + side * r * 0.3 * far, y - r * 0.05, r * 0.035 * far, r * 0.09 * far * shut, 0, 0, TAU); ctx.fill(); }
-      ctx.fillStyle = '#c2703a'; ctx.beginPath(); ctx.arc(x, y + r * 0.34 * far, r * 0.07 * far, 0, TAU); ctx.fill();
+      // Each breath makes it leap and throws sparks. Between breaths it leans in the wind.
+      const breath = puffed ? Math.exp((puffed - now) / 260) : 0;
+      drawFlame(ctx, x, y + r * 0.5, r * (0.45 + done * 0.95 + breath * 0.4), now, { lean: breath ? -0.35 * breath : 0.45 * (1 - done), strength: 0.75 + done * 0.25 });
+      if (breath > 0.05 && !calm()) { ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = `rgba(222, 234, 255, ${breath * 0.8})`; for (const lift of [-0.12, 0.08, 0.28]) { ctx.beginPath(); ctx.moveTo(x - r * 0.85, y + r * lift); ctx.quadraticCurveTo(x - r * 0.5, y + r * (lift - 0.1), x - r * (0.6 - (1 - breath) * 0.5), y + r * lift); ctx.stroke(); } }
     }
     ctx.restore();
     if (kind === 'block' || kind === 'hand') {
@@ -164,7 +180,7 @@ export function mountHand(phone) {
       const s = Math.min(w, h) - 14;
       ctx.drawImage(seal, (w - s) / 2, 7 + Math.sin(now / 500) * 2, s, s);
     }
-    if (SEATS.includes(kind)) drawSeat(shown, w, h, now);
+    if (kind === 'lamp' || kind === 'open') drawFox(shown.trouble, w, h, now); else if (SEATS.includes(kind)) drawSeat(shown, w, h, now);
     ctx.restore();
     // Smoke, where a torch has just gone out.
     if (blown > 0) { blown -= seconds; ember += seconds; for (let n = 0; n < 5; n++) { const t = (ember * 0.7 + n * 0.2) % 1; ctx.fillStyle = `rgba(190, 198, 214, ${0.3 * (1 - t) * clamp(blown, 0, 1)})`; ctx.beginPath(); ctx.arc(w * 0.45 + t * 34 + Math.sin(t * 7 + n) * 5, h * 0.5 - t * h * 0.45, 5 + t * 12, 0, TAU); ctx.fill(); } }
@@ -196,7 +212,10 @@ export function mountHand(phone) {
       ({ part, locks } = next);
       if (before?.you.item === 'torch' && !you.item && next.wind === 2 && next.stage === 'play') { blown = 1.6; ember = 0; buzz(60); }
       const at = doing();
-      const line = at?.kind === 'torch' && next.wind === 2 ? 'Stand still!' : at && NEEDS[at.kind] && !(at.trouble?.done > 0) ? NEEDS[at.kind] : '';
+      const fire = at?.kind === 'feed' ? at.trouble?.done ?? 0 : 0;
+      if (fire > burnt) { puffed = now; dust.burst(canvas.clientWidth / 2, canvas.clientHeight * 0.55, 10, { colours: ['#ffcf6a', '#ff8a2e'], speed: 120, up: 80, size: 2 }); buzz(14); }
+      burnt = fire;
+      const line = at?.kind === 'torch' && next.wind === 2 ? 'Stand still!' : at?.kind === 'lamp' && !at.trouble?.lit ? 'Push the stick to the eyes!' : at && !you.solo && NEEDS[at.kind] && !(at.trouble?.done > 0) ? NEEDS[at.kind] : '';
       words.hidden = !line;
       words.toggleAttribute('data-now', at?.kind === 'torch');
       if (words.textContent !== line) words.textContent = line;

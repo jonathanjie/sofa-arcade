@@ -17,6 +17,9 @@ const FIRST_KNOCK_MS = 40_000;
 /** Between two knocks, at least and at most. */
 const KNOCK_REST_MS = 4_000;
 const KNOCK_LATEST_MS = 45_000;
+/** Somebody at the door does not stand there for nothing. */
+const DOOR_FIRST_MS = 5_000;
+const DOOR_LATEST_MS = 16_000;
 export const ANSWER_MS = 2_000;
 const CALL_MS = 30_000;
 const FRIEND_ANSWERS_MS = 60_000;
@@ -29,6 +32,17 @@ const STEADY = 0.3;
 const HALFWAY_X = 4.6;
 /** One pull each this often, so a drag is a drag. */
 const DRAG_MS = 600;
+const RUNG_MS = 250;
+/** The wind blows a shutter open again unless its other half is shut this soon. A ladder left hanging slips a rung. */
+const BLOWN_MS = 3_600;
+const SLIPS_MS = 2_400;
+/** A beam that hits something thuds, but not all the time. */
+const THUD_MS = 1_400;
+/** The count: once somebody has said a number, the others have this long. Then the chalk people are counted one by one. */
+const VOTE_MS = 25_000;
+const VOTE_LATEST_MS = 60_000;
+export const CHALK_MS = 700;
+const COUNTED_MS = 4_000;
 const TALK_MS = 6_500;
 const COVER_MS = 30_000;
 /** On the way home, stragglers walk out by themselves. */
@@ -38,7 +52,7 @@ const HOME_MS = 60_000;
 const carriersFor = players => (players < 6 ? 2 : players < 9 ? 3 : 4);
 const READY = ['back', 'shutters', 'hatch'];
 /** How many pulls each place needs. */
-const needsFor = players => ({ back: players < 3 ? 1 : players < 9 ? 2 : 3, hatch: Math.min(4, Math.ceil(players / 3)), win: players < 9 ? 1 : 2 });
+const needsFor = players => ({ back: players < 3 ? 1 : players < 9 ? 2 : 3, hatch: players < 3 ? 5 : 7, win: 2 });
 
 export function create(state, random) {
   const { room, beam } = createBeam(random, state.size);
@@ -50,6 +64,7 @@ export function create(state, random) {
     ...createKnocks(random, state.size), next: 0, again: false, used: [], knock: null, restMs: 0, steps: 0, spent: 0, tally: 0,
     // Pulls so far and pulls needed, for each place that is made ready.
     ready: { back: [0, need.back], hatch: [0, need.hatch], win0: [0, need.win], win1: [0, need.win], win2: [0, need.win], win3: [0, need.win] },
+    pulledAt: {}, thudAt: 0, doorMs: 0, poll: { ms: 0, said: {}, shownMs: null },
     jolt: null, walkers: [], inside: HERE_BEFORE, talk: [], talkMs: 0, arrived: 0, partMs: 0,
     jobs: [], shutMs: 0, homeMs: 0, firstOut: null,
   };
@@ -97,7 +112,6 @@ export function stationOpen(state, { id, kind, lock }, player) {
   switch (kind) {
     case 'beam': case 'door': case 'wall': return working(state) && (kind !== 'door' || p3.next < p3.visits.length);
     case 'ready': return working(state) && (!full(p3.ready[id]) || (p3.jolt === lock && JOLT_AT[lock] === id));
-    case 'tally': return phase === 'count';
     case 'shut': return (phase === 'shut' && (!player || jobOf(state, player)?.lock === lock)) || (phase === 'home' && (!player || (player.lock === lock && !player.free)));
     default: return false;
   }
@@ -142,6 +156,8 @@ function carryBeam(state, dt) {
   const pushingAll = held.every(({ push }) => push.x || push.z);
   const tries = [all, all.map(value => value / 2), ...(pushingAll ? [[all[0], all[1], 0], [0, 0, all[2]], [all[0], 0, 0], [0, all[1], 0]] : [])];
   const next = tries.map(moved).find(at => !beamHits(at, room));
+  // Everyone pulls, and it hardly moves: it is up against the pillar, the table or a wall.
+  if (pushingAll && Math.hypot(all[0], all[1]) + Math.abs(all[2]) > 0.02 && next !== undefined && beamHits(moved(all), room) && state.elapsedMs - p3Thud(state) > THUD_MS) { state.p3.thudAt = state.elapsedMs; tell(state, 'thud', ''); }
   if (next && Math.hypot(next.x - beam.x, next.z - beam.z) + Math.abs(next.a - beam.a) > 1e-5) Object.assign(beam, next);
   for (const { player } of held) if (player) sign(locks.beam, player);
   if (!beam.half && beam.x < HALFWAY_X) { beam.half = true; jobStep(state); progress(state, 'beam'); }
@@ -151,6 +167,7 @@ function carryBeam(state, dt) {
   jobStep(state);
   tell(state, 'ready', 'Beam ready. It goes on after the last friend.');
 }
+const p3Thud = ({ p3 }) => p3.thudAt || -THUD_MS;
 /** Carriers go where their handle goes. */
 function followBeam(state) {
   for (const spot of spots(state)) for (const player of usersOf(state, spot.id)) {
@@ -172,10 +189,12 @@ function runKnocks(state, dt) {
   if (p3.next >= visits.length) return;
   if (!knock) {
     p3.restMs += dt;
+    const waiting = !alone(state) && usersOf(state, 'door').length > 0;
+    p3.doorMs = waiting ? p3.doorMs + dt : 0;
     // Alone, nobody knocks while both hands are full.
     if (alone(state) && state.players[0].at && !['door', 'wall'].includes(state.players[0].at)) return;
-    const due = !p3.next && !p3.again ? p3.partMs >= FIRST_KNOCK_MS || p3.steps > 0
-      : p3.restMs >= KNOCK_REST_MS && (p3.again || p3.steps > p3.spent || p3.restMs >= KNOCK_LATEST_MS || allWorkReady(state));
+    const due = !p3.next && !p3.again ? p3.partMs >= FIRST_KNOCK_MS || p3.steps > 0 || p3.doorMs >= DOOR_FIRST_MS
+      : p3.restMs >= KNOCK_REST_MS && (p3.again || p3.steps > p3.spent || p3.restMs >= (waiting ? DOOR_LATEST_MS : KNOCK_LATEST_MS) || allWorkReady(state));
     if (!due) return;
     if (!p3.again && p3.next) p3.spent = Math.min(p3.steps, p3.spent + 1);
     p3.again = false;
@@ -203,7 +222,7 @@ function answerKnock(state, open, player) {
   const { p3 } = state;
   const { friend, people } = p3.visits[p3.next];
   Object.assign(p3, { knock: null, restMs: 0 });
-  if (player) { player.answer = null; sign(p3.locks.bolt, player); }
+  if (player) player.answer = null;
   if (friend !== null && !open) {
     p3.again = true;
     tell(state, 'wrong', 'They wait, and knock again.');
@@ -253,13 +272,14 @@ function runPeople(state, dt) {
 
 function pull(state, player, { id, lock, kind }) {
   const { p3 } = state;
-  if (state.elapsedMs - (player.dragAt ?? -9_999) < DRAG_MS) return;
+  if (state.elapsedMs - (player.dragAt ?? -9_999) < (id === 'hatch' ? RUNG_MS : DRAG_MS)) return;
   player.dragAt = state.elapsedMs;
   if (kind === 'ready') {
     sign(p3.locks[lock], player);
     if (p3.jolt === lock) { p3.jolt = null; tell(state, 'ready', ''); closeStations(state, { spots, stationOpen }); return; }
     const before = isReady(state, lock);
     p3.ready[id][0]++;
+    p3.pulledAt[id] = state.elapsedMs;
     progress(state, 'ready');
     if (!before && isReady(state, lock)) { jobStep(state); tell(state, 'ready', { back: 'Back door ready.', shutters: 'Every window is dark.', hatch: 'Ladder up. Hatch ready.' }[lock]); } else tell(state, 'fit', '');
     closeStations(state, { spots, stationOpen });
@@ -270,9 +290,48 @@ function pull(state, player, { id, lock, kind }) {
   } else shutOne(state, jobOf(state, player), player);
 }
 
-function countPeople(state, player, n) {
+/** Half a job does not stay done. */
+function letSlip(state) {
   const { p3 } = state;
-  if (n !== p3.tally) { say(state, player, 'Count again.'); tell(state, 'wrong', ''); return; }
+  for (const [id, pulls] of Object.entries(p3.ready)) {
+    if (!pulls[0] || full(pulls) || id === 'back') continue;
+    const since = state.elapsedMs - (p3.pulledAt[id] ?? 0);
+    if (since < (id === 'hatch' ? SLIPS_MS : BLOWN_MS)) continue;
+    pulls[0]--;
+    p3.pulledAt[id] = state.elapsedMs;
+    tell(state, 'bang', id === 'hatch' ? '' : 'Bang! The wind blew a shutter open.');
+  }
+}
+
+/** Everyone says a number before anyone can look. The chalk is covered until then. */
+export function vote(state, player, n) {
+  const { poll } = state.p3;
+  if (state.phase !== 'count' || poll.shownMs !== null) return;
+  const first = !(player.id in poll.said);
+  poll.said[player.id] = n;
+  if (first) tell(state, 'fit', '');
+}
+export const standStill = state => state.phase === 'count';
+/** How many chalk people have been uncovered, or null while people are still thinking. */
+const uncovered = ({ p3: { poll, tally } }) => (poll.shownMs === null ? null : Math.min(tally, Math.floor(poll.shownMs / CHALK_MS)));
+function runCount(state, dt) {
+  const { poll, tally } = state.p3;
+  if (poll.shownMs === null) {
+    const said = state.players.filter(({ id }) => id in poll.said).length;
+    poll.ms += dt;
+    if (said) poll.firstMs = (poll.firstMs ?? 0) + dt;
+    if (!(said && awake(state).every(({ id }) => id in poll.said)) && (poll.firstMs ?? 0) < VOTE_MS && poll.ms < VOTE_LATEST_MS) return;
+    poll.shownMs = 0;
+    tell(state, 'cloth', '');
+    return;
+  }
+  const before = uncovered(state);
+  poll.shownMs += dt;
+  if (uncovered(state) !== before) tell(state, 'chalk', '');
+  if (poll.shownMs >= tally * CHALK_MS + COUNTED_MS) startShut(state);
+}
+function startShut(state) {
+  const { p3 } = state;
   state.phase = 'shut';
   // One lock each, spread evenly. A small group goes round again until every lock has somebody.
   const { players } = state;
@@ -358,7 +417,6 @@ export function operate(state, player, input, station) {
   const { kind } = station;
   if (kind === 'door' && input.kind === 'answer') player.answer = input.say === 'none' ? null : input.say;
   if ((kind === 'ready' || kind === 'shut') && input.kind === 'drag') pull(state, player, station);
-  if (kind === 'tally' && input.kind === 'count') countPeople(state, player, input.n);
   if (kind === 'beam' && input.kind === 'tirzah') state.p3.beam.still = input.still;
 }
 
@@ -384,16 +442,17 @@ export function step(state, dt) {
   runPeople(state, dt);
   if (state.phase === 'home') return runHome(state, dt) && 'gone';
   if (state.phase === 'shut') { runShut(state, dt); return p3.jobs.every(({ done }) => done) && 'ending'; }
-  if (state.phase === 'count') { callIdle(state, () => 'the street door'); return null; }
+  if (state.phase === 'count') { runCount(state, dt); return null; }
   const jobs = openJobs(state);
   shareJobs(state, jobs);
   callIdle(state, player => ({ beam: 'the beam', knock: 'the door', shutters: 'the windows', back: 'the back door', hatch: 'the ladder', jolt: 'the loose lock' }[player.job]));
   carryBeam(state, dt);
   followBeam(state);
+  letSlip(state);
   runKnocks(state, dt);
   closeStations(state, { spots, stationOpen });
   if (p3.next >= p3.visits.length && allWorkReady(state)) {
-    for (const player of state.players) standUp(player);
+    for (const player of state.players) { standUp(player); player.walking = false; }
     state.phase = 'count';
     tell(state, 'count', '');
   }
@@ -402,7 +461,7 @@ export function step(state, dt) {
 
 /* What each screen may see. */
 
-const GOAL_OF = { door: 'knock', wall: 'knock', beam: 'beam', ready: 'ready', tally: 'count', shut: 'shut' };
+const GOAL_OF = { door: 'knock', wall: 'knock', beam: 'beam', ready: 'ready', shut: 'shut' };
 export function goalOf(state, player, station) {
   if (!working(state)) return state.phase;
   return GOAL_OF[station?.kind] ?? (['beam', 'knock'].includes(player.job) ? player.job : 'ready');
@@ -418,7 +477,7 @@ export function goals(state) {
 
 export function places(state) {
   const { p3, phase } = state;
-  if (phase === 'count') return ['tally'];
+  if (phase === 'count') return [];
   if (phase === 'shut') return [...new Set(p3.jobs.filter(({ done }) => !done).map(({ lock }) => `shut-${lock}`))];
   if (phase === 'home') return [];
   return [
@@ -430,7 +489,7 @@ export function places(state) {
 const at = (state, id) => houseMap(state.p3.room).stations.find(station => station.id === id);
 export function aim(state, player) {
   const { p3, phase } = state;
-  if (phase === 'count') return 'tally';
+  if (phase === 'count') return null;
   if (phase === 'shut') { const job = jobOf(state, player); return job ? `shut-${job.lock}` : null; }
   if (phase === 'home') return player.free ? [DOOR_OUT.x, DOOR_OUT.z] : `shut-${player.lock}`;
   if (p3.knock && (state.players.length <= NO_DOORMAN || player.job === 'knock')) {
@@ -465,7 +524,6 @@ function panel(state, player, { id, kind, lock }) {
       };
     }
     case 'ready': { const [done, need] = p3.jolt === lock ? [0, 1] : p3.ready[id]; return { kind, lock, done, need, jolt: Number(p3.jolt === lock) }; }
-    case 'tally': return { kind, tally: p3.tally };
     case 'shut': {
       const mine = p3.jobs.filter(job => job.lock === lock);
       return { kind, lock, open: Number(state.phase === 'home'), done: mine.filter(({ done }) => done).length, need: mine.length, wait: lock === 'bolt' && state.phase === 'shut' ? stillToShut(state) : 0 };
@@ -474,20 +532,29 @@ function panel(state, player, { id, kind, lock }) {
   }
 }
 
+/** Who has said a number. The numbers themselves wait until every chalk person is uncovered. */
+function pollFor(state) {
+  const { poll, tally } = state.p3;
+  const done = uncovered(state) === tally;
+  return { shown: uncovered(state), said: state.players.map(({ id }) => (id in poll.said ? (poll.shownMs === null ? 1 : poll.said[id]) : null)), done: Number(done) };
+}
+
 export function project(state, player, station) {
   const { p3 } = state;
   const { beam, knock } = p3;
   const view = {
     room: p3.room, beam: [round2(beam.x), round2(beam.z), Math.round(beam.a * 1000) / 1000, Number(beam.ready)],
     // One digit for each lock, in order: 1 once it is ready.
-    ready: LOCKS[3].map(lock => Number(isReady(state, lock))).join(''), shades: [0, 1, 2, 3].map(n => Number(full(p3.ready[`win${n}`]))).join(''),
-    jolt: p3.jolt, tally: p3.tally, inside: p3.inside, talk: p3.talk[0] ?? null, left: p3.visits.slice(p3.next).filter(({ friend }) => friend !== null).length, knocking: Number(Boolean(knock)),
+    ready: LOCKS[3].map(lock => Number(isReady(state, lock))).join(''), shades: [0, 1, 2, 3].map(n => (full(p3.ready[`win${n}`]) ? 1 : p3.ready[`win${n}`]?.[0] ? 2 : 0)).join(''), rungs: p3.ready.hatch ? round2(p3.ready.hatch[0] / p3.ready.hatch[1]) : 0,
+    jolt: p3.jolt, tally: state.phase === 'count' ? uncovered(state) ?? 0 : p3.tally, ...(state.phase === 'count' ? { poll: pollFor(state) } : {}), inside: p3.inside, talk: p3.talk[0] ?? null, left: p3.visits.slice(p3.next).filter(({ friend }) => friend !== null).length, knocking: Number(Boolean(knock)),
     friends: p3.walkers.filter(({ wait }) => wait <= 0).map(({ x, z, dir }) => [round2(x), round2(z), round2(dir)]),
   };
-  if (player) return { ...view, act: station ? panel(state, player, station) : null, ...(state.phase === 'shut' ? { lock: jobOf(state, player)?.lock ?? null } : state.phase === 'home' ? { lock: player.lock, free: Number(player.free) } : {}) };
+  if (player) return { ...view, act: station ? panel(state, player, station) : state.phase === 'count' ? { kind: 'tally', mine: p3.poll.said[player.id] ?? null, shown: uncovered(state), tally: uncovered(state) ?? 0 } : null, ...(state.phase === 'shut' ? { lock: jobOf(state, player)?.lock ?? null } : state.phase === 'home' ? { lock: player.lock, free: Number(player.free) } : {}) };
   // The TV plays the knock aloud. It never says whether anyone knows it, and never shows the wall.
   return {
     ...view, wait: state.phase === 'shut' ? stillToShut(state) : 0,
+    // Who has not shut their last lock yet, so the room can call them.
+    late: state.phase === 'shut' ? state.players.filter(player => jobOf(state, player)).map(({ name, look }) => ({ name, look })) : [],
     knock: knock && { t: knock.ms % KNOCK_MS, round: Math.floor(knock.ms / KNOCK_MS), taps: tapTimes(p3.visits[p3.next].groups) },
   };
 }

@@ -26,7 +26,9 @@ const SHOTS = {
   bolt: [11.05, UP + 0.8, 7, 5], beam: [0.5, 1.35, 12.6, 7.6], back: [8.3, 0.95, 7.9, 5.4], shutters: [6.5, UP + 1.25, 0.3, 11.4], hatch: [12.4, UP + 2.3, 1.9, 5.4],
   people: [6.8, UP + 0.55, 4.3, 9.6], chalk: [0.2, (CHALK.low + CHALK.high) / 2, (CHALK.z0 + CHALK.z1) / 2, 4.3], peace: [7, UP + 0.5, 4.2, 8.2], past: [LANE.x + 0.6, 1.15, LANE.z, 7.4],
 };
-function shotAt({ stage, t }) {
+function shotAt({ stage, t, poll }) {
+  // The chalk people are counted in close-up.
+  if (stage === 'play') return poll && poll.shown !== null ? 'chalk' : null;
   if (stage === 'past') return 'past';
   if (stage !== 'ending') return null;
   if (t < ENDING_AT.people) return 'bolt';
@@ -102,6 +104,9 @@ export function createHouseScene(canvas, { follow = false } = {}) {
     return { light, power };
   };
   const lamps = [lampAt(LAMPS.up, 10, 10), lampAt(LAMPS.down, follow ? 15 : 17, 11), lampAt([0.7, 1.9, 9.8], 9, 5)];
+  // The pillar turns its back to the lamp. A little light on that side shows its stones.
+  const pillarLight = new THREE.PointLight('#c79a78', 5, 4.2, 1.6);
+  scene.add(pillarLight);
   // The hanging lamps throw everyone's shadow outwards along the floor.
   const thrown = ([x, y, z], floor, power) => {
     const lift = floor ? 0.36 : 1.3;
@@ -172,6 +177,7 @@ export function createHouseScene(canvas, { follow = false } = {}) {
   let slow = 0;
   let steps = 0;
   let zoomed = 1;
+  let zoomedIn = false;
   let shot;
   let first = true;
   const centre = new THREE.Vector3(7, 1, 9);
@@ -271,7 +277,7 @@ export function createHouseScene(canvas, { follow = false } = {}) {
     const [x, z, a, up] = spot;
     const away = home && (coming || eased.street > 0.05);
     const held = !up && people.some(({ b }) => b === 'beam');
-    const wanted = up ? (isShut(0) && !away ? 1.02 : 2.36) : held ? 0.86 : 0.2;
+    const wanted = up ? (isShut(0) && !away ? 1.02 : phase === 'count' ? 3.15 : 2.36) : held ? 0.86 : 0.2;
     if (first || still) Object.assign(drop, { y: wanted, speed: 0 });
     else if (up && wanted < drop.y) { drop.speed += 13 * seconds; drop.y -= drop.speed * seconds; if (drop.y <= wanted) Object.assign(drop, { y: wanted, speed: 0 }); }
     else { drop.speed = 0; drop.y += (wanted - drop.y) * smooth(7, seconds); }
@@ -288,14 +294,15 @@ export function createHouseScene(canvas, { follow = false } = {}) {
 
     shutters.forEach(([left, right], n) => {
       const open = ease(`win${n}`, shades[n] === '1' || isShut(2) ? (view.jolt === 'shutters' && n === 1 ? 0.35 + 0.12 * sin(clock * 6) : 0) : 1, 8, seconds) * 2.75;
-      left.rotation.y = -open;
+      // One half can be shut while the other still stands open.
+      left.rotation.y = -(shades[n] === '2' ? ease(`half${n}`, 0, 8, seconds) * 2.75 : (eased[`half${n}`] = open / 2.75) * 2.75);
       right.rotation.y = open;
       const across = ease(`bar${n}`, isShut(2) ? 0 : 1, 12, seconds);
       windowBars[n].position.x = WINDOWS[n] + across * 0.9;
       windowBars[n].position.y = UP + 1.3 - across * 0.75;
       windowBars[n].rotation.z = across * 1.4;
     });
-    ladder.position.y = UP + ease('ladder', ready[3] === '1' || isShut(3) ? (view.jolt === 'hatch' ? 0.5 + 0.1 * sin(clock * 7) : 1.75) : 0, 4, seconds);
+    ladder.position.y = UP + ease('ladder', ready[3] === '1' || isShut(3) ? (view.jolt === 'hatch' ? 0.5 + 0.1 * sin(clock * 7) : 1.75) : (view.rungs ?? 0) * 1.6, 7, seconds);
     ladder.position.z = 2.95 - eased.ladder * 0.36;
     ladder.visible = !(isShut(3) && eased.ladder > 1.6);
     hatch.rotation.x = -ease('hatch', isShut(3) && ladder.visible === false ? 0 : 1.7, 9, seconds);
@@ -318,7 +325,7 @@ export function createHouseScene(canvas, { follow = false } = {}) {
     // In the ending the TV's own large stamp takes over.
     const signs = stage === 'play' && !home;
     stamps.forEach((stamp, n) => stamp.update(signs && locks[n] === '1', 0, seconds, still));
-    ticks.forEach((sprite, n) => { sprite.visible = stage === 'play' && !home && ready[n] === '1' && locks[n] !== '1'; sprite.scale.setScalar((follow ? 0.42 : 0.6) * ease(`tick${n}`, sprite.visible ? 1 : 0.2, 9, seconds)); });
+    ticks.forEach((sprite, n) => { sprite.visible = stage === 'play' && !home && view.phase !== 'count' && ready[n] === '1' && locks[n] !== '1'; sprite.scale.setScalar((follow ? 0.42 : 0.6) * ease(`tick${n}`, sprite.visible ? 1 : 0.2, 9, seconds)); });
     if (stage === 'past' && !lane) lane = buildLane().map((geometry, n) => show(geometry, [skins.lime, skins.stone, skins.wood][n]));
     for (const mesh of lane ?? []) mesh.visible = stage === 'past';
   }
@@ -381,6 +388,8 @@ export function createHouseScene(canvas, { follow = false } = {}) {
       if (String(view.room) !== roomKey) {
         roomKey = String(view.room);
         for (const mesh of room) { scene.remove(mesh); mesh.geometry.dispose(); }
+        const [pillar] = view.room ?? [];
+        if (pillar) pillarLight.position.set(pillar[0] + 1.5, 1.5, pillar[1] + 1.7);
         room = view.room?.length ? buildRoom(follow ? 0.32 : 0.72, view.room).map((geometry, n) => show(geometry, n ? skins.wood : skins.stone)) : [];
       }
       placeCrew({ ...view, self }, seconds);
@@ -402,11 +411,13 @@ export function createHouseScene(canvas, { follow = false } = {}) {
         frame(phoneTall(aspect), zoomed);
       } else {
         const name = shotAt(view);
+        const stageZoom = view.stage === 'play' && (name === 'chalk') !== zoomedIn;
+        zoomedIn = view.stage === 'play' && name === 'chalk';
         const [x, y, z, fits] = SHOTS[name] ?? (view.stage === 'play' ? [4.3, 2, 10.6, max(17.4, 30.6 / aspect)] : [6.9, 1.85, 8.1, max(17.2, 24 / aspect)]);
         // The red stamp and its names fill the lower half, so the lock itself stands above them.
         point.set(x, y - (LOCKS[3].includes(name) ? fits * 0.17 : 0), z);
         // The first picture of the ending is a cut. After that the camera glides from lock to lock.
-        const pace = first || still || (name === 'past') !== (shot === 'past') || (view.stage === 'ending') !== (shot !== undefined && shot !== 'past') ? 1 : smooth(name && shot ? 9 : 5, seconds);
+        const pace = stageZoom ? 1 : first || still || (name === 'past') !== (shot === 'past') || (view.stage === 'ending') !== (shot !== undefined && shot !== 'past') ? 1 : smooth(name && shot ? 9 : 5, seconds);
         shot = view.stage === 'ending' || name === 'past' ? name : undefined;
         const tall = fits * (SHOTS[name] ? max(1, 1.6 / aspect) : 1);
         centre.lerp(point, pace);

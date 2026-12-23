@@ -26,4 +26,25 @@ export const NOTES = Object.freeze([196, 330, 554, 932]);
 /** Low bells swing slowly and high ones fast, in milliseconds there and back. */
 export const SWING_MS = Object.freeze([1_600, 1_000, 600, 340]);
 export function chime(note) { tone(NOTES[note], 1.6, 0.25); tone(NOTES[note] * 2.76, 0.6, 0.06); }
+/** The wind before a gust: one long rising whistle. */
+export function whistle() {
+  const audio = open();
+  if (!audio) return;
+  const at = audio.currentTime;
+  for (const [from, to, loud] of [[420, 1_150, 0.09], [634, 1_720, 0.035]]) {
+    const source = audio.createOscillator();
+    const envelope = audio.createGain();
+    source.frequency.setValueAtTime(from, at);
+    source.frequency.exponentialRampToValueAtTime(to, at + 1.5);
+    source.frequency.exponentialRampToValueAtTime(from * 1.3, at + 2.6);
+    envelope.gain.setValueAtTime(0.0001, at);
+    envelope.gain.exponentialRampToValueAtTime(loud, at + 1.2);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 2.6);
+    source.connect(envelope).connect(audio.destination);
+    source.start(at);
+    source.stop(at + 2.7);
+  }
+}
+/** Silver falling into a pouch, one small ring for each player. */
+export function clinks(count) { for (let n = 0; n < count; n++) for (const [pitch, part] of [[2_350, 0.1], [3_420, 0.05]]) tone(pitch * (1 + (n % 5) * 0.035), 0.35, part, 'sine', 0.5 + n * Math.min(0.3, 3.6 / count)); }
 export function knock(delay = 0) { tone(120, 0.12, 0.6, 'triangle', delay); tone(310, 0.05, 0.2, 'square', delay); }

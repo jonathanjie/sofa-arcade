@@ -5,23 +5,39 @@
 import { FIRES, GARDEN, LOCKS, PLACES, PLACE_IDS, TIRZAH, alongPath } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { HUSH_AT } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import {
-  TIRZAH_NAME, alone, asleep, awake, callIdle, closeStations, idleFor, letGo, near, nearest, numberOf, progress, roomAt, round2, sign, standUp, tell, usersOf,
+  TIRZAH_NAME, alone, asleep, awake, callIdle, closeStations, idleFor, letGo, near, nearest, numberOf, progress, pushing, roomAt, round2, say, sign, standUp, tell, usersOf,
 } from './core.mjs';
 import { shuffle } from './puzzles.mjs';
 
 /** Everyone gets a moment to look round before the first trouble, and between two. */
 const START_MS = 5_000;
 const BETWEEN_MS = 2_500;
-/** An animal that nobody has placed shows itself after this long. */
-const HIDDEN_MS = 20_000;
-const HIDDEN_ALONE_MS = 8_000;
+/** An animal's clock runs only while somebody stands at a post. First come nudges. It shows itself only after a long time. */
+const EMPTY_MS = 18_000;
+const NUDGE_MS = 45_000;
+const SECOND_NUDGE_MS = 80_000;
+const HIDDEN_MS = 180_000;
+/** Somebody who presses just after the animal has gone was still right. */
+const GONE_MS = 5_000;
 const GOAT_SPEED = 1.5;
 /** Where a goat stands, and how far it runs before it slips back past a driver without help. */
 const GOAT_AT = 0.45;
 const GOAT_SLIPS = 0.75;
+/** Where a goat turns and bolts back between its driver's legs. Then somebody has to get behind it again. */
+const GOAT_TURNS = [0.6, 0.84];
+const GOAT_TURNED = 0.3;
 const DRIVE_REACH = 2.4;
-const FOX_MS = 2_000;
-const FIRE_MS = 3_000;
+/** The fox needs this long in the light. It darts from side to side, and the lamp has to follow it. */
+const FOX_MS = 3_500;
+const FOX_SPEED = 1.7;
+const FOX_RESTS = [900, 1_900];
+/** How near the light must be, when the whole picture runs from -1 to 1. */
+export const LAMP_WIDE = 0.4;
+/** A low fire needs this many breaths, never two in a row from one person. Leave it, and it cools. */
+export const BREATHS = 8;
+const BREATH_MS = 300;
+const COOLS_MS = 2_600;
+const TIRZAH_BREATH_MS = 800;
 const HAUL_MS = 2_000;
 /** A rope works loose in this many places before it holds. */
 const HAULS = 2;
@@ -33,11 +49,12 @@ const COVER_MS = 30_000;
 const TOUCH_MS = 1_200;
 
 /** How many troubles there are at once, and in each of the first two watches. */
-export const atOnce = players => (players < 4 ? 1 : players < 7 ? 2 : players < 12 ? 3 : 4);
-export const troubles = players => (players < 2 ? 2 : players < 3 ? 3 : players < 5 ? 4 : players < 9 ? 6 : 8);
+export const atOnce = (players, watch = 1) => (watch === 1 ? (players < 4 ? 1 : players < 7 ? 2 : players < 12 ? 3 : 4) : players < 3 ? 1 : players < 5 ? 2 : players < 7 ? 3 : players < 10 ? 4 : players < 13 ? 5 : 6);
+export const troubles = (players, watch = 1) => (watch === 1 ? (players < 2 ? 2 : players < 3 ? 3 : players < 5 ? 4 : players < 9 ? 6 : 8) : players < 2 ? 3 : players < 3 ? 4 : players < 5 ? 5 : players < 9 ? 8 : 11);
 /** No two of the first three in a watch are alike, so the log has different lines to tell. */
 const ANIMALS = ['goat0', 'fox', 'goat1', 'goat2', 'fox', 'goat0', 'fox', 'goat1'];
-const WEATHER = ['fire', 'rope', 'fire', 'fire', 'rope', 'fire', 'rope', 'fire'];
+/** In the second watch the wind is up, and everything comes at once. Bells still ring, so nobody can leave the posts. */
+const EVERYTHING = ['fire', 'rope', 'goat1', 'fire', 'fox', 'fire', 'goat0', 'rope', 'fire', 'fox', 'fire'];
 const COATS = ['grey', 'white', 'black'];
 
 const paths = state => PLACE_IDS.filter(place => place in state.p1.bells.posts);
@@ -48,8 +65,7 @@ export function begin(state) {
   startWatch(state, 1);
 }
 function startWatch(state, n) {
-  const count = troubles(state.players.length);
-  const next = (n === 1 ? ANIMALS : WEATHER).slice(0, count);
+  const next = (n === 1 ? ANIMALS : EVERYTHING).slice(0, troubles(state.players.length, n));
   state.phase = `watch${n}`;
   state.p1.night = { n, wait: START_MS, next, list: [], made: state.p1.night?.made ?? 0, coverMs: 0, hushMs: null, mine: {}, touched: [] };
   for (const player of state.players) { letGo(state, player); standUp(player); }
@@ -61,7 +77,7 @@ function startWatch(state, n) {
 /** With fewer people there is less trouble to come. */
 export function shrink(state) {
   const { night } = state.p1;
-  const most = troubles(Math.max(1, state.players.length));
+  const most = troubles(Math.max(1, state.players.length), night.n);
   night.next = night.next.slice(0, Math.max(0, most - night.list.length));
 }
 
@@ -69,29 +85,30 @@ export function shrink(state) {
 
 function arrive(state) {
   const { night, fires } = state.p1;
-  const kind = night.next.shift();
-  const busy = night.list.map(({ place }) => place);
+  // Animals never come by two paths that share a note, so a bell always means one place.
+  const taken = night.list.map(({ place }) => place);
+  const notes = taken.map(place => noteOf(state, place));
+  const ways = paths(state).filter(place => !taken.includes(place) && !notes.includes(noteOf(state, place)));
+  const free = FIRES.slice(0, fires.lit.length).filter(({ id }) => !night.list.some(({ fire }) => fire === id));
+  const first = night.next.findIndex(kind => (kind === 'rope' ? !night.list.some(trouble => trouble.kind === 'rope') : kind === 'fire' ? free.length : ways.length));
+  if (first < 0) return;
+  const [kind] = night.next.splice(first, 1);
   const base = { id: `t${night.made++}`, ms: 0, work: 0 };
   if (kind === 'rope') {
-    if (night.list.some(trouble => trouble.kind === 'rope')) { night.next.push('rope'); if (night.next.every(next => next === 'rope')) return; arrive(state); return; }
     night.list.push({ ...base, kind, place: 'rock', seen: true, rope: Math.floor(random(state) * state.p1.ropes.knots.length), left: HAULS });
     tell(state, 'creak', 'A rope is working loose!');
     return;
   }
   if (kind === 'fire') {
-    const free = FIRES.slice(0, fires.lit.length).filter(({ id }) => !night.list.some(({ fire }) => fire === id));
     const { id, place } = free[Math.floor(random(state) * free.length)];
-    night.list.push({ ...base, kind, place, fire: id, seen: true });
+    night.list.push({ ...base, kind, place, fire: id, seen: true, last: null, restMs: 0 });
     tell(state, 'low', `The fire by ${placeText(place)} is low!`);
     return;
   }
-  // Animals never come by two paths that share a note, so a bell always means one place.
-  const notes = busy.map(place => noteOf(state, place));
-  const open = shuffle(paths(state), () => random(state)).filter(place => !busy.includes(place) && !notes.includes(noteOf(state, place)));
-  if (!open.length) { night.next.unshift(kind); return; }
+  const open = shuffle(ways, () => random(state));
   const twin = place => paths(state).some(other => other !== place && noteOf(state, other) === noteOf(state, place));
   const place = open.find(other => !twin(other)) ?? open[0];
-  night.list.push({ ...base, kind: kind.replace(/\d/, ''), coat: kind.startsWith('goat') ? COATS[numberOf(kind)] : null, place, s: GOAT_AT, seen: false });
+  night.list.push({ ...base, kind: kind.replace(/\d/, ''), coat: kind.startsWith('goat') ? COATS[numberOf(kind)] : null, place, s: GOAT_AT, seen: false, ...(kind === 'fox' ? { x: 0, to: 0.6, waitMs: 0, lamp: 0 } : { turns: 0 }) });
   tell(state, 'alarm', '');
 }
 export const placeText = place => ({ olive: 'the olives', rock: 'the rock', well: 'the well', thorns: 'the thorns', gate: 'the gate' }[place]);
@@ -108,10 +125,11 @@ export function spots(state) {
   return night.list.filter(({ seen }) => seen).flatMap(({ id, kind, place, fire }) => {
     const make = (role, spot, label, r = 1.1) => ({ id: `${role}-${id}`, kind: role, trouble: id, x: spot.x, z: spot.z, r, label });
     if (kind === 'goat') return [make('block', alongPath(place, 0), 'Block the path', 1.3)];
-    if (kind === 'fox') return [make('lamp', alongPath(place, 0.3), 'Hold the lamp still'), make('open', alongPath(place, 0.88), 'Open the gap')];
+    if (kind === 'fox') return [make('lamp', alongPath(place, 0.3), 'Shine the lamp'), make('open', alongPath(place, 0.88), 'Open the gap')];
     if (kind === 'fire') {
       const { x, z } = FIRES.find(({ id: own }) => own === fire);
-      return [make('feed', { x: x - 0.75, z: z + 0.95 }, 'Feed the fire'), make('shield', { x: x + 0.75, z: z + 0.95 }, 'Shield the flame')];
+      // One place on each side, for the same job.
+      return [make('feed', { x: x - 0.75, z: z + 0.95 }, 'Blow on the fire'), { ...make('shield', { x: x + 0.75, z: z + 0.95 }, 'Blow on the fire'), kind: 'feed' }].map(spot => ({ ...spot, seats: 2 }));
     }
     return [];
   });
@@ -120,19 +138,51 @@ export function spots(state) {
 export function stationOpen(state, { id, kind, lock }) {
   const { night } = state.p1;
   if (!night) return false;
-  if (kind === 'post') return state.phase === 'watch1' && id.slice(5) in state.p1.bells.posts;
+  if (kind === 'post') return moreAnimals(state) && id.slice(5) in state.p1.bells.posts;
   if (kind === 'creak' || kind === 'haul') return night.list.some(trouble => trouble.kind === 'rope') && !(kind === 'creak' && alone(state));
   if (kind === 'hand') return state.phase === 'last' && night.hushMs === null && Boolean(LOCKS[1].includes(lock));
-  return ['block', 'lamp', 'open', 'feed', 'shield'].includes(kind) && !(alone(state) && ['block', 'lamp', 'shield'].includes(kind));
+  // Alone, Tirzah blocks the path and opens the gap.
+  return ['block', 'lamp', 'open', 'feed'].includes(kind) && !(alone(state) && ['block', 'open'].includes(kind));
 }
+/** Posts stay open for as long as an animal may still come. */
+const moreAnimals = ({ phase, p1: { night } }) => phase === 'watch1' || (phase === 'watch2' && (night.next.some(kind => ANIMALS.includes(kind)) || night.list.some(({ seen }) => !seen)));
 export const label = (state, player, { kind }) => (kind === 'post' && state.p1.night ? { label: 'Watch this path' } : null);
-export function sat() {}
+export function sat(state, player, { kind, id }) {
+  // Two on one side of a fire kneel next to each other.
+  if (kind === 'feed' && usersOf(state, id).length > 1) player.z += 0.6;
+}
+
+const fireOf = (state, player) => state.p1.night.list.find(({ id, kind }) => kind === 'fire' && player.at?.endsWith(`-${id}`));
+const blowers = (state, { id }) => state.players.filter(({ at }) => at === `feed-${id}` || at === `shield-${id}`);
+/** What the round button does in a seat, or null where it does nothing. */
+export function seatPrompt(state, player, { kind }) {
+  const fire = kind === 'feed' && fireOf(state, player);
+  if (!fire) return null;
+  const waits = !alone(state) && blowers(state, fire).length < 2;
+  if (waits) return { label: 'Shout for one more', busy: true };
+  return fire.last === player.id ? { label: 'Not you again', busy: true } : { label: 'Blow!' };
+}
+/** One breath. Two people have to take turns, so they have to call them. */
+export function pressAgain(state, player, station) {
+  const fire = fireOf(state, player);
+  if (!fire || seatPrompt(state, player, station)?.busy || fire.restMs < BREATH_MS) return;
+  breathe(state, fire, player);
+}
+function breathe(state, fire, { id }) {
+  Object.assign(fire, { last: id, restMs: 0, work: fire.work + 1 });
+  if (id !== 'tirzah') fire.by = id;
+  tell(state, 'puff', '');
+}
 
 export function operate(state, player, input, { kind, place }) {
   const { night, ropes } = state.p1;
   if (kind === 'post' && input.kind === 'alarm') {
-    const animal = night.list.find(trouble => !trouble.seen && trouble.place === place);
-    if (animal) { reveal(state, animal, player); standUp(player); } else { player.wrongAt = state.elapsedMs; tell(state, 'wrong', ''); }
+    const animal = night.list.find(trouble => trouble.place === place && (trouble.kind === 'goat' || trouble.kind === 'fox'));
+    // A right answer is never told that it is wrong, however late it comes.
+    if (animal && !animal.seen) { reveal(state, animal, player); standUp(player); }
+    else if (animal) { say(state, player, 'Yes! Go and help.'); standUp(player); tell(state, 'fit', ''); }
+    else if (night.gone?.place === place && state.elapsedMs - night.gone.at < GONE_MS) say(state, player, 'You were right. It has gone now.');
+    else { player.wrongAt = state.elapsedMs; tell(state, 'wrong', ''); }
   }
   if (kind === 'haul' && input.kind === 'haul' && input.n < ropes.knots.length) player.haul = input.n < 0 ? null : input.n;
 }
@@ -145,7 +195,7 @@ function reveal(state, animal, finder) {
 }
 
 const DONE = {
-  goat: ({ coat }) => `led out a ${coat} goat by`, fox: () => 'scared off a fox by', fire: () => 'fed a fire by', rope: () => 'hauled a rope tight by',
+  goat: ({ coat }) => `led out a ${coat} goat by`, fox: () => 'scared off a fox by', fire: () => 'saved a fire by', rope: () => 'hauled a rope tight by',
 };
 /** The log names one person: whoever finished the job. It is kept for the guardroom. */
 function dealtWith(state, trouble, person) {
@@ -153,26 +203,61 @@ function dealtWith(state, trouble, person) {
   const who = person ?? TIRZAH_NAME;
   night.list = night.list.filter(other => other !== trouble);
   night.wait = BETWEEN_MS;
+  if (trouble.kind === 'goat' || trouble.kind === 'fox') night.gone = { place: trouble.place, at: state.elapsedMs };
   log.push({ watch: night.n, kind: trouble.coat ? `${trouble.coat} goat` : trouble.kind, place: trouble.place, id: who.id, name: who.name, look: who.look });
   progress(state, 'watch');
   tell(state, 'done', `${who.name} ${DONE[trouble.kind](trouble)} ${placeText(trouble.place)}.`);
 }
 
 function runTrouble(state, trouble, dt) {
+  if (!trouble.seen) { runHidden(state, trouble, dt); return; }
   trouble.ms += dt;
-  if (!trouble.seen) {
-    if (trouble.ms >= (alone(state) ? HIDDEN_ALONE_MS : HIDDEN_MS)) reveal(state, trouble, null);
-    return;
-  }
   const at = role => usersOf(state, `${role}-${trouble.id}`)[0];
   const spot = spotOf(trouble);
   const crowd = state.players.filter(player => near(player, spot, HELP_REACH)).length > 2;
   const rate = crowd ? HELP_RATE : 1;
   if (trouble.kind === 'goat') { runGoat(state, trouble, dt * rate, Boolean(at('block')) || alone(state)); return; }
   if (trouble.kind === 'rope') { runRope(state, trouble, dt * rate); return; }
-  const [first, second] = trouble.kind === 'fox' ? [at('lamp') ?? (alone(state) ? TIRZAH_NAME : null), at('open')] : [at('feed'), at('shield') ?? (alone(state) ? TIRZAH_NAME : null)];
-  trouble.work = first && second ? trouble.work + dt * rate : Math.max(0, trouble.work - dt);
-  if (trouble.work >= (trouble.kind === 'fox' ? FOX_MS : FIRE_MS)) dealtWith(state, trouble, first.id === 'tirzah' ? second : first);
+  if (trouble.kind === 'fire') { runFire(state, trouble, dt); return; }
+  runFox(state, trouble, dt, rate, at('lamp'), at('open') ?? (alone(state) ? TIRZAH_NAME : null));
+}
+
+/** Somebody has to work out whose bell it is. Tirzah nudges and does not tell. */
+function runHidden(state, animal, dt) {
+  const watchers = state.players.filter(({ at }) => at?.startsWith('post-'));
+  if (!watchers.length) return;
+  const before = animal.ms;
+  animal.ms += dt;
+  const passes = ms => before < ms && animal.ms >= ms;
+  const manned = watchers.some(({ at }) => at === `post-${animal.place}`);
+  if (passes(EMPTY_MS) && !manned) tell(state, 'call', 'Tirzah: Nobody stands at that bell! Try an empty post.');
+  if (passes(NUDGE_MS) && manned) tell(state, 'call', 'Tirzah: Ring your own bell. Does it match the TV?');
+  // Only a phone at the wrong post hears this.
+  if (passes(SECOND_NUDGE_MS)) for (const player of watchers) if (!state.p1.night.list.some(({ seen, place }) => !seen && player.at === `post-${place}`)) say(state, player, 'It is not your bell. Try another post.');
+  if (animal.ms >= HIDDEN_MS) reveal(state, animal, null);
+}
+
+function runFire(state, fire, dt) {
+  fire.restMs += dt;
+  if (alone(state) && fire.last && fire.last !== 'tirzah' && fire.restMs >= TIRZAH_BREATH_MS) breathe(state, fire, TIRZAH_NAME);
+  if (fire.restMs >= COOLS_MS && fire.work) Object.assign(fire, { work: fire.work - 1, restMs: 0, last: null });
+  if (fire.work >= BREATHS) dealtWith(state, fire, state.players.find(({ id }) => id === fire.by));
+}
+
+/** The stick swings the lamp. The fox darts out of the light, waits, and darts again. */
+function runFox(state, fox, dt, rate, lamp, opener) {
+  const far = fox.to - fox.x;
+  fox.x += Math.sign(far) * Math.min(Math.abs(far), FOX_SPEED * dt / 1000);
+  fox.waitMs -= dt;
+  if (Math.abs(far) < 0.01 && fox.waitMs <= 0) {
+    fox.to = (fox.x > 0 ? -1 : 1) * (0.25 + 0.65 * random(state));
+    fox.waitMs = FOX_RESTS[0] + (FOX_RESTS[1] - FOX_RESTS[0]) * random(state);
+  }
+  const aim = lamp && pushing(state, lamp, 0) && !lamp.release ? lamp.stick.x : 0;
+  fox.lamp += (aim - fox.lamp) * Math.min(1, dt / 90);
+  fox.lit = Boolean(lamp) && Math.abs(fox.lamp - fox.x) < LAMP_WIDE;
+  fox.work = fox.lit && opener ? fox.work + dt * rate : Math.max(0, fox.work - dt / 3);
+  if (fox.work >= FOX_MS) dealtWith(state, fox, lamp);
 }
 
 /** A goat walks away from whoever is behind it, but without somebody on the path it slips round them. */
@@ -188,12 +273,13 @@ function runGoat(state, goat, dt, blocked) {
   if (driver && !goat.bolt) {
     goat.s += move;
     goat.by = driver.id;
+    if (goat.turns < GOAT_TURNS.length && goat.s >= GOAT_TURNS[goat.turns]) { goat.turns++; goat.bolt = true; tell(state, 'slip', goat.turns === 1 ? 'It turned round! Get behind it again.' : ''); return; }
     if (!blocked && goat.s >= GOAT_SLIPS) { goat.bolt = true; tell(state, 'slip', 'It slipped past! Block the path.'); }
   } else {
     // It wanders back to where it was eating, and quickly if it got past somebody.
-    const back = GOAT_AT - goat.s;
-    goat.s += Math.sign(back) * Math.min(Math.abs(back), move * (goat.bolt ? 2.5 : 0.3));
-    if (Math.abs(GOAT_AT - goat.s) < 0.01) goat.bolt = false;
+    const back = (goat.bolt ? GOAT_TURNED : GOAT_AT) - goat.s;
+    goat.s += Math.sign(back) * Math.min(Math.abs(back), move * (goat.bolt ? 3 : 0.3));
+    if (goat.bolt && Math.abs(GOAT_TURNED - goat.s) < 0.01) goat.bolt = false;
   }
   if (goat.s >= 1) dealtWith(state, goat, state.players.find(({ id }) => id === goat.by));
 }
@@ -265,7 +351,7 @@ export function step(state, dt) {
   if (state.phase === 'last') return runLast(state, dt);
   callIdle(state, () => 'the wall');
   night.wait = Math.max(0, night.wait - dt);
-  if (!night.wait && night.next.length && night.list.length < atOnce(state.players.length)) { arrive(state); night.wait = BETWEEN_MS; }
+  if (!night.wait && night.next.length && night.list.length < atOnce(state.players.length, night.n)) { arrive(state); night.wait = BETWEEN_MS; }
   for (const trouble of [...night.list]) runTrouble(state, trouble, dt);
   closeStations(state, { spots, stationOpen });
   if (night.list.length || night.next.length) return false;
@@ -282,7 +368,7 @@ export function places(state) {
   const { night } = state.p1;
   if (state.phase === 'last') return night.hushMs === null ? LOCKS[1].map(lock => `hand-${lock}`) : [];
   return [
-    ...(state.phase === 'watch1' ? paths(state).map(place => `post-${place}`) : []),
+    ...(moreAnimals(state) ? paths(state).map(place => `post-${place}`) : []),
     ...spots(state).filter(spot => stationOpen(state, spot)).map(({ id }) => id), ...['creak', 'haul'].filter(id => stationOpen(state, { id, kind: id })),
   ];
 }
@@ -291,15 +377,20 @@ export function aim(state, player) {
   const { night } = state.p1;
   if (state.phase === 'last') { const mine = night.hushMs === null && mineOf(state, player); return mine ? `hand-${mine}` : null; }
   // First the trouble that needs another pair of hands, then a goat to drive, then a post to stand at.
-  const free = [...spots(state), ...GARDEN.stations.filter(({ kind }) => kind === 'haul' || kind === 'creak')].filter(station => stationOpen(state, station) && roomAt(state, station) && !usersOf(state, station.id).length);
+  const open = [...spots(state), ...GARDEN.stations.filter(({ kind }) => kind === 'haul' || kind === 'creak')].filter(station => stationOpen(state, station) && roomAt(state, station));
+  const free = open.filter(({ id }) => !usersOf(state, id).length);
   const goats = night.list.filter(({ kind, seen }) => kind === 'goat' && seen).map(goat => {
     const { x, z } = alongPath(goat.place, Math.max(0.12, goat.s - 0.2));
     return { goat, x, z };
   }).filter(({ goat }) => alone(state) || usersOf(state, `block-${goat.id}`).length > 0);
   const choice = nearest(player, [...free, ...goats]);
   if (choice) return choice.goat ? [round2(choice.x), round2(choice.z)] : choice.id;
-  const posts = state.phase === 'watch1' ? paths(state).map(place => GARDEN.stations.find(({ id }) => id === `post-${place}`)) : [];
-  return nearest(player, posts.filter(({ id }) => !usersOf(state, id).length))?.id ?? null;
+  const posts = moreAnimals(state) ? paths(state).map(place => GARDEN.stations.find(({ id }) => id === `post-${place}`)) : [];
+  // Then wherever one more helps, with the fewest people first.
+  const crowd = ({ id }) => usersOf(state, id).length;
+  const empty = nearest(player, posts.filter(post => !crowd(post)));
+  const more = [...open, ...posts].sort((a, b) => crowd(a) - crowd(b));
+  return (empty ?? nearest(player, more.filter(spot => crowd(spot) === crowd(more[0]))))?.id ?? null;
 }
 
 export function panel(state, player, { kind, place }) {
@@ -314,7 +405,7 @@ export function panel(state, player, { kind, place }) {
   return null;
 }
 
-const DONE_MS = { fox: FOX_MS, fire: FIRE_MS, rope: HAUL_MS };
+const DONE_MS = { fox: FOX_MS, fire: BREATHS, rope: HAUL_MS };
 export function shared(state) {
   const { night } = state.p1;
   return {
@@ -322,7 +413,9 @@ export function shared(state) {
     // Only trouble that has been found is on any screen.
     trouble: night.list.filter(({ seen }) => seen).map(trouble => {
       const { x, z } = spotOf(trouble);
-      return { id: trouble.id, k: trouble.kind, ...(trouble.coat ? { coat: trouble.coat } : {}), place: trouble.place, x: round2(x), z: round2(z), done: trouble.kind === 'goat' ? round2(trouble.s) : round2(trouble.work / DONE_MS[trouble.kind]) };
+      return { id: trouble.id, k: trouble.kind, ...(trouble.coat ? { coat: trouble.coat } : {}), place: trouble.place, x: round2(x), z: round2(z), done: trouble.kind === 'goat' ? round2(trouble.s) : round2(trouble.work / DONE_MS[trouble.kind]),
+        // The fox and the light on it, from -1 on the left to 1 on the right.
+        ...(trouble.kind === 'fox' ? { fox: round2(trouble.x), lamp: round2(trouble.lamp), lit: Number(Boolean(trouble.lit)) } : {}) };
     }),
     ...(state.phase === 'last' ? { hush: night.hushMs, hands: state.players.filter(({ at }) => at?.startsWith('hand-')).length } : {}),
   };

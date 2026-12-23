@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
-import { GARDEN, LOCKS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
+import { FIRES, GARDEN, LOCKS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { ENDING_AT, isDark } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import * as garden from './garden.mjs';
 import * as house from './house.mjs';
 import { createCrew } from './crew.mjs';
 import { SPILL_MS, nobodyGotPastUs as game, startPart } from './rules.mjs';
 import { mirrored } from './puzzles.mjs';
-import { shutLock, sign } from './core.mjs';
+import { shutLock, sign, stationsOf } from './core.mjs';
+import * as watch from './watch.mjs';
 
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Guard ${i + 1}`, look: i }));
 const run = (state, ms, inputs = []) => { for (let t = 0; t < ms; t += 50) state = game.step(state, inputs, 50); return state; };
 const send = (state, playerId, input) => { const clean = game.normalizeInput(input); assert.ok(clean, JSON.stringify(input)); return game.step(state, [{ playerId, input: clean }], 50); };
-const turn = (state, skip = false) => game.step(run(state, 750), [{ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip }) }], 50);
+const turn = (state, skip = false) => game.step(run(state, state.page === 'paid' ? 5_700 : 750), [{ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip }) }], 50);
 const serve = (count = 1, part = 1, seed = 'test') => { const state = game.createRound(roster(count), seed); startPart(state, part); return Object.assign(state, { stage: 'play', page: null, pages: [], then: null }); };
 const sit = (state, id, n = 0) => { const { x, z } = GARDEN.stations.find(station => station.id === id); Object.assign(state.players[n], { x, z, at: id, release: false }); return state; };
 
@@ -175,6 +176,137 @@ test('silver given to the well or the table comes back, and nobody says why', ()
   state = run(state, 4_000);
   assert.equal(state.players[0].pouch, 1);
   assert.ok(!/silver/i.test(state.news.text));
+});
+
+test('the page that says he paid waits until every pouch is empty', () => {
+  let state = Object.assign(serve(2, 3), { stage: 'story', page: 'paid', pages: [], then: 'home', pageMs: 0, turn: 9 });
+  const press = night => game.step(night, [{ host: true, playerId: null, input: { kind: 'page', n: night.turn, skip: false } }], 50);
+  state = press(run(state, 4_000));
+  assert.equal(state.page, 'paid');
+  assert.equal(game.projectForTv(state).hold, 1);
+  state = run(state, 1_700);
+  assert.equal(game.projectForTv(state).hold, 0);
+  assert.notEqual(press(state).page, 'paid');
+});
+
+/* The watches. */
+
+const animal = (kind, place, more) => ({ id: 't90', ms: 0, work: 0, kind, coat: 'white', place, s: 0.45, seen: false, turns: 0, x: 0, to: 0.6, waitMs: 0, lamp: 0, ...more });
+const onWatch = (count, n, list) => {
+  const state = serve(count);
+  watch.begin(state);
+  state.phase = `watch${n}`;
+  Object.assign(state.p1.night, { n, list, next: ['goat0'], wait: 1e9 });
+  return state;
+};
+const seat = (state, n, id) => { const { x, z } = stationsOf(state, garden).find(station => station.id === id); Object.assign(state.players[n], { x, z, at: id, release: false, stick: { x: 0, y: 0 } }); };
+
+test('a bell waits for somebody to stand at a post, and then never gives itself away in the first minute', () => {
+  let state = onWatch(2, 1, [animal('goat', 'gate')]);
+  state = run(state, 300_000);
+  assert.equal(state.p1.night.list[0].seen, false, 'nobody was at a post');
+  assert.equal(state.p1.night.list[0].ms, 0);
+  seat(state, 0, 'post-gate');
+  state = run(state, 60_000);
+  assert.equal(state.p1.night.list[0].seen, false);
+  assert.match(state.news.text, /match the TV/);
+  state = send(state, 'p1', { kind: 'alarm' });
+  assert.equal(state.p1.night.list[0].seen, true);
+});
+
+test('a right answer is never told that it is wrong, even when somebody else was first', () => {
+  let state = onWatch(2, 1, [animal('goat', 'gate', { seen: true })]);
+  seat(state, 0, 'post-gate');
+  state = send(state, 'p1', { kind: 'alarm' });
+  assert.equal(state.players[0].at, null, 'free to go and help');
+  assert.match(game.projectForPhone(state, 'p1').you.say[1], /Yes/);
+  state = onWatch(2, 1, []);
+  seat(state, 0, 'post-gate');
+  state = send(state, 'p1', { kind: 'alarm' });
+  assert.equal(game.projectForPhone(state, 'p1').act.wrong, 1, 'an owl');
+});
+
+test('two people take turns to blow on a low fire, and one alone has Tirzah', () => {
+  const [{ place, id }] = FIRES;
+  const fire = { id: 't91', ms: 0, work: 0, kind: 'fire', place, fire: id, seen: true, last: null, restMs: 0 };
+  let state = onWatch(2, 2, [{ ...fire }]);
+  seat(state, 0, 'feed-t91');
+  assert.equal(game.projectForPhone(state, 'p1').prompt.busy, true, 'needs a second person');
+  seat(state, 1, 'shield-t91');
+  const work = () => state.p1.night.list[0]?.work;
+  const breathe = who => { state = run(state, 350); state = send(state, who, { kind: 'act' }); };
+  breathe('p1');
+  breathe('p1');
+  assert.equal(work(), 1, 'not twice in a row');
+  breathe('p2');
+  assert.equal(work(), 2);
+  state = run(state, 3_000);
+  assert.ok(work() < 2, 'it cools when nobody blows');
+  for (let n = 0; n < 2 * watch.BREATHS && state.p1.night.list.length; n++) breathe(n % 2 ? 'p1' : 'p2');
+  assert.equal(state.p1.night.list.length, 0);
+  state = onWatch(1, 2, [{ ...fire }]);
+  seat(state, 0, 'feed-t91');
+  for (let n = 0; n < watch.BREATHS && state.p1.night.list.length; n++) { breathe('p1'); state = run(state, 1_000); }
+  assert.equal(state.p1.night.list.length, 0);
+});
+
+test('the fox leaves only while the light follows it', () => {
+  let state = onWatch(2, 2, [animal('fox', 'gate', { seen: true })]);
+  seat(state, 0, 'lamp-t90');
+  seat(state, 1, 'open-t90');
+  const still = run(state, 20_000);
+  for (let t = 0; t < 20_000 && state.p1.night.list.length; t += 50) state = send(state, 'p1', { kind: 'move', x: Math.max(-1, Math.min(1, state.p1.night.list[0].x)), y: 0 });
+  assert.equal(state.p1.night.list.length, 0);
+  assert.ok(still.p1.night.list.length === 0 || still.p1.night.list[0].work < 3_500);
+  assert.equal(state.players[0].at, null);
+});
+
+test('alone, Tirzah waits until the player has got a bell right, and never touches a bell before that', () => {
+  let state = serve(1);
+  state = run(state, 200_000);
+  assert.ok(Object.values(state.p1.bells.hung).every(bell => bell === null));
+  assert.ok(Object.values(state.p1.gaps.filled).every(rocks => !rocks.length));
+  const { bells } = state.p1;
+  const [place] = Object.keys(bells.posts);
+  const own = bells.bells.indexOf(bells.posts[place]);
+  state.floor = state.floor.filter(({ id }) => id !== `bell${own}`);
+  Object.assign(bells.hung, { [place]: own });
+  bells.tested[place] = 1;
+  state = run(state, 30_000);
+  assert.ok(Object.values(state.p1.bells.tested).filter(Boolean).length > 1, 'now she carries the next one');
+});
+
+/* The house's small twists, and the count. */
+
+test('a half-shut window blows open, and a ladder left hanging slips', () => {
+  let state = serve(2, 3);
+  const pull = id => { const { x, z } = stationsOf(state, house).find(station => station.id === id); Object.assign(state.players[0], { x, z, at: id, release: false }); state = send(run(state, 700), 'p1', { kind: 'drag' }); return state.p3.ready[id][0]; };
+  const id = Object.keys(state.p3.ready).find(key => key.startsWith('win'));
+  assert.equal(pull(id), 1);
+  state = run(state, 4_000);
+  assert.equal(state.p3.ready[id][0], 0);
+  assert.equal(pull(id) + pull(id), 3);
+  state = run(state, 10_000);
+  assert.equal(state.p3.ready[id][0], 2, 'both halves hold');
+  if (state.p3.ready.hatch) { pull('hatch'); pull('hatch'); state = run(state, 3_000); assert.equal(state.p3.ready.hatch[0], 1); }
+});
+
+test('the count is a vote: nobody sees the answer first, and a wrong one costs nothing', () => {
+  let state = serve(3, 3);
+  Object.assign(state, { phase: 'count' });
+  state.p3.tally = 7;
+  const seen = id => game.projectForPhone(state, id);
+  assert.equal(seen('p1').act.kind, 'tally');
+  state = send(state, 'p1', { kind: 'count', n: 5 });
+  assert.equal(JSON.stringify([game.projectForTv(state).tally, game.projectForTv(state).poll]), '[0,{"shown":null,"said":[1,null,null],"done":0}]');
+  state = send(state, 'p1', { kind: 'count', n: 4 });
+  state = send(state, 'p2', { kind: 'count', n: 7 });
+  state = send(state, 'p3', { kind: 'count', n: 7 });
+  state = run(state, 7 * house.CHALK_MS + 200);
+  assert.deepEqual(game.projectForTv(state).poll, { shown: 7, said: [4, 7, 7], done: 1 });
+  assert.match(goalLine(game.projectForTv(state)), /2 of 3/);
+  state = run(state, 5_000);
+  assert.equal(state.phase, 'shut');
 });
 
 /* The rules of the house. */

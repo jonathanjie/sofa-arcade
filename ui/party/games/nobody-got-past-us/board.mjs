@@ -125,7 +125,7 @@ export function createLog(node) {
         const [head] = lines.findLast(([title]) => title) ?? [''];
         const since = lines.slice(lines.findLastIndex(([title]) => title) + 1).slice(-5);
         const list = el(document, 'ol');
-        list.append(...(since.length ? since : [[null, 'All quiet so far.']]).map(([, words]) => el(document, 'li', '', words)));
+        list.append(...(since.length ? since : [[null, 'Nobody has got past.']]).map(([, words]) => el(document, 'li', '', words)));
         return [el(document, 'h3', '', `Night log. ${head}`), list];
       });
     },

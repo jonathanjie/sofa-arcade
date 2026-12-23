@@ -8,7 +8,7 @@ import { CREW_SPOTS, LOCKS, SEATED, walk } from '../../../ui/party/games/nobody-
 import { ENDING_AT, PAST_AT, QUAKE_AT, isDark } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import { follow } from '../bethlehem-dossier/core.mjs';
-import { asleep, awake, here, hintFor, idleFor, kindOf, letGo, near, own, press, prompt, pushing, readHint, round2, runHints, standUp, stationOf, tell } from './core.mjs';
+import { HELD, asleep, awake, here, hintFor, idleFor, kindOf, letGo, near, own, press, prompt, pushing, readHint, round2, runHints, standUp, stationOf, tell } from './core.mjs';
 import * as garden from './garden.mjs';
 import * as house from './house.mjs';
 
@@ -17,9 +17,12 @@ const PARTS = { 1: garden, 3: house };
 const TITLE_MS = 3_500;
 /** A page stays up briefly, so one eager press on the TV cannot turn two. */
 const PAGE_HOLD_MS = 700;
+/** On this page the silver leaves by itself. The page cannot be turned until every pouch is empty. */
+const HOLDS = { paid: 5_600 };
+const holdOf = ({ page }) => HOLDS[page] ?? PAGE_HOLD_MS;
 /** Once somebody takes the job, the others have this long to press too. Then the silver spills. */
 const JOB_WAIT_MS = 15_000;
-export const SPILL_MS = 4_000;
+export const SPILL_MS = 6_500;
 const OWN_FEET = 3.4;
 /** Phones hear about people and things this near. */
 const PHONE_REACH = 11;
@@ -78,7 +81,7 @@ function runStory(state, inputs, dt) {
   state.pageMs += dt;
   const asked = inputs.filter(({ host, input }) => host && input.kind === 'page' && input.n === state.turn);
   const skip = !isFixed(state) && asked.some(({ input }) => input.skip);
-  if (!skip && !(state.pageMs > PAGE_HOLD_MS && asked.some(({ input }) => !input.skip))) return;
+  if (!skip && !(state.pageMs > holdOf(state) && asked.some(({ input }) => !input.skip))) return;
   if (skip) state.pages = state.then === 'over' ? state.pages.slice(-1) : [];
   if (state.pages.length) { Object.assign(state, { page: state.pages.shift(), pageMs: 0, turn: state.turn + 1 }); return; }
   const { then } = state;
@@ -189,10 +192,11 @@ function takeInput(state, player, input, part) {
   player.inputAt = state.elapsedMs;
   if (input.kind === 'move') {
     steer(state, player, input);
-    if (station && station.kind !== 'beam' && SEATED.includes(station.kind) && pushing(state, player) && !player.release) standUp(player);
+    if (station && !HELD.includes(station.kind) && SEATED.includes(station.kind) && pushing(state, player) && !player.release) standUp(player);
   } else if (input.kind === 'hint') readHint(state, part.goalOf(state, player, station));
   else if (input.kind === 'act') press(state, player, part);
   else if (input.kind === 'leave') standUp(player);
+  else if (input.kind === 'count') part.vote?.(state, player, input.n);
   else if (station) part.operate(state, player, input, station);
 }
 
@@ -205,6 +209,7 @@ function clink(state, player) {
 
 function moveAll(state, dt) {
   const map = here(state);
+  const part = PARTS[state.part];
   for (const player of state.players) {
     if (player.item && asleep(state, player)) letGo(state, player);
     if (player.route) {
@@ -214,7 +219,7 @@ function moveAll(state, dt) {
       continue;
     }
     // Somebody busy in a panel is working, however long they think.
-    player.walking = pushing(state, player, 0.12) && !player.release && !player.at && !player.out;
+    player.walking = pushing(state, player, 0.12) && !player.release && !player.at && !player.out && !part.standStill?.(state);
     if (!player.walking) continue;
     const next = walk(player, player.stick, dt / 1000, map, player.item);
     if (Math.hypot(next.x - player.x, next.z - player.z) > 0.01) player.dir = Math.atan2(next.x - player.x, next.z - player.z);
@@ -300,7 +305,7 @@ export const nobodyGotPastUs = {
       ...shared(state), ...view, ...(hint ? { hint } : {}),
       ...(state.job ? { job: { mine: Number(state.job.taken.includes(playerId)), t: state.job.spillMs } } : {}),
       you: {
-        ...publicPlayer(state, player), item: player.item, out: Number(player.out), pouch: player.pouch, at: player.at, auto: Number(Boolean(player.route)),
+        ...publicPlayer(state, player), item: player.item, out: Number(player.out), pouch: player.pouch, at: player.at, solo: Number(state.players.length === 1), auto: Number(Boolean(player.route)),
         ...(player.say && player.say.until > state.elapsedMs ? { say: [player.say.n, player.say.text] } : {}),
       },
       others: state.players.filter(other => other !== player && !other.out && near(other, player, PHONE_REACH)).map(other => publicPlayer(state, other)),
@@ -311,7 +316,7 @@ export const nobodyGotPastUs = {
   projectForTv(state) {
     const { locks } = own(state);
     return {
-      ...shared(state), ...PARTS[state.part].project(state), turn: state.turn, last: Number(state.then === 'over' && !state.pages.length), fixed: Number(state.stage === 'story' && isFixed(state)),
+      ...shared(state), ...PARTS[state.part].project(state), turn: state.turn, last: Number(state.then === 'over' && !state.pages.length), fixed: Number(state.stage === 'story' && isFixed(state)), hold: Number(state.stage === 'story' && state.page in HOLDS && state.pageMs <= holdOf(state)),
       names: namesOn(locks), kept: state.page === 'seal' && state.kept ? state.kept.locks : null, stamp: state.stamp,
       job: state.job && { taken: state.job.taken.length, of: state.players.length, by: state.job.taken, t: state.job.spillMs },
       players: state.players.map(player => ({ ...publicPlayer(state, player), id: player.id, name: player.name, out: Number(player.out), pouch: player.pouch, idle: Number(state.stage === 'play' && idleFor(state, player) >= 30_000 && !player.at) })),

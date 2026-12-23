@@ -15,8 +15,8 @@
 .gp-purse[data-pouch="0"], .gp-purse[data-pouch="1"] .gp-flat, .gp-purse[data-pouch="2"] .gp-full, .gp-purse[data-pouch=gone] .gp-full { opacity: 0; }
 .gp-purse[data-pouch="1"] { animation: gp-drop .5s cubic-bezier(.4, 0, .6, 1.4) backwards; }
 @keyframes gp-drop { from { translate: 0 -3em; opacity: 0; } }
-.gp-purse[data-pouch=gone] .gp-full { animation: gp-gone 1.8s 2.2s backwards; }
-.gp-purse[data-pouch=gone] .gp-flat { animation: gp-dawn 1.8s 2.2s backwards; }
+.gp-purse[data-pouch=gone] .gp-full { animation: gp-gone 2.4s 2.4s backwards; }
+.gp-purse[data-pouch=gone] .gp-flat { animation: gp-dawn 2.4s 2.4s backwards; }
 @keyframes gp-gone { from { opacity: 1; } }
 
 /* The board under the goal */
@@ -86,6 +86,23 @@
 .gp-log li { padding-top: .4vh; border-top: 1px solid #7a5a3450; }
 .gp-log li:last-child { animation: gp-dawn .7s; }
 
+/* Who said what in the count, and who is still to come for the last lock */
+.gp-votes { position: absolute; left: 0; right: 0; bottom: max(3vh, var(--nc-bottom, 3vh)); display: flex; justify-content: center; align-items: center; gap: 1vw; padding: 0 3vw; }
+.gp-votes > b { flex: none; padding: .1em .6em .2em; border-radius: 4px; background: #0b1628e8; color: #f4e7ce; font-size: clamp(18px, 1.9vw, 40px); }
+.gp-votes ul { display: flex; flex-wrap: wrap; gap: .8vh .8vw; margin: 0; padding: 0; list-style: none; }
+.gp-votes li { display: flex; align-items: center; gap: .4em; padding: .12em .2em .18em .7em; border-radius: 1.2em; background: var(--look); color: #14131c; font-size: clamp(18px, 1.8vw, 38px); font-weight: 700; line-height: 1.2; }
+.gp-votes li:not(:has(em)) { padding-right: .7em; }
+.gp-votes em { min-width: 1.5em; padding: 0 .3em; border-radius: 1em; background: #14131c; color: #f4e7ce; text-align: center; font-style: normal; }
+.gp-votes li[data-right] { box-shadow: 0 0 0 4px #14131c, 0 0 0 8px var(--gold); }
+.gp-votes li[data-right] em { background: var(--gold); color: #14131c; }
+/* A helmet looks in through the peephole. */
+.gp-face { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse 50% 46% at 50% 50%, #05080fe8 40%, #05080f00); }
+.gp-face canvas { width: 46vw; border: 1.4vw solid #2c1a10; border-radius: 1vw; box-shadow: 0 0 0 .3vw #7a7f8c, 0 1vw 5vw #000; animation: gp-peep .16s; }
+@keyframes gp-peep { from { transform: scaleY(.05); } }
+.gp-tv[data-shake] > .gp-scene { animation: gp-shake .07s linear infinite alternate; }
+.gp-tv .nc-tag { transition: opacity .2s; }
+.gp-tv .nc-place[data-dim] { opacity: .22; }
+
 /* Pages */
 .gp-tv .nc-comic img { object-position: 50% 0; animation: gp-turn .7s; }
 @keyframes gp-turn { from { opacity: 0; scale: 1.03; } }
@@ -137,6 +154,10 @@
 .gp-phone .gp-coins i:nth-child(4n + 1) { rotate: 24deg; translate: 2px 3px; } .gp-phone .gp-coins i:nth-child(5n) { rotate: -18deg; translate: -3px -2px; }
 .gp-phone .nc-cover .gp-wax[data-empty] { color: #f4e7ce90; }
 
+/* With no picture, what is in the hand matters more than the note. */
+.gp-phone[data-flat]:has(.gp-hand:not([hidden])) .nc-nopicture { display: none !important; }
+.gp-phone[data-flat] .nc-nopicture { align-content: center; padding-top: 24cqh; }
+
 /* Lobby */
 .gp-lobby { position: absolute; inset: 0; overflow: hidden; background: #0b1628 url("/assets/party/nobody-got-past-us/page-garden.webp") 50% 100% / cover; }
 .gp-lobby[data-morning] { background-image: url("/assets/party/nobody-got-past-us/page-offer.webp"); }
@@ -149,5 +170,5 @@
 .gp-stand[data-ready] span { opacity: 1; animation: gp-press .3s cubic-bezier(.3, 1.6, .5, 1); }
 .party-tv[data-lobby-scene][data-game="nobody-got-past-us"]::before { background: radial-gradient(ellipse 46% 40% at 8% 6%, #0b1628e0 30%, #0b162800), linear-gradient(#0b1628d0, #0b162800 24%), linear-gradient(#0b162800 80%, #0b1628d8); }
 
-@media (prefers-reduced-motion: reduce) { .gp-wax, .gp-stand, .gp-slam .gp-stamped, .gp-purse, .gp-purse g, .gp-final[data-cracked], .gp-tv .nc-comic img { animation: none !important; } }
-.gp-tv[data-still] :is(.gp-wax, .gp-purse, .gp-purse g, .gp-slam .gp-stamped, .gp-final[data-cracked], .nc-comic img), .gp-lobby[data-still] * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .gp-face canvas, .gp-tv[data-shake] > .gp-scene, .gp-wax, .gp-stand, .gp-slam .gp-stamped, .gp-purse, .gp-purse g, .gp-final[data-cracked], .gp-tv .nc-comic img { animation: none !important; } }
+.gp-tv[data-still][data-shake] > .gp-scene, .gp-tv[data-still] :is(.gp-face canvas, .gp-wax, .gp-purse, .gp-purse g, .gp-slam .gp-stamped, .gp-final[data-cracked], .nc-comic img), .gp-lobby[data-still] * { animation: none !important; }

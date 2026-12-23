@@ -71,7 +71,7 @@ const GARDEN_STATIONS = [
   ...PLACE_IDS.map(place => ({ id: `gap-${place}`, kind: 'gap', place, x: PLACES[place].gap[0], z: PLACES[place].gap[1], r: 1.3, seats: 0, label: 'Lift a rock out' })),
   ...FIRES.map(({ id, place, x, z }) => ({ id, kind: 'fire', place, x, z: z + 1, r: 1.2, seats: 0, label: 'Light the fire' })),
   // The same two places at the stone, for a rope that has worked loose.
-  { id: 'creak', kind: 'creak', x: 12.9, z: 2.6, r: 1.3, seats: 2, label: 'Listen to the ropes' },
+  { id: 'creak', kind: 'creak', x: 12.9, z: 2.6, r: 1.3, seats: 1, label: 'Listen to the ropes' },
   { id: 'haul', kind: 'haul', x: 15.2, z: 2.6, r: 1.3, seats: 2, label: 'Haul a rope' },
   ...LOCKS[1].map(lock => ({ id: `hand-${lock}`, kind: 'hand', lock, x: HANDS[lock][0], z: HANDS[lock][1], r: 1.4, seats: 16, label: 'Put your hand on it' })),
 ];
@@ -104,7 +104,6 @@ export const BEAM = freeze({ length: 5.6, thick: 0.36, home: { x: 0.55, z: 12.5 
 /** Each kind of place in the house, by lock. The beam goes across the street door. */
 const HOUSE_STATIONS = [
   { id: 'door', kind: 'door', x: 1.1, z: 12.5, r: 1.3, label: 'Go to the door' },
-  { id: 'tally', kind: 'tally', x: 1.1, z: 15.3, r: 1.2, seats: 16, label: 'Count the chalk people' },
   { id: 'wall', kind: 'wall', x: 1.1, z: 3.6, r: 1.6, seats: 6, label: 'Read the wall' },
   { id: 'table', kind: 'table', x: 6.7, z: 5, r: 0.9, seats: 0, label: 'Lay the silver down' },
   { id: 'back', kind: 'ready', lock: 'back', x: 8.4, z: 8.9, r: 1.2, seats: 4, label: 'Fetch the bar' },

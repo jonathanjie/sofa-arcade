@@ -71,14 +71,16 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 | `hung` | `[place, bell or null, tested]`. Tested is null, 1 right or 0 wrong |
 | `tirzah` | `[x, z, direction]` |
 | `wind` | 0 calm, 1 the trees lean, 2 it blows. Phones get 1 only when playing alone |
-| `left`, `trouble` | Watches. `trouble` is `{ id, k: goat·fox·fire·rope, coat, place, x, z, done }`, and only what has been found |
+| `left`, `trouble` | Watches. `trouble` is `{ id, k: goat·fox·fire·rope, coat, place, x, z, done }`, and only what has been found. A fire's `done` counts breaths. A fox also has `fox` and `lamp`, from -1 on the left to 1 on the right, and `lit` |
 | `hush`, `hands` | Last watch. `hush` is milliseconds since every hand was on, or null. See `HUSH_AT` |
 | **Part 3** `room` | `[pillar, table]`, each `[x, z, wide, deep]`. Give it to `houseMap(room)` |
 | `beam` | `[x, z, angle, ready]` |
 | `ready` | Five digits, like `locks`. 1 is ready to shut |
-| `shades` | One digit for each window. 1 is dark |
+| `shades` | One digit for each window. 1 is dark, and 2 is half shut |
+| `rungs` | How far the ladder is up, 0 to 1 |
 | `jolt` | The lock a patrol shook loose, or null |
-| `tally`, `inside`, `friends` | Chalk people. Everyone seated. Those walking in, `[x, z, direction]` |
+| `poll` | In `count` only: `{ shown, said[], done }`. `shown` is null while people say a number, and then how many chalk people are uncovered. `said` follows the order of `players`: null, then 1 for “has said”, then the number itself |
+| `tally`, `inside`, `friends` | Chalk people. In `count` it is only as many as are uncovered. Everyone seated. Those walking in, `[x, z, direction]` |
 | `talk`, `knocking`, `left` | A key of `TALK`, or null. 1 while someone knocks. Friends still to come |
 
 A part must not reuse a name from the top of this table. A test checks it.
@@ -92,12 +94,13 @@ A part must not reuse a name from the top of this table. A test checks it.
 | `kept` | The garden's `names`, on the page `seal` only |
 | `stamp` | `{ n, lock }`. A new `n` means “stamp SHUT now” |
 | `news` | `{ n, kind, text }`. A new `n` plays a sound. Show `text` if there is any |
-| `turn last fixed` | For the page buttons. `fixed` pages have no skip |
+| `turn last fixed hold` | For the page buttons. `fixed` pages have no skip. `hold` is 1 while the page `paid` cannot be turned yet |
 | `job` | `{ taken, of, by, t }`. `by` lists the ids that pressed. `t` is null until the silver spills |
 | `ropes`, `sealed` | Ropes as tied: `{ rings, rusted, knots, ends, pull }` |
 | `rings` | The notes of bells ringing now, 0 low to 3 high. Never where |
 | `knock` | `{ t, round, taps }`: when each tap falls, in milliseconds. Never whether it is a friend |
 | `wait` | How many must still shut a lock before the bolt |
+| `late` | In `shut`: `{ name, look }` of each player who still has a lock to shut |
 | `times`, `hints`, `awake` | For the results |
 
 **The TV never gets a clue.** It has no carving, no post's note, no bell's note, no creaking rope and no knock wall. Tests change those answers and check that the packet stays the same. Do not add one, and do not draw a place's note from `rings`.
@@ -106,7 +109,7 @@ A part must not reuse a name from the top of this table. A test checks it.
 
 | Field | Meaning |
 | --- | --- |
-| `you` | As in `players` without the name, plus `item` (its id), `at` (station id), `auto` (being walked by the game) and `say` as `[n, text]` |
+| `you` | As in `players` without the name, plus `item` (its id), `at` (station id), `auto` (being walked by the game), `solo` (1 when nobody else plays) and `say` as `[n, text]` |
 | `you.pouch` | 0 no silver, 1 silver, 2 empty. The coins fade at the page `paid`. Never explain it |
 | `others` | People within 11 units, without names |
 | `prompt` | `{ id, label, busy }` for the button, or null |
@@ -130,19 +133,26 @@ A part must not reuse a name from the top of this table. A test checks it.
 | `wall` | `wall[[a, b, c, used]]` |
 | `door` | `knock, heard[a, b, c], say, done 0–1`, and `wall` for one or two players who have read it |
 | `ready` | `lock, done, need, jolt` |
-| `tally` | `tally` |
+| `tally` | `mine, shown, tally`. It opens for everyone in `count`, wherever they stand, and has no “Step away” |
 | `shut` | `lock, open, done, need, wait` |
 
 Corners are 0 top left, 1 top right, 2 bottom left, 3 bottom right. A hook is 0 left or 1 right. The print is the mirror of the stamp.
 
-`hand`, `block`, `lamp`, `open`, `feed`, `shield` and `beam` have no panel (`SEATED`). The player stands in the picture, and walking away leaves, except from the beam.
+`hand`, `block`, `lamp`, `open`, `feed` and `beam` have no panel (`SEATED`). The player stands in the picture, and walking away leaves. At the beam and the lamp the stick does the work, so the button leaves (`HELD`). At a low fire the button blows.
+
+## The watches
+
+- An animal's clock runs only while somebody stands at a post. After 18 seconds the TV says if its post is empty, after 45 it asks people to ring their own bell, and after 3 minutes the animal shows itself. A press at the right post is always “Yes”.
+- The second watch brings everything at once: up to 6 troubles for 13 or more players. Posts stay open for as long as an animal may still come.
+- A goat turns back twice. A fox leaves after 3.5 seconds in the light with the gap open. A low fire needs 8 breaths, never two in a row from one person.
+- Alone, Tirzah blocks, opens the gap, and blows after you. In the garden she carries the other bells and rocks, once you have got one right.
 
 ## What a phone may send
 
 | Input | When |
 | --- | --- |
 | `move { x, y }` −1 to 1 | Any time. Repeat while held, and send 0, 0 on release |
-| `act`, `leave`, `hint` | The button. Step away. A hint was opened |
+| `act`, `leave`, `hint` | The button. Seated at a low fire, it blows. Step away. A hint was opened |
 | `take` | Stage `job` |
 | `tie { n, end, ring }`, `hold { on }` | `ropes`. Ring −1 unties |
 | `cut { corner, hook, dots }`, `print` | `seal` |
@@ -151,7 +161,7 @@ Corners are 0 top left, 1 top right, 2 bottom left, 3 bottom right. A hook is 0 
 | `haul { n }` | `haul`. −1 lets go |
 | `answer { say }` | `door`: `open`, `still`, or `none` on release. It counts once held for 2 seconds |
 | `drag` | `ready`, `shut`: once for each full pull |
-| `count { n }` | `tally` |
+| `count { n }` | Phase `count`: how many came in. It can be changed until everyone has said one. A wrong number costs nothing |
 | `tirzah { still }` | `beam`, alone: Tirzah's end stays put as a hinge, or follows |
 
 The TV may send only `page { n, skip }`, where `n` is its `turn`.

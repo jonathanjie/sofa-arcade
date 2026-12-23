@@ -12,8 +12,8 @@ export const HINTS = Object.freeze({
   last: ['Follow your gold arrow.', 'Everyone needs a hand on their own lock.'],
   beam: ['The shortest way is not the way.', 'Lift it clear of the pillar before you swing.'],
   knock: ['The wall upstairs knows these knocks.', 'Find the same three numbers. A crossed-out knock is never a friend.'],
-  ready: ['Follow your gold arrow.', 'Shutter the windows, bar the back door and pull up the ladder.'],
-  count: ['The chalk people are on the doorpost.', 'Do not count the friends above the line.'],
+  ready: ['Follow your gold arrow.', 'Shut both halves of a window fast. Never stop on the ladder.'],
+  count: ['Think back: who came in, and how many?', 'Say any number. The chalk people will tell you.'],
   shut: ['Your phone names your lock.', 'The bolt goes last.'],
   home: ['Your phone names your lock.', 'Open it, then go out by the street door.'],
 });
@@ -58,8 +58,8 @@ export const FULL_HINT = Object.freeze({
     if (!trouble) return 'Wait at the posts. The next one is coming.';
     const at = place(trouble.place);
     if (!trouble.seen) return `Go to the ${at} post and press.`;
-    return { goat: `At the ${at} path, one person blocks. Another walks behind the goat.`, fox: `At the ${at} path, one holds the lamp. One opens the gap.`,
-      fire: `At the ${at} fire, one feeds and one shields.`, rope: 'At the stone, one listens and one hauls the rope they name.' }[trouble.kind];
+    return { goat: `At the ${at} path, one person blocks. Another walks behind the goat.`, fox: `At the ${at} path, one keeps the lamp on the fox. One opens the gap.`,
+      fire: `At the ${at} fire, two people take turns to blow.`, rope: 'At the stone, one listens and one hauls the rope they name.' }[trouble.kind];
   },
   last: () => `The locks are: ${LOCKS[1].join(', ')}. Stand at yours and press.`,
   beam({ p3: { beam, room } }) {
@@ -75,7 +75,7 @@ export const FULL_HINT = Object.freeze({
     return `${said} It is ${used.some(n => String(wall[n]) === String(groups)) ? 'crossed out' : 'not on the wall'}. Keep still.`;
   },
   ready: () => 'Go where the gold rings are, press, and pull.',
-  count: ({ p3: { tally } }) => `There are ${tally}.`,
+  count: () => 'Say your best guess. A wrong one costs nothing.',
   shut: () => 'Follow your arrow, press, and pull once.',
   home: () => 'Open your lock, then walk to the street door.',
 });

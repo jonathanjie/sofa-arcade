@@ -522,11 +522,11 @@ export function createChalk(document) {
     },
   };
 }
-/** The line on the doorpost, the words over it, and one small chalk person for each friend let in. */
-export function chalkPeople(pen, width, height, tally) {
+/** The doorpost: the five who were here first stand above a line, and under it one small chalk person for each friend let in. */
+export function chalkPeople(pen, width, height, tally, before = 5) {
   const roll = dice(17);
   pen.clearRect(0, 0, width, height);
-  Object.assign(pen, { strokeStyle: '#f6efe0', fillStyle: '#f6efe0', lineCap: 'round', lineJoin: 'round', textAlign: 'center', textBaseline: 'alphabetic' });
+  Object.assign(pen, { strokeStyle: '#f6efe0', fillStyle: '#f6efe0', lineCap: 'round', lineJoin: 'round', textBaseline: 'alphabetic' });
   const unit = height / 400;
   // Chalk skips over the grain, so every stroke is drawn a few times, each a little off.
   const stroke = (points, wide) => {
@@ -538,19 +538,22 @@ export function chalkPeople(pen, width, height, tally) {
     }
     pen.globalAlpha = 1;
   };
+  /** One person, `s` times the full height of about 200. */
+  const person = (x, y, s, tall, wide) => {
+    stroke(Array.from({ length: 13 }, (_, k) => [x + cos(k / 12 * TAU) * 19 * s, y + sin(k / 12 * TAU) * 20 * s]), wide);
+    stroke([[x, y + 21 * s], [x + 1, y + 105 * tall * s]], wide);
+    stroke([[x - 31 * s, y + 78 * s], [x, y + 46 * s], [x + 31 * s, y + 76 * s]], wide);
+    stroke([[x - 25 * s, y + 176 * tall * s], [x + 1, y + 105 * tall * s], [x + 26 * s, y + 175 * tall * s]], wide);
+  };
   const across = width / unit;
-  pen.font = `600 ${66 * unit}px "NC Hand", Georgia, serif`;
-  pen.fillText('Here before you', width / 2, 74 * unit);
-  stroke([[70, 110], [across * 0.34, 104], [across * 0.7, 113], [across - 70, 106]], 9);
+  const narrow = across < 760;
+  const words = (text, x, y, size, align) => { Object.assign(pen, { font: `600 ${size * unit}px "NC Hand", Georgia, serif`, textAlign: align }); pen.fillText(text, x * unit, y * unit); };
+  words('Here before you', across * 0.06, 76, narrow ? 44 : 54, 'left');
+  for (let n = 0; n < before; n++) person(across * (narrow ? 0.62 : 0.58) + n * (narrow ? 42 : 58), 22, 0.46, 1, 5);
+  stroke([[across * 0.05, 124], [across * 0.34, 118], [across * 0.7, 126], [across * 0.95, 120]], 9);
+  words('Came in through this door', across / 2, 176, narrow ? 44 : 50, 'center');
   const gap = min(104, (across - 90) / max(1, tally));
-  for (let n = 0; n < tally; n++) {
-    const x = across / 2 + (n - (tally - 1) / 2) * gap + roll(-3, 3);
-    const [y, tall] = [176 + roll(-5, 5), roll(0.94, 1.06)];
-    stroke(Array.from({ length: 13 }, (_, k) => [x + cos(k / 12 * TAU) * 19, y + sin(k / 12 * TAU) * 20]), 8);
-    stroke([[x, y + 21], [x + 1, y + 105 * tall]], 9);
-    stroke([[x - 31, y + 78], [x, y + 46], [x + 31, y + 76]], 8);
-    stroke([[x - 25, y + 176 * tall], [x + 1, y + 105 * tall], [x + 26, y + 175 * tall]], 8);
-  }
+  for (let n = 0; n < tally; n++) person(across / 2 + (n - (tally - 1) / 2) * gap + roll(-3, 3), 218 + roll(-3, 3), min(0.92, gap / 62), roll(0.95, 1.02), 8);
 }
 
 /** The materials that wear the house. The caller disposes them with the scene. */

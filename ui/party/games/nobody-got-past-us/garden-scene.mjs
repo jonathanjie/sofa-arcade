@@ -177,7 +177,7 @@ export function createGardenScene(canvas, { follow = false } = {}) {
   // Something is watching from beyond the wall. It never comes in.
   const EYES = [[-1.4, 0.75, 7.4], [-2.6, 1.0, 1.9], [-3.1, 0.9, 12.9], [-1.5, 0.6, 16], [6.4, 4.9, -1.2], [23.9, 4.3, -0.9], [-4.6, 1.8, 9.6]];
   const eyes = instanced(new THREE.CircleGeometry(0.04, 10), null, EYES.length * 2, 1, { blending: THREE.NormalBlending, color: '#ffca57' });
-  const litter = instanced(new THREE.PlaneGeometry(0.1, 0.035), null, 46, 2, { blending: THREE.NormalBlending, side: THREE.DoubleSide, color: '#c3cfb4' });
+  const litter = instanced(new THREE.PlaneGeometry(follow ? 0.1 : 0.17, follow ? 0.035 : 0.06), null, follow ? 60 : 130, 2, { blending: THREE.NormalBlending, side: THREE.DoubleSide, color: '#c3cfb4' });
   // White fills the picture for a moment, and hides how the stone moved.
   const white = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { amount: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float amount; void main() { gl_FragColor = vec4(1.0, 0.99, 0.965, amount); }' }));
   Object.assign(white, { frustumCulled: false, renderOrder: 99, visible: false });
@@ -472,7 +472,7 @@ export function createGardenScene(canvas, { follow = false } = {}) {
 
   function placeTrouble(list = [], seconds) {
     for (const [id, beast] of beasts) if (!list.some(entry => entry.id === id)) { scene.remove(beast.group); beast.ring.geometry.dispose(); beast.ring.material.dispose(); beasts.delete(id); }
-    for (const { id, k, coat, place, x, z, done } of list) {
+    for (const { id, k, coat, place, x, z, done, fox = 0, lamp = 0, lit } of list) {
       let beast = beasts.get(id);
       if (!beast) {
         const animal = k === 'goat' || k === 'fox';
@@ -486,20 +486,26 @@ export function createGardenScene(canvas, { follow = false } = {}) {
         holder.position.set(x, 0, z);
         const [gx, gz] = PLACES[place].gap;
         beast = { group: holder, made, ring, share, shown: -1, turn: k === 'fox' ? Math.atan2(PLACES[place].inner[0] - gx, PLACES[place].inner[1] - gz) : Math.atan2(gx - x, gz - z) + 1.9 };
-        made.group.rotation.y = beast.turn;
+        made.group.rotation.y = beast.home = beast.turn;
         beasts.set(id, beast);
       }
       const { position } = beast.group;
       const [fromX, fromZ] = [position.x, position.z];
       const ease = still ? 1 : smooth(10, seconds);
-      position.x += (x - fromX) * ease;
-      position.z += (z - fromZ) * ease;
+      // A fox darts across the path, from one side to the other.
+      const side = k === 'fox' ? [cos(beast.home) * 1.1, -sin(beast.home) * 1.1] : [0, 0];
+      position.x += (x + side[0] * fox - fromX) * ease;
+      position.z += (z + side[1] * fox - fromZ) * ease;
       const speed = seconds > 0 ? hypot(position.x - fromX, position.z - fromZ) / seconds : 0;
       if (speed > 0.25) beast.turn = Math.atan2(position.x - fromX, position.z - fromZ);
       beast.made.group.rotation.y = turnTowards(beast.made.group.rotation.y, beast.turn, still ? 1 : smooth(7, seconds));
       beast.made.update(speed, seconds, clock, still);
-      beast.ring.material.opacity = still ? 0.9 : 0.72 + sin(clock * 5) * 0.22;
-      beast.ring.scale.setScalar(k === 'rope' ? 1.6 : k === 'fire' ? 1.1 : 1);
+      const pulse = still ? 0 : sin(clock * 5);
+      beast.ring.material.opacity = 0.84 + pulse * 0.16;
+      beast.ring.scale.setScalar((k === 'rope' ? 1.6 : k === 'fire' ? 1.1 : 1) * (follow ? 1 : 1.25 + pulse * 0.1));
+      // Red light on the ground, so the whole room finds it.
+      glow(position.x, position.z, (k === 'rope' ? 3.4 : 2.7) + pulse * 0.2, 0.62, 0.09, 0.05);
+      if (k === 'fox' && !follow) glow(position.x + (lamp - fox) * side[0], position.z + (lamp - fox) * side[1], 1.5, lit ? 1.4 : 0.6, lit ? 0.95 : 0.36, lit ? 0.35 : 0.12);
       beast.share.scale.copy(beast.ring.scale);
       if (k === 'goat' || done === beast.shown) continue;
       beast.shown = done;
@@ -632,8 +638,10 @@ export function createGardenScene(canvas, { follow = false } = {}) {
     moon.intensity = (follow ? 1.7 : 2.05) * (1 + late * 0.25);
     horizon.paint(late);
     const howl = stage === 'quake' && quakeT > QUAKE_AT.shake && !after ? 1.6 : wind > 1 ? 1 : 0;
-    const bend = howl || (wind ? 0.62 : phase === 'watch2' ? 0.22 : 0.03);
-    gust = still ? Number(howl > 0) : gust + (howl - gust) * smooth(howl ? 5 : 2, seconds);
+    // The leaves come first, so there is time to stop.
+    const breeze = howl || (wind ? 0.4 : 0);
+    const bend = howl * 1.35 || (wind ? 1 : phase === 'watch2' ? 0.22 : 0.03);
+    gust = still ? breeze : gust + (breeze - gust) * smooth(breeze ? 5 : 2, seconds);
     lean = still ? bend : lean + (bend - lean) * smooth(bend > lean ? 3.4 : 1.8, seconds);
     world.wind.windTime.value = still ? 0 : clock;
     world.wind.windGust.value = gust;
@@ -671,6 +679,9 @@ export function createGardenScene(canvas, { follow = false } = {}) {
       if (shut && locksSeen && locksSeen[n] !== '1') stamp.slam();
       // Four of them crack. The wall is whole, and nobody came through it.
       const crack = stage === 'quake' && lock !== 'gaps' ? step(QUAKE_AT.shake + n * 260, QUAKE_AT.shake + 900 + n * 260, t) : 0;
+      // During the watches they are only a reminder, and must not hide anybody.
+      const large = stage === 'play' && view.phase !== 'locks' ? 0.42 : 1;
+      stamp.group.scale.setScalar(still ? large : stamp.group.scale.x + (large - stamp.group.scale.x) * smooth(3, seconds));
       if (stamp.update(shut && t < QUAKE_AT.still, crack, seconds, still)) bang = 1;
     });
     locksSeen = locks;

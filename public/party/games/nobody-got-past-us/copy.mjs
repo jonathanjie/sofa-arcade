@@ -75,8 +75,8 @@ export const placeName = id => {
   if (kind === 'post') return `${PLACES[rest].name} post`;
   if (kind === 'gap') return `${PLACES[rest].name} gap`;
   if (kind === 'hand' || kind === 'shut') return LOCK_NAMES[rest];
-  return { ropes: 'Ropes', stone: 'The stone', bench: 'Seal', hut: 'Torches', creak: 'Listen', haul: 'Haul', door: 'Street door', tally: 'Chalk people', wall: 'Knock wall', back: 'Back door', hatch: 'Ladder',
-    block: 'Block the path', lamp: 'Hold the lamp', open: 'Open the gap', feed: 'Feed the fire', shield: 'Shield it' }[kind]
+  return { ropes: 'Ropes', stone: 'The stone', bench: 'Seal', hut: 'Torches', creak: 'Listen', haul: 'Haul', door: 'Street door', wall: 'Knock wall', back: 'Back door', hatch: 'Ladder',
+    block: 'Block the path', lamp: 'Shine the lamp', open: 'Open the gap', feed: 'Low fire', shield: 'Low fire' }[kind]
     ?? (id.startsWith('fire') ? 'Fire' : id.startsWith('win') ? 'Window' : id.startsWith('beam') ? 'The beam' : '');
 };
 
@@ -93,7 +93,12 @@ export function goalLine(view) {
     if (phase === 'last') return 'Last watch. Put your hand on your lock.';
     return `Guard the tomb until dawn. ${plural(view.left, 'trouble')} to go.`;
   }
-  if (phase === 'count') return 'Count the chalk people by the street door. How many?';
+  if (phase === 'count') {
+    const { shown, said, done } = view.poll;
+    if (shown === null) return 'How many friends did you let in? Say it on your phone.';
+    const right = said.filter(n => n === shown).length;
+    return done ? `${plural(shown, 'friend')} came in. ${right ? `${right} of ${said.length} got it right.` : 'Nobody got it right!'}` : `Count them together: ${shown}.`;
+  }
   if (phase === 'shut') return view.wait ? `Everyone, shut your last lock. ${view.wait} before the bolt.` : 'Everyone, shut your last lock.';
   if (phase === 'home') return 'Open your own lock. Go home.';
   if (view.knocking) return 'Someone is knocking. Friend: open. Patrol: keep still.';
@@ -104,7 +109,7 @@ const CARRY = { rock: 'Put this rock in a gap that it fits.', bell: 'Match this 
 const JOBS = {
   ropes: 'Tie every rope across the stone.', post: 'Tell the others what you see.', seal: 'Cut the seal. Copy the old stones.', watch: 'Press if your bell is ringing.',
   creak: 'Say which rope creaks.', haul: 'Haul the rope that creaks.', wall: 'Read out the knocks on the wall.', door: 'Friend: open. Patrol: keep still.', beam: 'Carry the beam to the street door.',
-  ready: 'Pull it tight.', tally: 'Count the chalk people.', block: 'Hold the path. Someone drive the goat out.', lamp: 'Hold the lamp still.', open: 'Hold the gap open.', feed: 'Keep feeding the fire.', shield: 'Keep the wind off.',
+  ready: 'Pull it tight.', tally: 'How many friends did you let in?', block: 'Hold the path. Someone drive the goat out.', lamp: 'Push the stick. Keep the light on the fox.', open: 'Hold the gap open.', feed: 'Take turns to blow. Shout “You!”',
   hand: 'Stay quiet. Keep your hand there.',
 };
 /** The same goal, with this player's own part in it. */
@@ -113,6 +118,8 @@ export function phoneLine(view) {
   if (stage !== 'play') return goalLine(view);
   if (act?.kind === 'shut') return act.wait ? `Hold the door. ${act.wait} still to come.` : act.open ? 'Open your own lock.' : 'Shut it.';
   if (act?.kind === 'post' && view.bell !== undefined) return 'Does your bell match this post?';
+  if (you.solo && act?.kind === 'post') return 'Look closely. Your phone remembers it.';
+  if (you.solo && you.b === 'feed') return 'Blow, then let Tirzah blow.';
   const doing = JOBS[act?.kind ?? you.b];
   if (doing) return doing;
   if (phase === 'last' && lock) return `Your lock: ${LOCK_NAMES[lock].toLowerCase()}. Put your hand on it.`;
