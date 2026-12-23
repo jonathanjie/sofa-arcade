@@ -1,6 +1,7 @@
 /* Nobody Got Past Us. It wears the Dossier's stone, bronze and lettering, and adds only what is its own. */
 @import url("../bethlehem-dossier/dossier.css");
 @import url("./garden-panels.css");
+@import url("./house-panels.css");
 .gp-scene, .gp-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gp-tv { background: #05080f; }
 /* The author's own display rules must not beat the hidden attribute. */

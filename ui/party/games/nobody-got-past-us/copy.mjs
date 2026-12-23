@@ -131,6 +131,6 @@ export function momentLines({ stage, t, part, tally }) {
   return t >= PAST_AT.who ? ['Who got past you?'] : [];
 }
 /** Which lock the ending looks at now, or null. */
-export const lockShown = ({ stage, t }) => { const n = stage === 'ending' && t < ENDING_AT.count ? ENDING_AT.locks.findLastIndex(at => t >= at) : -1; return n < 0 ? null : LOCKS[3][n]; };
+export const lockShown = ({ stage, t }) => { if (stage === 'ending' && t < ENDING_AT.people) return 'bolt'; const n = stage === 'ending' && t < ENDING_AT.count ? ENDING_AT.locks.findLastIndex(at => t >= at) : -1; return n < 0 ? null : LOCKS[3][n]; };
 export const coverText = view => (isDark(view) ? LOOK_UP : LOOK_TV);
 export const clockText = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

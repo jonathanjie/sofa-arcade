@@ -5,6 +5,7 @@ import { bindAudio, setCue } from '../bethlehem-dossier/music.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
 import { createTags } from '../bethlehem-dossier/tags.mjs';
 import { AFTER_PEACE, LAST_PAGES, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, placeName } from './copy.mjs';
+import { createHouseSound } from './house-sound.mjs';
 import { mapOf } from './maps.mjs';
 import { lockMarks, markFor } from './marks.mjs';
 import { createScenes } from './scenes.mjs';
@@ -23,11 +24,12 @@ const BELL_MS = 2_600;
 /** The music for this moment. */
 function cueOf({ stage, page, part, phase, t }) {
   if (stage === 'quake') return t < QUAKE_AT.shake ? 'twist' : 'silent';
-  if (stage === 'ending') return t < ENDING_AT.here ? 'twist' : t < ENDING_AT.peace ? 'silent' : 'dawn';
+  // The house and the ending make their own sound, without a tune.
+  if (stage === 'ending' || (stage === 'play' && part === 3 && phase !== 'home')) return 'silent';
   if (stage === 'past' || AFTER_PEACE.includes(page) || LAST_PAGES.includes(page) || phase === 'home') return 'dawn';
   if (stage === 'story' || stage === 'job') return page === 'seal' ? 'silent' : 'lobby';
   if (phase === 'last') return 'silent';
-  return part === 1 ? 'warroom' : 'ledgers';
+  return 'warroom';
 }
 
 export function mountTv(canvas, { sound, input }) {
@@ -50,6 +52,7 @@ export function mountTv(canvas, { sound, input }) {
   const scenes = createScenes(find('.gp-scene'), {});
   const pages = mountPages(root, { input });
   const releaseAudio = bindAudio(sound, 'host');
+  const house = createHouseSound(sound);
   const comic = find('.nc-comic');
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
   // Load every page up front, so the story never opens on a blank picture.
@@ -127,6 +130,7 @@ export function mountTv(canvas, { sound, input }) {
     moment.hidden = !lines.length;
     moment.toggleAttribute('data-low', Boolean(shut));
     if (moment.dataset.key !== lines.join()) { moment.dataset.key = lines.join(); moment.replaceChildren(...lines.map(line => node('p', line))); }
+    const housed = house.update(next);
     playKnock(playing ? next.knock : null);
     find('.gp-ringing').hidden = !next.rings?.length || !playing;
     if (next.rings?.length && playing && performance.now() - bellAt > BELL_MS) {
@@ -138,7 +142,7 @@ export function mountTv(canvas, { sound, input }) {
     }
     if (next.news.n !== news) {
       news = next.news.n;
-      if (EFFECTS[next.news.kind]) sound.effect(EFFECTS[next.news.kind]);
+      if (EFFECTS[next.news.kind] && !housed) sound.effect(EFFECTS[next.news.kind]);
       if (next.news.text) { text(find('.nc-news'), next.news.text); newsUntil = performance.now() + NEWS_MS; }
     }
   }
@@ -187,6 +191,7 @@ export function mountTv(canvas, { sound, input }) {
     dispose() {
       cancelAnimationFrame(frame);
       releaseAudio();
+      house.dispose();
       pages.dispose();
       sound.setScore('sofa-kingdoms');
       sound.setContext({ role: 'host', view: 'lobby' });
