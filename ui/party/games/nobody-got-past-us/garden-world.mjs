@@ -178,6 +178,9 @@ function tomb({ stone }) {
   for (let k = 0; k < 13; k++) { const a = PI * (0.08 + 0.84 * k / 12); stone.block(times(pale, 0.95), cos(a) * 0.52 - 0.05, 1.62 + sin(a) * 0.34 - 0.03, -0.14, cos(a) * 0.52 + 0.05, 1.62 + sin(a) * 0.34 + 0.05, -0.06, 0.02); }
   // Chisel marks across the dressed face.
   for (let k = 0; k < 90; k++) { const [a, h] = [roll(-1.6, 1.6), roll(0.2, 2.2)]; if (abs(a) < half + 0.5 && h < high + 0.5) continue; const long = roll(0.1, 0.24); stone.face(times('#6c7180', roll(0.8, 1.2)), [a, h, -0.082], [a + 0.016, h, -0.082], [a + 0.016 + long * 0.4, h + long, -0.082], [a + long * 0.4, h + long, -0.082]); }
+  // A sill to step over, with the rock floor before and behind it.
+  stone.block('#8f8a80', -2, -0.2, -0.62, 2, 0.015, 0.32, 0.01);
+  stone.block(times(pale, 0.84), -half, 0, -0.34, half, 0.2, -0.02, 0.035);
   // The groove runs both ways past the door, with a kerb to hold the stone up. It slopes, so that shutting is easy and opening is not.
   stone.block('#59606f', -1.95, -0.1, 0.3, 2.95, 0.03, 1.04, 0.01);
   for (let k = 0; k < 9; k++) stone.block(times('#a5a9b2', roll(0.78, 1)), -1.95 + k * 0.545, -0.1, 0.98, -1.95 + (k + 1) * 0.545 - 0.014, 0.2 + roll(-0.015, 0.03), 1.24, 0.04);

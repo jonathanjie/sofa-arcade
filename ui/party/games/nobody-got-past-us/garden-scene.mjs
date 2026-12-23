@@ -685,13 +685,10 @@ export function createGardenScene(canvas, { follow = false } = {}) {
       // It starts where the flat picture stood, then stoops to the door and looks in.
       camera = deep;
       const go = still ? 1 : step(QUAKE_AT.still + 700, QUAKE_AT.look + 2_700, t);
-      const near = go ** 0.55;
-      const far = 60 * (1 - near) ** 2.4 + 0.001;
-      const start = 1 - near;
-      look.set(DISC.x, 0.72 - 0.06 * near, 0.4 - 2.6 * near).lerp(point.set(...GARDEN.centre), start ** 1.7);
-      eye.copy(TOWARDS_CAMERA).multiplyScalar(far).add(look);
-      eye.lerp(point.set(DISC.x + 0.06, 0.94, 1.12), step(0.5, 1, near));
-      deep.fov = 19.6 + 20 * step(0.45, 1, near);
+      // Swing round to face the door late, past the tree and over the hut, and keep closing in at an even rate.
+      look.set(...GARDEN.centre).lerp(point.set(DISC.x, 0.66, -2.2), 1 - (1 - go) ** 1.8);
+      eye.copy(TOWARDS_CAMERA).lerp(point.set(0.018, 0.084, 0.996), step(0.3, 1, go)).normalize().multiplyScalar(60 * (3.34 / 60) ** go).add(look);
+      deep.fov = 19.6 + 20 * step(0.45, 1, go);
       deep.aspect = aspect;
       deep.position.copy(eye);
       deep.lookAt(look);
