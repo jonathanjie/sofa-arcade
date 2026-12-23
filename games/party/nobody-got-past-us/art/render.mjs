@@ -10,6 +10,7 @@ const [WIDTH, HEIGHT] = [1672, 941];
 const scenes = new URL('./scenes/', import.meta.url);
 const pages = new URL('../../../../ui/media/party/nobody-got-past-us/', import.meta.url);
 const covers = new URL('../../../../ui/media/party/covers/nobody-got-past-us/', import.meta.url);
+const original = new URL('../../../../ui/media/party/sources/raw/nobody-got-past-us.webp', import.meta.url);
 
 /** Runs in the browser: paint at double size, then halve it. */
 async function paint([svg, width, height]) {
@@ -32,8 +33,10 @@ try {
     const { default: svg } = await import(new URL(`${name}.mjs`, scenes));
     if (/<image|data:/.test(svg)) throw new Error(`${name} holds a bitmap. These pictures are drawn as shapes only.`);
     const large = sharp(Buffer.from(await page.evaluate(paint, [svg, WIDTH, HEIGHT]), 'base64')).removeAlpha();
-    if (name === 'cover') for (const [file, width, height] of [['cover.webp', 1280, 720], ['cover-560.webp', 560, 315]]) await writeFile(new URL(file, covers), await large.clone().resize(width, height).webp({ quality: 86 }).toBuffer());
-    else await writeFile(new URL(`page-${name}.webp`, pages), await large.resize(WIDTH, HEIGHT).webp({ quality: 85 }).toBuffer());
+    if (name === 'cover') {
+      await writeFile(original, await large.clone().resize(WIDTH, HEIGHT).webp({ lossless: true }).toBuffer());
+      for (const [file, width, height] of [['cover.webp', 1280, 720], ['cover-560.webp', 560, 315]]) await writeFile(new URL(file, covers), await large.clone().resize(width, height).webp({ quality: 86 }).toBuffer());
+    } else await writeFile(new URL(`page-${name}.webp`, pages), await large.resize(WIDTH, HEIGHT).webp({ quality: 85 }).toBuffer());
     console.log(name);
   }
 } finally {
