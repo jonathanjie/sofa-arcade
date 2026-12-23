@@ -25,7 +25,7 @@ const TAG = 36;
 const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const round3 = value => Math.round(value * 1000) / 1000;
 
-function mountThumbstick(pad, onChange) {
+export function mountThumbstick(pad, onChange) {
   const knob = pad.querySelector('i');
   let pointer = null;
   const held = new Set();

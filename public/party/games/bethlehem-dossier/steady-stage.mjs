@@ -12,8 +12,8 @@ const RETRY_MAX_MS = 30_000;
 /** This many failed pictures in a row are not a hiccup. */
 const BAD_FRAMES = 30;
 
-/** `onChange(canvas, drawing)` follows the canvas in use and whether anything can be drawn on it. */
-export function createSteadyStage(canvas, options, onChange = () => {}) {
+/** `onChange(canvas, drawing)` follows the canvas in use and whether anything can be drawn on it. `create` builds the stage. */
+export function createSteadyStage(canvas, options, onChange = () => {}, create = createStage) {
   const document = canvas.ownerDocument;
   let stage = null;
   let size;
@@ -38,7 +38,7 @@ export function createSteadyStage(canvas, options, onChange = () => {}) {
     }
     used = true;
     try {
-      stage = createStage(canvas, options);
+      stage = create(canvas, options);
       stage.setStill(still);
       if (size) stage.resize(...size);
     } catch (error) {

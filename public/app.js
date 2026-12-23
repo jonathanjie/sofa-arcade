@@ -1,4 +1,4 @@
-import { GAME_CATALOG, DOSSIER_GAME_ID, SOFA_GAME_ID, ODD_LAWS_GAME_ID, GRAVITY_ORCHARD_GAME_ID } from '/games/catalog.mjs?v=5';
+import { GAME_CATALOG, DOSSIER_GAME_ID, PAST_US_GAME_ID, SOFA_GAME_ID, ODD_LAWS_GAME_ID, GRAVITY_ORCHARD_GAME_ID } from '/games/catalog.mjs?v=6';
 import { audio } from '/audio.js?v=5';
 import { enhanceMotion } from '/motion.js?v=2';
 import { forecastOverlay, axisLabels, turnOrder, forecastLookahead } from '/board-view.mjs?v=5';
@@ -226,6 +226,10 @@ const GAME_COVERS = {
     src: '/assets/party/bethlehem-dossier/cover.webp', compact: '/assets/party/bethlehem-dossier/cover-560.webp', width: 1280, height: 720,
     alt: 'Two palace clerks raise a lamp in a dark archive of scrolls, with a great brass wheel above the desk.',
   },
+  [PAST_US_GAME_ID]: {
+    src: '/assets/party/nobody-got-past-us/cover.webp', compact: '/assets/party/nobody-got-past-us/cover-560.webp', width: 1280, height: 720,
+    alt: 'A round stone stands shut across a tomb in a moonlit garden, with a rope across it and a small fire below.',
+  },
   'paper-skies': {
     src: '/assets/party/paper-skies/cover.webp', compact: '/assets/party/paper-skies/cover-560.webp', width: 1280, height: 720,
     alt: 'Colourful folded paper planes bank through a golden ring above sunlit clouds and drifting balloons while Lala peeks out.',
@@ -315,7 +319,7 @@ function gameDetail() {
   const selected=gameById(state.gameId),planned=!canPlayGame(selected);
   if (shelfForGame(selected) === 'party') {
     const host = `/?party=host&game=${esc(selected.id)}`;
-    const kind = selected.id === DOSSIER_GAME_ID ? 'Escape room' : 'Party';
+    const kind = [DOSSIER_GAME_ID, PAST_US_GAME_ID].includes(selected.id) ? 'Escape room' : 'Party';
     const controls = planned
       ? '<p class="concept-note">Open Sofa Arcade on the local Mac host to play.</p>'
       : `<a class="button full" href="${host}">${icon('tv')} Host on the TV</a><a class="button secondary full" href="/?party=join">${icon('phone')} Join a party</a>`;

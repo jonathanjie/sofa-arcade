@@ -26,8 +26,8 @@ const eslintConfig = defineConfig([
     ...BROWSER_FILES.map(({ url }) => `public${url}`),
   ]),
   {
-    // A name lost while moving code between the Dossier's parts would stop the host in the middle of a night.
-    files: ["games/party/bethlehem-dossier/*.mjs", "ui/party/games/bethlehem-dossier/*.mjs"],
+    // A name lost while moving code between a night's parts would stop the host in the middle of a night.
+    files: ["games/party/bethlehem-dossier/*.mjs", "ui/party/games/bethlehem-dossier/*.mjs", "games/party/nobody-got-past-us/*.mjs", "ui/party/games/nobody-got-past-us/*.mjs"],
     rules: { "no-undef": "error" },
   },
   {

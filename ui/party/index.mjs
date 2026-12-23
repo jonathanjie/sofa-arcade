@@ -1,4 +1,4 @@
-import { GAME_CATALOG } from '/games/catalog.mjs?v=5';
+import { GAME_CATALOG } from '/games/catalog.mjs?v=6';
 import { cleanCode, connectParty, inUse, keepParty, lastParty, newRequestId, partyRequest, partySession } from './client.mjs';
 import { mountPartyTv } from './frame/tv.mjs';
 import { mountPartyPhone, mountPhoneJoin } from './frame/phone.mjs';

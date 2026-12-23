@@ -1,0 +1,112 @@
+/* Nobody Got Past Us. It wears the Dossier's stone, bronze and lettering, and adds only what is its own. */
+@import url("../bethlehem-dossier/dossier.css");
+.gp-scene, .gp-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gp-tv { background: #05080f; }
+/* The author's own display rules must not beat the hidden attribute. */
+:is(.gp-tv, .gp-phone) [hidden] { display: none !important; }
+
+/* TV */
+.gp-tv > .nc-goal { width: 27vw; }
+.gp-tv :is(.gp-ringing, .gp-talk) { position: absolute; left: 50%; translate: -50%; margin: 0; border-radius: 6px; background: #0b1628e8; font-size: clamp(20px, 1.9vw, 40px); }
+.gp-ringing { top: 11vh; display: flex; align-items: center; gap: .6em; padding: .3em 1em .4em; }
+.gp-ringing b { display: flex; gap: .4em; color: var(--gold); font-size: 1.7em; }
+.gp-ringing i { display: block; transform-origin: 50% 0; animation: gp-swing var(--swing) ease-in-out infinite alternate; }
+@keyframes gp-swing { from { rotate: -22deg; } to { rotate: 22deg; } }
+.gp-talk { bottom: var(--nc-bottom, 3vh); max-width: 56vw; padding: .4em 1em .55em; text-align: center; line-height: 1.2; }
+.gp-talk b { display: block; color: var(--gold); font-size: .8em; }
+.gp-talk cite { display: block; color: #c9d2e4; font-size: .75em; font-style: normal; }
+.gp-moment { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 2vh; text-align: center; }
+.party .gp-moment p { margin: 0; padding: .1em .7em .25em; border-radius: 8px; background: #05080fc8; font-size: clamp(30px, 4.4vw, 92px); line-height: 1.15; }
+.party .gp-moment p + p { font-size: clamp(22px, 2.6vw, 54px); }
+.gp-moment[data-low] { align-content: end; padding-bottom: 9vh; }
+.gp-tv .nc-clerk[data-idle] { opacity: .5; }
+.gp-tv .nc-comic[data-plain] { background: radial-gradient(ellipse 80% 70% at 50% 20%, #243650, #0b1628 70%); }
+.gp-tv .nc-comic[data-plain] > div { inset: 0; display: grid; align-content: center; justify-items: start; padding-top: 10vh; background: none; }
+.gp-tv .nc-comic q { display: block; }
+.party .gp-tv .nc-comic p { margin-top: 1.4vh; }
+.gp-tv [data-lines] b { display: block; color: var(--gold); font-size: .7em; }
+.gp-tv [data-columns] { display: flex; gap: 3vw; }
+.gp-tv [data-columns]:empty { display: none; }
+.party .gp-tv [data-columns] h3 { color: var(--gold); font-size: clamp(22px, 2.1vw, 44px); }
+.gp-tv [data-columns] ul { margin: 1.2vh 0 0; padding-left: 1.1em; font-size: clamp(18px, 1.6vw, 34px); line-height: 1.35; }
+
+/* Phone */
+.gp-pouch { width: 26px; height: 28px; border-radius: 40% 40% 50% 50%; background: #6b4a2c; box-shadow: inset 0 5px 0 #4a321d; }
+.gp-pouch[data-pouch="0"] { visibility: hidden; }
+.gp-pouch[data-pouch="1"] { background: radial-gradient(circle at 50% 62%, #eef2fa 0 28%, #6b4a2c 32%); }
+.gp-pouch[data-pouch="2"] { height: 16px; opacity: .8; }
+.party .gp-say { position: absolute; z-index: 5; left: 50%; top: calc(58px + var(--top)); translate: -50%; width: max-content; max-width: 54cqw; margin: 0; padding: 6px 16px 9px; border-radius: 10px; background: var(--gold); color: #14131c; font-size: 18px; line-height: 1.15; pointer-events: none; }
+.party .gp-phone .gp-tirzah { align-self: flex-end; max-width: 150px; font-size: 17px; }
+.gp-phone > .nc-panel { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: calc(10px + var(--top)) calc(14px + var(--right)) calc(10px + var(--bottom)) calc(14px + var(--left)); }
+.party .gp-phone .nc-panel h2 { min-height: 48px; padding-right: 130px; display: flex; align-items: center; font-size: 20px; color: var(--gold); }
+.gp-body { min-height: 0; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.party .gp-body p { margin: 0; font-size: 17px; line-height: 1.2; }
+.gp-body > svg { flex: none; width: auto; height: 100%; max-width: 46%; aspect-ratio: 1; }
+.gp-side { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
+.gp-side.gp-middle { align-items: center; text-align: center; }
+.gp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.party .gp-row output { min-width: 2ch; font-size: 34px; text-align: center; }
+.party .gp-body button[data-on] { outline: 3px solid var(--gold); }
+.gp-square { background: radial-gradient(circle, #3a4660, #1b2740 72%); border-radius: 50%; }
+.gp-square text { fill: #f4e7ce; font-size: 5.5px; text-anchor: middle; }
+.gp-rope { stroke: #c79a5c; stroke-width: 2; }
+.gp-rope[data-on] { stroke: #ffd98a; stroke-width: 3; }
+.gp-ring circle { fill: #55607a; stroke: #aab4cc; stroke-width: 1; }
+.gp-ring[data-near] circle { fill: #8a6420; stroke: #ffd98a; stroke-width: 2; }
+.gp-ring[data-taken] circle { fill: #c79a5c; }
+.gp-ring[data-rust] circle { fill: #5a2d22; stroke: #8b4a36; }
+.gp-stamp { fill: none; stroke: #f0dcb4; stroke-width: 2.4; stroke-linecap: round; }
+.gp-stamp > rect:first-child { fill: #59412c; }
+.gp-stamp circle { fill: #f0dcb4; stroke: none; }
+.gp-stamp .gp-lit { fill: #f0b03c30; stroke: none; }
+.gp-stamp[data-print-out] > rect:first-child { fill: #8c2a22; }
+.gp-cuts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.gp-cuts span { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 15px; }
+.gp-cuts span::first-line { color: var(--gold); }
+.party .gp-phone .gp-cuts button { min-height: 44px; padding: 4px 6px; font-size: 16px; }
+/* Room for both the stamp and its print. */
+.party .gp-cut { width: 30px; height: 30px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.gp-cut circle { fill: currentColor; stroke: none; }
+.gp-body[data-kind=seal] > svg { max-width: 27%; }
+.gp-bell { display: block; font-size: 44px; line-height: 1; text-align: center; transform-origin: 50% 0; }
+.party .gp-phone .gp-hold { min-width: 150px; min-height: 84px; background: linear-gradient(90deg, #a8701c calc(var(--done, 0) * 100%), #3a312d 0); font-size: 22px; touch-action: none; }
+.gp-bar { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--gold) calc(var(--done, 0) * 100%), #05080f 0); }
+.gp-wall { display: grid; grid-template-columns: repeat(2, auto); gap: 6px 18px; padding: 12px 18px; border-radius: 10px; background: #d9c8a4; color: #2c1a0c; }
+.party .gp-body .gp-dots { display: flex; gap: 14px; margin: 0; font-size: 20px; letter-spacing: 2px; white-space: nowrap; }
+.gp-dots i { font-style: normal; }
+.gp-dots[data-used] { opacity: .45; text-decoration: line-through; }
+.gp-heard { display: grid; justify-items: center; gap: 10px; }
+.party .gp-body .gp-heard .gp-dots { font-size: 32px; }
+.gp-pull { width: min(100%, 440px); display: grid; gap: 14px; text-align: center; }
+.party .gp-body .gp-pull p { font-size: 20px; }
+.gp-track { position: relative; height: 84px; border-radius: 12px; background: #05080f; box-shadow: inset 0 0 0 2px #6f5640; touch-action: none; }
+.gp-track b { position: absolute; left: calc(var(--at, 0) * (100% - 96px)); top: 0; width: 96px; height: 100%; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(#f3c465, #b87321); color: #26120a; font-size: 40px; touch-action: none; cursor: grab; }
+.gp-track b[data-wait] { opacity: .5; }
+.gp-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 9px; }
+/* A chalk person: a round head on a stroke. */
+.gp-people i { width: 9px; height: 34px; background: radial-gradient(circle at 50% 5px, #f4e7ce 4.5px, #0000 5px), linear-gradient(#0000 9px, #f4e7ce 0) 50% 0 / 3px 100% no-repeat; }
+.party .gp-body .gp-line { color: #c9d2e4; }
+.nc-cover[data-dark] { background: #000; }
+.party .gp-phone [data-take] { min-width: 220px; min-height: 84px; font-size: 26px; }
+.gp-coins { display: grid; grid-template-columns: repeat(10, 22px); gap: 6px; }
+.gp-coins i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff, #aeb6c6 60%, #6c7486); animation: gp-spill .5s backwards; }
+.gp-coins i:nth-child(3n) { animation-delay: .25s; }
+.gp-coins i:nth-child(3n + 1) { animation-delay: .5s; }
+@keyframes gp-spill { from { translate: 0 -100cqh; } }
+.party .gp-phone > .nc-hint[data-at=panel] { left: auto; bottom: auto; right: calc(140px + var(--right)); top: calc(11px + var(--top)); }
+.party .gp-phone > .nc-scrap[data-at=panel] { left: auto; bottom: auto; right: calc(14px + var(--right)); top: calc(66px + var(--top)); }
+@container (max-width: 520px) {
+  .gp-phone .gp-body { gap: 8px; }
+  .party .gp-phone .nc-panel h2 { padding-right: 176px; font-size: 17px; }
+  .party .gp-phone .nc-panel button { padding-inline: 10px; font-size: 17px; }
+  .gp-body[data-kind=seal] > svg { max-width: 26%; }
+  .gp-cuts { gap: 4px 8px; }
+  .party .gp-phone .gp-cuts button { min-height: 42px; padding: 2px; }
+  .party .gp-phone .gp-hold { min-width: 108px; padding-inline: 8px; font-size: 19px; }
+  .gp-wall { grid-template-columns: auto; gap: 4px; padding: 8px 10px; }
+  .party .gp-body .gp-wall .gp-dots { gap: 8px; font-size: 15px; letter-spacing: 1px; }
+  .party .gp-body .gp-heard .gp-dots { gap: 9px; font-size: 24px; letter-spacing: 1px; }
+  .party .gp-phone .gp-tirzah { max-width: 104px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .gp-ringing i, .gp-coins i { animation: none; } }
+.gp-tv[data-still] .gp-ringing i { animation: none; }

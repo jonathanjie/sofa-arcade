@@ -1,4 +1,4 @@
-import { getGame } from '/games/catalog.mjs?v=5';
+import { getGame } from '/games/catalog.mjs?v=6';
 import { createLookArt, LOOKS } from '../looks.mjs';
 import { loadGameStyles, partyGameView } from '../games/registry.mjs';
 import { cleanCode, inUse, lastParty, newRequestId, openParties, partyRequest, partySession } from '../client.mjs';

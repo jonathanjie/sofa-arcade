@@ -1,4 +1,4 @@
-import { GAME_CATALOG, getGame } from '/games/catalog.mjs?v=5';
+import { GAME_CATALOG, getGame } from '/games/catalog.mjs?v=6';
 import { createLookArt, LOOKS } from '../looks.mjs';
 import { createSoundHooks } from '../kit/animation.mjs';
 import { loadGameStyles, partyGameView } from '../games/registry.mjs';

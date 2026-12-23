@@ -28,6 +28,8 @@ import { mountPhone as clerksPhone } from './bethlehem-dossier/phone.mjs';
 import { mountLobby as clerksLobby } from './bethlehem-dossier/lobby.mjs';
 import { mountWardrobe as clerksWardrobe, rememberedStyle as clerksStyle } from './bethlehem-dossier/dressing.mjs';
 import { drawPortrait as clerkPortrait } from './bethlehem-dossier/portraits.mjs';
+import { describeResult as guardsResult, mountTv as guardsTv, playHint as guardsHint, resultSummary as guardsSummary } from './nobody-got-past-us/tv.mjs';
+import { mountPhone as guardsPhone } from './nobody-got-past-us/phone.mjs';
 import { mountPaperSkiesTv, paperSkiesPlayHintForMode, paperSkiesResultSummary } from './paper-skies/tv.mjs';
 import { mountPaperSkiesPhone } from './paper-skies/phone.mjs';
 
@@ -37,6 +39,13 @@ const views = new Map([
     playHint: clerksHint, resultSummary: clerksSummary, describeResult: describeClerk,
     mountLobby: clerksLobby, portrait: clerkPortrait, mountWardrobe: clerksWardrobe, rememberedStyle: clerksStyle,
     stylesheet: new URL('./bethlehem-dossier/dossier.css', import.meta.url).href,
+  }],
+  ['nobody-got-past-us', {
+    mountTv: guardsTv, mountPhone: guardsPhone, roundName: 'night', showRoundTimer: false,
+    playHint: guardsHint, resultSummary: guardsSummary, describeResult: guardsResult,
+    // The Dossier's lobby stands in until this game has a line-up of its own. The wardrobe is shared for good.
+    mountLobby: clerksLobby, portrait: clerkPortrait, mountWardrobe: clerksWardrobe, rememberedStyle: clerksStyle,
+    stylesheet: new URL('./nobody-got-past-us/past.css', import.meta.url).href,
   }],
   ['head-hop', { mountTv: hopTv, mountPhone: hopPhone, playHint: instruction }],
   ['timber-rush', { mountTv: mountTimberTv, mountPhone: mountTimberPhone, playHint: 'Tap the side clear of the lowest branch.' }],

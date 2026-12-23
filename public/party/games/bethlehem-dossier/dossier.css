@@ -1,7 +1,7 @@
 @font-face { font-family: "NC Carved"; font-display: swap; src: url("/assets/party/fonts/caesar-dressing.woff2") format("woff2"); }
 @font-face { font-family: "NC Hand"; font-display: swap; src: url("/assets/party/fonts/fondamento.woff2") format("woff2"); }
 /* Letters cut in stone, and letters written with a reed. Both faces have one weight, so nothing asks for a false bold. */
-.party[data-game="bethlehem-dossier"], .nc-tv, .nc-phone, .nc-wardrobe { --nc-carved: "NC Carved", Cinzel, serif; --nc-hand: "NC Hand", Georgia, serif; font-synthesis: none; }
+.party:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]), .nc-tv, .nc-phone, .nc-wardrobe { --nc-carved: "NC Carved", Cinzel, serif; --nc-hand: "NC Hand", Georgia, serif; font-synthesis: none; }
 .party .nc-canvas { image-rendering: auto; }
 .nc-tv, .nc-phone { --night: #0b1628; --cream: #f4e7ce; --gold: #f0b03c; --red: #b8282e; color: var(--cream); font-family: var(--nc-hand); font-weight: 500; }
 .party .nc-tv h2, .party .nc-tv h3, .party .nc-phone h2, .party .nc-phone h3 { font-family: var(--nc-hand); font-weight: 700; letter-spacing: 0; line-height: 1.12; margin: 0; }
@@ -97,11 +97,11 @@
 .nc-pages [data-held] i { transform: scaleX(1); transition: transform var(--hold) linear; }
 
 /* Lobby. The palace is the room, so the arcade's green panels step aside. */
-.party[data-game="bethlehem-dossier"] { --ink: #14131c; --cream: #f4e7ce; --gold: #f0b03c; --muted-party: #e9d9b8; background: #0b1628; font-family: var(--nc-hand); }
-.party[data-game="bethlehem-dossier"] :is(h1, h2) { font-family: var(--nc-carved); letter-spacing: 0; }
-.party-tv[data-game="bethlehem-dossier"][data-stage] .party-bar { background: #0b1628; }
-.party[data-game="bethlehem-dossier"] .party-countdown { background: #0b1628e8; color: #f0b03c; border: 0; border-radius: 50%; min-width: 1.5em; font-family: var(--nc-carved); box-shadow: none; }
-.party-tv[data-lobby-scene][data-game="bethlehem-dossier"]::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 62% at 8% 14%, #0b1628f2 45%, #0b162800), linear-gradient(#0b1628d0, #0b162800 26%), linear-gradient(#0b162800 78%, #0b1628e6); }
+.party:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) { --ink: #14131c; --cream: #f4e7ce; --gold: #f0b03c; --muted-party: #e9d9b8; background: #0b1628; font-family: var(--nc-hand); }
+.party:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) :is(h1, h2) { font-family: var(--nc-carved); letter-spacing: 0; }
+.party-tv:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"])[data-stage] .party-bar { background: #0b1628; }
+.party:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-countdown { background: #0b1628e8; color: #f0b03c; border: 0; border-radius: 50%; min-width: 1.5em; font-family: var(--nc-carved); box-shadow: none; }
+.party-tv[data-lobby-scene]:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"])::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 62% at 8% 14%, #0b1628f2 45%, #0b162800), linear-gradient(#0b1628d0, #0b162800 26%), linear-gradient(#0b162800 78%, #0b1628e6); }
 .party-tv[data-lobby-scene] .party-settings { z-index: 5; }
 .party-tv[data-lobby-scene] :is(.party-lounge, .party-invite) { border: 0; }
 .party-tv[data-lobby-scene] .party-lounge { position: static; padding: 0; background: none; overflow: visible; }
@@ -115,8 +115,8 @@
 .party-tv[data-lobby-scene] .party-invite { background: #f4e7ce; color: #14131c; border-radius: 6px; }
 .party-tv[data-lobby-scene] .party-invite :is(a, .party-code, p) { color: #14131c; }
 .party-tv[data-lobby-scene] :is(.party-lala, .party-empty) { display: none; }
-.party-tv[data-lobby-scene][data-game="bethlehem-dossier"] .party-lobby-top { width: max-content; }
-.party-tv[data-lobby-scene][data-game="bethlehem-dossier"] :is(.party-lobby-top, .party-play-hint) { position: relative; z-index: 1; background: #070a14; box-shadow: 0 0 0 .5em #070a14; border-radius: 2px; }
+.party-tv[data-lobby-scene]:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-lobby-top { width: max-content; }
+.party-tv[data-lobby-scene]:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) :is(.party-lobby-top, .party-play-hint) { position: relative; z-index: 1; background: #070a14; box-shadow: 0 0 0 .5em #070a14; border-radius: 2px; }
 .party-tv[data-lobby-scene] .party-wall { position: absolute; inset: 0; display: block; pointer-events: none; }
 .party-tv[data-lobby-scene] .party-player { position: absolute; left: 0; top: 0; display: block; min-height: 0; width: max-content; max-width: 8.6vw; overflow: hidden; padding: .3em .5em .4em; border: 0; border-radius: 6px; background: var(--look); color: #14131c; text-align: center; pointer-events: auto; }
 .party-tv[data-lobby-scene] .party-player canvas { display: none; }
@@ -126,21 +126,21 @@
 .party-tv[data-lobby-scene] .party-remove { inset: -12px -12px auto auto; background: #0b1628; opacity: 0; }
 .party-tv[data-lobby-scene] .party-player:is(:hover, :focus-within) .party-remove { opacity: 1; }
 .party .nc-portrait { image-rendering: auto; }
-.party-phone[data-game="bethlehem-dossier"] .party-phone-card { background: #f4e7ce; border: 0; border-radius: 10px; box-shadow: none; }
-.party-phone[data-game="bethlehem-dossier"] .party-phone-card h1 { font-size: clamp(27px, 8vw, 38px); }
-.party[data-game="bethlehem-dossier"] h2 { font-family: var(--nc-hand); font-weight: 500; }
-.party-phone[data-game="bethlehem-dossier"] .party-primary { background: #b8282e; color: #fff; box-shadow: none; }
-.party-phone[data-game="bethlehem-dossier"] .party-look { height: auto; aspect-ratio: 1; overflow: hidden; border: 0; background: linear-gradient(#0b1628 55%, var(--look)); }
-.party-phone[data-game="bethlehem-dossier"] .party-look canvas { width: 100%; height: 100%; }
-.party-phone[data-game="bethlehem-dossier"] .party-look:has(:checked) { outline: 4px solid #b8282e; outline-offset: 1px; }
-.party-phone[data-game="bethlehem-dossier"] .party-phone-identity { display: grid; justify-items: center; text-align: center; }
-.party-phone[data-game="bethlehem-dossier"] .party-phone-identity canvas { width: min(62vw, 34svh, 260px, max(80px, 100svh - 352px)); aspect-ratio: 1; border-radius: 8px; background: linear-gradient(#0b1628 40%, var(--phone-look)); }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-card { background: #f4e7ce; border: 0; border-radius: 10px; box-shadow: none; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-card h1 { font-size: clamp(27px, 8vw, 38px); }
+.party:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) h2 { font-family: var(--nc-hand); font-weight: 500; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-primary { background: #b8282e; color: #fff; box-shadow: none; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-look { height: auto; aspect-ratio: 1; overflow: hidden; border: 0; background: linear-gradient(#0b1628 55%, var(--look)); }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-look canvas { width: 100%; height: 100%; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-look:has(:checked) { outline: 4px solid #b8282e; outline-offset: 1px; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-identity { display: grid; justify-items: center; text-align: center; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-identity canvas { width: min(62vw, 34svh, 260px, max(80px, 100svh - 352px)); aspect-ratio: 1; border-radius: 8px; background: linear-gradient(#0b1628 40%, var(--phone-look)); }
 @media (orientation: landscape) and (max-height: 500px) {
-  .party-phone[data-game="bethlehem-dossier"] .party-phone-identity canvas { width: min(38vw, 100svh - 110px, 220px); }
-  .party-phone[data-game="bethlehem-dossier"] .party-phone-identity h1 { display: none; }
+  .party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-identity canvas { width: min(38vw, 100svh - 110px, 220px); }
+  .party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-identity h1 { display: none; }
 }
-.party-phone[data-game="bethlehem-dossier"] .party-phone-identity p { font-size: 26px; }
-.party-phone[data-game="bethlehem-dossier"] .party-handset [data-status] { text-align: center; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-identity p { font-size: 26px; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-handset [data-status] { text-align: center; }
 
 .nc-wardrobe { position: fixed; inset: 0; z-index: 4; width: 100% !important; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; background: radial-gradient(ellipse at 50% 30%, #33415f, #0b1628 62%); color: #f4e7ce; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .party .nc-wardrobe > canvas { width: 100%; height: 100%; min-height: 0; image-rendering: auto; touch-action: none; }
@@ -173,7 +173,7 @@
   .nc-options[data-swatches] { grid-auto-rows: minmax(26px, 40px); }
 }
 @media (orientation: portrait) and (max-height: 480px) {
-  .party-phone[data-game="bethlehem-dossier"] .party-phone-identity h1 { display: none; }
+  .party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) .party-phone-identity h1 { display: none; }
 }
 
 @media (orientation: landscape) and (max-height: 300px) {
@@ -182,7 +182,7 @@
 
 /* On the join form, the clerk is built in the page. The clerk takes whatever height the buttons leave. */
 .party-phone:has(.nc-maker) { height: 100dvh; min-height: 0; padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
-.party-phone[data-game="bethlehem-dossier"] > .party-phone-card:has(.nc-maker) { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0; background: none; color: #f4e7ce; }
+.party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) > .party-phone-card:has(.nc-maker) { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0; background: none; color: #f4e7ce; }
 .party-phone-card:has(.nc-maker) > [data-join-form] { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px 12px; }
 .party-phone [data-maker] { min-width: 0; height: 100%; }
 .nc-wardrobe.nc-maker { position: relative; inset: auto; z-index: 0; height: 100%; padding: 0; border-radius: 8px; overflow: hidden; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
@@ -199,7 +199,7 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .party-phone:has(.nc-maker) > .party-bar { position: absolute; z-index: 1; width: 4.5em; left: max(22px, env(safe-area-inset-left)); top: 68px; margin: 0; }
   .party-phone:has(.nc-maker) .party-change { text-align: left; line-height: 1.15; }
-  .party-phone[data-game="bethlehem-dossier"] > .party-phone-card:has(.nc-maker) { width: 100%; }
+  .party-phone:is([data-game="bethlehem-dossier"], [data-game="nobody-got-past-us"]) > .party-phone-card:has(.nc-maker) { width: 100%; }
   .party-phone-card:has(.nc-maker) > h1 { display: none; }
   .party-phone-card:has(.nc-maker) > [data-join-form] { grid-template-rows: auto minmax(0, 1fr); gap: 8px 12px; }
   .nc-wardrobe.nc-maker { grid-template: auto minmax(0, 1fr) / 38% minmax(0, 1fr); }
