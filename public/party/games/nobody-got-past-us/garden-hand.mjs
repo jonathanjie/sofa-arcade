@@ -52,7 +52,10 @@ export function mountHand(phone) {
     return blocks.get(key);
   }
   function drawRock(w, h, size, now) {
-    const place = typeof state.aim === 'string' && state.aim.startsWith('gap-') ? state.aim.slice(4) : null;
+    // The rock may be too tall here. Preview the actual drop even when
+    // the arrow is pointing to a different gap that still has room.
+    const target = state.prompt?.id?.startsWith('gap-') ? state.prompt.id : state.aim;
+    const place = typeof target === 'string' && target.startsWith('gap-') ? target.slice(4) : null;
     const gap = state.gaps?.find(([name]) => name === place);
     const need = gap?.[1] ?? 0;
     const full = gap?.[2].reduce((sum, own) => sum + own, 0) ?? 0;

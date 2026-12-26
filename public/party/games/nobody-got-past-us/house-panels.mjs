@@ -2,7 +2,8 @@
 import { localPoint } from '../bethlehem-dossier/turn.mjs';
 import { boxIn, buzz, calm, clamp, ease, mix, mountCanvas } from './garden-art.mjs';
 import { LOCK_NAMES } from './copy.mjs';
-import { boards, drawFace, drawKnock, hook, iron, night, plaster, timber } from './house-art.mjs';
+import { SIGNS } from './maps.mjs';
+import { boards, city, drawFace, drawKnock, drawPatrol, drawPot, drawSign, hook, iron, night, plaster, timber } from './house-art.mjs';
 import { chalkPeople } from './house-build.mjs';
 import { heldButton, onTap } from './panel-kit.mjs';
 
@@ -38,7 +39,7 @@ function open(body, markup, { sized, paint }) {
 function wall(body) {
   let list = [];
   let back;
-  const panel = open(body, '<p class="gp-line">Hear a knock? Look for it here. Tell the door: friend, or not?</p><p class="gp-line" data-soft>Not on the wall: not a friend. Crossed out: used.</p>', {
+  const panel = open(body, '<p class="gp-line">We chalked every friend’s knock here.</p><p class="gp-line" data-soft>The patrol listens. We cross off each knock once it’s used.</p>', {
     sized: ({ w, h, ratio }) => { back = plaster(w, h, ratio); },
     paint(ctx, { w, h }) {
       ctx.drawImage(back, 0, 0, w, h);
@@ -126,7 +127,7 @@ function door(body, send) {
       }
       tally = view.tally;
       const showing = seen !== null && performance.now() - seenAt < SEEN_MS;
-      const words = showing ? (seen ? 'A friend! Come in, quick.' : 'Not one of us! Keep still.') : next.knock ? next.wall ? 'Is this knock on the wall?' : 'Is this knock on the wall upstairs? Ask!' : 'Nobody at the door. Listen.';
+      const words = showing ? (seen ? 'A friend! Come in, quick.' : 'Not one of us! Keep still.') : next.knock ? next.wall ? 'Is this knock on the wall?' : 'Upstairs! Do we know this knock?' : 'Nobody at the door. Listen.';
       text(body.querySelector('[data-says]'), words);
       const now = String(next.heard);
       if (now !== key) {
@@ -339,4 +340,215 @@ function tally(body, send) {
   };
 }
 
-export const HOUSE_PANELS = { wall, door, ready: pulling('ready'), shut: pulling('shut'), tally };
+/* ---------- The back door ---------- */
+
+/** Two taps, or a single drag. Only the top pot moves, and the mark travels with the input. */
+function jar(body, send) {
+  let jars; let back; let bar; let pick; let pointer; let bad = -1; let until = 0;
+  const panel = open(body, `<p class="gp-line" data-name>Back door</p><p class="gp-line" role="status"></p>
+    <div class="gp-pot-shelves">${'<button class="gp-spot" type="button"></button>'.repeat(4)}</div>`, {
+    sized({ w, h, ratio }) {
+      back = boards(w, h, ratio, { count: 8, straps: [.08, .83] });
+      bar = timber(w, h * .108, ratio);
+    },
+    paint(ctx, { w, h }, seconds, now) {
+      if (!jars) return;
+      ctx.drawImage(back, 0, 0, w, h);
+      const span = w * .24;
+      const r = Math.min(span * .46, h * .133);
+      for (const [i, rack] of jars.entries()) {
+        const cx = w * .02 + span * (i + .5);
+        const high = h * .69;
+        const lit = pick?.from === i || pointer?.to === i;
+        ctx.fillStyle = '#100906cb';
+        ctx.strokeStyle = until > now && i === bad ? '#ff8168' : lit ? '#ffce69' : '#946136';
+        ctx.lineWidth = lit ? 3 : 2;
+        ctx.beginPath(); ctx.roundRect(cx - span * .47, h * .116, span * .94, high, [r, r, 4, 4]); ctx.fill(); ctx.stroke();
+        if (i === 3) {
+          // The bar is caught behind the jars on the right.
+          ctx.drawImage(bar, cx - span * .39, h * .54, span * 1.5, h * .108);
+          ctx.drawImage(bar, cx - span * .37, h * .893, span * .74, h * .069);
+        } else drawSign(ctx, i, cx, h * .926, Math.min(h * .061, span * .31));
+        for (const [level, mark] of rack.entries()) {
+          const raised = pick?.from === i && level === rack.length - 1;
+          if (!raised || !pointer?.moving) drawPot(ctx, mark, cx, h * .79 - r * (level * 2.08 + (raised ? .43 : 0)), r, raised);
+        }
+      }
+      if (pointer?.moving && pick) drawPot(ctx, pick.mark, pointer.x, pointer.y, r, true);
+    },
+  });
+  const line = body.querySelector('[role=status]');
+  const shelves = body.querySelector('.gp-pot-shelves');
+  const buttons = Array.from(shelves.children);
+  const describe = () => {
+    const words = pick ? 'Set it on another shelf.' : 'Two jars to each sign. Leave the bar clear.';
+    text(line, words);
+    buttons.forEach((node, n) => {
+      node.setAttribute('aria-pressed', String(pick?.from === n));
+      const contents = jars[n].map(mark => SIGNS[mark]).join(' then ') || 'empty';
+      node.setAttribute('aria-label', `${n !== 3 ? SIGNS[n] : 'Bar'} shelf, ${contents}`);
+    });
+  };
+  const select = from => {
+    if (!jars?.[from].length) return;
+    pick = { from, mark: jars[from].at(-1), height: jars[from].length };
+    buzz(12);
+    describe();
+  };
+  const put = to => {
+    if (!pick) return;
+    if (pick.from !== to) {
+      send({ kind: 'jar', ...pick, to });
+      if (jars[to].length >= 2) {
+        bad = to; until = performance.now() + 700; buzz([32, 30, 32]);
+        text(line, 'No room there.');
+        return;
+      }
+    }
+    pick = null;
+    describe();
+  };
+  const column = point => clamp(Math.floor((point.x / point.width - .02) / .24), 0, 3);
+  shelves.addEventListener('pointerdown', event => {
+    if (pointer || !jars) return;
+    event.preventDefault();
+    const point = localPoint(event, shelves), n = column(point);
+    if (pick) { put(n); return; }
+    select(n);
+    if (!pick) return;
+    shelves.setPointerCapture(event.pointerId);
+    pointer = { id: event.pointerId, start: point.x, moving: false };
+  });
+  shelves.addEventListener('pointermove', event => {
+    if (pointer?.id !== event.pointerId) return;
+    const { x, y, width } = localPoint(event, shelves);
+    if (Math.abs(x - pointer.start) > 6) pointer.moving = true;
+    Object.assign(pointer, { x, y, to: column({ x, width }) });
+  });
+  shelves.addEventListener('pointerup', event => {
+    if (pointer?.id !== event.pointerId) return;
+    if (pointer.moving) put(column(localPoint(event, shelves)));
+    pointer = null;
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) shelves.addEventListener(type, event => {
+    if (pointer?.id === event.pointerId) { pointer = pick = null; describe(); }
+  });
+  buttons.forEach((node, n) => node.addEventListener('click', event => {
+    if (!event.detail) { if (pick) put(n); else select(n); }
+  }));
+  let key;
+  return {
+    update(next) {
+      const current = JSON.stringify(next.jars);
+      if (key === current) return;
+      if (key) buzz(18);
+      key = current;
+      if (pick && String(jars[pick.from]) !== String(next.jars[pick.from])) pointer = pick = null;
+      jars = next.jars;
+      describe();
+    },
+    dispose: panel.dispose,
+  };
+}
+
+/* ---------- The roof and the shutter pins ---------- */
+
+function lookout(body) {
+  let act; let back; let shown; let alone;
+  const panel = open(body, '<p class="gp-line" data-signal role="status"></p><p class="gp-line" data-call></p><p class="gp-line" data-soft></p>', {
+    sized: ({ w, h, ratio }) => { back = city(w, h, ratio); },
+    paint(ctx, { w, h }, seconds, now) {
+      if (!act) return;
+      ctx.drawImage(back, 0, 0, w, h);
+      shown = calm() ? act.done : mix(shown, act.done, Math.min(1, seconds * 7));
+      drawPatrol(ctx, w, h, act.lane, shown, calm() ? 0 : now);
+    },
+  });
+  panel.art.setAttribute('role', 'img');
+  return {
+    update(next, view) {
+      if (act?.done === next.done && alone === view.you.solo) return;
+      alone = view.you.solo;
+      if (act) buzz(30);
+      act = next;
+      shown ??= act.done;
+      const order = next.lane.slice(next.done).map(n => SIGNS[n]);
+      panel.art.setAttribute('aria-label', `The patrol passes ${order.join(', then ')}.`);
+      text(body.querySelector('[data-signal]'), order[0]);
+      text(body.querySelector('[data-call]'), view.you.solo ? 'I’ll remember their path.' : 'Call it out. Let the boots hide the click.');
+      text(body.querySelector('[data-soft]'), order.length > 1 ? `Then ${order.slice(1).join(' · ')}` : 'Last window.');
+    },
+    dispose: panel.dispose,
+  };
+}
+
+/** A captive bronze pin, with the sign burned above. It moves with the thumb. */
+function pin(body, send) {
+  let act; let wood; let shaft; let loop; let pos = 0; let finger;
+  const panel = open(body, '<p class="gp-line" data-signal></p><p class="gp-line" role="status"></p><div class="gp-hands" aria-hidden="true"><i></i><i></i><i></i><i></i></div><button class="gp-spot" type="button"></button>', {
+    sized({ w, h, ratio }) {
+      wood = boards(w, h, ratio, { count: 6, split: .5, straps: [.12, .89] });
+      shaft = iron(w * .6, h * .086, ratio, [.1, .22]);
+      loop = iron(w * .11, h * .233, ratio, [.5]);
+    },
+    paint(ctx, { w, h }, seconds, now) {
+      if (!act) return;
+      if (!finger) pos = calm() ? 0 : Math.max(0, pos - seconds * 3);
+      ctx.drawImage(wood, 0, 0, w, h);
+      const size = Math.min(w, h) * .15;
+      drawSign(ctx, act.n, w * .5, h * .36, size, '#1a1009');
+      drawSign(ctx, act.n, w * .5, h * .35, size);
+      const x = w * (mix(-.14, .27, pos) + (act.wrong && !calm() ? Math.sin(now / 33) * .018 : 0));
+      piece(ctx, shaft, x, h * .63, w * .6, h * .086);
+      for (const n of [.26, .67]) piece(ctx, loop, n * w, h * .557, w * .11, h * .233);
+      ctx.beginPath(); ctx.arc(x + w * .245, h * .67, size * .47, 0, TAU);
+      ctx.fillStyle = '#97734b'; ctx.strokeStyle = '#ffdb89'; ctx.lineWidth = 3; ctx.fill(); ctx.stroke();
+      if (!finger && !act.wrong && act.roof >= 2 && (!act.lane || act.lane[act.done] === act.n)) {
+        const pulse = calm() ? 1 : .78 + .22 * Math.sin(now / 210);
+        ctx.globalAlpha = pulse;
+        for (const t of [.48, .555]) {
+          ctx.beginPath(); ctx.moveTo(w * t, h * .61); ctx.lineTo(w * (t + .044), h * .675); ctx.lineTo(w * t, h * .74);
+          ctx.lineWidth = 5; ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = '#ffdf91'; ctx.stroke();
+        }
+      }
+    },
+  });
+  const handle = body.querySelector('.gp-spot');
+  const status = body.querySelector('[role=status]');
+  const done = () => { if (act && !handle.disabled) { send({ kind: 'pin', n: act.n }); buzz(30); } };
+  handle.addEventListener('pointerdown', event => {
+    if (finger) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    finger = { id: event.pointerId, x: localPoint(event, handle).x };
+  });
+  handle.addEventListener('pointermove', event => {
+    if (finger?.id !== event.pointerId) return;
+    const { x, width } = localPoint(event, handle);
+    pos = clamp((x - finger.x) / (width * .36), 0, 1);
+    if (pos >= 1) { finger = null; done(); }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, event => { if (finger?.id === event.pointerId) finger = null; });
+  handle.addEventListener('click', event => { if (!event.detail) done(); });
+  return {
+    update(next) {
+      if (act?.n === next.n && act.done === next.done && act.wrong === next.wrong && act.roof === next.roof && Boolean(act.lane) === Boolean(next.lane)) return;
+      if (next.wrong && !act?.wrong) buzz([35, 36, 35]);
+      act = next;
+      handle.disabled = next.roof < 2 || Boolean(next.wrong);
+      handle.setAttribute('aria-label', `Slide the ${SIGNS[act.n]} pin to the right`);
+      text(body.querySelector('[data-signal]'), SIGNS[act.n]);
+      const words = act.wrong ? 'Clatter! Not this window yet.'
+        : !act.roof ? 'Who can pull up the ladder?'
+          : act.roof === 1 ? 'Someone must look from the roof.'
+            : act.lane ? `Boots at ${SIGNS[act.lane[act.done]]}. Slide that pin.`
+              : act.roof === 3 ? 'Who saw the patrol? Check the roof again.' : 'Slide right when the roof calls your sign.';
+      text(status, words);
+      status.toggleAttribute('data-wrong', Boolean(next.wrong));
+      body.querySelectorAll('.gp-hands i').forEach((node, n) => node.toggleAttribute('data-on', n < act.done));
+    },
+    dispose: panel.dispose,
+  };
+}
+
+export const HOUSE_PANELS = { wall, door, ready: pulling('ready'), shut: pulling('shut'), tally, jar, lookout, pin };

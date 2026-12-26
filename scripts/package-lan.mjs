@@ -31,8 +31,9 @@ No npm install, build, account, or internet connection is needed during play.
 If you prefer to start it directly:
    node scripts/lan-server.mjs
 
-Two-seat rooms and The Bethlehem Dossier are saved in .sofa-lan/rooms.sqlite and last 24 hours.
-Short arcade rounds and their seats live in memory. Use End party on the TV to close the room.
+Two-seat rooms last 24 hours. Party rooms last 12 hours. Keep .sofa-lan/rooms.sqlite to resume.
+The Bethlehem Dossier and Nobody Got Past Us resume where you stopped.
+Short arcade games return to the lobby. Use End party on the TV to close the room.
 Local rooms are separate from the public website's rooms.
 See docs/LAN.md for connection help and technical details.
 

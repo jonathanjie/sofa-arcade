@@ -10,7 +10,7 @@ import { T, carver } from '../bethlehem-dossier/furniture.mjs';
 import { createClerk, createShape } from '../bethlehem-dossier/people.mjs';
 import { VIEW, phoneTall } from '../bethlehem-dossier/view.mjs';
 import { createBeast } from './garden-beasts.mjs';
-import { bellTag, createPlate, createStamp, ringTag } from './garden-signs.mjs';
+import { bellTag, createStamp, ringTag } from './garden-signs.mjs';
 import { BELL_AT, BELL_HIGH, BRAZIER, COURSE, DISC, LAMPS, createGardenWorld, createHorizon, gapAt, rockShape } from './garden-world.mjs';
 import { FIRES, GARDEN, GUARDS, HUT, LOCKS, PLACES, TIRZAH, alongPath } from './maps.mjs';
 import { QUAKE_AT } from './timeline.mjs';
@@ -27,7 +27,7 @@ const GOLD = '#f0b03c';
 const WIND = [-0.75, 0.5];
 
 /** Where each lock's stamp comes down, as x, height and z. */
-const STAMPS = { ropes: [12.3, 3.1, 0.4], seal: [16.4, 3.1, 0.4], bells: [5, 2.5, 12.2], fires: [20.6, 2.5, 15.2], gaps: [0.2, 2.35, 4.9] };
+export const STAMPS = { ropes: [12.3, 3.1, 0.4], seal: [16.4, 3.1, 0.4], bells: [5, 2.5, 12.2], fires: [20.6, 2.5, 15.2], gaps: [0.2, 2.35, 4.9] };
 /** The iron rings stand round the stone like the hours on a dial, the first at the top. */
 const ringAt = (n, rings) => { const a = n / rings * TAU; return [DISC.x + sin(a) * 1.42, 1.13 + cos(a) * 0.97]; };
 
@@ -77,7 +77,7 @@ function held(name, close) {
 }
 
 /** Dye whatever on this person has their seat's colour, so that nobody mistakes them for a player. */
-function dye(group, look, tint, dull = 1) {
+export function dye(group, look, tint, dull = 1) {
   const [robe, wanted] = [new THREE.Color(LOOKS[look].colour), new THREE.Color(tint)];
   const tone = c => { const mean = (c[0] + c[1] + c[2]) / 3; return [c.map(value => value - mean), mean]; };
   const [hue, level] = tone(robe.toArray());
@@ -97,7 +97,7 @@ function dye(group, look, tint, dull = 1) {
 /** Whether the guards' hut stands between the camera and somebody here. */
 const behindHut = (x, z) => { const enters = max(HUT[0] - x, HUT[1] - z, 0); return enters > 0 && enters * VIEW[1] / VIEW[0] < 1.3 && enters < min(HUT[2] - x, HUT[3] - z); };
 /** Where a person stands to deal with trouble, by the id that the host gives the place. */
-function roleSpot(id, trouble) {
+export function roleSpot(id, trouble) {
   const [, role, own] = /^(block|lamp|open|feed|shield)-(.+)$/.exec(id) ?? [];
   const found = role && trouble.find(item => item.id === own);
   if (!found) return null;
@@ -106,7 +106,7 @@ function roleSpot(id, trouble) {
 }
 
 /** How far the TV's picture moves right, as a part of its width, to make room for the list of locks. */
-const BOARD = 0.085;
+export const BOARD = 0.085;
 
 /** `follow` tracks one person for a phone. Without it the picture holds the whole garden. */
 export function createGardenScene(canvas, { follow = false } = {}) {
@@ -272,12 +272,10 @@ export function createGardenScene(canvas, { follow = false } = {}) {
   for (const [n, tint] of [['a', '#8f2128'], ['b', '#d9a23f'], ['c', '#d9a23f'], ['d', '#8f2128']].entries()) { const bit = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 14, 1, false, n * 1.7, PI * 0.9), new THREE.MeshStandardMaterial({ color: tint[1], roughness: 0.5, side: THREE.DoubleSide })); bit.position.set(DISC.x - 0.7 + n * 0.29, 0.05, 1.55 + (n % 2) * 0.22); bit.rotation.set(0.2 * n, n * 1.3, 0.12); bit.castShadow = true; bits.add(bit); }
   scene.add(bits);
 
-  /* Bells, stamps and little counts. */
+  /* Bells and stamps. */
   const bells = new Map();
   const bellShape = held('hanging', follow);
   const stamps = new Map(LOCKS[1].map(lock => { const stamp = createStamp(follow ? 0.72 : 1.12); stamp.group.position.set(...STAMPS[lock]); scene.add(stamp.group); return [lock, stamp]; }));
-  const counts = new Map();
-  const countOf = (name, at) => { let plate = counts.get(name); if (!plate) { plate = createPlate(follow ? 0.36 : 0.56, { wide: 224 }); counts.set(name, plate); scene.add(plate.sprite); } plate.sprite.position.set(...at); return plate; };
   const filled = new Map();
 
   /* People and beasts. */
@@ -542,10 +540,10 @@ export function createGardenScene(canvas, { follow = false } = {}) {
     }
   }
 
-  function placeGaps(gaps = [], shut, marked) {
-    for (const [place, need, sizes] of gaps) {
+  function placeGaps(gaps = []) {
+    for (const [place, , sizes] of gaps) {
       const key = sizes.join();
-      let own = filled.get(place);
+      const own = filled.get(place);
       if (!own || own.key !== key) {
         if (own) scene.remove(own.group);
         const group = new THREE.Group();
@@ -563,11 +561,8 @@ export function createGardenScene(canvas, { follow = false } = {}) {
         group.position.set(x, 0, z);
         group.rotation.y = place === 'gate' ? 0 : PI / 2;
         scene.add(group);
-        own = { group, key, up };
-        filled.set(place, own);
+        filled.set(place, { group, key });
       }
-      const [x, z] = gapAt(place);
-      countOf(`gap ${place}`, [x, need * COURSE + 0.42, z]).set(marked && !shut ? `${own.up} of ${need}` : '');
     }
   }
 
@@ -621,8 +616,6 @@ export function createGardenScene(canvas, { follow = false } = {}) {
     seals.visible = !after;
     ours.visible = Boolean(view.sealed ?? locks[1] === '1');
     bits.visible = after;
-    const done = now.ends.filter(ends => !ends.includes(null)).length;
-    countOf('ropes', [DISC.x, 3.2, 0.4]).set(view.stage === 'play' && view.phase === 'locks' && !shut && (ropes || seen) ? `${done} of ${now.knots.length} ropes` : '');
     world.wheel.position.x = DISC.x + (after ? DISC.rolled : 0);
     // It turned as it went.
     world.wheel.rotation.z = after ? -DISC.rolled / DISC.r : 0;
@@ -762,7 +755,7 @@ export function createGardenScene(canvas, { follow = false } = {}) {
       placePlaces(shaking ? {} : view);
       placeTrouble(shaking ? [] : view.trouble, seconds);
       placeBells(view.hung, t, seconds, view.locks?.[2] === '1');
-      placeGaps(view.gaps, view.locks?.[4] === '1', view.stage === 'play' && view.phase === 'locks');
+      placeGaps(view.gaps);
       dress(view, after);
       stampLocks(view, seconds, t);
       partLeaves([...people, ...(self ? [self] : []), ...(view.items ?? []), ...(view.trouble ?? [])], seconds);

@@ -40,3 +40,49 @@
 /* In the last moments the words stand below the people, and the doorpost in the picture shows the chalk itself. */
 .gp-tv .gp-moment:is([data-kind=count], [data-kind=here], [data-kind=peace], [data-kind=past]) { align-content: end; padding-bottom: 9vh; background: linear-gradient(#05080f00 58%, #05080fb8 88%); }
 .gp-tv .gp-moment[data-kind=count] .gp-chalk { display: none; }
+
+/* The jar niches and window latch sit directly under the thumb. */
+.party .gp-phone .nc-panel.gp-house .gp-body:is([data-kind=jar], [data-kind=lookout], [data-kind=pin]) { justify-content: center; gap: clamp(6px, 4cqh, 20px); }
+.party .gp-phone .nc-panel.gp-house .gp-pot-shelves,
+.party .gp-phone .nc-panel.gp-house .gp-body[data-kind=pin] .gp-spot {
+  position: absolute; left: calc(14px + var(--left)); top: calc(10px + var(--top));
+  width: var(--art); height: calc(100% - 20px - var(--top) - var(--bottom));
+  touch-action: none; display: flex; padding-inline: calc(.02 * var(--art));
+}
+.party .gp-phone .nc-panel.gp-house .gp-pot-shelves .gp-spot { flex: 1 1 0; min-width: 0; height: 100%; position: relative; cursor: grab; }
+.party .gp-phone .nc-panel.gp-house .gp-spot:disabled { background: transparent; }
+.party .gp-house .gp-body .gp-line[data-signal] { font-size: clamp(28px, 12cqh, 60px); line-height: 1; font-family: var(--nc-carved); color: #ffdc95; }
+@container (max-width: 510px) {
+  .party .gp-phone .nc-panel.gp-house .gp-body:is([data-kind=jar], [data-kind=lookout], [data-kind=pin]) { gap: 6px; }
+  .party .gp-house .gp-body:is([data-kind=jar], [data-kind=lookout], [data-kind=pin]) .gp-line:not([data-signal]) { font-size: 17px; }
+}
+
+/* During the count the roll of names takes the foot of the screen. */
+.gp-tv[data-part="3"]:has(.gp-votes:not([hidden])) .gp-talk {
+  top: 1.8vh; left: 58%; bottom: auto; width: max-content; max-width: 51vw;
+  font-size: clamp(16px, 1.9vw, 40px);
+}
+.gp-tv[data-part="3"]:has(.gp-votes:not([hidden])):has(.gp-talk:not([hidden])) .nc-news { visibility: hidden; }
+/* The vote already names everybody. Keep the chalk in view, then put the locks back for the last pull. */
+.gp-tv[data-part="3"][data-phase=count] .gp-board,
+.gp-tv[data-part="3"][data-phase=shut] .gp-board small { display: none; }
+.gp-tv[data-part="3"][data-phase=count] .nc-tags,
+.gp-tv[data-part="3"][data-phase=shut] .nc-clerk b { visibility: hidden; }
+.gp-tv[data-part="3"] .gp-votes ul:has(li:nth-child(9)) {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1 1 0; max-width: 78vw; gap: 1vh 1vw;
+}
+.gp-tv[data-part="3"] .gp-votes ul:has(li:nth-child(9)) li {
+  display: block; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: clamp(14px, 1.53vw, 36px); padding: .15em .65em .22em;
+}
+.gp-tv[data-part="3"][data-phase=count] .gp-votes ul:has(li:nth-child(9)) li { padding-right: 2.25em; }
+.gp-tv[data-part="3"] .gp-votes ul:has(li:nth-child(9)) em { position: absolute; right: .18em; top: .13em; }
+.gp-tv[data-part="3"] .gp-votes ul:has(li:nth-child(9)) li[data-right] { box-shadow: 0 0 0 2px #14131c, 0 0 0 4px var(--gold); }
+/* Coats and signs should still be visible when a large crew clusters in one room. */
+.gp-tv[data-part="3"] .nc-tags:has(:nth-child(9 of .nc-clerk)) .nc-clerk b {
+  display: block; max-width: 12vw; font-size: clamp(12px, 1.3vw, 26px); line-height: 1.1;
+  overflow: hidden; text-overflow: ellipsis; padding-inline: .38em;
+}
+.gp-tv[data-part="3"] .nc-tags:has(:nth-child(9 of .nc-clerk)) .nc-clerk i {
+  width: 1.8em; height: 1.8em; border-width: 2px; font-size: clamp(12px, 1.2vw, 24px);
+}

@@ -4,8 +4,8 @@ const { C, poly, stipple, g } = K;
 const SPLIT = '1146,-30 1702,-30 1702,960 1064,960';
 export default K.picture([
   rect(-30, -30, 1702, 971, C.amberDeep), K.glow(588, 120, 980, C.amberLit, 1), K.smoothGlow(588, 120, 760, C.cream, 1), wash(C.rust, [0, 860, 0, 300], 1.1), wash(C.rust, [-60, 0, 260, 0], 0.9),
-  hand(300, 172, 2.05, { rot: 12, flip: true }), sleeve(312, 116, 1.2, { rot: 8 }),
-  hand(858, 172, 2.05, { rot: -12 }), sleeve(846, 116, 1.2, { rot: -8, flip: true }),
+  hand(323, 181, 2.05, { rot: 8 }), sleeve(331, 125, 1.2, { rot: 7 }),
+  hand(815, 157, 2.05, { rot: -14, flip: true }), sleeve(801, 101, 1.2, { rot: -10, flip: true }),
   P.inside('feet', SPLIT, [
     poly(SPLIT, C.amberDeep), K.glow(1420, 200, 620, C.amberLit, 1), poly('1040,470 1702,440 1702,980 1000,980', C.sand), stipple('1040,470 1702,440 1702,980 1000,980', C.rust, [1380, 900, 1380, 420], { k: 1.1 }),
     foot(1320, 520, 2), foot(1526, 528, 2, { flip: true }),

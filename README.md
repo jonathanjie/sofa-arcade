@@ -10,6 +10,7 @@ Play on one Mac with a shared TV board and phone controllers. Party play support
 | Borrowed Minutes | Planned | A cooperative time-loop heist with echoes of earlier attempts |
 | Party arcade | Playable on the local Mac host | Eleven short games with one TV and up to 16 phones |
 | [The Bethlehem Dossier](games/party/bethlehem-dossier/README.md) | Playable on the local Mac host | A cooperative escape room for up to 16 clerks in Herod’s palace |
+| [Nobody Got Past Us](games/party/nobody-got-past-us/README.md) | Playable in this local build | Stand watch at the tomb, recover the torn night log and protect a house full of friends |
 | Gravity Orchard | Playable on the local Mac host | Tilt your garden and pass fruit across the bridge to fill picnic orders together |
 | Afterglow Market | Planned | Build and trade at an unpredictable night market |
 | The Odd Laws Society | Playable on the local host | Build a nine-plot borough through six sealed councils, finite markets and changing laws |
@@ -31,7 +32,7 @@ Sofa Kingdoms **Same-screen practice** lets one person play both characters in o
 
 ## Party arcade
 
-The local Party shelf includes short arcade rounds for up to 16 phones and a longer cooperative escape room. Each game lists its player count.
+The local Party shelf includes short arcade rounds for up to 16 phones and two longer cooperative adventures. Each game lists its player count.
 
 Open a Mac app build from this source or run `start-sofa.command` from the portable ZIP. On the TV, open **Party**, select a game, and select **Host on the TV**. On each phone, scan the QR code or select **Join a party** and enter the room code. Choose a name and look, then tap **Ready**. Select **Start** on the TV. Use **Next game** on the podium to keep the same players for a new game. See the [LAN party guide](docs/LAN.md#party-games).
 
@@ -39,13 +40,17 @@ Open a Mac app build from this source or run `start-sofa.command` from the porta
 
 Use [Sofa Arcade for Mac](https://github.com/jonathanjie/sofa-arcade/releases/latest) v0.4.0 or newer, or the [portable ZIP](public/downloads/sofa-arcade-local.zip). Host it from the Party shelf like any other party game, and hold the phones sideways. Allow 15–20 minutes for a night. See [how to play](games/party/bethlehem-dossier/README.md).
 
+### Nobody Got Past Us
+
+Choose **Nobody Got Past Us** on the Party shelf in the [portable build](public/downloads/sofa-arcade-local.zip). One to sixteen people can join with phones. Hold them sideways and keep the TV in sight. The host turns the comic pages. **Story** on a phone reopens earlier pictures privately, and **?** offers a hint. The [game guide](games/party/nobody-got-past-us/README.md) covers all three acts and the rules for late arrivals.
+
 ## Sound and motion
 
 The collection menu welcomes you with **Make Yourself at Home**, an original 32-bar G-major waltz at 92 BPM. A recurring woodwind invitation returns around a contrasting E-minor middle section, with gentle plucked accompaniment and written breaths. Selecting a game and returning to the shelf have brief matching sound cues. The pure score and cue data are in `ui/media/sofa-menu/`.
 
 Sofa Kingdoms has **Lala’s Little Waltz**, an original 32-bar composition in G major and 3/4 time at 104 BPM. A rounded woodwind melody repeats in an AABA form over a gentle bass-and-pizzicato accompaniment, with a contrasting middle section, held phrase endings, and written breaths. Its game detail screen retains the melody with a quieter accompaniment. The score is in `ui/score.mjs`; Web Audio synthesizes it locally without external audio services.
 
-Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier plays **Thread of Light**, which changes with the captain, Herod and the escape. The games share one audio engine and saved controls. Switching games stops the previous score.
+Odd Laws adds **Lala Calls the House**, a 32-bar F-major AABA score in 4/4 at 100 BPM, with arrangements for the council, three terms and results. The Bethlehem Dossier plays **Thread of Light**, which changes with the captain, Herod and the escape. Nobody Got Past Us plays **Behind Closed Doors**. Its five movements leave the house quiet so the group can listen for knocks. The games share one audio engine and saved controls. Switching games stops the previous score.
 
 Music and effects have separate toggles and a saved volume setting. A direct click, tap, or Enter/Space interaction unlocks menu audio. Music follows the collection, TV/host, or practice screen through one audio engine; phone controllers start quiet, with their own optional effects toggle. Leaving a controller or Join screen keeps that session's menu quiet until explicitly hosting or starting practice. Background tabs pause their soundtrack.
 

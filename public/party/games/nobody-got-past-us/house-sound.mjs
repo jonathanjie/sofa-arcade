@@ -6,33 +6,44 @@ import { ENDING_AT } from './timeline.mjs';
 
 const BOOTS_EVERY_MS = [16_000, 34_000];
 
-/** `sound` is the arcade's own, for its switches and volume. `make` opens the audio, so a test can listen in. */
-export function createHouseSound(sound, make = () => { const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext; return Audio ? new Audio() : null; }) {
+/** Route the house through the host's existing effects fader and compressor. */
+export function createHouseSound(sound) {
   let audio = null;
   let master;
   let bed;
   let noise;
-  let level = -1;
+  const sources = new Set();
   let news;
   let nextBoots = 0;
 
-  function open() {
+  function play(source, ...args) {
+    sources.add(source);
+    source.onended = () => { sources.delete(source); source.disconnect(); };
+    source.start(...args);
+  }
+
+  function stop() {
+    for (const source of sources) source.stop();
+    sources.clear();
+    master?.disconnect();
+    master = bed = noise = audio = null;
+  }
+
+  function open(bus) {
     if (!audio) {
-      audio = make();
-      if (!audio) return null;
+      audio = bus.context;
       master = audio.createGain();
-      master.connect(audio.destination);
+      master.gain.value = .65;
+      master.connect(bus);
       noise = audio.createBuffer(1, audio.sampleRate * 4, audio.sampleRate);
       const data = noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       light();
     }
-    if (audio.state === 'suspended') audio.resume().catch(() => {});
-    return audio;
   }
   const gain = (value, to) => { const node = audio.createGain(); node.gain.value = value; node.connect(to); return node; };
   const filter = (type, frequency, q, to) => { const node = audio.createBiquadFilter(); Object.assign(node, { type }); node.frequency.value = frequency; node.Q.value = q; node.connect(to); return node; };
-  const loop = (to, rate = 1) => { const source = audio.createBufferSource(); Object.assign(source, { buffer: noise, loop: true }); source.playbackRate.value = rate; source.connect(to); source.start(); return source; };
+  const loop = (to, rate = 1) => { const source = audio.createBufferSource(); Object.assign(source, { buffer: noise, loop: true }); source.playbackRate.value = rate; source.connect(to); play(source); return source; };
 
   /** The lamp and the drone. They run all the time and only their strength changes. */
   function light() {
@@ -43,15 +54,15 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
     const slow = audio.createOscillator();
     slow.frequency.value = 0.31;
     slow.connect(gain(0.16, waver.gain));
-    slow.start();
+    play(slow);
     const crackle = audio.createBuffer(1, audio.sampleRate * 7, audio.sampleRate);
     const data = crackle.getChannelData(0);
     for (let k = 0; k < 38; k++) { const at = Math.floor(Math.random() * (data.length - 600)); const loud = 0.25 + Math.random() ** 3 * 0.75; for (let i = 0; i < 400; i++) data[at + i] += (Math.random() * 2 - 1) * loud * Math.exp(-i / 45); }
     const ticks = audio.createBufferSource();
     Object.assign(ticks, { buffer: crackle, loop: true });
     ticks.connect(filter('highpass', 1200, 0.4, gain(1.1, bed.lamp)));
-    ticks.start();
-    for (const [pitch, part] of [[55, 0.5], [55.4, 0.4], [82.6, 0.16]]) { const voice = audio.createOscillator(); voice.frequency.value = pitch; voice.connect(gain(part, bed.drone)); voice.start(); }
+    play(ticks);
+    for (const [pitch, part] of [[55, 0.5], [55.4, 0.4], [82.6, 0.16]]) { const voice = audio.createOscillator(); voice.frequency.value = pitch; voice.connect(gain(part, bed.drone)); play(voice); }
   }
   const glide = (node, value, seconds) => { const now = audio.currentTime; node.gain.cancelScheduledValues(now); node.gain.setTargetAtTime(value, now, seconds / 3); };
 
@@ -64,7 +75,7 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
     envelope.gain.setValueAtTime(loud, at);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
     source.connect(envelope);
-    source.start(at);
+    play(source, at);
     source.stop(at + seconds + 0.02);
   }
   function burst(at, { kind = 'bandpass', frequency, q = 1, seconds, loud }) {
@@ -74,7 +85,7 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
     const source = audio.createBufferSource();
     source.buffer = noise;
     source.connect(filter(kind, frequency, q, envelope));
-    source.start(at, Math.random() * 3);
+    play(source, at, Math.random() * 3);
     source.stop(at + seconds + 0.02);
   }
   /** SHUT: wood, then iron, then one low drum. The same every time. */
@@ -92,7 +103,18 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
   const wood = (at, loud = 0.5) => { hit(at, { pitch: 160, to: 105, seconds: 0.12, loud: loud * 0.7, type: 'triangle' }); burst(at, { frequency: 520, seconds: 0.07, loud }); };
 
   /** Each piece of news this part makes, and what it sounds like. */
+  function pot(at, pitch, loud) {
+    // Hollow clay and two irregular overtones that die away at different rates.
+    wood(at, loud * .6);
+    for (const [ratio, seconds, part] of [[1, .31, .5], [2.25, .21, .24], [2.91, .08, .19]]) {
+      hit(at, { pitch: pitch * ratio, seconds, loud: loud * part });
+    }
+  }
   const NEWS = {
+    pot: at => pot(at, 504, .22),
+    clatter: at => { pot(at, 408, .3); pot(at + .064, 611, .21); pot(at + .19, 492, .14); },
+    pin: at => { burst(at, { frequency: 1950, seconds: .16, loud: .18 }); hit(at + .11, { pitch: 1450, seconds: .18, loud: .061 }); wood(at + .11, .21); },
+    lookout: at => boots(at, 4, .23, false),
     fit: at => wood(at, 0.45), ready: at => { wood(at, 0.55); wood(at + 0.17, 0.4); }, shut: slam,
     thud: at => { hit(at, { pitch: 92, to: 44, seconds: 0.4, loud: 0.8 }); wood(at, 0.8); }, bang: at => { wood(at, 0.8); burst(at, { frequency: 700, q: 0.5, seconds: 0.5, loud: 0.12 }); },
     chalk: at => { for (const n of [0, 0.09]) burst(at + n, { kind: 'highpass', frequency: 3_200, seconds: 0.06, loud: 0.22 }); }, cloth: at => burst(at, { kind: 'lowpass', frequency: 1_400, q: 0.4, seconds: 0.7, loud: 0.35 }),
@@ -105,17 +127,19 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
     update(view, now = performance.now()) {
       const { part, stage, phase, t = 0 } = view;
       const here = part === 3 && ['play', 'ending'].includes(stage);
-      if (!here && !audio) { news = view.news?.n; return false; }
-      if (!open()) return here;
-      const { effects = true, volume = 0.45 } = sound?.getSettings?.() ?? {};
-      const wanted = effects && !document.hidden ? volume : 0;
-      if (wanted !== level) { level = wanted; master.gain.setTargetAtTime(level, audio.currentTime, 0.05); }
+      const bus = here && sound.hostEffects?.();
+      if (!bus) {
+        if (audio) stop();
+        news = view.news?.n;
+        return false;
+      }
+      open(bus);
       // From "Here now" there is nothing at all, until the room breathes again.
-      const quiet = !here || (stage === 'ending' && t >= ENDING_AT.here && t < ENDING_AT.end - 500);
-      const key = !here ? 'off' : quiet ? 'quiet' : stage === 'ending' ? 'lamp' : phase === 'home' ? 'home' : 'work';
+      const quiet = (stage === 'ending' && t >= ENDING_AT.here && t < ENDING_AT.end - 500);
+      const key = quiet ? 'quiet' : stage === 'ending' ? 'lamp' : phase === 'home' ? 'home' : 'work';
       if (bed.key !== key) {
         bed.key = key;
-        const [lamp, drone] = { off: [0, 0], quiet: [0, 0], lamp: [0.2, 0], home: [0.13, 0], work: [0.12, 0.1] }[key];
+        const [lamp, drone] = { quiet: [0, 0], lamp: [0.062, 0], home: [0.047, 0], work: [0.044, 0.073] }[key];
         glide(bed.lamp, lamp, quiet ? 0.15 : 0.6);
         glide(bed.drone, drone, quiet ? 0.15 : 1.5);
       }
@@ -135,6 +159,6 @@ export function createHouseSound(sound, make = () => { const Audio = globalThis.
       }
       return here && (stage === 'ending' || kind in NEWS);
     },
-    dispose() { audio?.close?.().catch?.(() => {}); audio = null; },
+    dispose: stop,
   };
 }

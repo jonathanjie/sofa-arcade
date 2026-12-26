@@ -1,10 +1,22 @@
 # Nobody Got Past Us
 
-The host runs every rule. Phones send inputs, and both screens only draw what they are sent. This file is the contract between them.
+A cooperative Easter story for one TV and 1–16 phones. Pick **Nobody Got Past Us** from the Party shelf and join with the QR code. Hold the phones sideways.
 
-First playable: the opening, part 1 (garden), the skip to Sunday evening, a short part 3 (house), the ending and its pages. Part 2 (guardroom) is not built.
+## At the table
 
-## Who owns which file
+One person turns the comic pages on the TV. Each player takes the job on their own phone. In the garden and house, walk with the left thumb and use the action on the right. **Step away** leaves a task for someone else. **Story** opens earlier pictures on your phone without turning back the room’s clock. **?** gives a private hint.
+
+| Act | What you do together |
+| --- | --- |
+| The garden | Seal five ways into the tomb. Bring light to the braziers, listen for the bells and keep a record of what actually happened on watch. |
+| The guardroom | The Captain tears up the record. Match torn seals, find the word changed in each entry, then decide which two claims cannot both be true. Each phone has a private vote. |
+| The house | Carry the beam past the furniture, sort the jars, call the patrol route from the roof and listen for familiar knocks. Bring the friends upstairs, count the arrivals and close the locks together. |
+
+The room stays open for arrivals while work is underway. No ledger scrap is held exclusively. One phone can finish with Tirzah’s help. A pair can carry a sketch between the wall and the door, or between the roof and the shutters. A large group can split these jobs. An unattended phone does not cast a deciding vote.
+
+The host runs every rule. Phones send inputs and each screen draws its own view. The remaining sections describe that contract and contain spoilers.
+
+## Source files
 
 | File | What is in it | State now |
 | --- | --- | --- |
@@ -14,23 +26,37 @@ First playable: the opening, part 1 (garden), the skip to Sunday evening, a shor
 | `ui/…/garden-hand.mjs` | What is in a player's hands in part 1, the job they stand at, and the phone's SHUT stamp for a lock they worked on | Done |
 | `ui/…/garden-art.mjs`, `stonework.mjs` | Ropes, bells, rings, fire and dust. Carved stone, wax and bronze, lit by hand | Done |
 | `ui/…/house-panels.mjs`, `house-panels.css`, `house-art.mjs` | `wall`, `door`, `ready`, `tally`, `shut` | Done |
+| `guardroom.mjs`, `ui/…/guardroom.mjs`, `guardroom.css` | Act 2 deals the log, checks evidence and counts private votes | Done |
+| `house-puzzles.mjs` | Jar moves and the shortest way home from each arrangement | Done |
+| `ui/…/book.mjs` | Chapter bookmarks and the phone reader | Done |
+| `ui/…/illustrated.mjs`, `art/render-sets.mjs` | Low graphics mode and its offline scenery | Done |
 | `ui/…/tv.mjs` | TV: goal, names, story, the moments nobody can hurry | Done |
 | `ui/…/phone.mjs` | Phone: stick, button, arrow, hint, cover | Done |
-| `ui/…/copy.mjs` | Every word on screen, and the pages | Done |
+| `ui/…/copy.mjs` | Story pages and shared copy | Done |
 | `ui/…/board.mjs` | The SHUT board, the 5 of 5 screen, stamps, the crew's silver, the night log, the phone's lock row | Done |
 | `ui/…/crew-marks.mjs` | Each look's maker's mark, the lock icons and the purse | Done |
 | `ui/…/lobby.mjs` | The garden line-up. Ready stamps your mark in wax. | Done. No walking about. |
 | `ui/…/story.css` | Styles for the story, board, silver and lobby | Done |
 | `art/` | The page pictures. `node games/party/nobody-got-past-us/art/render.mjs [name…]` draws them to `ui/media`. | Done |
-| `ui/…/past.css` | All styles, on top of `dossier.css` | Works, plain |
-| `ui/…/sounds.mjs` | Bell notes and knocks | Plain tones |
+| `ui/…/past.css` | Shared layout over `dossier.css` | Done |
+| `ui/…/sounds.mjs`, `foley.mjs`, `music.mjs` | Bell notes, house knocks, night sounds, paper, wax and five score movements | Done |
 | `maps.mjs`, `timeline.mjs` | Where things stand, and when. **The host uses both, so changing a number changes the rules.** | Done |
 | `marks.mjs`, `scenes.mjs`, `panel-kit.mjs` | Icons, one scene at a time, shared buttons | Done |
-| `rules`, `core`, `garden`, `watch`, `house`, `puzzles`, `hints` (here) | The host | Done for this scope |
+| `rules`, `core`, `garden`, `watch`, `house`, `puzzles`, `hints` (here) | The host | Done |
 
-`ui/…` is `ui/party/games/nobody-got-past-us`. `crew.mjs` is only for tests.
+`ui/…` is `ui/party/games/nobody-got-past-us`. `crew.mjs` and `guard-crew.mjs` are only for tests.
 
-A new browser file must be listed in `server/party-delivery.mjs` and `desktop/runtime-manifest.json`. Then run `node scripts/prepare-game.mjs`.
+A new browser file must be listed in `server/party-delivery.mjs` and `desktop/runtime-manifest.json`. Refresh the portable build with `npm run bundle:runtime`, `npm run package:lan` and `npm run build`.
+
+### Drawing the comic
+
+Each scene in `art/scenes/` builds an SVG with the same drawing tools used for The Bethlehem Dossier. The reader and TV load the exported WebP. For example, edit the Captain’s grip in `art/scenes/ledger.mjs` and run `node games/party/nobody-got-past-us/art/render.mjs ledger`. In this panel the fingers sit behind the two pieces of the log and only the thumbs cross the paper.
+
+### Sound on the TV
+
+*Behind Closed Doors* has five movements. The opening plays in the lobby, Wick and Oil accompanies the garden, and The Second Watch picks up the pace when the trouble starts. A Torn Account follows the Captain into the guardroom. The house falls quiet so the players can hear the knocks. Peace Be to You begins with the first picture after the locked room and carries through the credits.
+
+Sound generated the acoustic opening of the last movement and the short recordings used for percussion, night air, paper and the quake. Web Audio plays the written parts, varies the recordings and synthesizes the bells and knocks. The score has a written fallback for the recorded opening. The host can switch music and effects on and off independently. Phones stay quiet.
 
 ### What a scene must be
 
@@ -40,7 +66,9 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 - `project(x, z, lift)` gives `{ x, y }` in CSS pixels. `clerkAt(look)` gives the person as last drawn, or undefined.
 - `resize(width, height, ratio)`, `setStill(on)`, `prepare()` (build and draw once behind a story page), `isLost()`, `cost()`, `dispose()`.
 
-`scenes.mjs` rebuilds a scene whose 3D was taken away. Use the maps' own `solids`, `heightAt` and spots, so the picture agrees with the walls. Jesus is never a figure: light, words and still pages only.
+`scenes.mjs` restores a lost 3D context. On slower devices `illustrated.mjs` draws the same sets and figures from pre-rendered artwork, with live positions, puzzles and camera movements. Without WebGL, each guard wears their default outfit. Run `node games/party/nobody-got-past-us/art/render-sets.mjs` after changing the scenery or the lobby figures. The render script checks the cameras against `SETS` in `maps.mjs`.
+
+Use the maps’ own `solids`, `heightAt` and spots so the picture agrees with the walls. Show Jesus only through light, words and still pages.
 
 ### What a panel must be
 
@@ -48,11 +76,12 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 
 ## Stages
 
-`stage` is `story` → `job` → `play` (part 1) → `quake` → `story` → `play` (part 3) → `ending` → `story` → `play` (phase `home`) → `past` → `story`.
+`stage` is `story` → `job` → `play` (part 1) → `quake` → `story` → `play` (part 2) → `story` → `play` (part 3) → `ending` → `story` → `play` (phase `home`) → `past` → `story`.
 
 | Part | `phase` |
 | --- | --- |
 | 1 | `locks`, `watch1`, `watch2`, `last` |
+| 2 | `shards`, `oath`, `witness` |
 | 3 | `work`, `count`, `shut`, then `home` after the ending |
 
 `quake`, `ending` and `past` follow `timeline.mjs` with `t` in milliseconds. Nobody can hurry them.
@@ -73,14 +102,16 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 | `wind` | 0 calm, 1 the trees lean, 2 it blows. Phones get 1 only when playing alone |
 | `left`, `trouble` | Watches. `trouble` is `{ id, k: goat·fox·fire·rope, coat, place, x, z, done }`, and only what has been found. A fire's `done` counts breaths. A fox also has `fox` and `lamp`, from -1 on the left to 1 on the right, and `lit` |
 | `hush`, `hands` | Last watch. `hush` is milliseconds since every hand was on, or null. See `HUSH_AT` |
+| **Part 2** `guard` | The TV sees progress, held labels and recovered entries. Only a phone can inspect a half, compare its private words with the Captain’s copy, or see its ballot. The TV sees the disputed lines after a successful vote. |
 | **Part 3** `room` | `[pillar, table]`, each `[x, z, wide, deep]`. Give it to `houseMap(room)` |
 | `beam` | `[x, z, angle, ready]` |
 | `ready` | Five digits, like `locks`. 1 is ready to shut |
 | `shades` | One digit for each window. 1 is dark, and 2 is half shut |
+| `pins` | One digit per shutter. 1 means its pin is home |
 | `rungs` | How far the ladder is up, 0 to 1 |
 | `jolt` | The lock a patrol shook loose, or null |
 | `poll` | In `count` only: `{ shown, said[], done }`. `shown` is null while people say a number, and then how many chalk people are uncovered. `said` follows the order of `players`: null, then 1 for “has said”, then the number itself |
-| `tally`, `inside`, `friends` | Chalk people. In `count` it is only as many as are uncovered. Everyone seated. Those walking in, `[x, z, direction]` |
+| `tally`, `inside`, `friends` | Chalk people. In `count` it is only as many as are uncovered. Everyone seated. Walkers are `[x, z, direction, seat, guideLook]` with −1 for no guide |
 | `talk`, `knocking`, `left` | A key of `TALK`, or null. 1 while someone knocks. Friends still to come |
 
 A part must not reuse a name from the top of this table. A test checks it.
@@ -103,7 +134,7 @@ A part must not reuse a name from the top of this table. A test checks it.
 | `late` | In `shut`: `{ name, look }` of each player who still has a lock to shut |
 | `times`, `hints`, `awake` | For the results |
 
-**The TV never gets a clue.** It has no carving, no post's note, no bell's note, no creaking rope and no knock wall. Tests change those answers and check that the packet stays the same. Do not add one, and do not draw a place's note from `rings`.
+**The TV never gets the private answers.** It has no carving, no post's note, no bell's note, no creaking rope and no knock wall. Tests change those answers and check that the packet stays the same. Do not add one, and do not draw a place's note from `rings`.
 
 ## Only on a phone
 
@@ -132,13 +163,16 @@ A part must not reuse a name from the top of this table. A test checks it.
 | `beam` | `alone, still, hands`. The stick moves this end |
 | `wall` | `wall[[a, b, c, used]]` |
 | `door` | `knock, heard[a, b, c], say, done 0–1`, and `wall` for one or two players who have read it |
+| `jar` | `jars` holds four shelves of up to two jars each |
+| `lookout` | `lane, done` for the order seen from the roof |
+| `pin` | `n, done, wrong, roof` and a remembered `lane` for a small crew after going to the roof |
 | `ready` | `lock, done, need, jolt` |
 | `tally` | `mine, shown, tally`. It opens for everyone in `count`, wherever they stand, and has no “Step away” |
 | `shut` | `lock, open, done, need, wait` |
 
 Corners are 0 top left, 1 top right, 2 bottom left, 3 bottom right. A hook is 0 left or 1 right. The print is the mirror of the stamp.
 
-`hand`, `block`, `lamp`, `open`, `feed` and `beam` have no panel (`SEATED`). The player stands in the picture, and walking away leaves. At the beam and the lamp the stick does the work, so the button leaves (`HELD`). At a low fire the button blows.
+`hand`, `block`, `lamp`, `open`, `feed`, `shield` and `beam` have no panel (`SEATED`). The player stands in the picture, and walking away leaves. At the beam and the lamp the stick does the work, so the button leaves (`HELD`). At a low fire the button blows.
 
 ## The watches
 
@@ -160,15 +194,19 @@ Corners are 0 top left, 1 top right, 2 bottom left, 3 bottom right. A hook is 0 
 | `alarm` | `watch` |
 | `haul { n }` | `haul`. −1 lets go |
 | `answer { say }` | `door`: `open`, `still`, or `none` on release. It counts once held for 2 seconds |
+| `guardTurn { hand, other }`, `guardJoin { hand, other }` | Turn a slip or match one letter to one number. 16 means no second slip when turning |
+| `guardInk { hand, word }` | Challenge one of the four words of the Captain’s copy |
+| `guardVote { a, b }` | Submit two distinct claims in the order shown on this phone |
+| `jar { from, to, mark, height }` | Transfer the top jar. Its mark and source height must still match |
+| `pin { n }` | Set the pin at this shutter |
 | `drag` | `ready`, `shut`: once for each full pull |
 | `count { n }` | Phase `count`: how many came in. It can be changed until everyone has said one. A wrong number costs nothing |
 | `tirzah { still }` | `beam`, alone: Tirzah's end stays put as a hinge, or follows |
 
 The TV may send only `page { n, skip }`, where `n` is its `turn`.
 
-## Not built yet
+## Checks and saved rooms
 
-- Part 2, the guardroom, and its pages. One page, `evening`, stands in for it.
-- Choosing your own mark in the lobby. Each look brings its mark.
-- Its own music. The Dossier's cues stand in for the garden and the pages.
-- House extras: jars, linked shutters with a lookout on the roof, slits to look through, boots, sliding the table, leading friends upstairs.
+Run `node --test games/party/nobody-got-past-us/*.test.mjs games/party/nobody-got-past-us/art/*.test.mjs ui/party/games/nobody-got-past-us/*.test.mjs server/party/nobody-got-past-us.test.mjs` for the rules, drawings, music and LAN restart tests. The separate `tests/party/nobody-got-past-us.browser.test.mjs` exercises a local host, two touch phones, the private reader, the guardroom and the house in Chromium. It advances long walks and interludes on the host.
+
+A saved night now uses version 2. An unfinished night saved by the earlier two-act prototype cannot resume in this build. Start a fresh game for the three-act story.

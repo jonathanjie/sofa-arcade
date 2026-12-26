@@ -8,6 +8,8 @@ import { atOnce } from './watch.mjs';
 import { numberOf, stationsOf, wayTo } from './core.mjs';
 import * as garden from './garden.mjs';
 import * as house from './house.mjs';
+import { guardInputs } from './guard-crew.mjs';
+import { firstMove } from './house-puzzles.mjs';
 import { beamRoute, fillGaps, flat, stepsApart } from './puzzles.mjs';
 import { nobodyGotPastUs as game } from './rules.mjs';
 
@@ -90,7 +92,12 @@ export function createPerson(room, id) {
         if (say === 'none' && state.players.length < 4 && !knock && sat > 20) return { kind: 'leave' };
         return say === (act.say ?? 'none') ? null : { kind: 'answer', say };
       }
-      case 'wall': return sat > 40 && (state.players.length === 1 || !state.p3.knock) ? { kind: 'leave' } : null;
+      case 'wall': return sat > 40 && (state.players.length <= 2 || !state.p3.knock) ? { kind: 'leave' } : null;
+      case 'jar': return first && room.ticks % 12 === 0 ? { kind: 'jar', ...firstMove(act.jars) } : null;
+      case 'lookout': return sat > 45 ? { kind: 'leave' } : null;
+      case 'pin':
+        if (act.roof >= 2 && state.p3.lane[act.done] === act.n && sat > 10) return { kind: 'pin', n: act.n };
+        return sat > 30 ? { kind: 'leave' } : null;
       case 'ready': return room.ticks % 15 ? null : { kind: 'drag' };
       case 'shut': return room.ticks % 15 || act.wait ? null : { kind: 'drag' };
       case 'tally': return act.shown === null && act.mine === null && room.ticks % 40 === n ? { kind: 'count', n: state.p3.tally - Number(n === 1) } : null;
@@ -156,6 +163,8 @@ export function createPerson(room, id) {
     // Trees that lean mean stop. The TV shows them first.
     if (view.you.i === 'torch' && game.projectForTv(state).wind) return REST;
     let goal = view.aim;
+    // The lookout can name the whole route out loud before climbing down.
+    if (view.aim?.startsWith?.('win') && state.p3.seen) goal = `win${state.p3.lane[state.p3.pinned]}`;
     if (view.aim?.startsWith?.('beam') && noWay !== null) goal = `beam${1 - noWay}`;
     if (view.you.i?.startsWith('rock')) {
       // Everyone agrees aloud which gap this one is for.
@@ -187,12 +196,13 @@ export function createCrew(count, seed) {
   room.step = (extra = []) => {
     const { state } = room;
     const inputs = [];
-    for (const player of state.players) {
-      const input = people.get(player.id)?.();
+    const moves = state.part === 2 ? guardInputs(state)
+      : state.players.map(({ id }) => ({ playerId: id, input: people.get(id)?.() }));
+    for (const { playerId, input } of moves) {
       if (!input) continue;
       const clean = game.normalizeInput(input);
       if (!clean) throw new Error(`Refused ${JSON.stringify(input)}`);
-      inputs.push({ playerId: player.id, input: clean });
+      inputs.push({ playerId, input: clean });
     }
     // Whoever holds the TV reads each page for a second.
     if (state.stage === 'story' && state.pageMs > 1_000) inputs.push({ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip: false }) });
@@ -206,7 +216,7 @@ export function createCrew(count, seed) {
     const { players } = room.state;
     if (players.length) {
       const view = room.view(players[room.ticks % players.length].id);
-      room.packets = Math.max(room.packets, JSON.stringify(view).length);
+      room.packets = Math.max(room.packets, Buffer.byteLength(JSON.stringify(view)));
       game.projectForTv(room.state);
     }
     // Now and then the host restarts, because a saved game carries on from anywhere.

@@ -1,4 +1,4 @@
-/** Words that stand in the garden itself: the SHUT stamp, small counts, and the numbers by the iron rings. */
+/** Words that stand in the garden itself: the SHUT stamp, bell letters and the numbers by the iron rings. */
 import * as THREE from '../../vendor/three.module.min.js';
 import { once } from '../bethlehem-dossier/palace.mjs';
 
@@ -23,31 +23,6 @@ const billboard = (texture, tall, aspect, depthTest = false) => {
   return sprite;
 };
 
-/** A small dark plate with a few words on it. `set` changes them. */
-export function createPlate(tall = 0.5, { tint = '#f4e7ce', wide = 256 } = {}) {
-  let words = '';
-  const texture = picture(wide, 72, (pen, w, h) => {
-    if (!words) return;
-    Object.assign(pen, { font: `700 46px ${HAND}`, textAlign: 'center', textBaseline: 'middle' });
-    const long = Math.min(w, pen.measureText(words).width + 34);
-    pen.fillStyle = 'rgba(7,12,24,.8)';
-    pen.beginPath(); pen.roundRect((w - long) / 2, 4, long, h - 8, 14); pen.fill();
-    pen.fillStyle = tint;
-    pen.fillText(words, w / 2, h / 2 + 1, w - 20);
-  });
-  const sprite = billboard(texture, tall, wide / 72);
-  sprite.visible = false;
-  return {
-    sprite,
-    set(next) {
-      if (next === words) return;
-      words = next;
-      sprite.visible = Boolean(words);
-      texture.userData.paint();
-    },
-  };
-}
-
 /** The number of an iron ring, on a round tag. A rusted one is crossed out. */
 export const ringTag = (number, rusted, tall) => billboard(once(`ring tag ${number} ${rusted}`, () => picture(96, 96, pen => {
   pen.beginPath(); pen.arc(48, 48, 40, 0, Math.PI * 2); pen.fillStyle = rusted ? '#5a2115' : '#f2dfb2'; pen.fill();
@@ -62,7 +37,7 @@ export const bellTag = (letter, tall) => billboard(once(`bell tag ${letter}`, ()
 })), tall, 1);
 
 /** SHUT, in the same red and cream as the list on the TV. Every one of the ten is the same. */
-function stampFace(pen, w, h) {
+export function stampFace(pen, w, h) {
   const board = pen.createLinearGradient(0, 0, 0, h);
   for (const [stop, shade] of [[0, '#cf3a3c'], [0.5, '#b8282e'], [1, '#8a1b23']]) board.addColorStop(stop, shade);
   pen.beginPath(); pen.roundRect(10, 10, w - 20, h - 20, 16); pen.fillStyle = board; pen.fill();

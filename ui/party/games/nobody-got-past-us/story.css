@@ -101,7 +101,12 @@
 @keyframes gp-peep { from { transform: scaleY(.05); } }
 .gp-tv[data-shake] > .gp-scene { animation: gp-shake .07s linear infinite alternate; }
 .gp-tv .nc-tag { transition: opacity .2s; }
-.gp-tv .nc-place[data-dim] { opacity: .22; }
+/* A group at the gate shares a flag in the colours of the rings at their feet. */
+.gp-tv .gp-crowd { z-index: 2; display: flex; align-items: center; gap: .35em; padding: .16em .5em; background: #0b1628ec; border-radius: .25em; font-size: clamp(14px, 1.55vw, 32px); }
+.gp-crowd span { display: grid; grid-template-rows: repeat(2, .42em); grid-auto-flow: column; gap: 2px; }
+.gp-crowd i { width: .42em; border-radius: 50%; }
+.gp-tv .nc-clerk b { max-width: 15vw; }
+.gp-tv .nc-clerk b span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Pages */
 .gp-tv .nc-comic img { object-position: 50% 0; animation: gp-turn .7s; }
@@ -126,13 +131,31 @@
 .gp-crew li { display: grid; justify-items: center; grid-template-columns: auto auto; gap: .2em .4em; align-items: end; }
 .gp-crew b { grid-column: 1 / -1; padding: 0 .6em .1em; border-radius: 1em; background: var(--look); color: #14131c; font-size: .82em; line-height: 1.3; }
 .gp-crew[data-many] { gap: 1vh 1.2vw; font-size: clamp(14px, 1.35vw, 29px); }
-/* On a page with words, the crew stands to their right. */
-.gp-tv[data-stage=story] .gp-crew { left: auto; bottom: max(3vh, var(--nc-bottom, 3vh)); width: 34vw; justify-content: flex-end; padding: 0; right: var(--nc-side, 3vw); }
-.party .gp-tv[data-stage=story] .gp-crew:not([hidden]) + div > * { max-width: 56vw; }
+/* Reserve room for every mark below the page controls, even with sixteen long names. */
+.gp-tv[data-stage=story] .gp-crew { left: auto; right: var(--nc-side, 3vw); width: 34vw; justify-content: flex-end; padding: 0; gap: 1vh .6vw; font-size: clamp(14px, min(1.9vw, 3.9vh), 40px); }
+.gp-tv[data-stage=story] .gp-crew li { min-width: 0; max-width: calc(50% - .3vw); }
+.gp-tv[data-stage=story] .gp-crew b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-inline: .3em; }
+.party .gp-tv[data-stage=story] .gp-crew:not([hidden]) + div > * { max-width: min(56vw, calc(64vw - 2 * var(--nc-side, 3vw))); }
+.gp-tv[data-stage=story] .gp-crew[data-many]:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: clamp(14px, min(1.35vw, 3.9vh), 29px); }
 .gp-tv[data-stage=story] .gp-crew[data-many][data-crew=silver] .gp-wax { display: none; }
-.gp-tv[data-stage=story] .gp-crew[data-many] li { grid-template-columns: auto; }
+.gp-tv[data-stage=story] .gp-crew[data-many] li { max-width: none; grid-template-columns: minmax(0, 1fr); }
 .gp-crew[data-crew=broken] .gp-purse { display: none; }
 .gp-crew[data-crew=broken] li { grid-template-columns: auto; }
+@media (max-width: 910px) {
+  .gp-tv[data-stage=story] .gp-crew[data-many]:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1vh .8vw; }
+  .gp-tv[data-stage=story] .gp-crew[data-many] li { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .2em; }
+  .gp-tv[data-stage=story] .gp-crew[data-many] b { grid-column: 2; justify-self: start; }
+  .gp-tv[data-stage=story] .gp-crew[data-many] :is(.gp-wax, .gp-purse) { font-size: min(1.55vw, 3vh); }
+}
+@media (max-height: 490px) {
+  .party .gp-tv .nc-pages button { font-size: clamp(16px, 2.2vw, 18px); padding-inline: .5em; }
+  .party .gp-tv .nc-comic p { font-size: clamp(19px, 3.1vw, 24px); }
+  .gp-tv .nc-comic blockquote { font-size: clamp(18px, 2.9vw, 22px); }
+  .gp-tv .nc-comic[data-plain] > div { padding-top: 86px; }
+  .party .gp-tv .nc-comic [data-columns] h3 { font-size: clamp(17px, 2.7vw, 22px); }
+  .gp-tv .nc-comic [data-columns] ul { font-size: clamp(14px, 2.1vw, 18px); line-height: 1.24; }
+  .gp-tv .nc-comic[data-plain] small { font-size: clamp(14px, 2vw, 17px); }
+}
 
 /* Pictures whose lowest third matters slide up, out from behind the words. */
 .gp-tv .nc-comic:is([data-shown=offer], [data-shown=thomas]) img { height: 122%; margin-top: -9%; animation: none; }
@@ -166,9 +189,101 @@
 .party .gp-stand canvas { display: block; width: auto; height: 100%; image-rendering: auto; filter: drop-shadow(0 10px 6px #000a); }
 .gp-stand::before { content: ""; position: absolute; z-index: -1; left: 18%; right: 18%; bottom: -1%; height: 6%; border-radius: 50%; background: #02040acc; filter: blur(5px); }
 .gp-stand span { position: absolute; left: 50%; bottom: 7%; translate: -50%; font-size: calc(var(--h) * .068); opacity: 0; }
-.gp-stand[data-back] span { bottom: 38%; }
 .gp-stand[data-ready] span { opacity: 1; animation: gp-press .3s cubic-bezier(.3, 1.6, .5, 1); }
-.party-tv[data-lobby-scene][data-game="nobody-got-past-us"]::before { background: radial-gradient(ellipse 46% 40% at 8% 6%, #0b1628e0 30%, #0b162800), linear-gradient(#0b1628d0, #0b162800 24%), linear-gradient(#0b162800 80%, #0b1628d8); }
+.gp-lobby::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#070b18ae 20%, transparent 45%, #070b1888); }
+/* The invitation occupies the right edge. Names and figures share a separate
+ * space below the story, so even two full rows never run over the QR code. */
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] {
+  --invite: clamp(174px, 24vw, 44svh);
+  padding: 1.8svh 2vw;
+  gap: 1svh;
+  grid-template-rows: auto auto 0 minmax(0, 1fr);
+}
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] > * { width: 100%; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-bar { min-height: 0; font-size: clamp(14px, 1.5vw, 24px); }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-tools { gap: 1.4vw; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-tools :is(summary, [data-end]) { min-height: 0; padding: .3em .7em; background: #0b16288a; border-color: #f4e7ce77; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-tv-title { width: calc(100% - var(--invite) - 2vw); margin-left: 0; text-shadow: 0 2px 4px #000; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-round-label { font-size: clamp(14px, 1.5vw, 24px); }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-tv-grid { display: block; margin-left: 0; width: calc(100% - var(--invite) - 2vw); }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-lounge { height: 100%; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-lobby { height: 100%; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 2vw; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] :is(.party-lobby-top, .party-play-hint) { background: none; box-shadow: none; text-shadow: 0 1px 3px #000; margin: 0; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-lobby-top { grid-area: 1 / 2; align-self: start; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-play-hint { grid-area: 1 / 1; font-size: clamp(15px, 1.6vw, 34px); }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-wall { position: relative; grid-area: 2 / 1 / 3 / -1; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-player {
+  padding: .18em .32em; border-radius: 2px; border-top: 2px solid var(--look);
+  background: #070a14e8; color: #f4e7ce; font-size: clamp(13px, 1.33vw, 26px);
+}
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-player strong { font-size: 1em; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-player small { font-size: .9em; color: var(--look); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-player:is(:hover, :focus-within) { z-index: 3; max-width: none !important; padding-right: 2.4em; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-remove { inset: 0 0 auto auto; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite {
+  position: absolute; right: 2vw; top: max(46px, 9svh); max-height: calc(98svh - max(46px, 9svh)); width: var(--invite);
+  justify-content: space-evenly; padding: 1.6svh 1vw; gap: .8svh;
+  font-size: clamp(13px, 1.34vw, 24px); line-height: 1.12;
+}
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite h2 { font-size: 1.42em; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-address { overflow-wrap: anywhere; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-qr { height: min(39svh, 22vw); width: auto; aspect-ratio: 1; min-height: 0; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-qr svg { height: 100%; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-code { font-size: 1.85em; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite a { font-size: 1em; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-host-controls { margin-top: .5svh; gap: 1.5svh; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite :is(button, select) { padding: .36em .2em; min-height: 0; border-radius: 4px; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-host-controls button { font-size: 1.3em; }
+.party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-next-game { gap: .28em; min-width: 0; }
+@media (max-height: 410px) {
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite { gap: 2px; padding: 5px 7px; }
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite h2 { display: none; }
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-invite :is(button, select) { padding-block: .24em; }
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-next-game { font-size: 0; }
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-next-game select { font-size: 13px; }
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-player { padding-inline: 2px; font-size: 12px; }
+  .party-tv[data-lobby-scene][data-game="nobody-got-past-us"] .party-host-controls { gap: 6px; }
+}
 
 @media (prefers-reduced-motion: reduce) { .gp-face canvas, .gp-tv[data-shake] > .gp-scene, .gp-wax, .gp-stand, .gp-slam .gp-stamped, .gp-purse, .gp-purse g, .gp-final[data-cracked], .gp-tv .nc-comic img { animation: none !important; } }
 .gp-tv[data-still][data-shake] > .gp-scene, .gp-tv[data-still] :is(.gp-face canvas, .gp-wax, .gp-purse, .gp-purse g, .gp-slam .gp-stamped, .gp-final[data-cracked], .nc-comic img), .gp-lobby[data-still] * { animation: none !important; }
+
+/* A loose picture leaf over the phone, with the binding at its centre. */
+.party .gp-phone [data-book] { min-height: 44px; padding: 0 9px; display: flex; gap: 5px; align-items: center; font-size: 17px; color: #ffe2a1; background: #0b1628cb; border: 1px solid #927747; box-shadow: none; }
+.gp-phone[data-reading] > :not(.gp-book) { visibility: hidden; }
+.gp-book { position: absolute; z-index: 12; inset: 0; display: grid; grid-template: minmax(0, 1fr) auto / var(--picture-width, 46%) 1fr; background: #141726; padding: calc(12px + var(--top)) calc(14px + var(--right)) calc(9px + var(--bottom)) calc(14px + var(--left)); }
+.gp-book figure { position: relative; margin: 0; min-width: 0; background: #0b1628; border: 3px solid #c2a06a; box-shadow: inset 0 0 2px 1px #432f2090; }
+.gp-book figure img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: var(--picture-focus, 44% 45%); }
+/* Keep both Marys at dawn and the friend behind the door at dusk. */
+.gp-book[data-picture="dawn"] { --picture-focus: 34% 25%; }
+.gp-book[data-picture="evening"] { --picture-focus: 64% 54%; }
+/* Split panels carry part of the story on each side of the drawing. */
+.gp-book:is([data-picture="tomb"], [data-picture="witness"], [data-picture="hands"], [data-picture="lamb"]) { --picture-width: 55%; }
+.gp-book:is([data-picture="tomb"], [data-picture="witness"], [data-picture="hands"], [data-picture="lamb"]) figure img { object-fit: contain; object-position: center; }
+.gp-book article { display: grid; align-content: center; gap: min(1.5cqh, 8px); padding: 1.5cqh 3cqw; background: linear-gradient(95deg, #ab8357, #efd6aa 12%, #f8e9c6 65%, #e4c595); color: #332013; font: 400 clamp(15px, min(3.15cqw, 5.8cqh), 27px)/1.17 var(--nc-hand); }
+.party .gp-book article p { margin: 0; font: inherit; color: inherit; }
+.gp-book b, .gp-book cite { color: #89222a; }
+.gp-book cite { font-size: .85em; }
+.gp-book nav { grid-column: 1 / -1; padding-top: 7px; display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.party .gp-book nav button { padding: 3px 14px; min-width: 54px; min-height: 44px; font-size: 22px; }
+.party .gp-book [data-close] { margin-left: auto; min-width: 100px; font-size: 18px; }
+@container (max-width: 520px) {
+  .gp-book article { padding-inline: 1.6cqw; gap: 2px; }
+  .gp-phone .gp-pouch { display: none; }
+}
+/* A narrow spread crops the outer panels. Put the dialogue below the picture
+ * and keep the controls in one place as the number of lines changes. */
+@container (max-aspect-ratio: 19/10) and (min-height: 270px) {
+  .gp-book { grid-template: minmax(0, 1fr) minmax(31%, auto) / minmax(0, 1fr) 125px; }
+  .gp-book article {
+    grid-area: 2 / 1 / 3 / -1; padding: 5px 12px; gap: 3px;
+    font-size: clamp(15px, min(3cqw, 5cqh), 27px);
+    background: linear-gradient(175deg, #efd6aa, #f8e9c6 65%, #e4c595);
+  }
+  .gp-book nav {
+    grid-area: 1 / 2; align-self: start; padding: max(0px, 33cqh - 90px) 0 0 9px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: center;
+  }
+  .gp-book nav span { grid-column: 1 / -1; grid-row: 1; }
+  .party .gp-book [data-close] { grid-column: 1 / -1; margin: 0; }
+}

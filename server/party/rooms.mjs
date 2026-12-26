@@ -77,8 +77,8 @@ export function createPartyRooms({ now, wallClock = Date.now, store = null, reso
       { id, tokenHash, name, look, style, joinLook, ready, retryKey, peer });
     let active = null;
     if (resumable) {
-      const { roster, players, state, startsAt, endsAt, results } = room.activeRound;
-      active = { resumeVersion: room.game.resumeVersion, roster, players, state, results, startsIn: startsAt - time, endsIn: endsAt - time };
+      const { roster, players, state, startsAt, endsAt, results, departures } = room.activeRound;
+      active = { resumeVersion: room.game.resumeVersion, roster, players, state, results, departures, startsIn: startsAt - time, endsIn: endsAt - time };
     }
     const record = serialize({
       version: SAVE_VERSION, code, nonce, initialGameId, createKey, creatorPeer, nextPlayer, round, gameRound, previousResults, mode,
@@ -106,7 +106,7 @@ export function createPartyRooms({ now, wallClock = Date.now, store = null, reso
     if (active && active.resumeVersion === game.resumeVersion) {
       room.activeRound = {
         roster: active.roster, players: active.players, state: active.state, results: active.results,
-        inputs: [], departures: [], previousAt: time, remainder: 0, startsAt: time + active.startsIn, endsAt: time + active.endsIn,
+        inputs: [], departures: active.departures ?? [], previousAt: time, remainder: 0, startsAt: time + active.startsIn, endsAt: time + active.endsIn,
       };
       room.phase = phase;
       // Wait for the TV, then give the phones a moment to find their way back.

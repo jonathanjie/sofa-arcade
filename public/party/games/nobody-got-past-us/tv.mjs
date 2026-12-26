@@ -1,21 +1,23 @@
 /** The TV: the whole place, everyone's name, one goal, and the story. It never shows a clue, because the host never sends it one. */
 import { LOOKS } from '../../looks.mjs';
 import { icon } from '../bethlehem-dossier/icons.mjs';
-import { bindAudio, setCue } from '../bethlehem-dossier/music.mjs';
+import { conduct, cueOf } from './music.mjs';
+import { mountFoley } from './foley.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
-import { createTags } from '../bethlehem-dossier/tags.mjs';
-import { createLog, paintBoard, paintBroken, paintCrew, paintFinal, signature, stamp } from './board.mjs';
-import { AFTER_PEACE, LAST_PAGES, LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, nextPart, placeName } from './copy.mjs';
+import { createLog, groupCrew, paintBoard, paintBroken, paintCrew, paintFinal, signature, stamp } from './board.mjs';
+import { LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, nextPart, placeName } from './copy.mjs';
+import { mountGuardTv } from './guardroom.mjs';
 import { createHouseSound } from './house-sound.mjs';
 import { mapOf } from './maps.mjs';
 import { markFor } from './marks.mjs';
-import { createScenes } from './scenes.mjs';
+import { createScenes, sceneTags } from './scenes.mjs';
 import { SWING_MS, chime, clinks, knock, whistle } from './sounds.mjs';
 import { drawFace } from './house-art.mjs';
 import { ENDING_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
 
 /** Which of the arcade's sounds plays for each piece of news. */
 const EFFECTS = {
+  tear: 'slide', match: 'stamp', ink: 'detent', truth: 'truth',
   silver: 'detent', spill: 'balance', take: 'slide', drop: 'detent', print: 'stamp', wrong: 'error', fit: 'stamp', light: 'slide', wind: 'slide', blown: 'error', ring: 'beacon', clank: 'error', help: 'pin', shut: 'beacon',
   watch: 'twist', alarm: 'error', found: 'twist', low: 'twist', creak: 'twist', done: 'pin', slip: 'error', last: 'twist', clink: 'detent', allbells: 'beacon', quake: 'stamp', friend: 'pin', patrol: 'error', clear: 'pin',
   ready: 'stamp', counted: 'pin', bolted: 'stamp', unlock: 'slide', out: 'pin', call: 'twist', puff: 'slide', cloth: 'slide', chalk: 'detent',
@@ -29,23 +31,12 @@ const BELL_MS = 2_600;
 const SLAM_MS = 1_900;
 const LATER_MS = 4_500;
 
-/** The music for this moment. */
-function cueOf({ stage, page, part, phase, t }) {
-  if (stage === 'quake') return t < QUAKE_AT.shake ? 'twist' : 'silent';
-  // The house and the ending make their own sound, without a tune.
-  if (stage === 'ending' || (stage === 'play' && part === 3 && phase !== 'home')) return 'silent';
-  if (stage === 'past' || AFTER_PEACE.includes(page) || LAST_PAGES.includes(page) || phase === 'home') return 'dawn';
-  if (stage === 'story' || stage === 'job') return page === 'seal' ? 'silent' : 'lobby';
-  if (phase === 'last') return 'silent';
-  return 'warroom';
-}
-
 export function mountTv(canvas, { sound, input }) {
   const document = canvas.ownerDocument;
   const root = document.createElement('div');
   root.className = 'nc-tv gp-tv';
   root.innerHTML = `<link rel="stylesheet" href="${new URL('./past.css', import.meta.url).href}"><link rel="stylesheet" href="${new URL('./story.css', import.meta.url).href}">
-    <div class="gp-scene"></div><div class="nc-tags"></div>
+    <div class="gp-scene"></div><div class="gp-guard" hidden></div><div class="nc-tags"></div>
     <section class="nc-goal"><h2></h2><ul class="gp-board" aria-label="The five locks"></ul></section>
     <section class="nc-clock">${icon('moon')}<strong></strong></section>
     <section class="gp-log" hidden></section>
@@ -61,10 +52,11 @@ export function mountTv(canvas, { sound, input }) {
     <section class="nc-comic" hidden><img alt=""><ul class="gp-crew" hidden></ul><div><h2 data-name></h2><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><p data-then></p><div data-columns></div><small></small></div></section>`;
   canvas.after(root);
   const find = selector => root.querySelector(selector);
-  const tags = createTags(find('.nc-tags'));
+  const tags = sceneTags(root);
   const scenes = createScenes(find('.gp-scene'), {});
   const pages = mountPages(root, { input });
-  const releaseAudio = bindAudio(sound, 'host');
+  const score = conduct(sound);
+  const foley = mountFoley(sound);
   const house = createHouseSound(sound);
   // Route puzzle sounds through the host controls. Disconnect pending rings
   // and knocks together when the TV returns to the lobby.
@@ -79,6 +71,8 @@ export function mountTv(canvas, { sound, input }) {
     return puzzleBus;
   }
   const comic = find('.nc-comic');
+  const table = find('.gp-guard');
+  let guard;
   const log = createLog(find('.gp-log'));
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
   // Load every page up front, so the story never opens on a blank picture.
@@ -95,7 +89,6 @@ export function mountTv(canvas, { sound, input }) {
   let faceUntil = 0;
   let shakeUntil = 0;
   let windy = 0;
-  let cue;
   /** Frames drawn behind a story page, and the part already built there. */
   let covered = 0;
   let built;
@@ -166,6 +159,14 @@ export function mountTv(canvas, { sound, input }) {
     if (scene) slam(next); else stamped = next.stamp.n;
     scene = next;
     const playing = next.stage === 'play';
+    table.hidden = !playing || next.part !== 2;
+    if (!table.hidden) {
+      guard ??= mountGuardTv(table);
+      guard.update(next);
+    } else if (guard) {
+      guard.dispose();
+      guard = null;
+    }
     root.dataset.stage = next.stage;
     root.dataset.part = next.part;
     root.toggleAttribute('data-last', Boolean(next.last));
@@ -180,7 +181,7 @@ export function mountTv(canvas, { sound, input }) {
     row.dataset.crew = crew ?? '';
     if (next.phase === 'home' && phase && phase !== 'home') laterUntil = performance.now() + LATER_MS;
     if (playing) phase = next.phase;
-    pages.update((next.stage === 'story' || next.job?.t === null) && !results ? next.turn : null, next.last);
+    pages.update((next.stage === 'story' || next.job?.t === null) && !results ? next.turn : null, next.last || silver);
     // The host ignores a skip on these pages, so there is no button for it.
     if (next.fixed || next.stage === 'job') find('[data-skip]').hidden = true;
     // The silver is leaving. Nobody turns the page before it has gone.
@@ -190,15 +191,15 @@ export function mountTv(canvas, { sound, input }) {
     if (bus && next.wind === 1 && !windy && playing) whistle(bus);
     windy = next.wind ?? 0;
     if (next.stage === 'job') text(find('.nc-pages [data-next]'), 'Everyone takes it');
-    const nextCue = cueOf(next);
-    if (nextCue !== cue) { cue = nextCue; setCue(cue, 0, 'well'); }
+    score(cueOf(next));
+    foley.update(next);
     text(find('.nc-goal h2'), goalLine(next));
-    find('.nc-goal').hidden = !playing && next.stage !== 'job';
+    find('.nc-goal').hidden = (!playing && next.stage !== 'job') || next.part === 2;
     find('.nc-goal ul').hidden = !playing;
-    if (playing) paintBoard(find('.gp-board'), next);
+    if (playing && next.part !== 2) paintBoard(find('.gp-board'), next);
     log.update(next, next.news.n !== news);
     text(find('.nc-clock strong'), clockText(next.time));
-    find('.nc-clock').hidden = !playing;
+    find('.nc-clock').hidden = !playing || next.part === 2;
     const later = playing && performance.now() < laterUntil;
     text(find('.nc-title'), later ? LATER : PARTS[next.part].title);
     find('.nc-title').hidden = !next.title && !later;
@@ -206,7 +207,7 @@ export function mountTv(canvas, { sound, input }) {
     find('.gp-talk').hidden = !talk;
     if (talk) { text(find('.gp-talk b'), talk[0]); text(find('.gp-talk span'), talk[1]); text(find('.gp-talk cite'), talk[2] ?? ''); }
     const shut = lockShown(next);
-    const lines = next.stage === 'job' ? [next.job.t === null ? `${next.job.taken} of ${next.job.of} took the job.` : 'Thirty pieces of silver each.'] : shut ? [] : momentLines(next);
+    const lines = next.stage === 'job' ? [next.job.t === null ? `${next.job.taken} of ${next.job.of} took the job.` : 'A pouch of silver for each of you.'] : shut ? [] : momentLines(next);
     // The same screen both times, so the room knows it again.
     const final = find('.gp-final');
     const five = !shut && lines.length === 2 && next.stage !== 'past';
@@ -252,7 +253,7 @@ export function mountTv(canvas, { sound, input }) {
     root.toggleAttribute('data-shake', now < shakeUntil);
     find('.nc-news').hidden = now > newsUntil || now < slamUntil || stage !== 'play';
     find('.gp-slam').hidden = now > slamUntil || stage !== 'play';
-    if (stage === 'story') {
+    if (stage === 'story' || stage === 'job' || scene.part === 2) {
       tags.begin();
       tags.end();
       const next = nextPart(scene);
@@ -269,27 +270,52 @@ export function mountTv(canvas, { sound, input }) {
     const hides = ({ x, y }) => heads.some(head => Math.abs(head.x - x) < tall * 0.1 && head.y > y - tall * 0.085 && head.y < y + tall * 0.04);
     // The chalk is counted in close-up, where names would only be in the way.
     const close = scene.poll && scene.poll.shown !== null;
-    if (stage === 'play' && !close) for (const { id, x, z } of mapOf(scene.part, scene.room).stations) {
-      if (!scene.places.includes(id) || !placeName(id) || people.some(({ b, x: px, z: pz }) => b && Math.hypot(px - x, pz - z) < 0.8)) continue;
-      const at = scenes.project(x, z, 2.1);
-      const dim = hides(at);
-      tags.place(id, at, `${placeName(id)}${dim}`, 'nc-place', tag => { tag.textContent = placeName(id); tag.toggleAttribute('data-dim', dim); }, true);
-    }
-    // Names step back for the last seconds, so the room is one crowd.
+    const anchors = [];
     if (!close && (stage !== 'ending' || scene.t < ENDING_AT.here)) for (const player of people) {
       const shown = scenes.clerkAt(player.look);
-      if (!shown) continue;
-      tags.place(player.id, scenes.project(shown.x, shown.z, 1.95), `${player.b}${player.i}${player.idle}`, 'nc-clerk', at => {
+      if (shown) anchors.push({ ...scenes.project(shown.x, shown.z, 1.95), player });
+    }
+    const groups = groupCrew(anchors, tall);
+    if (stage === 'play' && !close) for (const { id, x, z } of mapOf(scene.part, scene.room).stations) {
+      // Leave room for the fire rings and the brass signs above the windows.
+      if ((scene.part === 1 && /^fire\d+$/.test(id)) || (scene.part === 3 && /^win[0-3]$/.test(id))) continue;
+      if (!scene.places.includes(id)) continue;
+      const label = placeName(id, scene);
+      if (!label || people.some(({ b, x: px, z: pz }) => b && Math.hypot(px - x, pz - z) < 0.8)) continue;
+      const at = scenes.project(x, z, 2.1);
+      // Let a nearby guard take the place of the sign, instead of piling
+      // their name high above the spot they are standing on.
+      if (hides(at) || groups.some(group => Math.abs(group.x - at.x) < tall * .15 && Math.abs(group.y - at.y) < tall * .065)) continue;
+      tags.place(id, at, label, 'nc-place', tag => { tag.textContent = label; }, true);
+    }
+    for (const group of groups) {
+      const { players } = group;
+      const [player] = players;
+      if (players.length > 1) {
+        tags.place('crew-' + player.id, group, players.map(p => p.id).join(','), 'gp-crowd', at => {
+          at.setAttribute('aria-label', players.map(p => p.name).join(', '));
+          const flags = node('span', '');
+          for (const { look } of players) {
+            const mark = node('i', '');
+            mark.style.background = LOOKS[look].colour;
+            flags.append(mark);
+          }
+          at.replaceChildren(flags, node('b', players.length));
+        });
+        continue;
+      }
+      tags.place(player.id, group, `${player.b}${player.i}${player.idle}`, 'nc-clerk', at => {
         at.style.setProperty('--look', LOOKS[player.look].colour);
         at.toggleAttribute('data-idle', Boolean(player.idle));
         at.innerHTML = player.b ? `<i>${markFor(player.b)}</i>` : '';
         const name = document.createElement('b');
         if (player.i) name.innerHTML = markFor(player.i);
-        name.append(player.name);
+        name.append(node('span', player.name));
         at.append(name);
       });
     }
-    tags.end();
+    const goal = find('.nc-goal');
+    tags.end(goal.hidden ? null : goal);
   }
   frame = requestAnimationFrame(drawFrame);
 
@@ -303,12 +329,11 @@ export function mountTv(canvas, { sound, input }) {
     setReducedMotion(value) { const still = value || media.matches; scenes.setStill(still); root.toggleAttribute('data-still', still); },
     dispose() {
       cancelAnimationFrame(frame);
-      releaseAudio();
+      guard?.dispose();
+      foley.dispose();
       puzzleBus?.disconnect();
       house.dispose();
       pages.dispose();
-      sound.setScore('sofa-kingdoms');
-      sound.setContext({ role: 'host', view: 'lobby' });
       scenes.dispose();
       root.remove();
     },
@@ -317,7 +342,7 @@ export function mountTv(canvas, { sound, input }) {
 
 export const resultSummary = view => {
   const { won, times } = view.scene ?? {};
-  return { label: won ? `Garden ${clockText(times[0])} · House ${clockText(times[1])}` : 'That is all for tonight. Finish the story another time.', colour: '#ffd477' };
+  return { label: won ? `Garden ${clockText(times[0])} · Guardroom ${clockText(times[1])} · House ${clockText(times[2])}` : 'That is all for tonight. Finish the story another time.', colour: '#ffd477' };
 };
 /** Everyone plays together, so nobody gets a rank. */
 export const describeResult = (playerId, view) => {

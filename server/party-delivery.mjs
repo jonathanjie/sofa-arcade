@@ -90,6 +90,12 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/bethlehem-dossier/mosaic.mjs',
   'games/bethlehem-dossier/view.mjs',
   'games/nobody-got-past-us/board.mjs',
+  'games/nobody-got-past-us/foley.mjs',
+  'games/nobody-got-past-us/music.mjs',
+  'games/nobody-got-past-us/book.mjs',
+  'games/nobody-got-past-us/guardroom.mjs',
+  'games/nobody-got-past-us/guardroom.css',
+  'games/nobody-got-past-us/illustrated.mjs',
   'games/nobody-got-past-us/copy.mjs',
   'games/nobody-got-past-us/crew-marks.mjs',
   'games/nobody-got-past-us/lobby.mjs',
@@ -143,7 +149,13 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   ['bleat', 'crank', 'heel', 'hills', 'knob', 'latch', 'press'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/${name}.mp3`, source: `ui/media/party/bethlehem-dossier/${name}.mp3`,
   })),
-  ['silver', 'barabbas', 'cross', 'tomb', 'bench', 'seal', 'evening', 'hands', 'fish', 'pouch', 'lamb', 'paid', 'thomas', 'offer', 'garden'].map(name => Object.freeze({
+  ['morning', 'night', 'paper', 'skin', 'strike'].map(name => Object.freeze({
+    url: `/assets/party/nobody-got-past-us/${name}.mp3`, source: `ui/media/party/nobody-got-past-us/${name}.mp3`,
+  })),
+  ['garden', 'house', 'barred', 'crew', 'tomb', 'lane', 'friends', 'tirzah'].map(name => Object.freeze({
+    url: `/assets/party/nobody-got-past-us/set-${name}.webp`, source: `ui/media/party/nobody-got-past-us/set-${name}.webp`,
+  })),
+  ['silver', 'barabbas', 'cross', 'tomb', 'bench', 'seal', 'dawn', 'bargain', 'ledger', 'witness', 'evening', 'hands', 'fish', 'pouch', 'lamb', 'paid', 'thomas', 'offer', 'garden'].map(name => Object.freeze({
     url: `/assets/party/nobody-got-past-us/page-${name}.webp`, source: `ui/media/party/nobody-got-past-us/page-${name}.webp`,
   })),
   ['caesar-dressing.woff2', 'fondamento.woff2', 'LICENSES.txt'].map(file => Object.freeze({ url: `/assets/party/fonts/${file}`, source: `ui/media/party/fonts/${file}` })),
@@ -181,6 +193,8 @@ export const PARTY_HOST_FILES = Object.freeze([
   'games/party/nobody-got-past-us/core.mjs',
   'games/party/nobody-got-past-us/watch.mjs',
   'games/party/nobody-got-past-us/garden.mjs',
+  'games/party/nobody-got-past-us/house-puzzles.mjs',
+  'games/party/nobody-got-past-us/guardroom.mjs',
   'games/party/nobody-got-past-us/house.mjs',
   'games/party/nobody-got-past-us/rules.mjs',
   'games/party/snack-stack/challenges/cheese-wheel.mjs',

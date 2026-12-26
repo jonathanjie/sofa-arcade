@@ -1,19 +1,21 @@
 /**
  * Nobody Got Past Us on the host: stages, story pages, the quake, the ending, and what each screen may see.
- * garden.mjs and house.mjs each run one part. core.mjs holds what they share.
+ * The garden, guardroom and house each run one part. core.mjs holds what they share.
  */
 import { STYLE } from '../../../ui/party/games/bethlehem-dossier/wardrobe.mjs';
-import { AFTER_PEACE, AFTER_QUAKE, LAST_PAGES, OPENING } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
+import { AFTER_GUARD, AFTER_PEACE, AFTER_QUAKE, LAST_PAGES, OPENING } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
 import { CREW_SPOTS, LOCKS, SEATED, walk } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { ENDING_AT, PAST_AT, QUAKE_AT, isDark } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import { hashSeed } from '../whiteout-drift/city.mjs';
 import { follow } from '../bethlehem-dossier/core.mjs';
 import { HELD, asleep, awake, here, hintFor, idleFor, kindOf, letGo, near, own, press, prompt, pushing, readHint, round2, runHints, standUp, stationOf, tell } from './core.mjs';
 import * as garden from './garden.mjs';
+import * as guardroom from './guardroom.mjs';
 import * as house from './house.mjs';
 
-/** Part two, the guardroom, is not built yet. */
-const PARTS = { 1: garden, 3: house };
+const PARTS = { 1: garden, 2: guardroom, 3: house };
+// There is no walking at the Captain's table.
+const arrival = (state, index) => state.part === 2 ? { x: 0, z: 0, dir: 0 } : here(state).spawn(index);
 const TITLE_MS = 3_500;
 /** A page stays up briefly, so one eager press on the TV cannot turn two. */
 const PAGE_HOLD_MS = 700;
@@ -51,8 +53,8 @@ function createRound(players, seed) {
   const state = {
     // `turn` counts every page shown, so a press always means the page the TV had up. `then` is what the last of them leads to.
     stage: 'story', page: null, pages: [], pageMs: 0, turn: 0, then: null,
-    part: 1, size: players.length, elapsedMs: 0, partMs: { 1: 0, 3: 0 }, momentMs: 0, phase: null, players: players.map(player => newPlayer(player)), floor: [], stuckMs: {}, hinted: [],
-    news: { n: 0, kind: 'start', text: '' }, stamp: { n: 0, lock: null }, job: null, seed, won: false, over: false, p1: null, p3: null,
+    part: 1, size: players.length, elapsedMs: 0, partMs: { 1: 0, 2: 0, 3: 0 }, momentMs: 0, phase: null, players: players.map(player => newPlayer(player)), floor: [], stuckMs: {}, hinted: [],
+    news: { n: 0, kind: 'start', text: '' }, stamp: { n: 0, lock: null }, job: null, seed, won: false, over: false, p1: null, p2: null, p3: null,
     // What the garden leaves for later: who shut which lock, and who dealt with which trouble.
     kept: null,
   };
@@ -63,10 +65,10 @@ function createRound(players, seed) {
 
 export function startPart(state, part) {
   const random = randomFrom(hashSeed(`${state.seed}:${part}`));
-  Object.assign(state, { part, size: state.players.length, stuckMs: {}, floor: [], p1: null, p3: null });
+  Object.assign(state, { part, size: state.players.length, stuckMs: {}, floor: [], p1: null, p2: null, p3: null });
+  state.stamp.lock = null;
   PARTS[part].create(state, random);
-  const { spawn } = here(state);
-  state.players.forEach((player, i) => Object.assign(player, { ...fresh(), release: pushing(state, player), inputAt: state.elapsedMs, ...spawn(i) }));
+  state.players.forEach((player, i) => Object.assign(player, { ...fresh(), release: pushing(state, player), inputAt: state.elapsedMs, say: null, ...arrival(state, i) }));
 }
 
 function showPages(state, [page, ...pages], then) {
@@ -89,6 +91,7 @@ function runStory(state, inputs, dt) {
   if (then === 'over') { state.over = true; return; }
   if (then === 'job') { Object.assign(state, { stage: 'job', job: { taken: [], waitMs: 0, spillMs: null } }); return; }
   state.stage = 'play';
+  if (then === 'guard') startPart(state, 2);
   if (then === 'house') startPart(state, 3);
   if (then === 'home') house.startHome(state);
 }
@@ -96,9 +99,10 @@ function runStory(state, inputs, dt) {
 /** Everyone presses “Take the job”, and the silver spills. The TV can press for a phone that does not. */
 function runJob(state, inputs, dt) {
   const { job, players } = state;
+  job.taken = job.taken.filter(id => players.some(player => id === player.id));
   if (job.spillMs === null) {
     for (const { playerId, host, input } of inputs) {
-      if (host && input.kind === 'page' && input.n === state.turn) job.taken = players.map(({ id }) => id);
+      if (host && input.kind === 'page' && !input.skip && input.n === state.turn) job.taken = players.map(({ id }) => id);
       if (input.kind === 'take' && players.some(({ id }) => id === playerId) && !job.taken.includes(playerId)) { job.taken.push(playerId); tell(state, 'silver', ''); }
     }
     if (job.taken.length) job.waitMs += dt;
@@ -126,7 +130,7 @@ function runMoment(state, dt) {
   const before = state.momentMs;
   state.momentMs += dt;
   for (const [at, kind] of MARKS[state.stage]) if (before < at && state.momentMs >= at) tell(state, kind, '');
-  if (state.stage === 'quake' && state.momentMs >= QUAKE_AT.end) showPages(state, AFTER_QUAKE, 'house');
+  if (state.stage === 'quake' && state.momentMs >= QUAKE_AT.end) showPages(state, AFTER_QUAKE, 'guard');
   else if (state.stage === 'ending' && state.momentMs >= ENDING_AT.end) showPages(state, AFTER_PEACE, 'home');
   else if (state.stage === 'past' && state.momentMs >= PAST_AT.end) { state.won = true; showPages(state, LAST_PAGES, 'over'); }
 }
@@ -149,8 +153,7 @@ function finishPlay(state, how) {
 function addPlayer(previous, player) {
   if (previous.over || previous.won || previous.players.length >= 16) return null;
   const state = structuredClone(previous);
-  const { spawn } = here(state);
-  state.players.push({ ...newPlayer(player, spawn(state.players.length % 16)), inputAt: state.elapsedMs, jobAt: state.elapsedMs, pouch: state.stage === 'job' || state.then === 'job' ? 0 : state.kept && state.then === 'home' ? 2 : 1 });
+  state.players.push({ ...newPlayer(player, arrival(state, state.players.length)), inputAt: state.elapsedMs, jobAt: state.elapsedMs, pouch: state.job?.spillMs === null || state.then === 'job' ? 0 : state.kept && state.then === 'home' ? 2 : 1 });
   if (state.phase === 'home') { state.players.at(-1).lock = LOCKS[3][state.players.length % 5]; state.players.at(-1).pouch = 2; }
   tell(state, 'join', `${player.name} is here to help.`);
   return state;
@@ -162,6 +165,9 @@ const isInt = (value, low, high) => Number.isInteger(value) && value >= low && v
 const isFlag = value => typeof value === 'boolean';
 /** Every input a phone may send, with a check for each of its values. */
 const INPUTS = {
+  ...guardroom.INPUTS,
+  pin: { n: n => isInt(n, 0, 3) },
+  jar: { from: n => isInt(n, 0, 3), to: n => isInt(n, 0, 3), mark: n => isInt(n, 0, 2), height: n => isInt(n, 1, 2) },
   move: { x: n => Number.isFinite(n) && Math.abs(n) <= 1, y: n => Number.isFinite(n) && Math.abs(n) <= 1 },
   act: {}, leave: {}, hint: {}, take: {},
   tie: { n: n => isInt(n, 0, 4), end: n => isInt(n, 0, 1), ring: n => isInt(n, -1, 11) }, hold: { on: isFlag },
@@ -239,7 +245,7 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
     state.players = state.players.filter(player => player !== gone);
   }
   if (!state.players.length) { state.over = true; return state; }
-  if (departures.length) part.shrink(state);
+  if (departures.length && (state.part !== 2 || state.stage === 'play')) part.shrink(state);
   if (state.stage !== 'play') {
     // A thumb lifted while nobody can walk still counts as lifted.
     for (const { playerId, input } of inputs) { const player = input.kind === 'move' && state.players.find(({ id }) => id === playerId); if (player) steer(state, player, input); }
@@ -250,6 +256,14 @@ function step(previous, inputs, dt = 50, { departures = [] } = {}) {
   }
   state.elapsedMs += dt;
   state.partMs[state.part] += dt;
+  if (part === guardroom) {
+    for (const { playerId, input } of inputs) {
+      const player = state.players.find(({ id }) => id === playerId);
+      if (player) guardroom.accept(state, player, input);
+    }
+    if (guardroom.step(state, dt) === 'house') showPages(state, AFTER_GUARD, 'house');
+    return state;
+  }
   for (const { playerId, input } of inputs) {
     const player = state.players.find(({ id }) => id === playerId);
     if (player && !player.out && !player.route) takeInput(state, player, input, part);
@@ -273,9 +287,9 @@ const shared = state => {
   const moment = ['quake', 'ending', 'past'].includes(state.stage);
   return {
     stage: state.stage, part: state.part, phase: state.phase, page: state.page, t: moment ? state.momentMs : 0, dark: Number(isDark({ stage: state.stage, t: state.momentMs })),
-    title: Number(state.stage === 'play' && state.partMs[state.part] < TITLE_MS), time: Math.floor(state.elapsedMs / 1000), places: state.stage === 'play' ? PARTS[state.part].places(state) : [],
+    title: Number(state.stage === 'play' && state.partMs[state.part] < TITLE_MS), time: Math.floor(state.elapsedMs / 1000), places: state.stage === 'play' ? PARTS[state.part].places?.(state) ?? [] : [],
     // One digit for each lock, in the order of LOCKS: 1 once it is shut.
-    locks: LOCKS[state.part].map(lock => Number(own(state).locks[lock].shut)).join(''), won: state.won,
+    locks: (LOCKS[state.part] ?? []).map(lock => Number(own(state).locks[lock].shut)).join(''), won: state.won,
   };
 };
 
@@ -286,7 +300,7 @@ export const nobodyGotPastUs = {
   phoneSnapshotMs: 50, phoneSnapshotBytes: 3_072,
   createRound, normalizeInput, normalizeHostInput, step, addPlayer,
   // A saved night carries on after a restart. Raise this whenever the shape of the state changes.
-  resumeVersion: 1,
+  resumeVersion: 2,
   isStyle: value => typeof value === 'string' && STYLE.test(value),
   isRoundOver: state => state.over,
   scores: state => state.players.map(({ id }) => ({ playerId: id, score: Number(state.won) })),
@@ -295,6 +309,10 @@ export const nobodyGotPastUs = {
     if (!player) return null;
     const part = PARTS[state.part];
     const playing = state.stage === 'play';
+    if (part === guardroom) return {
+      ...shared(state), ...(playing ? guardroom.project(state, player) : {}),
+      you: { look: player.look, pouch: player.pouch },
+    };
     const station = stationOf(state, part, player.at);
     const view = part.project(state, player, playing ? station : null);
     const hint = playing && !player.out ? hintFor(state, player, part.goalOf(state, player, station)) : null;
@@ -314,13 +332,14 @@ export const nobodyGotPastUs = {
     };
   },
   projectForTv(state) {
-    const { locks } = own(state);
+    const { locks = {} } = own(state);
+    const view = state.part === 2 && state.stage !== 'play' ? {} : PARTS[state.part].project(state);
     return {
-      ...shared(state), ...PARTS[state.part].project(state), turn: state.turn, last: Number(state.then === 'over' && !state.pages.length), fixed: Number(state.stage === 'story' && isFixed(state)), hold: Number(state.stage === 'story' && state.page in HOLDS && state.pageMs <= holdOf(state)),
+      ...shared(state), ...view, turn: state.turn, last: Number(state.then === 'over' && !state.pages.length), fixed: Number(state.stage === 'story' && isFixed(state)), hold: Number(state.stage === 'story' && state.page in HOLDS && state.pageMs <= holdOf(state)),
       names: namesOn(locks), kept: state.page === 'seal' && state.kept ? state.kept.locks : null, stamp: state.stamp,
       job: state.job && { taken: state.job.taken.length, of: state.players.length, by: state.job.taken, t: state.job.spillMs },
       players: state.players.map(player => ({ ...publicPlayer(state, player), id: player.id, name: player.name, out: Number(player.out), pouch: player.pouch, idle: Number(state.stage === 'play' && idleFor(state, player) >= 30_000 && !player.at) })),
-      awake: awake(state).length, items: publicItems(state.floor), news: state.news, times: [state.partMs[1], state.partMs[3]].map(ms => Math.floor(ms / 1000)), hints: state.hinted.length,
+      awake: awake(state).length, items: publicItems(state.floor), news: state.news, times: [state.partMs[1], state.partMs[2], state.partMs[3]].map(ms => Math.floor(ms / 1000)), hints: state.hinted.length,
     };
   },
 };

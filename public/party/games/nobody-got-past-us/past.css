@@ -2,6 +2,31 @@
 @import url("../bethlehem-dossier/dossier.css");
 @import url("./garden-panels.css");
 @import url("./house-panels.css");
+@import url("./guardroom.css");
+/* Make the sixteen illustrated looks large enough to choose on a narrow phone.
+ * The wardrobe runs in its own panel on phones that support it. */
+@media (orientation: portrait) {
+  .party-phone[data-game="nobody-got-past-us"] .party-looks { grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 8px; }
+  .party-phone[data-game="nobody-got-past-us"] .party-look { width: min(100%, max(44px, 25svh - 89px)); }
+}
+@media (orientation: portrait) and (max-height: 520px) {
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-phone-card { padding: 8px 14px; gap: 6px; }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) [data-join-form] { gap: 5px; }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-bar { margin: 0; min-height: 0; }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-change { min-height: 28px; }
+}
+@media (orientation: landscape) and (max-height: 370px) {
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-bar { position: absolute; right: max(30px, 50vw - 346px, env(safe-area-inset-right)); top: 8px; width: auto; color: var(--ink); }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-phone-card { padding: 8px 14px; gap: 6px; }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-phone-card h1 { font-size: 23px; padding-right: 145px; }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) [data-join-form] { gap: 6px; }
+  .party-phone[data-game="nobody-got-past-us"] .party-look { width: min(100%, max(42px, 50svh - 89px)); }
+  .party-phone[data-game="nobody-got-past-us"] .party-looks { justify-items: center; }
+  .party-phone[data-game="nobody-got-past-us"] fieldset { margin: 0; }
+  .party-phone[data-game="nobody-got-past-us"]:has(fieldset:not([hidden])) .party-change { min-height: 36px; }
+}
+.gp-guard { position: absolute; inset: 0; pointer-events: auto; }
+.gp-phone[data-part="2"] > :not(.gp-guard, .gp-book, .nc-cover) { visibility: hidden; }
 .gp-scene, .gp-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gp-tv { background: #05080f; }
 /* The author's own display rules must not beat the hidden attribute. */
@@ -113,3 +138,12 @@
 }
 @media (prefers-reduced-motion: reduce) { .gp-ringing i, .gp-coins i { animation: none; } }
 .gp-tv[data-still] .gp-ringing i { animation: none; }
+
+/* The TV tally sits on the board, clear of the people and the stone rings. */
+.gp-tv .gp-board [data-state=open] em:not(:empty) {
+  color: #ffdb81;
+  font: 700 .98em/1.2 var(--nc-hand);
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+}
+.gp-tv .gp-board [data-state=open] em:empty { box-shadow: none; }

@@ -1,6 +1,6 @@
 /** The SHUT board, the wax marks beside it, the crew's silver and the watch log. All of it is only for the TV. */
 import { LOOKS } from '../../looks.mjs';
-import { LOCK_NAMES } from './copy.mjs';
+import { LOCK_NAMES, gardenCounts } from './copy.mjs';
 import { lockIcon, makerMark, purse, waxMark } from './crew-marks.mjs';
 import { LOCKS } from './maps.mjs';
 
@@ -22,11 +22,37 @@ export function signature(document, { name, look }) {
   return node;
 }
 
-/** The five locks under the goal: an empty box, a chalk tick once ready, and SHUT once shut. */
+/**
+ * One flag over a crowd of guards. Keep each group close to its centre, so a
+ * chain of people across the garden never turns into a single flag.
+ */
+export function groupCrew(positions, height) {
+  const groups = [];
+  const pending = new Set(positions);
+  const near = (a, b) => (a.x - b.x) ** 2 + 3 * (a.y - b.y) ** 2 <= (height * 0.125) ** 2;
+  while (pending.size) {
+    let best = [];
+    for (const anchor of pending) {
+      const neighbours = [...pending].filter(other => near(anchor, other));
+      if (neighbours.length > best.length) best = neighbours;
+      if (best.length === pending.size) break;
+    }
+    if (best.length < 3) break;
+    const x = best.reduce((sum, anchor) => sum + anchor.x, 0) / best.length;
+    const y = Math.min(...best.map(anchor => anchor.y));
+    groups.push({ x, y, players: best.map(anchor => anchor.player) });
+    for (const anchor of best) pending.delete(anchor);
+  }
+  for (const { x, y, player } of pending) groups.push({ x, y, players: [player] });
+  return groups;
+}
+
+/** The five locks under the goal, their live progress, a chalk tick when ready and SHUT once shut. */
 export function paintBoard(list, view) {
   const { ownerDocument: document } = list;
   const { part, locks, ready = '', names } = view;
-  fill(list, JSON.stringify([part, locks, ready, names]), () => LOCKS[part].map((lock, n) => {
+  const counts = gardenCounts(view);
+  fill(list, JSON.stringify([part, locks, ready, names, counts]), () => LOCKS[part].map((lock, n) => {
     const node = el(document, 'li');
     const shut = locks[n] === '1';
     node.dataset.state = shut ? 'shut' : ready[n] === '1' ? 'ready' : 'open';
@@ -35,7 +61,7 @@ export function paintBoard(list, view) {
     const by = el(document, 'small');
     by.append(...names[lock].map(name => signature(document, name)));
     words.append(el(document, 'b', '', LOCK_NAMES[lock]), by);
-    node.append(words, el(document, 'em', '', shut ? 'SHUT' : ready[n] === '1' ? 'Ready' : ''));
+    node.append(words, el(document, 'em', '', shut ? 'SHUT' : ready[n] === '1' ? 'Ready' : counts[lock] ?? ''));
     return node;
   }));
 }

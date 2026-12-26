@@ -237,6 +237,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
   let lobbyScene;
   let lobbyGame;
   let lobbyFailed;
+  let lobbyPlayers;
+  let lobbyTheme;
   let renderer;
   let previous;
   let playingGame;
@@ -336,6 +338,11 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     showingPlayers = !showingPlayers;
     showRoundPanel();
   });
+  // A direct TV link has no preceding gesture in this document. Let the
+  // host's first tap in the lobby start the room music, including after reload.
+  const wake = () => { if (!sound.getSettings().unlocked) void sound.unlock(); };
+  root.addEventListener('pointerdown', wake, { once: true });
+  root.addEventListener('keydown', wake, { once: true });
   const settings = sound.getSettings();
   music.checked = settings.music;
   effects.checked = settings.effects;
@@ -384,11 +391,17 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     setText(togglePlayers, showingPlayers ? (partyGameView(previous.gameId)?.describeResult ? 'Team' : 'Podium') : 'Players');
   }
 
-  function disposeRenderer() {
-    if (!renderer) return;
-    renderer.dispose();
-    sound.setScore('sofa-kingdoms');
+  function disposeRenderer(lobbyView) {
+    const theme = lobbyView && partyGameView(lobbyView.gameId)?.lobbyScore?.(lobbyView.phase === 'results' && lobbyView.scene?.won);
+    if (!renderer && lobbyTheme === theme) return;
+    renderer?.dispose();
+    // Go straight to the destination score. A final movement can continue into
+    // results on the same clock, without a trip through the arcade theme.
+    if (theme) sound.setScore(lobbyView.gameId, theme);
+    else sound.setScore('sofa-kingdoms');
     sound.setContext({ partyGame: null, view: 'lobby' });
+    lobbyTheme = theme;
+    if (!renderer) return;
     renderer = null;
     // The next game starts with a fresh canvas and the frame's default label.
     const replacement = emptyCanvas.cloneNode(false);
@@ -432,8 +445,11 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     stage.hidden = true;
     showStage(false);
     grid.hidden = false;
-    disposeRenderer();
+    disposeRenderer(previous);
     showRoundPanel();
+    // The last snapshot can be the only one. Finish the transition here even
+    // when no further player or lobby update follows the final frame.
+    showLobbyScene(previous, lobbyPlayers);
   }
 
   function update(view) {
@@ -469,7 +485,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     setText(timer, showRoundTimer ? `${roundTitle} ${view.round} · ${clockLabel(count)}`
       : view.round ? `${roundTitle} ${view.round}` : 'Party lobby');
     updateActions(view);
-    const wall = updateWall(view.players, view.gameId, outcome && (id => gameView.describeResult(id, view)));
+    lobbyPlayers = updateWall(view.players, view.gameId, outcome && (id => gameView.describeResult(id, view)));
     if (view.players.length > (prior?.players.length ?? 0)) playCue('join');
     if (view.notice === 'host_stall') showError('The host paused. Start the round again when ready.');
     else if (view.phase !== prior?.phase) showError('');
@@ -478,10 +494,10 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       finishTimer = undefined;
       showStage(true);
       stage.hidden = false;
-      showLobbyScene(view, wall);
+      showLobbyScene(view, lobbyPlayers);
       grid.hidden = true;
       if (!renderer || playingGame !== view.gameId) {
-        disposeRenderer();
+        if (renderer) disposeRenderer();
         playingGame = view.gameId;
         const music = roundScore(playingGame);
         sound.setContext({ partyGame: playingGame });
@@ -526,9 +542,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
         renderer?.push(view);
       }
     }
-    if (finishTimer) return;
+    if (finishTimer && view.phase === 'results') return;
     finishDisplay();
-    showLobbyScene(view, wall);
   }
 
   return {
@@ -545,6 +560,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       if (previous) updateActions(previous);
       if (value === 'seat-lost' || value === 'replaced') {
         clearTimeout(finishTimer);
+        finishTimer = undefined;
         disposeRenderer();
         stage.hidden = true;
         showStage(false);
@@ -555,6 +571,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     dispose() {
       clearTimeout(finishTimer);
       stageObserver.disconnect();
+      root.removeEventListener('pointerdown', wake);
+      root.removeEventListener('keydown', wake);
       document.removeEventListener('keydown', closeCard);
       motionPreference.removeEventListener('change', motionChanged);
       disposeRenderer();

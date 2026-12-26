@@ -150,10 +150,62 @@ function attach(source, envelope, extraNodes, kind, at, duration) {
   };
   source.start(at);
   source.stop(at + duration);
+  return voice;
+}
+
+// Recordings are optional. The scheduler keeps playing the authored notes
+// if a take has not arrived by its downbeat. Only the host warms these files.
+const recordings = new Map();
+let openingUntil = 0;
+let openingVoice;
+async function prepareRecording(url) {
+  if (recordings.has(url) || !context.decodeAudioData) return;
+  recordings.set(url, null);
+  try {
+    const response = await fetch(url);
+    if (response.ok) recordings.set(url, await context.decodeAudioData(await response.arrayBuffer()));
+  } catch { /* A portable host can still play the synthesized arrangement. */ }
+}
+
+function playRecording(url, at, level, length, rate = 1) {
+  const buffer = recordings.get(url);
+  if (!buffer) return false;
+  const source = context.createBufferSource();
+  const envelope = context.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = rate;
+  envelope.gain.value = level;
+  envelope.gain.setValueAtTime(level, at + Math.max(0, length - .15));
+  envelope.gain.linearRampToValueAtTime(0, at + length);
+  source.connect(envelope);
+  envelope.connect(musicBus);
+  return attach(source, envelope, [], 'music', at, length);
+}
+
+// One clock even when a movement opens with a complete acoustic phrase.
+function playsOpening(index, at) {
+  if (index === 0) {
+    // A single recording can span several bars. On an early rematch, fade just
+    // that take into the new downbeat. A skipped cue never reaches this point.
+    if (openingVoice && voices.has(openingVoice) && soundtrack.score !== lastScheduledScore) {
+      const { gain } = openingVoice.envelope;
+      const fade = Math.max(context.currentTime, at - .14);
+      const end = Math.max(at, fade + .02);
+      gain.cancelScheduledValues(fade);
+      gain.setValueAtTime(gain.value, fade);
+      gain.linearRampToValueAtTime(0, end);
+      openingVoice.source.stop(end);
+    }
+    const { preload, opening } = soundtrack.score;
+    for (const url of preload ?? []) void prepareRecording(url);
+    openingVoice = opening && playRecording(opening.url, at, opening.level, opening.bars * barSeconds());
+    openingUntil = openingVoice ? opening.bars : 0;
+  }
+  return index < openingUntil;
 }
 
 // Chamber voices opt into a common acoustic space. Build its stereo impulse
-// on the first note, so the menu, phones and other games pay no rendering cost.
+// when the first instrument needs it. Controllers never render the music.
 const waves = {
   viol: [0, 1, .5, .24, .2, .14, .085, .052, .04, .03, .02, .019, .008],
   lute: [0, 1, .52, .28, .09, -.06, -.1, -.07, -.03, .02, .045, .04, .02],
@@ -371,7 +423,9 @@ function stopClock() {
     clearInterval(timer);
     timer = null;
     // Resuming begins a whole phrase, never the second half of a melody note.
-    barCursor = Math.floor(lastScheduledBar / 4) * 4;
+    barCursor = lastScheduledBar < openingUntil ? 0 : Math.floor(lastScheduledBar / 4) * 4;
+    openingVoice = null;
+    openingUntil = 0;
   }
   nextBarTime = 0;
   ramp(musicBus?.gain, 0);
@@ -396,7 +450,7 @@ function scheduleBar(index, at) {
   if (scene.partyGame !== 'bethlehem-dossier') warmEnsemble(context);
   // A slight roll across a chord and a lift at the end of each phrase.
   // Derive timing from the written part so a resumed phrase keeps its feel.
-  const notes = soundtrack.eventsForBar(index, phraseMode);
+  const notes = playsOpening(index, at) ? [] : soundtrack.eventsForBar(index, phraseMode);
   const game = scene.partyGame ?? soundtrack.id;
   // Bow the written inner harmony on alternate phrases, leaving the opening
   // sparse. Use the lowest chord tone under the lead, never the melody itself.
@@ -413,7 +467,9 @@ function scheduleBar(index, at) {
     finger = note.instrument === 'pizzicato' && previousBeat === note.beat ? finger + 1 : 0;
     previousBeat = note.beat;
     const lift = scene.partyGame === 'bethlehem-dossier' ? 1 : index % 4 === 3 && note.beat >= 1 ? .89 : index % 4 === 2 ? 1.04 : 1;
-    tone(note.pitch, at + note.beat * beatSeconds(),
+    const onset = at + note.beat * beatSeconds();
+    if (note.take) playRecording(note.take, onset, note.level * lift, note.duration * beatSeconds(), note.rate);
+    tone(note.pitch, onset,
       note.duration * beatSeconds(), note.level * lift, note.instrument, 'music', Math.min(3, finger) * .009,
       game !== 'gravity-orchard' || index < soundtrack.score.bars.length - 1);
   }
@@ -427,7 +483,7 @@ function tick() {
     // After a long main-thread stall, restart a complete phrase without firing a
     // backlog of missed notes at once. Ordinary rendering never touches tempo.
     nextBarTime = context.currentTime + .045;
-    barCursor = Math.floor(barCursor / 4) * 4;
+    if (!openingUntil || barCursor >= openingUntil) barCursor = Math.floor(barCursor / 4) * 4;
   }
   if (nextBarTime < context.currentTime + .18) {
     // Commit a movement change only when its first bar is due. Skipping

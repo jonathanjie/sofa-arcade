@@ -1,5 +1,6 @@
 /** Every hint: two that nudge, and a last one worked out from this game's own answers. Only somebody who opens the “?” reads one. */
-import { LOCKS, PLACES } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
+import { firstMove } from './house-puzzles.mjs';
+import { LOCKS, PLACES, SIGNS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { flat, beamRoute, stepsApart } from './puzzles.mjs';
 
 export const HINTS = Object.freeze({
@@ -12,6 +13,8 @@ export const HINTS = Object.freeze({
   last: ['Follow your gold arrow.', 'Everyone needs a hand on their own lock.'],
   beam: ['The shortest way is not the way.', 'Lift it clear of the pillar before you swing.'],
   knock: ['The wall upstairs knows these knocks.', 'Find the same three numbers. A crossed-out knock is never a friend.'],
+  lane: ['Who can see the patrol?', 'Call from the roof. Each window hides its pin under the sound of boots.'],
+  jar: ['What’s painted under each shelf?', 'Stack two of each kind. The bar needs the last space.'],
   ready: ['Follow your gold arrow.', 'Shut both halves of a window fast. Never stop on the ladder.'],
   count: ['Think back: who came in, and how many?', 'Say any number. The chalk people will tell you.'],
   shut: ['Your phone names your lock.', 'The bolt goes last.'],
@@ -73,6 +76,16 @@ export const FULL_HINT = Object.freeze({
     const said = `This one is ${groups.join('-')}.`;
     if (friend !== null) return `${said} It is on the wall. Open.`;
     return `${said} It is ${used.some(n => String(wall[n]) === String(groups)) ? 'crossed out' : 'not on the wall'}. Keep still.`;
+  },
+  lane({ p3 }) {
+    if (!p3.seen) return 'Haul the ladder all the way up. Watch the patrol from the roof.';
+    const next = p3.lane[p3.pinned];
+    if (next === undefined) return 'All four pins are in.';
+    return `Window ${next + 1} from the left. Close both halves, then slide the ${SIGNS[next]} pin.`;
+  },
+  jar({ p3: { jars } }) {
+    const move = jars && firstMove(jars);
+    return move ? `From the left, move the top pot on shelf ${move.from + 1} to shelf ${move.to + 1}.` : 'Pull the bar to the right.';
   },
   ready: () => 'Go where the gold rings are, press, and pull.',
   count: () => 'Say your best guess. A wrong one costs nothing.',

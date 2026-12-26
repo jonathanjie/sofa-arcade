@@ -2,17 +2,18 @@
 import { LOOKS } from '../../looks.mjs';
 import { icon } from '../bethlehem-dossier/icons.mjs';
 import { mountThumbstick } from '../bethlehem-dossier/phone.mjs';
-import { createTags } from '../bethlehem-dossier/tags.mjs';
 import { arrowTo } from '../bethlehem-dossier/view.mjs';
-import { LAST_PAGES, PARTS, TAKE_JOB, clockText, coverText, nextPart, phoneLine, placeName } from './copy.mjs';
+import { LAST_PAGES, PARTS, TAKE_JOB, coverText, nextPart, phoneLine, placeName } from './copy.mjs';
+import { mountGuardPhone } from './guardroom.mjs';
 import { mountHand } from './garden-hand.mjs';
+import { mountBook } from './book.mjs';
 import { paintLocks } from './board.mjs';
 import { makerOf, purse, waxMark } from './crew-marks.mjs';
 import { GARDEN_PANELS } from './garden-panels.mjs';
 import { HOUSE_PANELS } from './house-panels.mjs';
 import { SEATED, mapOf, walk } from './maps.mjs';
 import { markFor } from './marks.mjs';
-import { createScenes } from './scenes.mjs';
+import { createScenes, sceneTags } from './scenes.mjs';
 import { READY_FRAMES } from './timeline.mjs';
 
 const SEND_MS = 60;
@@ -31,14 +32,15 @@ export function mountPhone(root, { input }) {
   <div class="nc-phone gp-phone" data-stage="story">
     <div class="gp-scene" aria-hidden="true"></div>
     <p class="nc-nopicture">Find yourself on the TV. Follow the arrow.</p><div class="nc-tags"></div><span class="nc-aim" aria-hidden="true" hidden><i>${icon('aim')}</i><b></b></span>
-    <header><ul></ul><p class="nc-goal-line"></p><div><i class="gp-pouch" role="img"></i><strong data-left></strong></div></header>
+    <header><ul></ul><p class="nc-goal-line"></p><div><i class="gp-pouch" role="img"></i><button type="button" data-book aria-label="Story so far" hidden>${icon('archive')} Story</button></div></header>
     <p class="gp-say" role="status" hidden></p>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
       <button type="button" class="gp-tirzah" hidden></button>
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
     <section class="nc-panel" hidden><h2></h2><div class="gp-body"></div><button type="button" data-leave>Step away</button></section>
     <button type="button" class="nc-hint" data-at="walk" aria-label="Hint" aria-expanded="false" hidden>?</button><p class="nc-scrap" data-at="walk" role="status" hidden></p>
-    <section class="nc-cover"><div class="gp-mine" hidden></div>${purse(1).replace('<i ', '<i hidden ')}<h2></h2><p></p><button type="button" class="nc-go" data-take hidden>${TAKE_JOB.button}</button><div class="gp-coins" aria-hidden="true" hidden>${'<i></i>'.repeat(30)}</div></section>
+    <div class="gp-guard" hidden></div>
+    <section class="nc-cover"><div class="gp-mine" hidden></div>${purse(1).replace('<i ', '<i hidden ')}<h2></h2><p></p><button type="button" class="nc-go" data-take hidden>${TAKE_JOB.button}</button><div class="gp-coins" aria-hidden="true" hidden>${'<i></i>'.repeat(10)}</div></section>
   </div>`;
   const find = selector => root.querySelector(selector);
   const phone = find('.nc-phone');
@@ -47,7 +49,9 @@ export function mountPhone(root, { input }) {
   const tirzah = find('.gp-tirzah');
   const panel = find('.nc-panel');
   const cover = find('.nc-cover');
-  const tags = createTags(find('.nc-tags'));
+  const table = find('.gp-guard');
+  let guard;
+  const tags = sceneTags(root);
   const still = view.matchMedia('(prefers-reduced-motion: reduce)');
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
   let state;
@@ -74,7 +78,8 @@ export function mountPhone(root, { input }) {
   const send = value => (enabled ? input(value) : false);
 
   const hand = mountHand(phone);
-  const thumb = mountThumbstick(find('.nc-stick'), next => { stick = next; });
+  const book = mountBook(phone, () => { thumb.lose(); showScrap(false); });
+  const thumb = mountThumbstick(find('.nc-stick'), next => { stick = next; }, () => book.reading() || state?.part === 2);
   /** Send changes promptly, repeat while held, and always deliver the stop. */
   function flush(now) {
     const changed = stick.x !== sent.x || stick.y !== sent.y;
@@ -171,8 +176,22 @@ export function mountPhone(root, { input }) {
     phone.dataset.stage = state.stage;
     phone.dataset.part = state.part;
     paintCover();
+    table.hidden = state.part !== 2 || state.stage !== 'play';
+    if (table.hidden && guard) {
+      guard.dispose();
+      guard = null;
+    }
+    if (state.part === 2) {
+      if (table.hidden) return;
+      if (!guard) {
+        thumb.lose();
+        closeActivity();
+        guard = mountGuardPhone(table, send, book.open);
+      }
+      guard.update(state);
+      return;
+    }
     paintLocks(find('header ul'), state);
-    text(find('[data-left]'), clockText(state.time));
     const pouch = find('.gp-pouch');
     pouch.dataset.pouch = you.pouch;
     pouch.setAttribute('aria-label', POUCH[you.pouch]);
@@ -230,18 +249,18 @@ export function mountPhone(root, { input }) {
     arrow.style.transform = `translate(${size.width / 2}px, ${headerFoot + (size.height - headerFoot) * 0.34}px) translate(-50%, -50%)`;
     arrow.firstElementChild.style.transform = `rotate(${angle}rad)`;
     arrow.dataset.side = 'below';
-    text(arrow.lastElementChild, `${placeName(aim)} ${Math.round(Math.hypot(dx, dz))} steps`.trim());
+    text(arrow.lastElementChild, `${placeName(aim, state)} ${Math.round(Math.hypot(dx, dz))} steps`.trim());
   }
   function pointTheWay(self, map) {
     const { aim, aimAt = aim } = state;
     const spot = Array.isArray(aimAt) ? { x: aimAt[0], z: aimAt[1] } : map.stations.find(({ id }) => id === aim);
     const at = spot && arrowTo(scenes.project(self.x, self.z, 0.9), scenes.project(spot.x, spot.z, 0.3), [30, headerFoot + 20, size.width - 30, size.height - 30], blocks);
     arrow.hidden = !at;
-    if (!at) return spot ? { ...scenes.project(spot.x, spot.z, 1.9), name: placeName(aim) } : null;
+    if (!at) return spot ? { ...scenes.project(spot.x, spot.z, 1.9), name: placeName(aim, state) } : null;
     arrow.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
     arrow.firstElementChild.style.transform = `rotate(${at.angle}rad)`;
     arrow.dataset.side = at.x > size.width - 130 ? 'left' : at.x < 130 ? 'right' : at.y > size.height / 2 ? 'above' : 'below';
-    text(arrow.lastElementChild, placeName(aim));
+    text(arrow.lastElementChild, placeName(aim, state));
     return null;
   }
 
@@ -250,11 +269,11 @@ export function mountPhone(root, { input }) {
     const seconds = Math.max(0, Math.min(0.1, (now - last) / 1000));
     last = now;
     if (!state) return;
-    if (state.stage === 'story') {
+    if (state.stage === 'story' || state.stage === 'job' || state.part === 2) {
       const next = nextPart(state);
       if (built !== next && ++covered >= READY_FRAMES) { built = next; covered = 0; scenes.prepare(next); }
     }
-    if (state.stage !== 'play' || state.you.out || !panel.hidden) return;
+    if (state.stage !== 'play' || state.part === 2 || state.you.out || !panel.hidden || book.reading()) return;
     built = state.part;
     const { you, act } = state;
     const map = mapOf(state.part, state.room);
@@ -297,6 +316,7 @@ export function mountPhone(root, { input }) {
       enabled = active;
       if (!next) return;
       state = next;
+      book.update(next);
       hand.update(next);
       paint();
     },
@@ -307,6 +327,7 @@ export function mountPhone(root, { input }) {
       view.removeEventListener('resize', turn);
       thumb.dispose();
       closeActivity();
+      guard?.dispose();
       hand.dispose();
       scenes.dispose();
       root.replaceChildren();

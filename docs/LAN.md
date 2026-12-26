@@ -41,13 +41,17 @@ This is a local HTTP host for a trusted home network. It does not expose a publi
 
 Open **Party → Tap Race → Host on the TV** for 2–16 phones. Guests can scan the QR code or choose **Join a party** and enter the TV code. Each guest chooses a name and look, then taps **Ready**. On the TV, select **Start** once at least two guests are ready. The podium has **Next round** and a **Players** button for managing seats.
 
-Select **End party** on the TV to close the room and release its seats. Rooms are saved in `.sofa-lan/rooms.sqlite`, so refreshing a page, restarting the app or changing networks keeps the room for 12 hours. The Bethlehem Dossier waits and carries on where it stopped. Shorter games return to their lobby. If a phone disconnects while others keep playing, its seat stays reserved for 30 seconds after the host detects the disconnect.
+Select **End party** on the TV to close the room and release its seats. Rooms are saved in `.sofa-lan/rooms.sqlite`, so refreshing a page, restarting the app or changing networks keeps the room for 12 hours. The Bethlehem Dossier and Nobody Got Past Us resume where the group stopped. Shorter games return to their lobby. If a phone disconnects while others keep playing, its seat stays reserved for 30 seconds after the host detects the disconnect.
 
 During a game, hover over **Join** and the room code at the top of the TV to show the QR code. Click it to keep the code up. A phone that opens the address shown under the QR code finds the open room by itself.
 
 The Mac app can show a second phone link when trusted local access is ready. Select **Show phone link with tilt** on the TV to use the HTTPS QR code. Games that offer tilt keep touch controls available until the phone sends a valid sensor sample.
 
 See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authoring.
+
+## Nobody Got Past Us
+
+Choose **Party → Nobody Got Past Us**. One phone can play all three acts, or up to sixteen can join. Hold the phone sideways. **Story** lets one person look back without moving everyone else. In the guardroom, a player who steps away leaves their scraps on the table. This version can resume a three-act game. Start a new round if the old two-act prototype returns to the lobby.
 
 ## The Bethlehem Dossier
 

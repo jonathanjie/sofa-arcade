@@ -91,6 +91,14 @@ export const GARDEN = freeze({
   spawn: i => ({ x: 12.2 + (i % 4) * 1.2, z: 16.6 - Math.floor(i / 4) * 0.7, dir: Math.PI }),
 });
 
+/** The 5:3 sets use the same orthographic view as the live scenes.
+ * Centre is [x, y, z] and tall is the picture height in world units. */
+export const SETS = freeze({
+  garden: { centre: GARDEN.centre, tall: 22.8 },
+  house: { centre: [6.9, 1.85, 8.1], tall: 17.2 },
+  lane: { centre: [-59.4, 1.15, 8], tall: 7.4 },
+});
+
 /** Where an animal is on its path: 0 at `inner` and 1 at the gap. */
 export const alongPath = (place, s) => { const { inner, gap } = PLACES[place]; return { x: inner[0] + (gap[0] - inner[0]) * s, z: inner[1] + (gap[1] - inner[1]) * s }; };
 
@@ -101,6 +109,8 @@ export const STAIR = freeze({ x0: 10, x1: 12, z0: 7, z1: 10 });
 /** The part of the lower room where the beam can move. */
 export const BEAM_ROOM = freeze([0.1, 8.15, 9.7, 16.9]);
 export const BEAM = freeze({ length: 5.6, thick: 0.36, home: { x: 0.55, z: 12.5 } });
+/** Painted on the insides of the shutters. The patrol route is known only to the host. */
+export const SIGNS = freeze(['Moon', 'Leaf', 'Sun', 'Bird']);
 /** Each kind of place in the house, by lock. The beam goes across the street door. */
 const HOUSE_STATIONS = [
   { id: 'door', kind: 'door', x: 1.1, z: 12.5, r: 1.3, label: 'Go to the door' },
@@ -109,6 +119,7 @@ const HOUSE_STATIONS = [
   { id: 'back', kind: 'ready', lock: 'back', x: 8.4, z: 8.9, r: 1.2, seats: 4, label: 'Fetch the bar' },
   ...[2, 5, 8, 11].map((x, n) => ({ id: `win${n}`, kind: 'ready', lock: 'shutters', x, z: 1, r: 1.1, seats: 2, label: 'Shutter this window' })),
   { id: 'hatch', kind: 'ready', lock: 'hatch', x: 12.6, z: 3.9, r: 1.3, seats: 4, label: 'Pull up the ladder' },
+  { id: 'lookout', kind: 'lookout', x: 12.6, z: 3.9, r: 1.3, seats: 2, label: 'Look over the roof' },
   { id: 'shut-beam', kind: 'shut', lock: 'beam', x: 1.1, z: 12.5, r: 1.3, seats: 16, label: 'Drop the beam' },
   { id: 'shut-back', kind: 'shut', lock: 'back', x: 8.4, z: 8.9, r: 1.3, seats: 16, label: 'Bar the back door' },
   { id: 'shut-shutters', kind: 'shut', lock: 'shutters', x: 5, z: 1, r: 1.3, seats: 16, label: 'Shut the shutters' },
@@ -126,6 +137,14 @@ export const FRIEND_SPOTS = freeze([[5.4, 2.6], [6.7, 2.5], [8, 2.6], [4.4, 3.2]
 /** The crew stand here for the ending, in a loose half ring. */
 export const CREW_SPOTS = freeze([[4.6, 5.6], [8.8, 5.6], [5.6, 6], [7.8, 6], [6.7, 6.2], [3.4, 6.1], [10, 6.1], [2.4, 5.6], [11, 5.4], [1.4, 5], [12, 5], [1.4, 6.1], [12, 6.2], [2.4, 6.4], [11, 6.4], [0.8, 5.6]]);
 
+// Two at the beam. A larger crew is already spread through the house. The centre
+// of the store stays clear for the pillar, table and whatever angle the beam takes.
+const HOUSE_ENTRY = [
+  [10.2, 11.4], [10.2, 15.15], [1.1, 11.25], [4.25, 5.8],
+  [8.55, 5.65], [13.05, 13.2], [1.15, 4.8], [8.85, 1.85],
+  [12.9, 4.9], [2.55, 2], [1.15, 15.25], [13, 10.5],
+  [3, 4], [10.2, 3.7], [12.85, 16.1], [1.15, 8.7],
+];
 const byRoom = new Map();
 /** The house around this game's own pillar and table, which are `[x, z, wide, deep]`. */
 export function houseMap(room = []) {
@@ -143,7 +162,10 @@ export function houseMap(room = []) {
     confine: (from, x, z) => ({ x: clamp(x, CLERK_RADIUS, 14 - CLERK_RADIUS), z: clamp(z, CLERK_RADIUS, 17 - CLERK_RADIUS) }),
     speedAt: () => SPEED,
     lookAt: (x, z) => [clamp(x, 4, 10), clamp(z, 3, 13.5)],
-    spawn: i => ({ x: 10.2 + (i % 4) * 0.95, z: 11.4 + Math.floor(i / 4) * 1.1, dir: -Math.PI / 2 }),
+    spawn(i) {
+      const [x, z] = HOUSE_ENTRY[i % HOUSE_ENTRY.length];
+      return { x, z, dir: x < 7 ? Math.PI / 2 : -Math.PI / 2 };
+    },
   });
   if (byRoom.size > 40) byRoom.clear();
   byRoom.set(key, map);

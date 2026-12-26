@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
+import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, gardenCounts, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
 import { FIRES, GARDEN, LOCKS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { ENDING_AT, isDark } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import * as garden from './garden.mjs';
@@ -25,7 +25,7 @@ for (const count of [1, 2, 8, 16]) test(`a crew of ${count} plays the whole nigh
   assert.ok(crew.play(), `stuck in ${crew.state.stage} ${crew.state.part} ${crew.state.phase}: ${JSON.stringify(crew.log.slice(-5))}`);
   assert.equal(crew.state.won, true);
   assert.ok(crew.packets <= 2_700, `a phone packet of ${crew.packets} bytes`);
-  for (const moment of ['play 1 watch1', 'play 1 last', 'quake 1 last', 'play 3 count', 'play 3 shut', 'ending 3 shut', 'past 3 home']) assert.ok(crew.times[moment], moment);
+  for (const moment of ['play 1 watch1', 'play 1 last', 'quake 1 last', 'play 2 shards', 'play 2 oath', 'play 2 witness', 'play 3 count', 'play 3 shut', 'ending 3 shut', 'past 3 home']) assert.ok(crew.times[moment], moment);
   assert.deepEqual(game.scores(crew.state).map(({ score }) => score), Array(count).fill(1));
   assert.ok(crew.state.players.every(({ pouch }) => pouch === 2), 'nobody still has the silver');
 });
@@ -164,6 +164,31 @@ test('everyone takes the job, or it starts without them, and then the silver is 
   assert.deepEqual(state.players.map(({ pouch }) => pouch), [1, 1, 1]);
   state = turn(atJob(2));
   assert.equal(state.job.taken.length, 2, 'the TV can press for the phones');
+});
+
+test('repeating a page skip cannot take the job, and a guest arriving during the spill gets the silver', () => {
+  const opening = game.createRound(roster(1), 'second press');
+  let night = turn(opening, true);
+  assert.equal(night.stage, 'job');
+  night = turn(night, true);
+  assert.deepEqual(night.job.taken, []);
+  assert.equal(night.job.spillMs, null);
+  night = send(night, 'p1', { kind: 'take' });
+  assert.equal(night.job.spillMs, 0);
+  night = game.addPlayer(night, roster(2)[1]);
+  assert.equal(game.projectForPhone(night, 'p2').you.pouch, 1);
+  night = run(night, SPILL_MS);
+  assert.equal(night.stage, 'play');
+  assert.deepEqual(night.players.map(p => p.pouch), [1, 1]);
+});
+
+test('skipping the Captain’s pages goes to the ledger and can never bypass it', () => {
+  let night = Object.assign(serve(2), { stage: 'quake', momentMs: 17_000, kept: { locks: {}, log: [] } });
+  night = game.step(night, [], 50);
+  assert.equal(night.page, 'seal');
+  night = turn(night, true);
+  assert.equal(night.phase, 'shards');
+  assert.equal(turn(night, true).phase, 'shards');
 });
 
 test('silver given to the well or the table comes back, and nobody says why', () => {
@@ -389,4 +414,18 @@ test('the names on a lock are the people who shut it', () => {
   const { names, locks } = game.projectForTv(state);
   assert.deepEqual(names.fires, [{ name: 'Guard 2', look: 1 }]);
   assert.equal(locks, LOCKS[1].map(lock => Number(lock === 'fires')).join(''));
+});
+
+test('the board counts finished work and the phone measures the gap under the button', () => {
+  const view = {
+    part: 1, stage: 'play', phase: 'locks', fires: '011', ropes: { ends: [[2, 4], [null, 1]] },
+    hung: [['well', null, null], ['olive', 0, 0], ['gate', 1, 1]],
+    gaps: [['gate', 5, [1, 2]], ['olive', 4, []], ['well', 3, [3]]],
+  };
+  assert.deepEqual(gardenCounts(view), { ropes: '1/2', bells: '1/3', fires: '2/3', gaps: '1/3' });
+  assert.deepEqual(gardenCounts({ ...view, phase: 'last' }), {});
+  assert.equal(placeName('gap-gate', view), 'Gate gap 3/5');
+  const here = { ...view, aim: 'gap-olive', prompt: { id: 'gap-gate' } };
+  assert.equal(phoneLine({ ...here, you: { i: 'rock4' } }), 'Gate gap 3/5 · Rock 4');
+  assert.equal(phoneLine({ ...here, you: {} }), 'Gate gap 3/5');
 });

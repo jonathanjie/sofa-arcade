@@ -368,6 +368,57 @@ test('only movements in the same game and suite share the clock and change on th
   assert.equal(env.contexts.length, 1);
 });
 
+test('Peace survives the results lobby and only fades on the downbeat of a real rematch', async t => {
+  const env = audioEnvironment(t);
+  const { music } = await import('../../ui/party/games/nobody-got-past-us/music.mjs');
+  const { audio } = await import(`../../ui/audio.js?integration=peace-${Date.now()}`);
+  const id = 'nobody-got-past-us';
+  const { opening, bpm, beatsPerBar } = music.peace.SCORE;
+  const bar = beatsPerBar * 60 / bpm;
+  const takes = [];
+  t.mock.method(globalThis, 'setInterval', fn => { env.intervals.add(fn); return fn; });
+  t.mock.method(globalThis, 'clearInterval', fn => env.intervals.delete(fn));
+  t.mock.method(globalThis, 'fetch', async url => ({ ok: url === opening.url, arrayBuffer: async () => new ArrayBuffer(8) }));
+  t.after(() => audio.dispose());
+  // Build the graph before the first lobby frame. Only the acoustic take is cached.
+  await audio.unlock();
+  const [context] = env.contexts;
+  context.decodeAudioData = async () => ({ duration: bar * opening.bars });
+  context.createBufferSource = () => {
+    const source = { ...context.createGain(), playbackRate: {}, stops: [],
+      start(at) { this.at = at; }, stop(at) { this.stops.push(at); } };
+    takes.push(source);
+    return source;
+  };
+  audio.setScore(id, music.opening);
+  audio.setContext({ role: 'host', view: 'lobby' });
+  await new Promise(resolve => setImmediate(resolve));
+  audio.setContext({ partyGame: id, view: 'waiting' });
+  audio.setScore(id, music.peace);
+  audio.setContext({ view: 'game' });
+  const [clock] = env.intervals;
+  const [take] = takes;
+  assert.equal(takes.length, 1);
+  const stop = take.at + opening.bars * bar;
+  audio.setScore(id, music.peace);
+  audio.setContext({ partyGame: null, view: 'lobby' });
+  audio.setScore(id, music.opening);
+  audio.setScore(id, music.peace);
+  context.currentTime = take.at + bar - .1;
+  clock();
+  assert.deepEqual(take.stops, [stop], 'returning to results before the downbeat preserves the recording');
+  assert.equal(takes.length, 1);
+  audio.setContext({ partyGame: id, view: 'game' });
+  audio.setScore(id, music.opening);
+  const before = context.oscillators.length;
+  const downbeat = take.at + 2 * bar;
+  context.currentTime = downbeat - .1;
+  clock();
+  assert.deepEqual(take.stops, [stop, downbeat]);
+  assert.equal(context.oscillators[before].starts[0], downbeat);
+  assert.deepEqual([...env.intervals], [clock]);
+});
+
 test('the delivered WS4 score loads through the collection adapter and plays a complete 100 BPM loop', async t => {
   const modules = await loadOddLaws({
     origin: 'http://127.0.0.1:4177',

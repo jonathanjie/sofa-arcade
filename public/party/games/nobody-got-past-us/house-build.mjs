@@ -471,6 +471,10 @@ export function buildHouse(close) {
       stairLeaf: piece(part => plankDoor(part, 0.98, 1.68, { boards: 3, tint: '#84603c', straps: [0.2, 0.8] })),
       shutter: piece(part => plankDoor(part, WINDOW.half, WINDOW.top - WINDOW.foot - 0.02, { boards: 2, tint: '#7d5a3a', straps: [0.22, 0.78] })),
       hatch: piece(part => { const wide = HATCH.x1 - HATCH.x0; for (let k = 0; k < 4; k++) part.slab(BOARDS[k], wide * k / 4 + 0.006, 0, 0, wide * (k + 1) / 4 - 0.006, 0.07, HATCH.z1 - HATCH.z0); for (const z of [0.25, 0.95]) part.slab(T.iron, 0.03, 0.06, z - 0.04, wide - 0.03, 0.085, z + 0.04, 'plain', 0.01); part.ring(T.iron, 0.08, 0.016, [wide / 2, 0.09, 1.08], [PI / 2, 0, 0]); }),
+      pin: piece(part => {
+        part.slab(T.brass, -0.26, -0.035, -0.03, 0.26, 0.035, 0.036, 'plain', 0.008);
+        part.ball(T.brass, 0.074, [-0.18, 0, 0.055], [1, 1, 0.78]);
+      }),
       ladder: piece(part => ladder(part, 3.2)),
       beam: piece(beamPiece),
       backBar: bar(1.62, 0.075), windowBar: bar(1.22, 0.045), bolt: bar(1.5, 0.07),

@@ -2,11 +2,12 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { LOOKS } from '../../looks.mjs';
 import { C, smooth } from '../bethlehem-dossier/kit.mjs';
-import { cards, flamePicture, once } from '../bethlehem-dossier/palace.mjs';
+import { cards, drawing, flamePicture, once } from '../bethlehem-dossier/palace.mjs';
 import { createClerk, createShape } from '../bethlehem-dossier/people.mjs';
 import { VIEW, phoneTall } from '../bethlehem-dossier/view.mjs';
 import { LOCKS, STAIR, UPSTAIRS as UP, mapOf } from './maps.mjs';
 import { BACK, CHALK, HATCH, LAMPS, LANE, STREET, WINDOWS, buildHouse, buildLane, buildRoom, createChalk, createNight, createSkins } from './house-build.mjs';
+import { drawSign } from './house-art.mjs';
 import { createStamp } from './garden-signs.mjs';
 import { createFriends } from './house-people.mjs';
 import { ENDING_AT } from './timeline.mjs';
@@ -15,18 +16,18 @@ const { PI, sin, cos, min, max, hypot, abs } = Math;
 const TOWARDS_CAMERA = new THREE.Vector3(...VIEW);
 const turnTowards = (from, to, amount) => from + Math.atan2(sin(to - from), cos(to - from)) * amount;
 /** What somebody's body does at each kind of place, from the poses the Dossier's clerks know. */
-const POSES = { beam: 'shaft', door: 'door', wall: 'hills', tally: 'door', ready: 'pull', shut: 'pull', table: 'desk' };
+const POSES = { beam: 'shaft', door: 'door', wall: 'hills', lookout: 'hills', tally: 'door', ready: 'pull', shut: 'pull', table: 'desk' };
 /** Where each lock's SHUT stamp and chalk tick stand, in the order of the five. */
-const SIGNS = [[0.42, 1.5, 12.5], [BACK.x, 1.2, 8.1], [6.5, UP + 1.42, 0.25], [(HATCH.x0 + HATCH.x1) / 2, HATCH.y + 0.35, 2], [11, UP + 1.18, STAIR.z0 + 0.35]];
+export const SIGNS = [[0.42, 1.5, 12.5], [BACK.x, 1.2, 8.1], [6.5, UP + 1.42, 0.25], [(HATCH.x0 + HATCH.x1) / 2, HATCH.y + 0.35, 2], [11, UP + 1.18, STAIR.z0 + 0.35]];
 /** Where the light comes from when it comes. It is always outside the picture. */
 const PEACE_FROM = [15.6, UP + 1.9, 5.4];
 
 /** The looks at each lock while phones are dark: `[x, y, z, how much of the house fits in the picture]`. */
-const SHOTS = {
+export const SHOTS = {
   bolt: [11.05, UP + 0.8, 7, 5], beam: [0.5, 1.35, 12.6, 7.6], back: [8.3, 0.95, 7.9, 5.4], shutters: [6.5, UP + 1.25, 0.3, 11.4], hatch: [12.4, UP + 2.3, 1.9, 5.4],
   people: [6.8, UP + 0.55, 4.3, 9.6], chalk: [0.2, (CHALK.low + CHALK.high) / 2, (CHALK.z0 + CHALK.z1) / 2, 4.3], peace: [7, UP + 0.5, 4.2, 8.2], past: [LANE.x + 0.6, 1.15, LANE.z, 7.4],
 };
-function shotAt({ stage, t, poll }) {
+export function shotAt({ stage, t, poll }) {
   // The chalk people are counted in close-up.
   if (stage === 'play') return poll && poll.shown !== null ? 'chalk' : null;
   if (stage === 'past') return 'past';
@@ -49,6 +50,15 @@ const tick = () => {
   map.colorSpace = THREE.SRGBColorSpace;
   return map;
 };
+
+/** Brass medallions on the lintels match the signs seen from the roof. */
+function medallion(n) {
+  return drawing(128, 128, ctx => {
+    ctx.fillStyle = '#281308'; ctx.strokeStyle = '#c19158'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(64, 63, 57, 0, PI * 2); ctx.fill(); ctx.stroke();
+    drawSign(ctx, n, 64, 63, 43);
+  });
+}
 
 export function createHouseScene(canvas, { follow = false } = {}) {
   const document = canvas.ownerDocument;
@@ -89,6 +99,15 @@ export function createHouseScene(canvas, { follow = false } = {}) {
   const backBar = hung(parts.backBar, BACK.x, 0.94, 7.93);
   const bolt = hung(parts.bolt, 11, UP + 0.86, STAIR.z0 + 0.2);
   const windowBars = WINDOWS.map(x => hung(parts.windowBar, x, UP + 1.3, 0.13));
+  const pins = WINDOWS.map(x => hung(parts.pin, x, UP + 1.2, 0.132));
+  const signs = WINDOWS.map((x, n) => {
+    const map = once(`gp-window-${n}`, () => medallion(n));
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, toneMapped: false }));
+    badge.position.set(x + 0.1, UP + 2.12, 0.1);
+    badge.renderOrder = 3;
+    scene.add(badge);
+    return badge;
+  });
   let room = [];
   let roomKey;
 
@@ -297,6 +316,13 @@ export function createHouseScene(canvas, { follow = false } = {}) {
       // One half can be shut while the other still stands open.
       left.rotation.y = -(shades[n] === '2' ? ease(`half${n}`, 0, 8, seconds) * 2.75 : (eased[`half${n}`] = open / 2.75) * 2.75);
       right.rotation.y = open;
+      const latched = (isShut(2) || view.pins?.[n] === '1') && !(view.jolt === 'shutters' && n === 1);
+      const slide = ease(`pin${n}`, latched ? 1 : 0, 12, seconds);
+      pins[n].visible = open < 0.15;
+      pins[n].position.x = WINDOWS[n] + (slide - 1) * 0.32;
+      signs[n].visible = stage === 'play' && phase === 'work';
+      signs[n].scale.setScalar((follow ? 0.66 : 0.82) - 0.16 * slide);
+      signs[n].material.opacity = 1 - 0.32 * slide;
       const across = ease(`bar${n}`, isShut(2) ? 0 : 1, 12, seconds);
       windowBars[n].position.x = WINDOWS[n] + across * 0.9;
       windowBars[n].position.y = UP + 1.3 - across * 0.75;
@@ -323,8 +349,8 @@ export function createHouseScene(canvas, { follow = false } = {}) {
     if (stamped !== undefined) [...locks].forEach((lock, n) => { if (lock === '1' && stamped[n] !== '1') stamps[n].slam(); });
     stamped = locks;
     // In the ending the TV's own large stamp takes over.
-    const signs = stage === 'play' && !home;
-    stamps.forEach((stamp, n) => stamp.update(signs && locks[n] === '1', 0, seconds, still));
+    const showStamps = stage === 'play' && !home;
+    stamps.forEach((stamp, n) => stamp.update(showStamps && locks[n] === '1', 0, seconds, still));
     ticks.forEach((sprite, n) => { sprite.visible = stage === 'play' && !home && view.phase !== 'count' && ready[n] === '1' && locks[n] !== '1'; sprite.scale.setScalar((follow ? 0.42 : 0.6) * ease(`tick${n}`, sprite.visible ? 1 : 0.2, 9, seconds)); });
     if (stage === 'past' && !lane) lane = buildLane().map((geometry, n) => show(geometry, [skins.lime, skins.stone, skins.wood][n]));
     for (const mesh of lane ?? []) mesh.visible = stage === 'past';

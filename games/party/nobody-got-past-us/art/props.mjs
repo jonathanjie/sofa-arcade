@@ -68,9 +68,15 @@ function waxBody(m, seed, sign = 'hooks') {
     B(round(100, 96, { n: 18, wobble: 0.13, seed }), WAX.base), stipple(round(100, 96, { n: 18 }), WAX.dark, [80, 80, -30, -40], { m, k: 1.1 }),
     B([...round(97, 92, { n: 24 }).slice(11, 21), ...round(82, 78, { n: 24 }).slice(12, 20).reverse()], WAX.lit),
     B(round(74, 70), WAX.dark), B(round(70, 66, { x: 2, y: 3 }), WAX.mid), stipple(round(70, 66, { x: 2, y: 3 }), WAX.dark, [-60, -60, 30, 30], { m, k: 0.9 }),
-    ...(sign === 'hooks' ? [...hook(1, 1, 2), ...hook(-1, 1, 0), ...hook(1, -1, 1), ...hook(-1, -1, 3)] : palm(m)),
+    ...(sign === 'ledger' ? ledgerMarks(m) : sign === 'palm' ? palm(m) : [...hook(1, 1, 2), ...hook(-1, 1, 0), ...hook(1, -1, 1), ...hook(-1, -1, 3)]),
   ];
 }
+/** The log's seal repeats all three rows on both sides of the tear, like the slips on the phones. */
+const ledgerMarks = m => [-1, 1].flatMap(side => [[31, -33], [31, 0], [57, 0], [31, 33]].flatMap(([u, y]) => [
+  poly(round(11, 11, { x: side * u, y: y + 3 }), '#f39a65', { m }),
+  poly(round(11, 11, { x: side * u, y }), WAX.ink, { m }),
+  poly(round(8, 6, { x: side * u - 1, y: y + 3 }), '#6a1823', { m }),
+]));
 /** A palm tree: the leaders' own seal, so it cannot be taken for the crew's. */
 const palm = m => ['0,48~ 5,10~ 0,-18', '0,-18~ -20,-40~ -44,-26', '0,-18~ 20,-40~ 44,-26', '0,-18~ -28,-20~ -42,4', '0,-18~ 28,-20~ 42,4', '0,-18~ -8,-38~ -18,-52', '0,-18~ 8,-38~ 18,-52', '-24,49 24,49'].flatMap(q => [line(q, WAX.dark, 7, { m, cap: 'round' }), line(q, WAX.lit, 2, { m: chain(m, move(1.8, 1.8)), cap: 'round' })]);
 /** The crew's wax seal. `broken` splits it down a jagged line, and `gap` pulls the halves apart. */
@@ -80,7 +86,7 @@ export function seal(x, y, r = 120, { broken = false, gap = 26, rot = 0, seed = 
   const crack = '8,-130 -10,-74 16,-40 -14,-6 12,26 -8,62 6,130', side = f => {
     const m = chain(move(x + f * gap / 2, y + (f > 0 ? gap * 0.3 : 0)), place(0, 0, r / 100, rot + f * gap * 0.16)), id = `gp-seal-${Math.round(x)}-${f + 1}`;
     const cut = [...K.parse(crack), { x: f * 160, y: 130 }, { x: f * 160, y: -130 }];
-    return [poly(round(104, 98, { x: 12, y: 16 }).filter(p => p.x * f > -14), C.ink, { m, op: 0.55 }), `<clipPath id="${id}"><path d="${K.d(cut, m)}"/></clipPath><g clip-path="url(#${id})">${waxBody(m, seed).join('')}</g>`,
+    return [poly(round(104, 98, { x: 12, y: 16 }).filter(p => p.x * f > -14), C.ink, { m, op: 0.55 }), `<clipPath id="${id}"><path d="${K.d(cut, m)}"/></clipPath><g clip-path="url(#${id})">${waxBody(m, seed, sign).join('')}</g>`,
       line('9,-92 -10,-74 16,-40 -14,-6 12,26 -8,62 -1,90', f > 0 ? WAX.lit : WAX.ink, 4, { m: chain(m, move(f * 2, 0)) })];
   };
   return g('broken seal', [...side(-1), ...side(1)]);
@@ -105,52 +111,92 @@ export const knot = (x, y, w = 18, rot = 0, t = HEMP) => { const m = place(x, y,
 
 /* His hands and feet. No face, no figure, no blood: a healed mark, plain to see. */
 export const FLESH = { base: '#a8673c', shade: '#74402a', deep: '#4a2822', lit: '#eeb271', glow: '#ffdca0', nail: '#d99b63', mark: '#64291f' };
-const limb = (L, w0, w1, w2) => [{ x: -w0 / 2, y: 0 }, { x: -w1 / 2, y: L * 0.45, sm: true }, { x: -w2 * 0.5, y: L * 0.86, sm: true }, { x: -w2 * 0.27, y: L * 0.985, sm: true }, { x: 0, y: L * 1.01, sm: true }, { x: w2 * 0.27, y: L * 0.985, sm: true }, { x: w2 * 0.5, y: L * 0.86, sm: true }, { x: w1 / 2, y: L * 0.45, sm: true }, { x: w0 / 2, y: 0 }];
-const FINGERS = [[-34, 84, 96, 28, 8], [-11, 90, 114, 29, 2], [13, 87, 106, 28, -4], [34.5, 76, 82, 24, -12]]; // [base x, base y, length, width, turn]
-/** An open hand, palm towards you, fingers down. The thumb is on the left; `flip` makes the other hand. The wrist is at (x, y). */
+/** Palm out, fingers down. The thumb opens on the left. The wrist is at (x, y).
+ * One contour runs from wrist to wrist through the webs between the fingers.
+ * The little finger curls back a little more than the other three.
+ */
 export function hand(x, y, s = 1, { rot = 0, flip = false, mark = true, t = FLESH, arm = 130 } = {}) {
-  const m = place(x, y, s, rot, flip), B = (pts, c, o) => poly(pts, c, { m, ...o }), S = (pts, c, st, k = 0.8) => stipple(pts, c, st, { m, k }), T = (pts, c, w, op) => line(pts, c, w, { m, cap: 'round', op });
-  const palm = `-27,${-arm} 27,${-arm} 25,-30~ 29,0~ 42,32~ 48,70~ 45,96~ 24,104 0,107 -24,104 -46,96~ -47,72~ -45,44~ -36,20~ -26,-6~ -25,-34~`;
-  const finger = ([fx, fy, L, w, a]) => {
-    const f = chain(m, move(fx, fy), turn(a)), F = (pts, c, o) => poly(pts, c, { m: f, ...o });
-    return g('finger', [
-      F(limb(L, w + 1, w, w * 0.84), t.base),
-      F([{ x: w * 0.5, y: 0 }, { x: w * 0.5, y: L * 0.45, sm: true }, { x: w * 0.42, y: L * 0.86, sm: true }, { x: w * 0.2, y: L * 0.98, sm: true }, { x: w * 0.24, y: L * 0.6, sm: true }, { x: w * 0.16, y: 0 }], t.shade),
-      F([{ x: -w * 0.5, y: 8 }, { x: -w * 0.49, y: L * 0.45, sm: true }, { x: -w * 0.42, y: L * 0.84, sm: true }, { x: -w * 0.16, y: L * 0.98, sm: true }, { x: -w * 0.2, y: L * 0.7, sm: true }, { x: -w * 0.22, y: L * 0.35, sm: true }, { x: -w * 0.3, y: 8 }], t.lit),
-      stipple(limb(L, w, w, w * 0.84), t.glow, [0, L * 1.05, 0, L * 0.55], { m: f, k: 0.55 }),
-      ...[0.36, 0.67].map(u => line([{ x: -w * 0.4, y: L * u, sm: true }, { x: 0, y: L * u + 3, sm: true }, { x: w * 0.4, y: L * u - 1, sm: true }], t.deep, 1.8, { m: f, op: 0.75 })),
-    ]);
-  };
-  return g('open hand', [
-    ...FINGERS.map(finger),
-    B(palm, t.base), S(palm, t.shade, [52, 40, -14, 40], 0.95), S(palm, t.shade, [0, -arm, 0, 10], 0.9),
-    B(`-27,${-arm} -25,-34~ -26,-6~ -36,20~ -45,44~ -47,72~ -43,92 -36,72~ -30,40~ -16,10~ -13,-34 -15,${-arm}`, t.lit),
-    B('30,46~ 46,66~ 45,96~ 26,102 32,78~', t.shade), S('-42,98~ -20,82~ 6,84~ 36,80~ 42,96 20,104 0,107 -24,104', t.lit, [0, 104, 0, 82], 1),
-    // the thumb and the pad below it
-    B('-34,18~ -56,34~ -76,62~ -94,92~ -99,106~ -92,115~ -82,112~ -66,92~ -44,78~ -24,68~ -14,44~ -20,22~', t.base),
-    B('-34,18~ -56,34~ -76,62~ -94,92~ -99,106~ -92,115~ -86,100~ -66,72~ -42,48~ -24,32~', t.lit), S('-34,18~ -14,44~ -24,68~ -44,78~ -66,92~ -50,60~', t.shade, [-20, 74, -46, 36], 0.9),
-    T('-76,66 -70,74 -66,84', t.deep, 1.8, 0.7),
-    // the lines of the palm
-    T('-20,20~ -8,42~ -12,68~ -28,82', t.deep, 2.3, 0.8), T('-34,72~ -8,68~ 22,54~ 36,42', t.deep, 2, 0.65), T('40,72~ 18,74~ -4,84~ -12,94', t.deep, 2, 0.65), T('-22,-6~ 0,0~ 24,-7', t.deep, 1.8, 0.6), T('-21,-13~ 0,-8~ 23,-14', t.deep, 1.4, 0.45),
+  const m = place(x, y, s, rot, flip);
+  const plane = (p, c, op) => poly(p, c, { m, op });
+  const crease = (p, width = 1.6, op = .52) => line(p, t.deep, width, { m, cap: 'round', op });
+  const outline = `-32,${-arm} -29,-30~ -30,3~ -40,24~ -47,41~
+    -60,62~ -78,76~ -86,86~ -86,94~ -80,99~ -70,98~ -56,88~ -47,81~ -42,83~
+    -43,103~ -48,128~ -53,152~ -53,170~ -48,176~ -41,175~ -36,167~ -30,144~ -24,121~ -20,113~
+    -19,133~ -21,166~ -20,184~ -17,191~ -10,193~ -4,189~ -1,179~ 1,154~ 3,131~ 5,115~
+    7,125~ 9,151~ 12,173~ 15,182~ 21,185~ 28,182~ 30,174~ 29,154~ 28,129~ 27,110~
+    31,117~ 39,139~ 46,153~ 52,157~ 58,154~ 59,146~ 53,128~ 47,107~ 47,90~ 49,70~
+    47,48~ 40,28~ 32,5~ 29,-25~ 34,${-arm}`;
+  const cut = K.parse(outline).map(({ x, y, sm }) => {
+    const [px, py] = K.at(m, x, y);
+    return { x: px, y: py, sm };
+  });
+  return P.inside(`open hand ${x} ${y}`, cut, [
+    plane(outline, t.base),
+    stipple(outline, t.shade, [73, 26, -6, 40], { m, k: .87 }),
+    stipple(outline, t.shade, [0, -arm, 0, 18], { m, k: .98 }),
+    // Light along the wrist and the thumb pad.
+    plane(`-32,${-arm} -29,-30~ -30,3~ -40,24~ -47,41~ -60,62~ -78,76~ -86,86~ -86,94~ -80,96
+      -74,86 -51,64 -39,56 -26,30 -17,2 -20,-29 -19,${-arm}`, t.lit),
+    plane('-46,79 -34,63~ -30,43~ -15,22 -11,38~ -16,61~ -31,79~ -43,93', t.shade, .56),
+    plane('-86,94 -78,95~ -66,88~ -61,82 -54,86 -68,99~ -80,102~', t.shade, .52),
+    // Narrow shadows at the webs become planes of the individual fingers.
+    plane('-20,113 -29,137 -37,164 -41,175 -36,167 -30,144 -24,121 -20,113 -19,133 -18,108 -26,100', t.shade),
+    plane('5,115 -6,174 -10,192 -4,189 -1,179 1,154 3,131 5,115 7,125 6,105 0,100', t.shade),
+    plane('26,99 21,114 23,163 21,185 28,182 30,174 29,154 28,129 27,110 32,119', t.shade),
+    plane('38,93 44,106 47,107 53,128 59,146 58,154 52,157 51,147', t.shade),
+    plane('-43,103 -48,128 -53,152 -53,170 -49,173 -47,153 -41,124 -34,102', t.lit, .83),
+    plane('-19,120 -19,133 -21,166 -20,184 -17,190 -14,186 -14,159 -12,125', t.lit, .78),
+    plane('7,117 9,151 12,173 15,182 18,182 15,154 13,117', t.lit, .76),
+    plane('30,113 39,139 46,153 50,156 46,141 36,115', t.lit, .68),
+    stipple(outline, t.glow, [-34, 188, -26, 118], { m, k: .38 }),
+    // Broken, shallow creases. Leave the pads smooth at small sizes.
+    plane('-40,78 -25,81~ -4,78~ 22,66~ 39,68~ 23,75~ 0,82~ -17,92~ -36,91', t.lit, .23),
+    crease('-63,68 -59,71~ -57,76', 1.6),
+    crease('-47,132 -41,133~ -36,136'), crease('-49,153 -43,154', 1, .42),
+    crease('-15,142 -10,141~ -4,143'), crease('-16,166 -10,165~ -7,166', 1.2, .42),
+    crease('12,138 17,136~ 23,136'), crease('16,161 22,159', 1.15, .42),
+    crease('40,130 44,127~ 48,126', 1.4),
+    crease('-20,23 -13,38~ -14,54~ -22,68~ -35,77', 1.9),
+    crease('-33,71 -12,67~ 16,54~ 28,45', 1.7, .42),
+    crease('42,76 25,74~ 7,78~ -9,87', 1.5, .45),
+    crease('-22,1 -2,5~ 18,0', 1.7, .35),
     mark ? nail(m, 4, 38, 7.4) : '',
   ]);
 }
 const nail = (m, x, y, r) => g('nail mark', [poly(round(r * 1.75, r * 1.55, { x, y, wobble: 0.16, seed: 5 }), FLESH.shade, { m, op: 0.75 }), poly(round(r, r * 0.92, { x, y, wobble: 0.22, seed: 9 }), FLESH.mark, { m }), poly(round(r * 0.55, r * 0.45, { x: x + r * 0.2, y: y + r * 0.2, n: 8 }), '#2b0f14', { m }), line([{ x: x - r * 1.25, y: y - r * 0.5, sm: true }, { x: x - r * 0.4, y: y - r * 1.35, sm: true }, { x: x + r * 0.8, y: y - r * 1.2, sm: true }], FLESH.glow, r * 0.3, { m, cap: 'round' })]);
-/** A bare foot from the front, toes towards you. The big toe is on the right; `flip` makes the other. (x, y) is under the toes. */
+/** Weight on the outer edge, the big toe to the right. The tips of the
+ * toes follow a slope across the floor, with the small toes turning back.
+ */
 export function foot(x, y, s = 1, { rot = 0, flip = false, t = FLESH, leg = 150 } = {}) {
-  const m = place(x, y, s, rot, flip), B = (pts, c, o) => poly(pts, c, { m, ...o });
-  const body = `-24,${-leg} 22,${-leg} 23,-112~ 28,-94~ 27,-76~ 37,-42~ 45,-14 -46,-14 -36,-44~ -26,-76~ -28,-94~ -24,-112~`;
-  const toe = (tx, ty, rx, ry) => g('toe', [poly(round(rx, ry, { x: tx, y: ty, n: 12 }), t.base, { m }), stipple(round(rx, ry, { x: tx, y: ty, n: 12 }), t.shade, [tx + rx, ty + ry, tx - rx * 0.3, ty - ry * 0.3], { m }), poly(round(rx * 0.6, ry * 0.42, { x: tx - rx * 0.06, y: ty + ry * 0.12, n: 10 }), t.nail, { m }), line([{ x: tx - rx * 0.7, y: ty - ry * 0.35, sm: true }, { x: tx - rx * 0.1, y: ty - ry * 0.8, sm: true }, { x: tx + rx * 0.5, y: ty - ry * 0.55, sm: true }], t.glow, 3, { m, cap: 'round' })]);
+  const m = place(x, y, s, rot, flip);
+  const plane = (p, c, op) => poly(p, c, { m, op });
+  const body = `-23,${-leg} 21,${-leg} 19,-111~ 22,-95~ 19,-84~ 23,-64~
+    35,-40~ 39,-25~ 38,-15~ 42,-6~ 41,1~ 34,5~ 23,4~ 18,-1~
+    17,4~ 9,6~ 2,3~ 1,-1~ -3,2~ -11,1~ -15,-4~
+    -21,-2~ -27,-5~ -29,-11~ -34,-9~ -41,-13~ -42,-22~
+    -35,-44~ -26,-75~ -26,-88~ -28,-95~ -25,-110~`;
   return g('foot', [
-    poly(round(62, 13, { x: 10, y: 8 }), C.ink, { m, op: 0.75 }),
-    B(body, t.base), stipple(body, t.shade, [48, -30, -16, -40], { m, k: 1 }), stipple(body, t.shade, [0, -leg, 0, -96], { m, k: 1 }),
-    B(`-24,${-leg} -24,-112~ -28,-94~ -26,-76~ -36,-44~ -46,-14 -30,-14 -20,-46~ -10,-76~ -14,-92~ -11,${-leg}`, t.lit),
-    ...['-22,-16 -14,-46~ -6,-70', '-4,-16 0,-48~ 2,-70', '14,-16 12,-44~ 8,-68'].map(q => line(q, t.shade, 3, { m, op: 0.6 })),
-    toe(-39, -10, 8.5, 10), toe(-24, -7, 9.5, 12), toe(-6, -5, 10.5, 13), toe(12, -4, 11, 14), toe(33, -6, 14.5, 16),
-    nail(m, 0, -52, 6.6),
+    plane(round(57, 11, { x: 8, y: -2 }), C.rust, .5),
+    plane(round(43, 7, { x: 2, y: 1 }), C.ink, .88),
+    plane(body, t.base),
+    stipple(body, t.shade, [44, -30, -15, -40], { m }),
+    stipple(body, t.shade, [0, -leg, 0, -96], { m }),
+    plane(`-23,${-leg} -25,-110~ -28,-95~ -26,-88~ -26,-75~ -35,-44~ -42,-22 -31,-28 -19,-57 -13,-84 -15,-98 -13,${-leg}`, t.lit, .87),
+    plane('0,-82 8,-68 20,-37 26,-14 17,-16 7,-47', t.shade, .65),
+    ...['-28,-24 -18,-46~ -13,-65', '-15,-19 -9,-45~ -6,-63', '2,-15 0,-41~ 1,-59'].map(p => line(p, t.shade, 1.8, { m, op: .57 })),
+    // A lit plane at the tip and a short crease where each toe joins its neighbour.
+    ...[[30, -4, 1.2], [9, -2, .88], [-7, -5, .77], [-21, -9, .65], [-35, -16, .55]].flatMap(([u, v, size]) => {
+      const a = chain(m, move(u, v), scale(size));
+      return [
+        line('-10,2 -10,-6~ -13,-12', t.deep, 1.75, { m: a, op: .82 }),
+        poly('-8,-7 -6,-12~ 0,-13~ 6,-11~ 8,-8 -1,-9 -7,-3', t.lit, { m: a }),
+        poly('-6,-4 -4,-7~ 3,-7~ 6,-5~ 6,0~ 0,2~ -6,0~', t.nail, { m: a }),
+        line('-5,-5 -1,-6~ 4,-5', t.glow, 1.7, { m: a }),
+      ];
+    }),
+    nail(m, 0, -53, 6.6),
   ]);
 }
-
 /** A loose sleeve that ends at (0, 0), falling from above. */
 export function sleeve(x, y, s = 1, { rot = 0, flip = false } = {}) {
   const m = place(x, y, s, rot, flip), B = (pts, c, o) => poly(pts, c, { m, ...o });
