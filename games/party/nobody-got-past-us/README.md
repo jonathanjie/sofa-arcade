@@ -50,7 +50,7 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 
 ### Drawing the comic
 
-Each scene in `art/scenes/` builds an SVG with the same drawing tools used for The Bethlehem Dossier. The reader and TV load the exported WebP. For example, edit the Captain’s grip in `art/scenes/ledger.mjs` and run `node games/party/nobody-got-past-us/art/render.mjs ledger`. In this panel the fingers sit behind the two pieces of the log and only the thumbs cross the paper.
+Each scene in `art/scenes/` builds an SVG with the same drawing tools used for The Bethlehem Dossier. The reader and TV load the exported WebP. The Captain’s grip in `art/scenes/ledger.mjs` follows an ImageGen study. To adjust it, edit `fingers()` behind the two pieces of the log and `thumbs()` in front of the paper. Repaint just that panel with `node games/party/nobody-got-past-us/art/render.mjs ledger`.
 
 ### Sound on the TV
 
