@@ -1,5 +1,6 @@
 import { LOOKS } from '../../looks.mjs';
 import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, alarmLine, awaited, clockText, goalLine, marksOf, timesText } from './copy.mjs';
+import { mountFoley } from './foley.mjs';
 import { icon, paintMarks, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
 import { bindAudio, setCue } from './music.mjs';
@@ -11,7 +12,7 @@ import { mountTvHeave, mountTvPress } from './together.mjs';
 import { EGYPT_ROAD, STREETS, mapOf } from './town-map.mjs';
 
 /** Where a name hangs when its place is not against the back wall, and how high. */
-const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2], press: [14.9, 8.5], pull: [14.9, 8.5], mosaic: [13.1, 6.2, -0.5], archive: [5.5, 0.4, 2.9], rim: [11.4, 15], kiln: [19.35, 10.7] };
+const HANGERS = { dial: [0.6, 2.9], abacus: [23.3, 4.4], scales: [5, 10.5], gate: [7.9, 8.1], road: [2.1, 13.2, 1.5], press: [14.9, 8.5], pull: [14.9, 8.5], mosaic: [13.1, 6.2, -0.5], archive: [5.5, 0.4, 2.9], rim: [11.4, 15], kiln: [19.35, 10.7] };
 /** The room has to be drawing again before Herod's order slides off the press. */
 const PRINTED = PRINT_AT.gone - 1_000;
 /** A page is on the screen after this many frames. */
@@ -24,12 +25,13 @@ const EFFECTS = {
 };
 
 /** The music for this moment. */
-function cueOf({ stage, page, part, won, open, boots, captain, herod }, ending) {
+function cueOf({ stage, page, part, won, title, open, boots, captain, herod }, ending) {
   if (stage === 'intro') return 'lobby';
   // The family is safe before everyone has run after them.
   if ((won && stage !== 'play') || ending) return 'dawn';
   if (stage === 'print') return 'silent';
   if (stage === 'story' && PAGES[page].cue) return PAGES[page].cue;
+  if (stage === 'play' && part === 3 && title) return 'silent';
   if (open) return 'escape';
   if (boots || captain || ['stir', 'awake'].includes(herod)) return 'twist';
   return [null, 'ledgers', 'warroom', 'crossing'][part];
@@ -55,12 +57,14 @@ export function mountTv(canvas, { sound, input }) {
   canvas.classList.add('nc-canvas');
   const find = selector => root.querySelector(selector);
   const tags = createTags(find('.nc-tags'));
+  const goal = find('.nc-goal');
   const stage = createStage(canvas);
   const over = find('.nc-overlay');
   const dial = mountTvDial(over);
   const printer = mountTvPress(over);
   const heave = mountTvHeave(over);
-  const order = mountTvOrder(over, { sound, still: () => reduced });
+  const foley = mountFoley(sound);
+  const order = mountTvOrder(over, { sound: foley, still: () => reduced });
   const pages = mountPages(root, { input });
   const releaseAudio = bindAudio(sound, 'host');
   const comic = find('.nc-comic');
@@ -102,6 +106,7 @@ export function mountTv(canvas, { sound, input }) {
   function push(view) {
     const next = view.scene;
     if (!next) return;
+    foley.update(next, scene);
     scene = next;
     ending = next.stage === 'end' || view.phase === 'results';
     root.dataset.stage = next.stage;
@@ -196,6 +201,8 @@ export function mountTv(canvas, { sound, input }) {
       const strokes = scene.bells?.[Number(id.slice(4))];
       if (id.startsWith('bell') && strokes) { label(id, stage.project(x, z, 2.6), String(strokes), 'nc-strokes'); continue; }
       const crew = id === 'pull' && scene.pull ? ` ${scene.pull.crew} of ${scene.pull.need}` : '';
+      // Name a station as someone comes within a few steps. Deliveries and group calls stay visible.
+      if (!crew && !waiting[id] && id !== blocker && id !== 'door' && !scene.players.some(player => Math.hypot(player.x - x, player.z - z) < 3.4)) continue;
       // Whoever is using it wears its badge instead.
       if (!crew && !waiting[id] && scene.players.some(player => player.b && Math.hypot(player.x - x, player.z - z) < 0.6)) continue;
       const [left, back, lift = 2.1] = HANGERS[id] ?? [x, outside ? z : 0.4];
@@ -218,7 +225,7 @@ export function mountTv(canvas, { sound, input }) {
         node.append(name);
       });
     }
-    tags.end();
+    tags.end(goal);
   }
   frame = requestAnimationFrame(drawFrame);
 
@@ -232,6 +239,7 @@ export function mountTv(canvas, { sound, input }) {
     setReducedMotion(value) { reduced = value || media.matches; stage.setStill(reduced); root.toggleAttribute('data-still', reduced); },
     dispose() {
       cancelAnimationFrame(frame);
+      foley.dispose();
       releaseAudio();
       for (const part of [dial, printer, heave, order, pages]) part.dispose();
       sound.setScore('sofa-kingdoms');

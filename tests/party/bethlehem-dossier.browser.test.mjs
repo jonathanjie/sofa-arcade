@@ -176,6 +176,7 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await button('Stop the press').tap();
   await until(({ print }) => print?.taps > 0, 'the tap');
   await phone.getByText('Too late.').waitFor();
+  await phone.locator('.no-stop .no-hand').waitFor();
   await until(({ page: turned }) => turned === 'gifts', 'the gifts');
   await tv.getByText('Matthew 2:11').waitFor();
 
@@ -183,6 +184,8 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   changes.push(next => { Object.assign(next, { stage: 'play', page: null, pages: [], print: null }); startPart(next, 2); finishPart(next); });
   await tv.getByText('Get to Bethlehem first.').waitFor();
   await phone.getByText('You told him this.').waitFor();
+  await tv.getByRole('img', { name: /Handprints from the press. Lydia/ }).waitFor();
+  await phone.getByRole('img', { name: /Your handprint from the press/ }).waitFor();
   assert.deepEqual(await reachable(phone), []);
   await phone.waitForTimeout(1_000);
   for (const line of ['there was no room for them', 'Bring the shepherds their lost lambs']) {
@@ -195,7 +198,17 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await tv.locator('.nc-street').first().waitFor();
   assert.deepEqual(await tv.locator('.nc-street').allTextContents(), ['Palm Street', 'Well Street', 'Tower Street']);
   await button('Order').click();
+  await phone.locator('.nc-order-sheet .no-hand').waitFor();
   assert.match(await phone.locator('.nc-order-sheet').textContent(), /(Palm|Well|Tower) Street.*The sign of the (fish|jar|sun)/s);
+  // Only this phone rewinds. The TV keeps playing.
+  await button('Journal').click();
+  const journal = phone.getByRole('dialog', { name: 'Clerk’s journal' });
+  await journal.getByText('Bring the shepherds their lost lambs').waitFor();
+  assert.equal(await button('Next scene').isDisabled(), true);
+  await button('Previous scene').click();
+  await journal.getByText('Luke 2:7').waitFor();
+  await journal.locator('img').evaluate(image => image.decode());
+  assert.equal(state.stage, 'play');
   await button('Close').click();
 
   // Two hours in, both screens show it, and the last hint says plainly what to do.
@@ -248,5 +261,54 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await until(({ over }) => over, 'the end');
   // The times wait until the ending has been read.
   await tv.locator('.party-play-hint').getByText(/You got them away in 2:0\d:\d\d\.\s+The\sreport\s\d+:\d\d\s·\sThe\spalace\s\d+:\d\d\s·\sBethlehem\s\d+:\d\d/).waitFor();
+  assert.deepEqual(issues, []);
+});
+
+test('Dossier foley shares the host effects bus, survives mute and stops on exit', async t => {
+  const { fixture, page, issues } = await launch(t);
+  const tab = await page({}, 'TV');
+  await tab.route(fixture.origin + '/listen', route => route.fulfill({ contentType: 'text/html', body: '<button>Listen</button>' }));
+  await tab.goto(fixture.origin + '/listen');
+  await tab.evaluate(async () => {
+    const { audio } = await import('/audio.js');
+    const { mountFoley } = await import('/party/games/bethlehem-dossier/foley.mjs');
+    const decode = AudioContext.prototype.decodeAudioData;
+    window.decoded = 0;
+    AudioContext.prototype.decodeAudioData = async function (bytes) {
+      const clip = await decode.call(this, bytes);
+      window.decoded++;
+      return clip;
+    };
+    const play = AudioBufferSourceNode.prototype.start;
+    window.heard = [];
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const entry = { loop: this.loop, ended: false };
+      window.heard.push(entry);
+      this.addEventListener('ended', () => { entry.ended = true; });
+      return play.apply(this, args);
+    };
+    window.sound = audio;
+    audio.setContext({ role: 'host', view: 'waiting' });
+    document.querySelector('button').onclick = async () => {
+      await audio.unlock();
+      window.foley = mountFoley(audio);
+      window.foley.update({ stage: 'play', part: 3, news: { n: 0 } }, null);
+    };
+  });
+  await tab.getByText('Listen').click();
+  await tab.waitForFunction(() => window.decoded === 7 && window.heard.some(v => v.loop));
+  await tab.evaluate(() => window.sound.setEffects(false));
+  await tab.waitForFunction(() => window.heard.every(v => v.ended));
+  await tab.evaluate(() => window.sound.setEffects(true));
+  await tab.waitForFunction(() => window.heard.length === 2);
+  await tab.evaluate(() => {
+    const before = { stage: 'play', part: 3, news: { n: 0 } };
+    const after = { ...before, news: { n: 1, kind: 'noise', source: 'lamb' } };
+    window.foley.update(after, before);
+    window.foley.update(after, after);
+    window.foley.dispose();
+  });
+  await tab.waitForFunction(() => window.heard.every(v => v.ended));
+  assert.deepEqual(await tab.evaluate(() => window.heard.map(v => v.loop)), [true, true, false]);
   assert.deepEqual(issues, []);
 });

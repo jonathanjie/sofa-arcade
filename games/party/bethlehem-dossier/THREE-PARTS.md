@@ -127,8 +127,8 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 - **Frozen phones** zoom out to 0.55 and always receive captain and patrol positions, so the player can call them out.
 - **Size:** `size` is fixed when a part starts and sets quotas. Joiners never raise a quota. Whoever comes or goes during the opening comic still counts, because part 1 starts after it. When someone leaves, remaining quotas become `min(current, quota(present))`. Anything needing people together uses who is present now.
 - **Seats without a panel:** `desk`, `hay`, `pull`, `torch`. Press to join; pushing the stick leaves. Progress fills while seated. This replaces every "hold the button" idea, because the button only sends a tap.
-- **Signposting:** the host sends `places`, the ids that matter now. The TV draws a gold floor ring and name tag at each. Finished places go dark.
-- **Gold edge arrow:** each phone gets `aim`, an id or `[x,z]`. With an item, it points to where that item goes. Empty-handed, it points to the nearest open job with a free seat. It must never point to the family's house.
+- **Signposting:** the host sends `places`, the ids that matter now. Gold floor rings mark open stations. Most TV names appear only when a clerk approaches. The edge of the objective stays clear. Finished places go dark.
+- **Gold edge arrow:** each phone gets `aim`, an id or `[x,z]`. With an item, it points to where that item goes. While exploring, the nearest open job with a free seat appears as a route only for the phone reading a walking hint. Safety, group actions and the torch route still give directions. It must never point to the family's house.
 - **Hints:** one timer per open goal. It runs at full speed while anyone works on that goal and half speed otherwise. Real progress resets it: repeating a weighing, winning back a slipped bar or passing the same door again does not. Level 1 at 60 s nudges, level 2 at 120 s tells how, and level 3 at 240 s says plainly what to do, answer and all. A hint is only ever read by someone who opens the “?”. At a station the hint is `act.hint`; while walking it is top-level `hint`, for the item carried or else the phase. Both use the same "?".
 
 **Aim by item:** report → press, bag → scales, letter → lamp, shard → kiln, stone → scales, key → press, study → study, great → door, box → lamp then scales, lamb → nearest unfinished shepherd, lantern → `[0.6,14.7]`.
@@ -139,7 +139,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 | Phase | Goal line |
 |---|---|
-| `jobs` | Three lines are missing. Bring each report to his press. (Counts down: Two lines are, One line is.) |
+| `jobs` | Three lines are missing. (Counts down: Two lines are, One line is.) |
 | `pull` | Print it. Everyone on the press! |
 
 **Map.** Today's palace, warm: torch power ×1.35 and hemisphere light ×1.2. The storeroom is lit from the start. Study and great door are shut and give no prompt. The part 2 well has a lid and the kiln is cold.
@@ -183,6 +183,8 @@ Bags away: 0 for 1–2 players, 6 for 3–8, all 9 for 9+. Bag spots: the existi
 | 24,000 | Story `gifts`, `warned`, `turn`, then part 2 | |
 
 Credits list everyone who worked on that job, up to four names, then “+3”. The street, counts and sign vary by seed.
+
+During the four seconds the button is live, each clerk who tries to stop the press leaves one inky handprint edged with their colour. Further taps still jar the page. The prints stay in the margins when the clerks read the order again and burn away with it. A clerk sees their own print on the button and later in their copy of the order. The host keeps `ink` as a list of `{id,name,look}` even after people leave. The TV receives only names and looks, each phone only `ink:1` if its clerk tried.
 
 ### 2.2 Part 2: Escape the palace
 
@@ -238,7 +240,7 @@ Three letters go to one hall and two store spots, as today. Shards take six othe
 
 | Phase | Goal line |
 |---|---|
-| `find` | Bring the lost lambs to the shepherds. They know the house. Once both are content: Find the house that fits every clue. Knock like a friend. |
+| `find` | The shepherds are searching for their lost lambs. Once both are content: Find the house that fits every clue. Knock like a friend. |
 | `lead` | Light their way to the Egypt road. |
 | `away` | They’re through! Run for the Egypt road! |
 
@@ -463,7 +465,7 @@ p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{
 - Only the current part's `p*` exists; the others are null.
 - Player gains `lookedAt`, `loudMs` and deed counts `lambs, torches, rings, led`.
 - A helper is credited after 3 s seated at that job, or for delivering a bag.
-- `turn` counts story pages, `pages` holds those still to come, `shown` lists the kinds of thing already announced, and `told` counts the shepherds’ tales already told.
+- `turn` counts story pages, `pages` holds those still to come, `journal` lists completed story pages in play order, `shown` lists the kinds of thing already announced, and `told` counts the shepherds’ tales already told.
 - `elapsedMs` counts play only, and is the sum of `partMs`. `hinted` lists the hints already counted in this part, so the same one on two phones counts once. A phone sends a bare `{kind:'hint'}` when its owner reads one.
 - `resumeVersion: 5`. `durationMs: 3 * 3_600_000`, a backstop only.
 

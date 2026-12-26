@@ -58,7 +58,7 @@ const newClerk = ({ id, name, look, style }, spot) => ({ id, name, look, style, 
 function createRound(players, seed) {
   const state = {
     // `turn` counts every page shown, so a press always means the page the TV had up. Only the TV turns pages.
-    stage: 'intro', card: 0, cardMs: CARD_MS, page: null, pages: [], turn: 0,
+    stage: 'intro', card: 0, cardMs: CARD_MS, page: null, pages: [], turn: 0, journal: [],
     // The kinds of thing someone has picked up, and how many of the shepherds' tales have been told.
     shown: [], told: 0,
     // Only play is counted: no comic, no press at work, no burning order, no pause. `partMs` and `hints` have one entry for each part.
@@ -67,7 +67,7 @@ function createRound(players, seed) {
     phase: null, players: players.map(player => newClerk(player)), floor: [], stuckMs: {}, news: { n: 0, kind: 'start', text: '' },
     seeds: [1, 2, 3].map(part => hashSeed(`${seed}:${part}`)), won: false, over: false, p1: null, p2: null, p3: null,
     // The clerks work out this case for Herod, see it printed as his order, and use it to reach the family first. `work` is who helped.
-    case: createCase(randomFrom(hashSeed(`${seed}:case`)), players.length), work: { star: [], soldiers: [], tribute: [] }, report: null, print: null, burn: null,
+    case: createCase(randomFrom(hashSeed(`${seed}:case`)), players.length), work: { star: [], soldiers: [], tribute: [] }, report: null, print: null, burn: null, ink: [],
   };
   startPart(state, FIRST_PART);
   return state;
@@ -118,7 +118,15 @@ const canStop = ({ ms }) => ms >= PRINT_AT.red && ms < PRINT_AT.late;
 /** Nothing skips this, and nothing stops it. */
 function runPrint(state, inputs, dt) {
   const { print } = state;
-  if (canStop(print)) print.taps += inputs.filter(({ input }) => input.kind === 'stop').length;
+  // Every strike jars the roller. Only the first leaves a clerk's print on the order.
+  if (canStop(print)) for (const { playerId, input } of inputs) {
+    if (input.kind !== 'stop') continue;
+    const clerk = state.players.find(player => player.id === playerId);
+    if (!clerk) continue;
+    print.taps++;
+    state.ink ??= []; // A night saved before the press kept handprints.
+    if (!state.ink.some(({ id }) => id === playerId)) state.ink.push({ id: playerId, look: clerk.look, name: clerk.name });
+  }
   print.ms += dt;
   if (print.ms >= PRINT_AT.gone) Object.assign(state.p1.captain, { phase: 'walk', ...PRAISE });
   if (print.ms < PRINT_AT.end) return;
@@ -224,6 +232,8 @@ function runStory(state, inputs, dt) {
     startPart(state, FIRST_PART);
     return;
   }
+  // File a scene only when the TV has moved past it. A skipped scene can still be read in private.
+  if (state.stage === 'story') (state.journal ??= []).push(state.page, ...(skip ? state.pages : []));
   if (skip) state.pages = state.stage === 'end' ? state.pages.slice(-1) : [];
   state.page = state.pages.shift() ?? null;
   if (!state.page) state.stage = state.burn ? 'burn' : 'play';
@@ -329,7 +339,7 @@ export const bethlehemDossier = {
   // A camera that follows each clerk needs quicker and larger phone packets.
   phoneSnapshotMs: 50, phoneSnapshotBytes: 3_072,
   createRound, normalizeInput, normalizeHostInput, step, addPlayer,
-  // A saved night carries on after a restart. Raise this whenever the shape of the state changes.
+  // The journal and ink are optional for existing v5 nights. Raise this on incompatible changes.
   resumeVersion: 5,
   isStyle: value => typeof value === 'string' && STYLE.test(value),
   isRoundOver: state => state.over,
@@ -346,7 +356,9 @@ export const bethlehemDossier = {
     const target = player.at || player.stunMs || player.out ? null : shelter(state, player) ?? part.aim(state, player);
     return {
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
+      ...(state.stage === 'play' && state.journal?.length ? { journal: state.journal.slice() } : {}),
       ...(['story', 'end'].includes(state.stage) ? { page: state.page } : {}),
+      ...(state.ink?.some(({ id }) => id === playerId) ? { ink: 1 } : {}),
       ...(state.print ? { print: { t: state.print.ms, stop: Number(canStop(state.print)) } } : {}),
       ...(state.stage === 'burn' ? { burn: { done: ash(state.burn), on: Number(player.holding) } } : {}),
       you: { ...publicPlayer(state, player), stun: player.stunMs, seen: round2(player.seenMs / NOTICE_MS), out: player.out, item: player.item },
@@ -361,6 +373,7 @@ export const bethlehemDossier = {
       ...shared(state), ...PARTS[state.part].project(state),
       card: state.card, page: state.page, turn: state.turn, last: Number(isLastPage(state)), print: state.print && { t: state.print.ms, taps: state.print.taps },
       burn: state.stage === 'burn' ? { done: ash(state.burn), hands: handsOn(state), need: handsNeeded(state) } : null,
+      ...(state.ink?.length ? { ink: state.ink.map(({ name, look }) => ({ name, look })) } : {}),
       // Who helped with each printed line.
       who: state.report?.who.map(names => names.map(({ name, look }) => ({ name, look }))) ?? null,
       quiet: Number(state.stage === 'end' && state.page === 'safe' && state.cardMs > CARD_MS - QUIET_MS),

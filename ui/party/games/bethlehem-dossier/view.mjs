@@ -27,6 +27,14 @@ export function frameAll(people, map, { width, height }, [left, top, right, bott
   return { zoom, focus: [0, 1, 2].map(i => RIGHT[i] * across + UP[i] * up + VIEW[i] * depth) };
 }
 
+/** While exploring, asking for a hint also reveals a route on this phone alone.
+ * Keep urgent warnings, deliveries and calls to gather visible for everyone. */
+export function guide({ aim, you, phase, wait }, reading) {
+  if (!aim) return false;
+  return Boolean(you.i || reading || String(aim).startsWith('desk') || ['pull', 'heave', 'run', 'away'].includes(phase)
+    || (phase === 'lead' && (wait === 'light' || String(aim).startsWith('torch'))));
+}
+
 /** Half an arrow, or enough of a ring to notice. */
 const ROOM = 20;
 const within = ({ x, y }, [left, top, right, bottom], room) => x > left - room && x < right + room && y > top - room && y < bottom + room;

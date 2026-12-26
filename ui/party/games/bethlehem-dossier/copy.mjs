@@ -28,8 +28,8 @@ const WAITS = {
 };
 /** The goal follows how far the clerks have come, though the phase does not change. */
 export function goalLine({ phase, places, reports, lambs, wait }) {
-  if (phase === 'jobs') return `${COUNT[reports.filter(report => report < 2).length]} Bring each report to his press.`;
-  if (phase === 'find' && (lambs[0] < lambs[1] || lambs[2] < lambs[3])) return 'Bring the lost lambs to the shepherds. They know the house.';
+  if (phase === 'jobs') return COUNT[reports.filter(report => report < 2).length];
+  if (phase === 'find' && (lambs[0] < lambs[1] || lambs[2] < lambs[3])) return 'The shepherds are searching for their lost lambs.';
   if (phase === 'lead' && wait) return WAITS[wait];
   if (phase === 'rings' && places.includes('scales')) return `${PHASES.rings} Bring the stones to the scales.`;
   if (phase !== 'study' || places.includes('study')) return PHASES[phase];

@@ -81,6 +81,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/bethlehem-dossier/phone.mjs',
   'games/bethlehem-dossier/stage.mjs',
   'games/bethlehem-dossier/tags.mjs',
+  'games/bethlehem-dossier/foley.mjs',
   'games/bethlehem-dossier/tv.mjs',
   'games/bethlehem-dossier/world.mjs',
   'games/bethlehem-dossier/town-map.mjs',
@@ -137,6 +138,9 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   }))),
   ['01-eastern-riders', '02-herods-desk', '03-kataluma-night', '04-twist-red-seal', '05-defection', '06-magi-beacon', '07-flight-to-egypt', '08-dawn-egypt', '09-five-packets', '10-locked-room', '11-road-to-bethlehem', '12-gifts', '13-josephs-dream', '14-angel-shepherds', '15-heavenly-army', '16-manger', '17-cross', '18-empty-tomb'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/comic-${name}.webp`, source: `ui/media/party/bethlehem-dossier/comic-${name}.webp`,
+  })),
+  ['bleat', 'crank', 'heel', 'hills', 'knob', 'latch', 'press'].map(name => Object.freeze({
+    url: `/assets/party/bethlehem-dossier/${name}.mp3`, source: `ui/media/party/bethlehem-dossier/${name}.mp3`,
   })),
   ['silver', 'barabbas', 'cross', 'tomb', 'bench', 'seal', 'evening', 'hands', 'fish', 'pouch', 'lamb', 'paid', 'thomas', 'offer', 'garden'].map(name => Object.freeze({
     url: `/assets/party/nobody-got-past-us/page-${name}.webp`, source: `ui/media/party/nobody-got-past-us/page-${name}.webp`,

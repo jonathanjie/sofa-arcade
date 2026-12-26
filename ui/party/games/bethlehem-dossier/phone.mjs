@@ -1,13 +1,13 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { ENDING, LOST, PARTS, READ_MORE, STATION_NAMES, boundFor, carryCard, clerkLine, clockText, marksOf } from './copy.mjs';
+import { ENDING, LOST, PAGES, PARTS, READ_MORE, STATION_NAMES, STORY, boundFor, carryCard, clerkLine, clockText, marksOf } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
 import { orderAct, paintOrder } from './order.mjs';
 import { createSteadyStage } from './steady-stage.mjs';
 import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
 import { mapOf } from './town-map.mjs';
-import { arrowTo, frameAll } from './view.mjs';
+import { arrowTo, frameAll, guide } from './view.mjs';
 import { SEATED, cellSpot, inStudy, sameFloor, walk } from './world.mjs';
 
 const SEND_MS = 60;
@@ -25,7 +25,7 @@ const TAG = 36;
 const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const round3 = value => Math.round(value * 1000) / 1000;
 
-export function mountThumbstick(pad, onChange) {
+export function mountThumbstick(pad, onChange, reading = () => false) {
   const knob = pad.querySelector('i');
   let pointer = null;
   const held = new Set();
@@ -51,7 +51,7 @@ export function mountThumbstick(pad, onChange) {
   pad.addEventListener('lostpointercapture', release);
   pad.addEventListener('pointercancel', release);
   const keys = event => {
-    if (!KEYS[event.key]) return;
+    if (reading() || !KEYS[event.key]) return;
     event.preventDefault();
     if (event.type === 'keydown') held.add(event.key); else held.delete(event.key);
     let x = 0;
@@ -74,13 +74,21 @@ export function mountPhone(root, { input }) {
   <div class="nc-phone" data-stage="intro">
     <canvas class="nc-canvas" aria-label="The room around your clerk"></canvas>
     <p class="nc-nopicture">Your clerk is on the TV. The stick and the button still work here.</p><div class="nc-tags"></div><div class="nc-edge" aria-hidden="true"></div><span class="nc-aim" aria-hidden="true" hidden><i>${icon('aim')}</i><b></b></span>
-    <header><ul></ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes hidden></button></div></header>
+    <header><ul></ul><p class="nc-goal-line"></p><div><strong data-left></strong><button type="button" data-notes aria-haspopup="dialog" hidden></button></div></header>
     <div class="nc-card" role="status" hidden><i></i><p><strong></strong><span></span></p></div>
     <footer><div class="nc-stick" role="application" aria-label="Walk. You can also use the arrow keys."><i></i></div>
       <button type="button" class="nc-act-button"><span data-icon></span><b></b></button></footer>
     <section class="nc-panel" hidden><div class="nc-body"></div><button type="button" data-leave>Step away</button></section>
     <button type="button" class="nc-hint" aria-label="Hint" aria-expanded="false" hidden>?</button><p class="nc-scrap" role="status" hidden></p>
-    <section class="nc-panel nc-note-sheet" data-clues hidden><h2></h2><button type="button" data-close>Close</button><div class="nc-clues"></div><div class="nc-order-sheet"></div></section>
+    <section class="nc-panel nc-note-sheet" role="dialog" aria-modal="true" aria-label="Clerk’s journal" data-clues hidden>
+      <nav><button type="button" data-record></button><button type="button" data-story>Journal</button><button type="button" data-close>Close</button></nav>
+      <div class="nc-record"><h2></h2><div class="nc-clues"></div><div class="nc-order-sheet"></div></div>
+      <article class="nc-journal" hidden>
+        <img alt="">
+        <div aria-live="polite" aria-atomic="true" tabindex="0"><h2></h2><blockquote></blockquote><cite></cite></div>
+        <nav aria-label="Journal pages"><button type="button" data-back aria-label="Previous scene">←</button><span></span><button type="button" data-forward aria-label="Next scene">→</button></nav>
+      </article>
+    </section>
     <section class="nc-cover"><div data-icon></div><h2></h2><p></p></section>
   </div>`;
   const find = selector => root.querySelector(selector);
@@ -117,7 +125,7 @@ export function mountPhone(root, { input }) {
   let frame;
   const send = value => (enabled ? input(value) : false);
 
-  const thumb = mountThumbstick(find('.nc-stick'), next => { stick = next; });
+  const thumb = mountThumbstick(find('.nc-stick'), next => { stick = next; }, () => !notes.hidden);
   /** Send changes promptly, repeat while held, and always deliver the stop. */
   function flush(now) {
     const changed = stick.x !== sent.x || stick.y !== sent.y;
@@ -133,8 +141,65 @@ export function mountPhone(root, { input }) {
   actButton.addEventListener('pointerdown', event => { event.preventDefault(); press(); });
   actButton.addEventListener('keydown', event => { if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); press(); } });
   find('[data-leave]').addEventListener('click', () => send({ kind: 'leave' }));
-  find('[data-notes]').addEventListener('click', () => { notes.hidden = false; thumb.lose(); });
-  find('[data-close]').addEventListener('click', () => { notes.hidden = true; });
+  // The journal keeps its place on this phone alone. A new scene opens at the newest page.
+  const book = find('.nc-journal');
+  const record = find('[data-record]');
+  const story = find('[data-story]');
+  const notebook = find('[data-notes]');
+  let pages = [];
+  let page;
+  function turnTo(index) {
+    if (!pages[index]) return;
+    page = index;
+    const { image, text: line, verse, from } = pages[page];
+    book.querySelector('img').src = image ?? '/assets/party/bethlehem-dossier/comic-04-twist-red-seal.webp';
+    text(book.querySelector('h2'), line);
+    text(book.querySelector('blockquote'), verse ?? '');
+    text(book.querySelector('cite'), from ?? '');
+    book.querySelector('div').scrollTop = 0;
+    text(book.querySelector('span'), `${page + 1} / ${pages.length}`);
+    const back = book.querySelector('[data-back]');
+    const forward = book.querySelector('[data-forward]');
+    const focus = document.activeElement;
+    back.disabled = page === 0;
+    forward.disabled = page === pages.length - 1;
+    if (focus === back && back.disabled) forward.focus({ preventScroll: true });
+    if (focus === forward && forward.disabled) back.focus({ preventScroll: true });
+  }
+  function showStory(reading) {
+    book.hidden = !reading;
+    find('.nc-record').hidden = reading;
+    record.setAttribute('aria-pressed', String(!reading));
+    story.setAttribute('aria-pressed', String(reading));
+    if (reading) turnTo(page);
+  }
+  function toggleNotes(shown) {
+    if (notes.hidden !== shown) return;
+    notes.hidden = !shown;
+    for (const node of phone.children) if (node !== notes) node.inert = shown;
+    if (!shown) { settle(); notebook.focus({ preventScroll: true }); return; }
+    thumb.lose();
+    showScrap(false);
+    const past = [...STORY, ...(state.journal ?? []).map(key => PAGES[key])];
+    if (pages.length !== past.length) page = past.length - 1;
+    pages = past;
+    showStory(record.hidden);
+    find('[data-close]').focus({ preventScroll: true });
+  }
+  notebook.addEventListener('click', () => toggleNotes(true));
+  find('[data-close]').addEventListener('click', () => toggleNotes(false));
+  record.addEventListener('click', () => showStory(false));
+  story.addEventListener('click', () => showStory(true));
+  find('[data-back]').addEventListener('click', () => turnTo(page - 1));
+  find('[data-forward]').addEventListener('click', () => turnTo(page + 1));
+  phone.addEventListener('keydown', event => {
+    if (notes.hidden) return;
+    if (event.key === 'Escape') toggleNotes(false);
+    else if (!book.hidden && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      turnTo(page + (event.key === 'ArrowLeft' ? -1 : 1));
+    }
+  });
   const hint = find('.nc-hint');
   const scrap = find('.nc-scrap');
   const arrow = find('.nc-aim');
@@ -233,9 +298,12 @@ export function mountPhone(root, { input }) {
     }
     // One button for what the clerks have read: the letters while there are keys to find, and otherwise Herod's order.
     const letters = state.phase === 'keys';
-    const button = find('[data-notes]');
-    button.hidden = !letters && !order;
-    text(button, letters ? `Clues ${clues.filter(Boolean).length}` : 'Order');
+    notebook.hidden = state.stage !== 'play' || you.out;
+    record.hidden = !letters && !order;
+    text(record, letters ? `Clues ${clues.filter(Boolean).length}` : 'Order');
+    text(notebook, record.hidden ? 'Journal' : record.textContent);
+    notebook.disabled = Boolean(you.seen || (boots && !you.stun && !act));
+    if (notebook.hidden || notebook.disabled) toggleNotes(false);
     text(notes.querySelector('h2'), letters ? 'One scroll holds a key' : 'Herod’s order');
     find('.nc-clues').hidden = !letters;
     find('.nc-order-sheet').hidden = letters;
@@ -272,7 +340,7 @@ export function mountPhone(root, { input }) {
       // Nobody steps away from the press or the fire, and only the TV turns a page.
       find('[data-leave]').hidden = ['print', 'burn', 'reread'].includes(open.kind);
       panel.hidden = false;
-      notes.hidden = true;
+      toggleNotes(false);
       thumb.lose();
       try { activity = ACTIVITIES[open.kind]?.(body, send); } catch (error) { activityKey = undefined; throw error; }
     }
@@ -288,8 +356,9 @@ export function mountPhone(root, { input }) {
       .map(([right, bottom]) => frameAll(corners, map, size, [stick + 6, headerFoot + 4, right, bottom], 1.3, 0.2)).sort((a, b) => b.zoom - a.zoom)[0];
   }
 
-  /** A gold arrow leads to the next job until its gold ring can be seen. */
+  /** A requested route lasts for as long as the hint is open. */
   function pointTheWay(self, map) {
+    if (!guide(state, !scrap.hidden)) { arrow.hidden = true; return null; }
     const { aim, you } = state;
     const spot = Array.isArray(aim) ? { x: aim[0], z: aim[1] } : map.stations.find(({ id }) => id === aim);
     const at = spot && arrowTo(stage.project(self.x, self.z, 0.9), stage.project(spot.x, spot.z, 0.3), [30, headerFoot + 20, size.width - 30, size.height - 30], blocks);
@@ -336,7 +405,7 @@ export function mountPhone(root, { input }) {
     const pull = 1 - Math.exp(-(walking ? 1.5 : 7) * seconds);
     me.x += (you.x - me.x) * pull;
     me.z += (you.z - me.z) * pull;
-    if (!panel.hidden) return; // Save the battery behind a full-screen activity.
+    if (!panel.hidden || !notes.hidden) return; // Save the battery behind a full-screen activity.
     const self = { ...you, x: me.x, z: me.z, d: me.d, w: Number(Boolean(walking)), exact: true };
     // Someone frozen sees further, with every guard always in the picture, and can warn the others.
     const guards = you.stun ? [...(state.captain ? [['boots', state.captain.x, state.captain.z]] : []), ...(state.patrols ?? [])] : [];

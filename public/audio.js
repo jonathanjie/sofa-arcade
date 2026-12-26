@@ -1,6 +1,6 @@
 /**
  * Original Sofa Arcade score, played locally with Web Audio.
- * No recordings, downloads, third-party tracks, or recurring audio requests.
+ * The score is synthesized. Games can layer local recordings on the effects bus.
  * A short look-ahead scheduler keeps the musical clock independent of rendering.
  */
 import { SCORE, eventsForBar } from './score.mjs?v=3';
@@ -558,6 +558,11 @@ export const audio = Object.freeze({
     notify();
   },
   effect,
+  /** A host renderer can route decoded effects through the same mute, volume and limiter. */
+  hostEffects() {
+    if (scene.role !== 'host' || !running() || !effectsEnabled() || preferences.volume <= 0 || page?.hidden) return null;
+    return effectsBus;
+  },
   getSettings() {
     return {
       trackTitle: soundtrack.score.title,

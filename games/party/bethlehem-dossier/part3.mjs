@@ -169,8 +169,9 @@ function call({ p3: { patrols } }, { x, z }, patrol = null) {
   if (sent) Object.assign(sent, { call: { x, z, bell: Boolean(patrol), ms: 0 }, route: wayTo(sent, node) });
 }
 
-function noise(state, text, spot) {
+function noise(state, text, spot, source) {
   tell(state, 'noise', text);
+  state.news.source = source;
   call(state, spot);
 }
 
@@ -200,7 +201,7 @@ function hearLambs(state, dt) {
     player.loudMs = loud ? player.loudMs + dt : Math.min(0, player.loudMs + dt);
     if (player.loudMs < BLEAT_MS) continue;
     player.loudMs = BLEAT_MS - BLEAT_REST_MS;
-    noise(state, `BAA! ${player.name} startled a lamb.`, player);
+    noise(state, `BAA! ${player.name} startled a lamb.`, player, 'lamb');
   }
 }
 
@@ -250,7 +251,7 @@ function judgeBells(state) {
       progress(state, 'bell');
       tell(state, 'bell', `The ${THEIR_NAME[kind]} are coming to the bell.`);
     } else if (kind) tell(state, 'bell', 'Nobody answers.');
-    else noise(state, 'CLANG! That is nobody’s number.', BELLS[n]);
+    else noise(state, 'CLANG! That is nobody’s number.', BELLS[n], 'bell');
   });
 }
 
@@ -264,7 +265,7 @@ function knock(state, player, n) {
   if (friend && house === home) { findFamily(state, player); return; }
   if (friend) progress(state, 'knock');
   Object.assign(p3, { said: friend ? 'house' : 'knock', woken: house, doorsUntil: state.elapsedMs + JAM_MS });
-  noise(state, friend ? 'A stranger answers.' : 'Nobody trusts that knock.', HOUSES[house]);
+  noise(state, friend ? 'A stranger answers.' : 'Nobody trusts that knock.', HOUSES[house], 'door');
 }
 
 function findFamily(state, player) {

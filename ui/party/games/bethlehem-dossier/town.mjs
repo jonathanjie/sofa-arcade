@@ -140,6 +140,14 @@ const hills = () => drawing(1536, 1152, pen => {
     pen.fillStyle = `rgba(215,228,255,${roll(0.15, 0.85)})`;
     pen.beginPath(); pen.arc(roll(0, 1536), roll(200, 560), roll(0.8, 2.2), 0, TAU); pen.fill();
   }
+  // A cold wash of moonlight on the far ridge. Keep the warm colours for actual lamps.
+  const moon = pen.createRadialGradient(980, 370, 16, 980, 370, 145);
+  moon.addColorStop(0, 'rgba(172,201,255,.35)');
+  moon.addColorStop(1, 'rgba(122,156,223,0)');
+  pen.fillStyle = moon;
+  pen.fillRect(830, 220, 300, 300);
+  pen.fillStyle = '#c4d6ed';
+  pen.beginPath(); pen.arc(980, 370, 16, 0, TAU); pen.fill();
   // Ridges, each nearer and darker than the last, with the moon along its brow and old terraces down its side.
   const ridge = (level, waves, brow, body, foot, rows) => {
     const top = x => level + waves.reduce((sum, [size, length, start]) => sum + sin(x / length + start) * size, 0);
@@ -155,7 +163,23 @@ const hills = () => drawing(1536, 1152, pen => {
     }
     return top;
   };
-  ridge(452, [[34, 210, 0.4], [12, 71, 2]], 'rgba(140,165,210,.32)', '#1b2f50', '#101f3a', 0);
+  const far = ridge(452, [[34, 210, 0.4], [12, 71, 2]], 'rgba(140,165,210,.32)', '#1b2f50', '#101f3a', 0);
+  // A shepherd and his flock crossing the skyline, well beyond the playable streets.
+  pen.fillStyle = pen.strokeStyle = '#192d4e';
+  pen.lineWidth = 2;
+  const horizon = far(1010);
+  pen.beginPath();
+  pen.moveTo(1003, horizon + 3); pen.lineTo(1007, horizon - 20);
+  pen.lineTo(1013, horizon - 20); pen.lineTo(1017, horizon + 3); pen.fill();
+  pen.beginPath(); pen.arc(1010, horizon - 21, 4, 0, TAU); pen.fill();
+  pen.beginPath(); pen.moveTo(1019, horizon + 3); pen.lineTo(1021, horizon - 24);
+  pen.arc(1024, horizon - 24, 3, PI, TAU); pen.stroke();
+  for (const x of [1034, 1051, 1071, 1085, 1101]) {
+    const y = far(x);
+    pen.beginPath(); pen.ellipse(x, y - 5, 6, 4, 0, 0, TAU); pen.fill();
+    pen.beginPath(); pen.arc(x + 6, y - 6, 2.5, 0, TAU); pen.fill();
+    for (const leg of [-3, 3]) pen.fillRect(x + leg, y - 5, 2, 8);
+  }
   const near = ridge(545, [[44, 260, 3.4], [14, 90, 1]], 'rgba(110,135,180,.25)', '#121f38', '#080f1e', 4);
   const last = ridge(660, [[40, 330, 1.6], [12, 60, 0]], 'rgba(80,105,150,.18)', '#0a1427', '#05080f', 4);
   for (const [top, count, size, shade] of [[near, 34, 0.7, '#0b172c'], [last, 40, 1, '#070e1d']]) for (let k = 0; k < count; k++) {
@@ -272,10 +296,11 @@ function rim(m, tint, [xa, za], [xb, zb], h, floor, wide = 0.17) {
   });
 }
 
-/** A narrow arched window. Most are lit, and one or two are shuttered. */
+/** A narrow arched window. The stone, grille and pane all share the same wall frame. */
 function slit({ stone }, props, glow, frame, a, h, lit) {
   const [w, tall] = [0.125, 0.28];
   stone.within(frame);
+  glow.within(frame);
   stone.block('#7d869c', a - w - 0.09, h - 0.075, -0.02, a + w + 0.09, h, 0.12, 0.02);
   const count = 7;
   for (let k = 0; k < count; k++) {
@@ -354,15 +379,18 @@ function house(crew, i) {
     for (let k = 0; k < 3; k++) props.ball(T.brass, 0.018, [door - half + 0.09 + k * 0.17, y, z1 + 0.072]);
   }
   props.ring(T.brass, 0.045, 0.011, [door + half - 0.12, 0.5, z1 + 0.075]);
-  // Windows and what stands about. Every other house has one window dark.
+  // Only a few households keep a vigil. Which ones is independent of the case.
   const right = (a, h, d) => [x1 + d, h, z1 - a];
   const rightTop = rooms.find(([, r]) => r === x1)[2];
-  frontAt.forEach((a, n) => slit(crew, props, glow, front, a, 0.62, n || i % 3));
-  slit(crew, props, glow, right, 0.62, rightTop > 1.3 ? 0.68 : 0.52, i % 2 === 0);
-  if (rightTop > 1.3) slit(crew, props, glow, right, 1.52, 0.68, i % 4 !== 0);
-  const shine = (frame, a, h) => halos.push([a - 0.85, h - 0.8, a + 0.85, h + 0.9, 0.09, 0, 0, 0.5, 1, frame, 0.75]);
-  frontAt.forEach((a, n) => { if (n || i % 3) shine(front, a, 0.8); });
-  if (i % 2 === 0) shine(right, 0.62, 0.8);
+  const light = (frame, a, h, lit) => {
+    slit(crew, props, glow, frame, a, h, lit);
+    if (lit) halos.push([a - 0.85, h - 0.65, a + 0.85, h + 1.05, 0.09, 0, 0, 0.5, 1, frame, 0.65]);
+  };
+  // Save one dark window per house for a neighbour woken by a knock.
+  crew.windows.push(front(frontAt[0], 0.82, 0.095));
+  frontAt.forEach((a, n) => light(front, a, 0.62, n > 0 && i % 3 === 1));
+  light(right, 0.62, rightTop > 1.3 ? 0.68 : 0.52, i % 5 === 2);
+  if (rightTop > 1.3) light(right, 1.52, 0.68, i % 4 === 1);
   // Rain has run down from the waterspouts.
   marks.within(front);
   for (const a of [x0 + 0.3, x1 - 0.35]) marks.mark('#10151f', 2, [[a - 0.24, 0.3, 0.045], [a + 0.24, 0.3, 0.045], [a + 0.24, tall - 0.4, 0.045], [a - 0.24, tall - 0.4, 0.045]]);
@@ -758,6 +786,7 @@ function build(close) {
   crew.close = close;
   crew.props = carver({ cull: close ? 'moonlit' : false, detail: close ? 0.3 : 0.7, room: close ? 65536 : 131072 });
   crew.halos = [];
+  crew.windows = [];
   ground(crew, dice(17));
   HOUSES.forEach((_, i) => house(crew, i));
   palm(crew.props);
@@ -780,7 +809,7 @@ function build(close) {
   const flames = [...lamps.map(at => ({ at: new THREE.Vector3(...at), reach: 1.7, power: 0.9 })), ...FOLDS.map(({ fire: [x, z] }) => ({ at: new THREE.Vector3(x, 0.45, z), reach: 2.4, power: 1.4 }))];
   const props = crew.props.geometry(flames);
   const cut = Object.fromEntries(['lime', 'lane', 'stone', 'glow', 'marks'].map(name => [name, crew[name].geometry()]));
-  return { ...cut, props, halos: crew.halos, lamps };
+  return { ...cut, props, halos: crew.halos, windows: crew.windows, lamps };
 }
 
 /**
@@ -874,6 +903,10 @@ export function createTown({ close = false } = {}) {
   airGeometry.setAttribute('color', new THREE.Float32BufferAttribute(strengths, 3));
   group.add(new THREE.Mesh(airGeometry, new THREE.MeshBasicMaterial({ map: flameMap, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
 
+  // A lamp flickers behind the shutter when a knock wakes a neighbour.
+  const awake = new THREE.Mesh(cards([[-1.25, -1.25, 1.25, 1.25, 0, 0, 0, 0.5, 1], [-0.21, -0.36, 0.21, 0.36, 0, 0, 0, 0.5, 1]]),
+    new THREE.MeshBasicMaterial({ map: flameMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  group.add(awake);
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(64, 48), new THREE.MeshBasicMaterial({ map: once('land', hills), fog: false }));
   backdrop.position.set(...TOWN.centre).addScaledVector(TOWARDS_CAMERA, -38);
   backdrop.lookAt(backdrop.position.clone().add(TOWARDS_CAMERA));
@@ -1051,7 +1084,13 @@ export function createTown({ close = false } = {}) {
         lamplight.position.set(carried.x + 0.5, 1.7, carried.z + 0.5);
         lay(carried.x, carried.z, 2.7, 0.7, 0.54, 0.3);
       }
-      if (view.woken != null && HOUSES[view.woken]) { const { x, box } = HOUSES[view.woken]; lay(x, box[3] + 0.8, 1.6, 1, 0.8, 0.5); }
+      const window = made.windows[view.woken];
+      awake.visible = Boolean(window);
+      if (window) {
+        awake.position.set(...window);
+        awake.material.opacity = 0.85 + beat(8, 0.15) * 0.14;
+        lay(window[0], window[2] + 0.55, 1.6, 1, 0.8, 0.5);
+      }
       while (pool < POOLS) lay(0, 0, 0, 0, 0, 0);
       pools.instanceMatrix.needsUpdate = pools.instanceColor.needsUpdate = true;
     },

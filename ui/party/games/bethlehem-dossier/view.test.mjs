@@ -3,7 +3,7 @@ import test from 'node:test';
 import { bethlehemDossier as game, startPart } from '../../../../games/party/bethlehem-dossier/rules.mjs';
 import * as THREE from '../../vendor/three.module.min.js';
 import { mapOf } from './town-map.mjs';
-import { VIEW, arrowTo, frameAll, phoneTall } from './view.mjs';
+import { VIEW, arrowTo, frameAll, guide, phoneTall } from './view.mjs';
 import { CAPTAIN_DOOR, CAPTAIN_ROUTES, CLERK_RADIUS, PALACE } from './world.mjs';
 
 /** Boxes measured in a browser: a small phone held sideways, and an upright one between the browser's bars. */
@@ -56,6 +56,24 @@ test('a frozen phone keeps its clerk and the captain in the clear part of the pi
     check(PALACE, [{ x: 12, z: 6 }]);
     check(town, [{ x: 25, z: 1 }, { x: 0.85, z: 14.9 }, { x: 25, z: 14.9 }, { x: 0.85, z: 3.9 }]);
   }
+});
+
+test('each phone can explore unprompted and ask for its own route without losing urgent directions', () => {
+  const state = { ...game.createRound([{ id: 'a', name: 'Ana', look: 0 }], 'explore'), stage: 'play' };
+  const phone = () => game.projectForPhone(state, 'a');
+  state.stuckMs.jobs = 60_000;
+  const view = phone();
+  assert.ok(view.aim && view.hint);
+  assert.equal(guide(view, false), false);
+  assert.equal(guide(view, true), true);
+  assert.equal(guide(view, false), false);
+  state.players[0].item = 'bag0';
+  assert.equal(guide(phone(), false), true);
+  for (const [phase, aim] of [['jobs', 'desk1'], ['pull', 'pull'], ['heave', 'door'], ['run', 'door'], ['away', [0.6, 14.7]], ['lead', 'torch1']]) {
+    assert.equal(guide({ ...view, phase, aim }, false), true, phase);
+  }
+  assert.equal(guide({ ...view, phase: 'find', aim: [12, 5] }, false), false);
+  assert.equal(guide({ ...view, aim: null }, true), false);
 });
 
 test('the gold arrow never hides under a thumb, and shows whenever the ring is covered', () => {

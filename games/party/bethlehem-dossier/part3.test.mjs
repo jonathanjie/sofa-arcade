@@ -160,6 +160,7 @@ test('a noise calls the nearest patrol, which hurries, looks round and goes back
   s = carry(put(s, 7.4, 4.4), 'lamb0');
   s.floor = [];
   s = push(s, 0, 1, 1, 400);
+  assert.equal(s.news.source, 'lamb');
   assert.match(s.news.text, /Clerk 1 startled a lamb/);
   assert.ok(patrolOf(s, 'spear').call.ms === 0 && patrolOf(s, 'horse').call.ms < 0, 'only the nearest comes');
   s = put(s, 7, 1.1);
@@ -675,6 +676,7 @@ test('packets stay small with sixteen clerks together, and never tell a secret',
   let most = 0;
   for (const stuckMs of HINT_AT) for (const phase of ['find', 'lead', 'away']) {
     const s = phase === 'find' ? start(16) : found(16);
+    s.journal = ['gifts', 'warned', 'turn', 'orders', 'study', 'awake', 'reread', 'road', 'town', ...TALES.flat(), 'name', 'dream', 'found'];
     s.phase = phase;
     if (phase === 'away') Object.assign(s, { openedMs: s.elapsedMs }).p3.family = null;
     s.p3.folds = [{ got: 4, need: 4 }, { got: 4, need: 4 }];

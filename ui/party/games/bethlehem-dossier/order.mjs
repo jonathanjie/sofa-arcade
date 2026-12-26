@@ -34,8 +34,8 @@ const clueArt = ([, value, is]) => html`<svg class="no-clue" viewBox="0 0 92 68"
   <circle cx="80" cy="13" r="11" fill="${is ? '#2f6b3a' : RED}" stroke="#fff3d6" stroke-width="2"/><path d="${is ? 'M74.500 13.500 78.500 17.500 86 9' : 'M75.500 8.500 84.500 17.500M84.500 8.500 75.500 17.500'}" fill="none" stroke="#fff3d6" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** The sheet behind the Order button: the three facts, and later what the shepherds saw. */
-export function paintOrder(node, { order, marks = [] }) {
-  const key = JSON.stringify([order, marks]);
+export function paintOrder(node, { order, marks = [], ink, you }) {
+  const key = JSON.stringify([order, marks, ink && you?.look]);
   if (node.dataset.key === key) return;
   node.dataset.key = key;
   node.classList.add('no-facts');
@@ -44,6 +44,7 @@ export function paintOrder(node, { order, marks = [] }) {
     <p class="no-counts">${counts.map((count, n) => `<span role="img" aria-label="${count} ${SOLDIERS[n]}"><canvas width="150" height="150"></canvas><b>${count}</b></span>`).join('')}</p>
     ${factCards(marks)}`;
   node.querySelectorAll('canvas').forEach((coin, n) => strikeCoin(coin.getContext('2d'), n));
+  if (ink && you) node.querySelector('.no-counts').append(handprint(you.look));
 }
 
 /* ---------- The page ---------- */
@@ -194,15 +195,63 @@ function thumb(ctx, x, y, r, colour, n) {
   ctx.restore();
 }
 
+// The ink dragged down as they tried to hold the page. A ragged heel, gaps
+// at the knuckles and a trace of the same colour as their signed thumb.
+function stain(ctx, x, y, radius, look) {
+  const random = seeded(look + 83);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((random() - 0.5) * 0.55);
+  ctx.scale(radius / 50, radius / 50);
+  ctx.fillStyle = '#2b1412';
+  const dab = (u, v, a, b, angle = 0) => {
+    ctx.beginPath();
+    ctx.ellipse(u, v, a, b, angle, 0, TAU);
+    ctx.fill();
+  };
+  ctx.globalAlpha = 0.86;
+  dab(-14, 17, 11, 19, -0.48);
+  dab(11, 16, 13, 20, 0.25);
+  dab(1, 4, 24, 10);
+  for (const [u, v, tilt] of [[-35, 4, -0.55], [-22, -23, -0.19], [-7, -29, -0.06], [8, -27, 0.12], [24, -17, 0.31]]) {
+    dab(u, v, 5, 11, tilt);
+    dab(u + Math.sin(tilt) * 18, v - Math.cos(tilt) * 18, 5.5, 7, tilt);
+  }
+  for (let n = 0; n < 54; n++) {
+    ctx.globalAlpha = 0.08 + random() * 0.48;
+    const u = random() * 48 - 24;
+    dab(u, random() * 48 - 5, random() * 2, 1 + random() * 8, 0.12);
+  }
+  ctx.globalAlpha = 0.85;
+  thumb(ctx, -1, 20, 11, LOOKS[look]?.colour ?? RED, look);
+  ctx.restore();
+}
+
+function handprint(look) {
+  const mark = document.createElement('canvas');
+  mark.className = 'no-hand';
+  mark.width = mark.height = 180;
+  mark.setAttribute('role', 'img');
+  mark.setAttribute('aria-label', 'Your handprint from the press.');
+  stain(mark.getContext('2d'), 90, 90, 80, look);
+  return mark;
+}
+
 /** The names under a line: up to four, and then how many more. */
 function setNames(ctx, by, people, x, y, width, size) {
   if (!people?.length) return;
   ctx.font = `400 ${size}px "NC Hand", Georgia, serif`;
   ctx.textBaseline = 'alphabetic';
-  const more = people.length > 4 ? `+${people.length - 4}` : '';
   const parts = people.slice(0, 4).map(({ name, look }) => ({ name, colour: LOOKS[look]?.colour ?? '#5a3416' }));
-  const room = parts.reduce((sum, { name }) => sum + ctx.measureText(name).width + size * 1.75, ctx.measureText(`${by} ${more}`).width + size * 0.6);
-  if (room > width && size > 8) { setNames(ctx, by, people, x, y, width, size * 0.94); return; }
+  // Leave enough room for the prints in the margins, even with long names.
+  let more;
+  while (parts.length) {
+    more = people.length > parts.length ? `+${people.length - parts.length}` : '';
+    const room = parts.reduce((sum, { name }) => sum + ctx.measureText(name).width + size * 1.75, ctx.measureText(`${by} ${more}`).width + size * 0.6);
+    if (room <= width || size <= 4) break;
+    if (parts.length === 1) { setNames(ctx, by, people, x, y, width, size * 0.94); return; }
+    parts.pop();
+  }
   ctx.fillStyle = '#5a3416';
   ctx.fillText(by, x, y);
   let at = x + ctx.measureText(by).width + size * 0.4;
@@ -279,9 +328,9 @@ function strips(lines) {
   for (const weight of weights) edges.push(edges.at(-1) + 0.91 * weight / all);
   return edges;
 }
-function paintInk(ctx, w, h, lines, wrap) {
+function paintInk(ctx, w, h, lines, wrap, margin = 0.05) {
   const edges = strips(lines);
-  const side = w * 0.05;
+  const side = w * margin;
   lines.forEach((line, n) => paintLine(ctx, { ...line, order: n }, side, edges[n] * h, w - side * 2, (edges[n + 1] - edges[n]) * h, wrap));
   wear(ctx, w, h);
 }
@@ -489,11 +538,11 @@ function paintRoller(ctx, w, h, turn, heat) {
 }
 
 /** What the TV shows of the order at this moment, from the scene the host sends. Null when it is not showing. */
-export function orderView({ stage, page, order, who, print: press, burn: flame }) {
+export function orderView({ stage, page, order, who, ink, print: press, burn: flame }) {
   if (!order) return null;
-  if (stage === 'print' && press) return { page: 'print', order, who, t: press.t, taps: press.taps };
-  if (stage === 'burn' && flame) return { page: 'burn', order, who, burn: flame.done };
-  return stage === 'story' && page === 'reread' ? { page, order, who } : null;
+  if (stage === 'print' && press) return { page: 'print', order, who, ink, t: press.t, taps: press.taps };
+  if (stage === 'burn' && flame) return { page: 'burn', order, who, ink, burn: flame.done };
+  return stage === 'story' && page === 'reread' ? { page, order, who, ink } : null;
 }
 
 /**
@@ -504,10 +553,12 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
   const node = document.createElement('section');
   node.className = 'no-tv';
   node.hidden = true;
-  node.innerHTML = html`<canvas class="no-frame"></canvas><div class="no-dim"></div><div class="no-page" role="img"><canvas class="no-paper"></canvas><canvas class="no-ink"></canvas><canvas class="no-ash"></canvas><div class="no-flames" aria-hidden="true"></div></div><canvas class="no-roller"></canvas><div class="no-say" role="status"></div>`;
+  node.innerHTML = html`<canvas class="no-frame"></canvas><div class="no-dim"></div><div class="no-page" role="img"><canvas class="no-paper"></canvas><canvas class="no-ink"></canvas><canvas class="no-stains"></canvas><canvas class="no-ash"></canvas><div class="no-flames" aria-hidden="true"></div></div><canvas class="no-roller"></canvas><div class="no-say" role="status"></div>`;
   root.append(node);
   const find = selector => node.querySelector(selector);
   const [page, paper, ink, ash, roller, say] = ['.no-page', '.no-paper', '.no-ink', '.no-ash', '.no-roller', '.no-say'].map(find);
+  const stains = find('.no-stains');
+  let printed;
   const fire = createFire(ash);
   const flames = createFlames(find('.no-flames'), 13);
   const unframe = still(find('.no-frame'), paintFrame);
@@ -528,17 +579,32 @@ export function mountTvOrder(root, { sound, still: frozen = calm } = {}) {
 
   function paint() {
     const [w, h] = [page.clientWidth, page.clientHeight];
+    const hands = view.ink ?? [];
     const now = `${key} ${w} ${h} ${ready}`;
-    if (!w || painted === now) return;
-    painted = now;
+    // Keep the wet ink separate. A new hand should never mean reprinting the paper.
+    if (!w || !h) return;
+    const wet = JSON.stringify([now, hands]);
+    if (painted === now && printed === wet) return;
     const lines = orderLines(view.order).map((line, n) => ({ ...line, people: view.who?.[n] ?? [] }));
+    if (printed !== wet) {
+      printed = wet;
+      const ctx = sharpen(stains, w, h, 1.5);
+      hands.forEach(({ look }, n) => {
+        const row = (n >> 1) % 8;
+        stain(ctx, w * (n % 2 ? 0.047 : 0.953), h * (0.56 + [0, -1, 1, -2, 2, -3, 3, -4][row] * 0.115), h * 0.046, look);
+      });
+      const names = hands.length ? ` Handprints from the press. ${hands.map(hand => hand.name).join(', ')}.` : '';
+      const words = lines.map(({ text, by, people }) => `${text} ${people.length ? `${by} ${people.map(({ name }) => name).join(', ')}.` : ''}`).join(' ');
+      setAttr(page, 'aria-label', `Herod’s order. ${words}${names}`);
+    }
+    if (painted === now) return;
+    painted = now;
     edges = strips(lines);
     paintPaper(sharpen(paper, w, h, 1.5), w, h);
-    paintInk(sharpen(ink, w, h, 1.5), w, h, lines, 1);
+    paintInk(sharpen(ink, w, h, 1.5), w, h, lines, 1, 0.08);
     sharpen(ash, w, h, 1);
-    fire.load(w, h, [paper, ink]);
+    fire.load(w, h, [paper, ink, stains]);
     burnt = -1;
-    setAttr(page, 'aria-label', `Herod’s order. ${lines.map(({ text, by, people }) => `${text} ${people.length ? `${by} ${people.map(({ name }) => name).join(', ')}.` : ''}`).join(' ')}`);
   }
   function speak(rows) {
     const said = JSON.stringify(rows);
@@ -678,13 +744,17 @@ function ownLines(state, otherwise) {
 function mountPage(find, done) {
   const [paper, ink] = [find('.no-paper'), find('.no-ink')];
   let lines;
+  let hand;
   let ready = false;
   const box = find('.no-page');
   function paint() {
     const [w, h] = [box.clientWidth, box.clientHeight];
     if (!w || !h || !lines) return;
     paintPaper(sharpen(paper, w, h), w, h);
-    paintInk(sharpen(ink, w, h), w, h, lines, 3);
+    const radius = hand == null ? 0 : Math.min(w, h) * 0.085;
+    const ctx = sharpen(ink, w, h);
+    paintInk(ctx, w, h - radius * 1.8, lines, 3);
+    if (radius) stain(ctx, w * 0.76, h - radius * 1.28, radius, hand);
     done?.(w, h, [paper, ink]);
     if (!ready) fonts().then(() => { if (!ready) { ready = true; paint(); } });
   }
@@ -692,12 +762,13 @@ function mountPage(find, done) {
   watcher.observe(box);
   return {
     /** Paints again only when the words change. */
-    show(next) {
-      const key = next.map(line => line.text).join();
+    show(next, state) {
+      hand = state.ink ? state.you.look : null;
+      const key = JSON.stringify([next.map(line => line.text), hand]);
       if (box.dataset.key === key) return;
       box.dataset.key = key;
       lines = next;
-      box.setAttribute('aria-label', next.map(line => line.text).join(' '));
+      box.setAttribute('aria-label', next.map(line => line.text).join(' ') + (hand == null ? '' : ' Your handprint from the press.'));
       paint();
     },
     /** How many of the lines have been struck. */
@@ -741,7 +812,7 @@ function print(body, send) {
       const first = !act;
       act = next;
       const lines = ownLines(state, all => (state.mine & 8 ? { text: 'You pulled the press.', at: LINES[2] } : all[3]));
-      sheet.show(lines);
+      sheet.show(lines, state);
       const count = lines.filter(line => act.t >= line.at).length;
       sheet.reveal(count);
       if (count > struck && !first) {
@@ -754,6 +825,11 @@ function print(body, send) {
       const late = act.t >= PRINT_AT.late || (live && !act.stop);
       root.toggleAttribute('data-stop', Boolean(act.stop) || late);
       root.toggleAttribute('data-late', late);
+      if (state.ink && !button.querySelector('.no-hand')) {
+        const mark = handprint(state.you.look);
+        mark.setAttribute('aria-hidden', 'true');
+        button.append(mark);
+      }
       if (act.stop && !live) { live = true; buzz([80, 50, 80]); button.focus({ preventScroll: true }); }
       if (late && !button.disabled) { button.disabled = true; if (!first) buzz(260); }
       setText(button.firstElementChild, late ? 'Too late.' : 'Stop the press');
@@ -770,7 +846,7 @@ function reread(body) {
   return {
     update(_, state) {
       const lines = ownLines(state, all => all[3]);
-      sheet.show(lines);
+      sheet.show(lines, state);
       setText(find('.nc-riddle'), lines[0].red ? 'He is looking for them.' : 'You told him this.');
     },
     dispose() { sheet.dispose(); undraw(); root.remove(); },
@@ -827,7 +903,7 @@ function burn(body, send) {
     update(next, state) {
       const first = !act;
       act = next;
-      sheet.show(ownLines(state, all => all[3]));
+      sheet.show(ownLines(state, all => all[3]), state);
       tell();
       motion.run();
       setText(find('.nc-riddle'), act.burn >= 1 ? '' : 'Hold to burn it');

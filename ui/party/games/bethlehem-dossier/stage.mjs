@@ -258,7 +258,8 @@ export function createStage(canvas, { follow = false, lineup = false } = {}) {
       ring.position.set(spot.x, map.heightAt(spot.x, spot.z) + 0.06, spot.z);
       mark(ring, spot);
       const wanted = bring.includes(id);
-      ring.material.opacity = still ? 0.8 : 0.7 + Math.sin(clock * 2.5) * 0.2;
+      // Save the pulse for an actual delivery. Ordinary floor rings remain quiet landmarks.
+      ring.material.opacity = wanted ? (still ? 0.8 : 0.7 + Math.sin(clock * 2.5) * 0.2) : 0.48;
       ring.material.color.set(wanted ? '#ffe9a0' : C.gold);
       ring.scale.setScalar(!wanted ? 1 : still ? 1.3 : 1.3 + Math.sin(clock * 4) * 0.14);
     });

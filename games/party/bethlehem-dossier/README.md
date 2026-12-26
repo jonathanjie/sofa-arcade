@@ -7,14 +7,21 @@ A cooperative escape room for one TV and 1–16 phones. You are Herod’s best c
 Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code on each phone, choose a name, clothes, hair and colour, then tap **Ready**. Select **Start** on the TV. Hold the phones sideways.
 
 - The story pages show on the TV. Each stays for ten seconds. Only the TV can turn one sooner (**Next page**) or skip the rest (**Hold to skip**, for two seconds). The very last page stays until someone chooses **Finish**.
+- Tap **Journal** on your phone to revisit the illustrated story, including scenes the TV skipped or you joined too late to see. Once you have **Clues** or the **Order**, the journal is inside that same button. The arrows turn only your pages. The room keeps playing.
 - Walk with the stick and press the round button to use whatever is nearby. Opening a puzzle shows it on your phone. The TV shows the whole palace.
 - When the captain’s boots sound, look busy at a desk. If he sees you anywhere else, you are caught, and freeze for 30 seconds. Herod does the same in his study.
 - A frozen phone zooms out until the captain is in the picture, so its owner can call out where he is.
-- Gold rings on the floor mark the places that matter now. On a phone, a gold arrow at the edge of the picture leads to the next one, or to where the thing you carry belongs. Your phone says what you picked up and where to take it, and the TV marks that place in gold.
+- Gold rings mark places to explore. Move near one to see its name. For directions, open the **?** when it appears. The arrow also shows where to take something you carry, where to hide from the captain and when to gather or run. Your phone says what you picked up and where to take it, and the TV marks that place in gold.
 - Puzzles give a riddle instead of instructions. A **?** appears once a puzzle has been worked on for a minute without progress, and tells more after two. After four it says plainly what to do. It also helps clerks on foot, and nobody sees a hint without asking.
 - There is no time limit. A small timer counts up while you play, and stops for the story pages. The sky pales and the guards get quicker as the night goes on, up to a point, but dawn never catches you. If nobody runs out in time once the great door is open, it drops, and a few heaves lift it again. Your time for each part is shown after the ending.
 - In Bethlehem, patrols see only a few steps ahead, but they come to any noise. Houses hide you, and so does hay.
 - Show each other your phones and shout across the room. Several puzzles split what one person sees from what another can touch.
+
+## Sound on the TV
+
+The first few seconds in Bethlehem belong to the night air. The score returns as the title fades. Listen for approaching boots in the palace and for a startled lamb when someone runs. The visual warnings remain available with sound off.
+
+Three original recordings generated with Sound supply seven small mono clips in `ui/media/party/bethlehem-dossier/`. The press recording supplies five different contacts. At load time `foley.mjs` blends them with short resonances and makes a quieter boot scuff from the heel. The other two recordings provide a lamb and a crossfaded 12-second outdoor loop. All play on the host’s existing effects channel. The synthesized score and cues still work if the files cannot load.
 
 ## How the night works (spoilers)
 

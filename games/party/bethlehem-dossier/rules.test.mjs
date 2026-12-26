@@ -717,6 +717,8 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
 
   const base = crowded(calm(start(16)), 'letter0');
   base.report = { street, sign, counts: first.case.counts, who: [base.players, base.players, base.players], pulled: base.players.map(({ id }) => id) };
+  base.ink = roster(16);
+  base.journal = ['gifts', 'warned', 'turn', 'orders', 'study', 'awake'];
   base.p2.clues = [...base.p2.archive.letters];
   // The longest threads, a full tray, and a fresh memory of the well.
   Object.assign(base.p2.floor, { lines: base.p2.floor.answer });
@@ -754,6 +756,37 @@ const phone = (state, id = 'p1') => game.projectForPhone(state, id);
 const leave = (state, ...ids) => game.step(state, [], 50, { departures: ids.map(playerId => ({ playerId, reason: 'expired' })) });
 const join = (state, id) => game.addPlayer(state, { id, name: id, look: 15 });
 const ids = state => state.floor.map(({ id }) => id).sort();
+
+test('the journal follows the TV, including skipped scenes and late arrivals, without giving away future pages', () => {
+  let s = remote(game.createRound(roster(2), 'journal'), true);
+  assert.equal(phone(s).journal, undefined, 'only the opening is available');
+  for (const key of ['gifts', 'warned', 'turn']) turnPage(s, key);
+  s = turn(s);
+  assert.equal(phone(s).journal, undefined, 'no reading over the live comic');
+  assert.deepEqual(s.journal, ['gifts']);
+  s = join(remote(s, true), 'p3');
+  const past = phone(s, 'p3').journal;
+  assert.deepEqual(past, ['gifts', 'warned', 'turn']);
+  past.pop();
+  assert.deepEqual(phone(s).journal, ['gifts', 'warned', 'turn']);
+  assert.equal(game.projectForTv(s).journal, undefined);
+  assert.equal(game.normalizeInput({ kind: 'journal' }), null);
+});
+
+test('a saved v5 night without a journal or ink can resume, leave a mark and remember new scenes', () => {
+  let s = saved(print(calm(serve(2))));
+  delete s.journal;
+  delete s.ink;
+  s.print.ms = PRINT_AT.red;
+  assert.equal(phone(s).ink, undefined);
+  assert.equal(game.projectForTv(s).ink, undefined);
+  s = send(s, 'p1', { kind: 'stop' });
+  assert.equal(phone(s).ink, 1);
+  s = saved(remote(idle(s, PRINT_AT.end - s.print.ms), true));
+  assert.deepEqual(phone(s).journal, ['gifts', 'warned', 'turn']);
+  assert.equal(phone(s).ink, 1);
+  assert.equal(phone(s, 'p2').ink, undefined);
+});
 
 test('the clock counts up, and only while they play', () => {
   let s = game.createRound(roster(3), 'clock');
@@ -1551,6 +1584,42 @@ test('the order names everyone who helped, even after they leave', () => {
   s = join(s, 'p9');
   assert.equal(phone(s, 'p9').mine, 0);
   assert.deepEqual(orderLines([0, 'fish', 7, 5, 8]).map(({ text }) => text), ['The star stands over Palm Street.', 'Send 7 spears, 5 torches, 8 horses.', 'Strangers left gold at the sign of the fish.', 'Find him before dawn.']);
+});
+
+test('each hand that fought the press leaves its own ink, even after a departure', () => {
+  let s = serve(16);
+  finishPart(s);
+  delete s.ink; // A v5 save from before handprints.
+  assert.equal(game.normalizeInput({ kind: 'stop', look: 9 }), null);
+  s = send(s, 'p1', { kind: 'stop' });
+  assert.equal(phone(s).ink, undefined);
+  s.print.ms = PRINT_AT.red;
+  s = send(s, 'stranger', { kind: 'stop' });
+  assert.equal(s.print.taps, 0);
+  s = send(s, 'p2', { kind: 'stop' });
+  assert.equal(phone(s).ink, undefined);
+  assert.equal(phone(s, 'p2').ink, 1);
+  s = game.step(s, roster(16).map(({ id }) => ({ playerId: id, input: { kind: 'stop' } })));
+  assert.equal(s.print.taps, 17);
+  const prints = game.projectForTv(s).ink;
+  assert.equal(prints.length, 16);
+  assert.deepEqual(prints[0], { name: 'Clerk 2', look: 1 });
+  s = join(leave(s, 'p2'), 'new');
+  s.print.ms = PRINT_AT.late;
+  s = send(s, 'new', { kind: 'stop' });
+  assert.equal(phone(s, 'new').ink, undefined);
+  s = readAll(idle(s, PRINT_AT.end - s.print.ms));
+  finishPart(s);
+  assert.equal(s.page, 'reread');
+  assert.deepEqual(game.projectForTv(s).ink, prints);
+  assert.equal(phone(s).ink, 1);
+  s = readAll(s);
+  s.told = TALES.length;
+  finishPart(s);
+  s = readAll(s);
+  assert.equal(s.stage, 'burn');
+  assert.deepEqual(game.projectForTv(s).ink, prints);
+  assert.equal(phone(s).ink, 1);
 });
 
 test('nothing stops the press', () => {
