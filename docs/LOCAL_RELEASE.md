@@ -110,7 +110,7 @@ Run `npm ci --prefix desktop --ignore-scripts` for the desktop tooling used by i
 | Dependency-free unit subset | `npm run test:standalone` |
 | Full game simulation proofs and replays | `npm run test:exhaustive` |
 | Full realtime input and checkpoint checks | `npm run test:realtime:exhaustive` |
-| Local Worker and D1 council flow after building | `npm run test:cloud` |
+| Local Worker download and D1 council flow after building | `npm run test:cloud` |
 | Local room protocol, package and integration | `npm run test:integration` |
 | Gravity Orchard integration | `npm run test:gravity-orchard` |
 | Room and realtime fixture browser tests | `npm run test:browser` |
@@ -159,6 +159,8 @@ casting or human-input latency.
 | Acceptance evidence | CI JSON reports/screenshots and `docs/archive/workstreams/integration.md`; failed-run artifacts are identified as diagnostics |
 
 Update `scripts/runtime-files.mjs`, the LAN mappings and the desktop manifest when their delivered files change. Gravity’s browser, asset and host entries are shared in `server/gravity-orchard-delivery.mjs`. Framework preparation and portable packaging consume the shared inventory. The framework stages only declared public files and the portable ZIP.
+
+Cloudflare limits each static asset to 25 MiB. For larger portable builds, `scripts/vite/portable.mjs` splits the staged copy into versioned parts. The Worker streams them through its `ASSETS` binding as a single file at `/downloads/sofa-arcade-local.zip`. The local ZIP stays intact. Run `npm run test:cloud` after `npm run build` to check the download against the original archive.
 
 Odd Laws exposes public catalog/preview helpers and the authenticated viewer’s projection. Keep private engine modules and the Gravity dependency bundle on the host. Exclude credentials, runtime databases, checkout metadata, installed development dependencies, fixtures, evidence and authoring sources from release packages. Retain runtime artwork and license notices.
 

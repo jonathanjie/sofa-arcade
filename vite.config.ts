@@ -18,6 +18,7 @@ const managedLinux = readExecutionProfile() === "managed-linux";
 
 const localBindingConfig = {
   main: "./worker/index.ts",
+  assets: { binding: "ASSETS" },
   compatibility_flags: ["nodejs_compat"],
   d1_databases: d1
     ? [
@@ -44,9 +45,11 @@ export default defineConfig(async ({ command }) => {
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
+  const { directory, parts } = await stagePublicDelivery(process.cwd());
   return {
     // Only reviewed runtime inputs become public build/dev assets.
-    publicDir: await stagePublicDelivery(process.cwd()),
+    publicDir: directory,
+    define: { __SOFA_ARCHIVE_PARTS__: JSON.stringify(parts) },
     server: {
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }

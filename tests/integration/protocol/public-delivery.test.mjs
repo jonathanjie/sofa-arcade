@@ -59,7 +59,7 @@ test('public delivery stages exact declared bytes while preserving unserved sour
   ];
   for (const relative of canaries) await write(root, relative, 'Unserved development-only canary.\n');
   await write(root, '.sites-runtime/other-tool/keep.txt', 'Unrelated tool output.\n');
-  const output = await stagePublicDelivery(root);
+  const { directory: output } = await stagePublicDelivery(root);
   assert.equal(output, path.join(root, '.sites-runtime', 'sofa-public'));
   assert.deepEqual(await inventory(output), declared.map(relative => relative.slice('public/'.length)).sort());
   for (const relative of declared) {
@@ -68,15 +68,42 @@ test('public delivery stages exact declared bytes while preserving unserved sour
   for (const relative of canaries) assert.equal(await readFile(path.join(root, relative), 'utf8'), 'Unserved development-only canary.\n');
 
   await write(output, 'games/odd-laws-society/engine.mjs', 'A stale staged authority copy.\n');
-  assert.equal(await stagePublicDelivery(root), output);
+  assert.equal((await stagePublicDelivery(root)).directory, output);
   assert.deepEqual(await inventory(output), declared.map(relative => relative.slice('public/'.length)).sort(),
     'Regeneration removes stale delivery files without copying adjacent source files');
   assert.equal(await readFile(path.join(root, '.sites-runtime/other-tool/keep.txt'), 'utf8'), 'Unrelated tool output.\n');
 });
 
+test('only hosted delivery splits an oversized ZIP, without altering any bytes', async t => {
+  const root = await fixture(t);
+  const file = 'downloads/sofa-arcade-local.zip';
+  const limit = 25 * 1024 * 1024;
+  const zip = Buffer.alloc(limit, 0x75);
+  zip.fill(0xda, limit / 2);
+  await write(root, 'public/' + file, zip);
+  const small = await stagePublicDelivery(root);
+  assert.deepEqual(small.parts, []);
+  assert.ok((await readFile(path.join(small.directory, file))).equals(zip));
+
+  const large = Buffer.concat([zip, Buffer.from([0xfa])]);
+  await write(root, 'public/' + file, large);
+  const { directory, parts } = await stagePublicDelivery(root);
+  assert.ok(parts.length > 1);
+  const chunks = [];
+  for (const { name, size } of parts) {
+    assert.ok(size <= limit);
+    const data = await readFile(path.join(directory, name));
+    assert.equal(data.length, size);
+    chunks.push(data);
+  }
+  assert.ok(Buffer.concat(chunks).equals(large));
+  assert.ok((await readFile(path.join(root, 'public', file))).equals(large));
+  await assert.rejects(readFile(path.join(directory, file)), { code: 'ENOENT' });
+});
+
 test('public delivery fails closed on missing or symlinked declared inputs before replacing previous output', async t => {
   const root = await fixture(t);
-  const output = await stagePublicDelivery(root);
+  const { directory: output } = await stagePublicDelivery(root);
   await write(output, 'last-successful.txt', 'Previous successful output.\n');
   const input = declared[0];
   await unlink(path.join(root, input));

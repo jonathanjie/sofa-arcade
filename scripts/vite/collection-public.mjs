@@ -1,6 +1,7 @@
 /** Browser delivery is an explicit subset of authored public/ assets. */
-import { copyFile, mkdir, realpath, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { archiveName, archiveParts } from './portable.mjs';
 import { ASSET_FILES, BROWSER_FILES, checkedRuntimePath } from '../runtime-files.mjs';
 
 /**
@@ -18,7 +19,7 @@ export async function stagePublicDelivery(root) {
       return 'public' + url;
     }),
     ...ASSET_FILES,
-    'public/downloads/sofa-arcade-local.zip',
+    'public/' + archiveName,
   ])].sort();
 
   // Validate every input before replacing previous generated output. This also
@@ -27,6 +28,8 @@ export async function stagePublicDelivery(root) {
     if (!relative.startsWith('public/')) throw new Error('Public delivery assets must be under public/.');
     return { relative: relative.slice('public/'.length), filename: await checkedRuntimePath(base, relative) };
   }));
+  const archive = inputs.find(input => input.relative === archiveName);
+  const parts = archiveParts(await readFile(archive.filename));
   const parent = path.join(base, '.sites-runtime');
   await mkdir(parent, { recursive: true });
   if (await realpath(parent) !== parent) throw new Error('Public delivery staging must remain inside the checkout.');
@@ -36,7 +39,9 @@ export async function stagePublicDelivery(root) {
   for (const { relative, filename } of inputs) {
     const output = path.join(destination, relative);
     await mkdir(path.dirname(output), { recursive: true });
-    await copyFile(filename, output);
+    if (relative === archiveName && parts.length) {
+      for (const { name, data } of parts) await writeFile(path.join(destination, name), data);
+    } else await copyFile(filename, output);
   }
-  return destination;
+  return { directory: destination, parts: parts.map(({ name, data }) => ({ name, size: data.length })) };
 }

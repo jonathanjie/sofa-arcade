@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { archiveName, archiveParts, assetLimit } from '../../../scripts/vite/portable.mjs';
 import { ASSET_FILES, BROWSER_FILES, checkedRuntimePath } from '../../../scripts/runtime-files.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -38,19 +39,27 @@ export async function verifyProductionDelivery({ root = defaultRoot, output = pa
     assert.ok(url.startsWith('/') && !url.startsWith('//') && !/[?#]/.test(url), 'Expected a local browser delivery URL');
     expected.set(url.slice(1), source);
   }
-  for (const source of [...ASSET_FILES, 'public/downloads/sofa-arcade-local.zip']) {
+  for (const source of ASSET_FILES) {
     assert.ok(source.startsWith('public/'), `Expected a public asset source: ${source}`);
     expected.set(source.slice('public/'.length), source);
   }
+
+  const zip = await readFile(await checkedRuntimePath(root, 'public/' + archiveName));
+  const parts = archiveParts(zip);
+  if (parts.length) {
+    for (const { name, data } of parts) expected.set(name, data);
+    assert.ok(Buffer.concat(parts.map(part => part.data)).equals(zip), 'All portable ZIP bytes must be delivered');
+  } else expected.set(archiveName, zip);
 
   const files = await inventory(output);
   const present = new Set(files);
   for (const [name, source] of expected) {
     assert.ok(present.has(name), `Missing production browser delivery file: ${name}`);
-    const authored = await readFile(await checkedRuntimePath(root, source));
+    const authored = Buffer.isBuffer(source) ? source : await readFile(await checkedRuntimePath(root, source));
     const delivered = await readFile(path.join(output, name));
     assert.ok(delivered.equals(authored), `Production browser bytes differ from their declared source: ${name}`);
-    if (!source.startsWith('public/')) {
+    assert.ok(delivered.length <= assetLimit, `Too large for a hosted static asset: ${name}`);
+    if (typeof source === 'string' && !source.startsWith('public/')) {
       const derived = await readFile(await checkedRuntimePath(root, 'public/' + name));
       assert.ok(derived.equals(authored), `Committed browser copy differs from its authored source: ${name}`);
     }
