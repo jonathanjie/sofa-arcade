@@ -109,7 +109,8 @@
 .gp-tv .nc-clerk b span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Pages */
-.gp-tv .nc-comic img { display: block; height: auto; max-width: 196cqh; margin-inline: auto; animation: gp-turn .7s; }
+.gp-tv .nc-comic img { display: block; height: auto; max-width: 196cqh; margin-inline: auto; }
+.gp-tv .nc-comic[data-opening] img { animation: gp-turn .7s; }
 @keyframes gp-turn { from { opacity: 0; scale: 1.03; } }
 .gp-tv .nc-comic > div { padding-top: 8vh; background: linear-gradient(#0b162800, #0b1628d9 8vh, #0b1628fa 22vh); }
 .party .gp-tv .nc-comic p { max-width: 36em; margin-top: 0; }

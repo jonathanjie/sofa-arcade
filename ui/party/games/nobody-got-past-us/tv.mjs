@@ -4,6 +4,7 @@ import { icon } from '../bethlehem-dossier/icons.mjs';
 import { conduct, cueOf } from './music.mjs';
 import { mountFoley } from './foley.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
+import { storyPictures } from './book.mjs';
 import { createLog, groupCrew, paintBoard, paintBroken, paintCrew, paintFinal, signature, stamp } from './board.mjs';
 import { LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, nextPart, placeName } from './copy.mjs';
 import { mountGuardTv } from './guardroom.mjs';
@@ -49,7 +50,7 @@ export function mountTv(canvas, { sound, input }) {
     <section class="gp-slam" role="status" hidden></section>
     <section class="gp-final" role="status" hidden></section>
     <section class="gp-moment" role="status" hidden></section>
-    <section class="nc-comic" hidden><img alt=""><ul class="gp-crew" hidden></ul><div><h2 data-name></h2><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><p data-then></p><div data-columns></div><small></small></div></section>`;
+    <section class="nc-comic" hidden><ul class="gp-crew" hidden></ul><div><h2 data-name></h2><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><p data-then></p><div data-columns></div><small></small></div></section>`;
   canvas.after(root);
   const find = selector => root.querySelector(selector);
   const tags = sceneTags(root);
@@ -76,7 +77,8 @@ export function mountTv(canvas, { sound, input }) {
   const log = createLog(find('.gp-log'));
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
   // Load every page up front, so the story never opens on a blank picture.
-  for (const { image } of Object.values(PAGES)) if (image) new Image().src = image;
+  const illustration = storyPictures(document);
+  for (const { image } of Object.values(PAGES)) if (image) illustration(image);
   let scene = null;
   let news = 0;
   let newsUntil = 0;
@@ -99,12 +101,13 @@ export function mountTv(canvas, { sound, input }) {
 
   function show(id) {
     const page = PAGES[id];
+    const opening = comic.hidden;
     comic.hidden = !page;
     if (!page || comic.dataset.shown === id) return;
     comic.dataset.shown = id;
-    const image = comic.querySelector('img');
-    image.hidden = !page.image;
-    if (page.image) image.src = page.image;
+    comic.toggleAttribute('data-opening', opening || id === 'credits');
+    comic.querySelector('img')?.remove();
+    if (page.image) comic.prepend(illustration(page.image));
     comic.toggleAttribute('data-verse', Boolean(page.verse));
     comic.toggleAttribute('data-plain', !page.image);
     const put = (selector, words = '') => { const at = comic.querySelector(selector); text(at, words); at.hidden = !words; };

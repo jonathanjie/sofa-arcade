@@ -62,6 +62,12 @@ test('the night log travels from a TV to two touch phones and on to the house', 
       if (this.buffer) window.played.push({ duration: this.buffer.duration, loop: this.loop });
     };
   });
+  // A slow picture must never leave Judas under the next page's caption.
+  const release = Promise.withResolvers();
+  await tv.route('**/page-barabbas.webp', async route => {
+    await release.promise;
+    await route.continue();
+  });
   await tv.goto(origin + '/?party=host&game=' + gameId);
   await tv.locator('.gp-lobby').waitFor();
   const code = await tv.locator('[data-party-code]').textContent();
@@ -85,6 +91,18 @@ test('the night log travels from a TV to two touch phones and on to the house', 
     await tv.mouse.up();
   }
   await until(s => s.page === 'judas', 'the first page');
+  await tv.locator('.nc-comic img').evaluate(image => image.decode());
+  await until(s => s.pageMs > 1_000, 'the first page settling');
+  await tv.getByRole('button', { name: 'Next page' }).click();
+  const second = tv.locator('.nc-comic[data-shown="barabbas"]');
+  try {
+    await second.waitFor();
+    assert.match(await second.locator('[data-text]').textContent(), /Barabbas/);
+    assert.equal(await second.locator('img').evaluate(image => image.naturalWidth), 0);
+  } finally {
+    release.resolve();
+  }
+  await second.locator('img').evaluate(image => image.decode());
   await skip();
   await Promise.all(phones.map(phone => phone.locator('[data-take]').tap()));
   await until(s => s.job?.taken.length === 2, 'both pouches');
@@ -265,6 +283,11 @@ test('the phone reader shows each of the sixteen pictures in full with readable 
       <link rel="stylesheet" href="/party/games/nobody-got-past-us/story.css">
       <body class="party"><div class="gp-phone nc-phone" data-stage="play"><button data-book></button></div>`,
   }));
+  const release = Promise.withResolvers();
+  await page.route('**/page-lamb.webp', async route => {
+    await release.promise;
+    await route.continue();
+  });
   await page.goto(origin + '/book');
   await page.evaluate(async () => {
     const { mountBook } = await import('/party/games/nobody-got-past-us/book.mjs');
@@ -273,6 +296,19 @@ test('the phone reader shows each of the sixteen pictures in full with readable 
     book.open();
     await document.fonts.ready;
   });
+  // Turn back and forward before an adjacent picture has arrived.
+  const picture = page.locator('.gp-book img');
+  try {
+    await picture.evaluate(img => img.decode());
+    await page.getByRole('button', { name: 'Previous picture' }).tap();
+    await page.locator('.gp-book[data-picture="lamb"]').waitFor();
+    assert.equal(await picture.evaluate(img => img.naturalWidth), 0);
+    await page.getByRole('button', { name: 'Next picture' }).tap();
+  } finally {
+    release.resolve();
+  }
+  await picture.evaluate(img => img.decode());
+  assert.match(await picture.evaluate(img => img.currentSrc), /page-paid\.webp$/);
   for (const [width, height] of [[854, 393], [568, 270], [320, 454], [844, 390]]) {
     await page.setViewportSize({ width, height });
     const issues = await page.evaluate(async () => {
@@ -280,7 +316,7 @@ test('the phone reader shows each of the sixteen pictures in full with readable 
       phone.toggleAttribute('data-turned', innerHeight > innerWidth);
       const book = phone.querySelector('.gp-book');
       const [back, next] = book.querySelectorAll('button');
-      const image = book.querySelector('img');
+      const { PAGES } = await import('/party/games/nobody-got-past-us/copy.mjs');
       const errors = [];
       if (innerWidth === 844) {
         phone.style.setProperty('--left', '44px');
@@ -293,7 +329,9 @@ test('the phone reader shows each of the sixteen pictures in full with readable 
         const id = book.dataset.picture;
         if (seen.has(id)) throw new Error('Reader stuck on ' + id);
         seen.add(id);
+        const image = book.querySelector('img');
         await image.decode();
+        if (new URL(image.currentSrc).pathname !== PAGES[id].image) errors.push([id, 'picture']);
         await document.fonts.ready;
         if (getComputedStyle(image).objectFit !== 'contain') errors.push([id, 'cropped']);
         const paper = book.querySelector('article');

@@ -11,8 +11,25 @@ export function seenPages({ part, phase }) {
   return phase === 'home' ? home : evening;
 }
 
+/** Reusing an img for a new URL can leave the previous picture under a new
+ * caption until the download finishes. Keep one element per illustration. */
+export function storyPictures(document) {
+  const pictures = new Map();
+  return src => {
+    const cached = pictures.get(src);
+    if (cached && !(cached.complete && !cached.naturalWidth)) return cached;
+    const image = document.createElement('img');
+    image.alt = '';
+    image.decoding = 'sync';
+    image.src = src;
+    pictures.set(src, image);
+    return image;
+  };
+}
+
 export function mountBook(phone, stopWalking) {
   const document = phone.ownerDocument;
+  const illustration = storyPictures(document);
   const button = phone.querySelector('[data-book]');
   const book = document.createElement('section');
   book.className = 'gp-book';
@@ -20,7 +37,7 @@ export function mountBook(phone, stopWalking) {
   book.setAttribute('role', 'dialog');
   book.setAttribute('aria-modal', 'true');
   book.setAttribute('aria-label', 'Story so far');
-  book.innerHTML = `<figure><img alt=""></figure>
+  book.innerHTML = `<figure></figure>
     <article aria-live="polite"></article>
     <nav><button type="button" aria-label="Previous picture">←</button>
     <span></span><button type="button" aria-label="Next picture">→</button>
@@ -37,7 +54,9 @@ export function mountBook(phone, stopWalking) {
     const picture = bookmark[cursor];
     const page = PAGES[picture];
     book.dataset.picture = picture;
-    book.querySelector('img').src = page.image;
+    book.querySelector('figure').replaceChildren(illustration(page.image));
+    // Only fetch neighbours a reader can actually turn to.
+    for (const id of [bookmark[cursor - 1], bookmark[cursor + 1]]) if (id) illustration(PAGES[id].image);
     const line = (tag, words) => Object.assign(document.createElement(tag), { textContent: words });
     paper.replaceChildren();
     if (page.text) paper.append(line('p', page.text));
