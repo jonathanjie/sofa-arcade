@@ -1,17 +1,17 @@
-// His hands and his feet. Two panels, warm light, healed nail marks. Nothing else of him is ever drawn.
-import { K, P, hand, foot, sleeve, rect, wash, foreground } from '../props.mjs';
-const { C, poly, stipple, g } = K;
-const SPLIT = '1146,-30 1702,-30 1702,960 1064,960';
-export default K.picture([
-  rect(-30, -30, 1702, 971, C.amberDeep), K.glow(588, 120, 980, C.amberLit, 1), K.smoothGlow(588, 120, 760, C.cream, 1), wash(C.rust, [0, 860, 0, 300], 1.1), wash(C.rust, [-60, 0, 260, 0], 0.9),
-  hand(323, 181, 2.05, { rot: 8 }), sleeve(331, 125, 1.2, { rot: 7 }),
-  hand(815, 157, 2.05, { rot: -14, flip: true }), sleeve(801, 101, 1.2, { rot: -10, flip: true }),
-  P.inside('feet', SPLIT, [
-    poly(SPLIT, C.amberDeep), K.glow(1420, 200, 620, C.amberLit, 1), poly('1040,470 1702,440 1702,980 1000,980', C.sand), stipple('1040,470 1702,440 1702,980 1000,980', C.rust, [1380, 900, 1380, 420], { k: 1.1 }),
-    foot(1320, 520, 2), foot(1526, 528, 2, { flip: true }),
-    g('hem', [poly('1130,-30 1700,-30 1690,240 1640,262 1590,238 1530,268 1470,240 1410,268 1350,240 1290,266 1230,238 1180,258 1150,240', C.sand), stipple('1130,-30 1700,-30 1690,240 1150,240', C.rust, [0, 300, 0, 40], { k: 1 }),
-      ...['1230,238 1240,-30 1276,-30 1290,266', '1410,268 1404,-30 1440,-30 1470,240', '1590,238 1584,-30 1616,-30 1640,262'].map(q => poly(q, C.creamLit, { op: 0.85 })), ...['1300,262 1296,-30 1318,-30 1344,242', '1490,248 1470,-30 1494,-30 1526,266'].map(q => poly(q, C.stoneDark, { op: 0.6 }))]),
+// Luke 24. The hem and both feet stay in the second frame, on the same ground.
+import { FRAME, INK, IVORY, edge, light, mask, tone, panel, vignette } from '../print.mjs';
+import { palms, pairOfFeet } from '../anatomy.mjs';
+
+const split = '571,-5 842,-5 842,475 498,475';
+export default panel([
+  tone(FRAME, [232, 146, 401], '#ffbd59', '#c27628', '#351e1f'),
+  light(247, 132, 228, '#ffe49e', .64),
+  palms(265, 129, .97),
+  mask('feet on the stone floor', split, [
+    tone(split, [703, 126, 273], '#ffd87d', '#c67821', '#74391e'),
+    tone('480,251 842,239 842,480 480,480', [691, 257, 229], '#ffe693', '#c37d36', '#582c20'),
+    pairOfFeet(),
   ]),
-  K.line('1146,-30 1064,960', C.creamLit, 10), K.line('1158,-30 1076,960', C.navy, 6),
-  foreground(560),
+  vignette(273, .96),
+  edge('571,-6 498,477', INK, 7), edge('574,-6 501,477', IVORY, 4),
 ]);

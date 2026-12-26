@@ -252,7 +252,7 @@ test('a full room without WebGL can see the crew, the five closed locks and the 
   assert.deepEqual(issues, []);
 });
 
-test('the phone reader keeps both sides of split pictures and all sixteen pages within reach', { timeout: 40_000 }, async t => {
+test('the phone reader shows each of the sixteen pictures in full with readable text and controls', { timeout: 40_000 }, async t => {
   const { origin } = await launchPartyHarness(t, { gameId });
   const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROMIUM_EXECUTABLE, args: ['--disable-webgl'] });
   t.after(() => browser.close());
@@ -295,7 +295,7 @@ test('the phone reader keeps both sides of split pictures and all sixteen pages 
         seen.add(id);
         await image.decode();
         await document.fonts.ready;
-        if (['tomb', 'witness', 'hands', 'lamb'].includes(id) && getComputedStyle(image).objectFit !== 'contain') errors.push([id, 'cropped']);
+        if (getComputedStyle(image).objectFit !== 'contain') errors.push([id, 'cropped']);
         const paper = book.querySelector('article');
         const first = paper.firstElementChild;
         const last = paper.lastElementChild;

@@ -1,9 +1,19 @@
-// What the crew has in front of it: their own broken seal, and the silver they took.
-import { K, coins, pouch, seal, table, wall, wash, foreground } from '../props.mjs';
-const { C } = K;
-export default K.picture([
-  wall(-30, 280, { base: '#241c34', tint: [C.navyMid, C.crimsonDeep] }), K.glow(1420, 90, 760, C.amber, 0.7), wash(C.ink, [-60, 0, 700, 0], 1, [-30, -30, 1702, 280]),
-  table(280, { lit: '#8d4a1f', base: '#5f3420' }), K.glow(1180, 380, 720, C.amberLit, 0.75), wash(C.navy, [-60, 600, 640, 420], 1, [-30, 280, 1100, 971]),
-  seal(500, 400, 156, { broken: true, gap: 46, rot: -10 }),
-  pouch(1080, 520, 400), coins([[830, 500, 1.1], [900, 556, 1.2], [1336, 528, 1.15], [1424, 474, 1], [1260, 590, 1.25]], 60), foreground(590),
+// The split seal and the pay sit together in the house.
+import { K } from '../props.mjs';
+import { panel, light, vignette } from '../print.mjs';
+import { oak, room, shutter } from '../workshop.mjs';
+import { silver } from '../silverware.mjs';
+import { bag } from '../purses.mjs';
+import { stamp } from '../cords.mjs';
+
+export default panel([
+  room(159, 602, 121, 365, { high: '#9a4f1c' }),
+  shutter(670, -20, 97, 91),
+  oak(159, [498, 178, 467]),
+  K.beam(663, 86, { angle: 149, spread: 15, w0: 18, len: 380, k: .44 }),
+  light(520, 128, 258, '#ffbe3b', .55),
+  stamp(232, 213, 83, true, -8),
+  bag(522, 110, .99),
+  silver([[384, 268, 44], [432, 300, 42], [680, 249, 41, -17], [619, 282, 44, -4], [556, 317, 45, 7]]),
+  vignette(298),
 ]);

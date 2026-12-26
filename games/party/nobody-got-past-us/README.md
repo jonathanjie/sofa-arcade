@@ -50,7 +50,17 @@ A new browser file must be listed in `server/party-delivery.mjs` and `desktop/ru
 
 ### Drawing the comic
 
-Each scene in `art/scenes/` builds an SVG with the same drawing tools used for The Bethlehem Dossier. The reader and TV load the exported WebP. The Captain’s grip in `art/scenes/ledger.mjs` follows an ImageGen study. To adjust it, edit `fingers()` behind the two pieces of the log and `thumbs()` in front of the paper. Repaint just that panel with `node games/party/nobody-got-past-us/art/render.mjs ledger`.
+The 20 drawings in `art/scenes/` include the cover, the lobby garden and the illustrated story pages. Each scene builds an SVG with the same drawing tools as The Bethlehem Dossier. ImageGen studies guided the compositions. All shapes, ink, colour, shadows and masks are editable in the source. The TV and reader load WebPs.
+
+The new drawings use `art/print.mjs` to work at half scale inside the 1672 × 941 frame. The torn log uses full-size coordinates. Edit `fingers()` behind the paper and `thumbs()` in front of it in `art/scenes/ledger.mjs`. The other scenes share profiles in `cast.mjs`, hands and feet in `anatomy.mjs`, the tomb in `rock.mjs` and table props in `workshop.mjs`, `silverware.mjs`, `cords.mjs` and `purses.mjs`.
+
+Run `node games/party/nobody-got-past-us/art/render.mjs dawn evening` to repaint named scenes. Omit the names for the full set. To inspect a drawing in a vector editor, export the scene from the repository root.
+
+```sh
+node --input-type=module -e "import svg from './games/party/nobody-got-past-us/art/scenes/dawn.mjs'; process.stdout.write(svg)" > dawn.svg
+```
+
+Check the TV with captions and page controls visible. The bench also appears without captions when the crew takes the job. The phone reader fits the whole picture on every page, including the outer purses and the third traveller.
 
 ### Sound on the TV
 

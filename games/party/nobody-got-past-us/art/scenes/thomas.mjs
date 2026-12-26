@@ -1,14 +1,64 @@
-// Eight days later. The beam is still across the door, and Thomas is on his knees before a light we cannot see the source of.
-import { K, P, rect, wash, foreground } from '../props.mjs';
-const { C, g, poly, stipple, draw } = K;
-const F = 660, warm = { skin: '#8a5230', skinLit: C.creamLit, rim: C.creamLit };
-export default K.picture([
-  rect(-30, -30, 1702, 971, '#4a2430'), K.joints(-30, -30, 1702, F, { tint: ['#6a3436', '#8a4a36'], row: 84, len: 190, color: '#2a1426', seed: 12 }), K.glow(1760, 240, 1300, C.amberLit, 1), K.smoothGlow(1740, 220, 760, C.creamLit, 1), wash(C.navy, [-80, 0, 560, 0], 1, [-30, -30, 1702, F]),
-  // the street door, and the beam in its brackets
-  g('barred door', [poly('150,70 560,70 560,662 150,662', C.sand), poly('150,70 560,70 560,110 150,110', C.cream), poly('190,110 520,110 520,662 190,662', '#5a301f'), ...[0, 1, 2, 3].map(i => poly([{ x: 250 + i * 66, y: 110 }, { x: 257 + i * 66, y: 110 }, { x: 257 + i * 66, y: 662 }, { x: 250 + i * 66, y: 662 }], C.ink)), stipple('190,110 520,110 520,662 190,662', C.ink, [190, 400, 460, 400], { k: 1 }),
-    poly('96,356 640,340 640,408 96,424', '#9a5a2c'), poly('96,356 640,340 640,354 96,370', C.amberLit), poly('96,410 640,394 640,408 96,424', C.ink), ...[172, 540].map(x => g('bracket', [rect(x - 16, 326, x + 16, 444, C.ink), rect(x + 10, 326, x + 16, 444, C.amber)]))]),
-  P.fade('floor', `-30,${F} 1702,${F} 1702,971 -30,971`, '#c8782a', C.navy, [1600, F, 300, 820], 0.6, C.rust),
-  ...[[K.josephStanding, 716, 690, 372, false, {}], [P.womanWalking, 596, 704, 350, false, {}], [K.shepherdStanding, 850, 696, 380, false, K.SHEPHERD.crimson]].flatMap(([who, x, y, h, flip, dye]) => [K.shadow(who, { x, y, h, flip, hide: ['crook'] }, { angle: 176, len: 0.8, color: C.ink, op: 0.6 }), draw(who, { x, y, h, flip, hide: ['crook'], tones: { ...warm, ...dye }, rim: { dx: 5, dy: -2, color: C.creamLit } })]),
-  K.shadow(K.shepherdKneeling, { x: 1150, y: 748, h: 330 }, { angle: 176, len: 0.9, color: C.ink, op: 0.7 }), draw(K.shepherdKneeling, { x: 1150, y: 748, h: 330, tones: { ...K.SHEPHERD.rust, ...warm }, rim: { dx: 6, dy: -2, color: C.creamLit } }),
-  foreground(700),
+// Eight days later. The beam is still in both brackets. No figure in the light.
+import { FRAME, INK, GOLD, IVORY, panel, place, g, tone, light, edge, cut, patch, ink, vignette } from '../print.mjs';
+import { blocks } from '../workshop.mjs';
+import { barredDoor } from '../jerusalem.mjs';
+import { friend, profile } from '../cast.mjs';
+
+function upward(x, y, size) {
+  return place('open hand', x, y, [
+    tone('M-37 22L-15 3L-10 -12L3 -24Q7 -21 2 -16L-1 -7L10 -8L24 -18L31 -25L33 -22L30 -15L38 -20L42 -16L36 -8L42 -11L41 -4L32 2L24 9L4 10L-24 25Z',
+      [0, -19, 5, 11], '#ffe39c', '#d0762a', '#864121'),
+    cut('M-4 0L15 2L24 -6L29 -5L23 4L4 8L-11 9Z', '#743215'),
+    edge('M-17 3L-8 -12L2 -24M5 -8L18 -10L32 -24M19 -3L28 -6L38 -20M23 2L36 -5L42 -11', '#fff8bf', 3.3),
+  ], size);
+}
+
+const thomas = place('Thomas on his knees', 529, 342, [
+  cut('-56,-12 50,-4 -15,19 -211,28 -340,29 -220,13', INK, .78),
+  tone('M-37 -12L13 -50L57 -36L85 -28Q102 -11 88 2L-44 3Z',
+    [61, -34, 36, 0], '#ffe098', '#d19144', '#61381e'),
+  cut('M19 -1L80 -23L88 -17L71 -7L83 -6L87 -2Z', IVORY),
+  cut('55,-32 62,-27 38,-11 20,-8', '#8c592d'),
+  cut('M-62 -33L-67 -19L-78 -13L-97 -4L-99 0L-85 2L-53 -4L-38 -22Z', '#b75e2e'),
+  edge('M-64 -28Q-68 -15 -78 -13L-99 -3', GOLD, 2.8),
+  profile(49, -215, 55, { reverse: true, angle: -12, beard: true, hair: true, seed: 34 }),
+  tone('M-61 -14L-32 -108Q-18 -141 -4 -158L19 -169Q42 -164 55 -142L61 -105L68 -54L80 -36L14 -10Z',
+    [-21, -155, 32, -58], '#fff28f', '#f7aa20', '#ac5416', '#713315'),
+  ink([
+    ['#aa5316', '-53,-37 -26,-126 -9,-156 9,-166 0,-130 -14,-96 -12,-57'],
+    ['#5e2b18', '2,-41 20,-115 27,-135 22,-63 8,-12'],
+    ['#472018', '36,-119 52,-102 78,-39 32,-22'],
+    ['#fdcf56', '29,-78 38,-115 45,-42 56,-28 31,-12'],
+    ['#ffb928', '-78,2 -47,-29 -16,-114 4,-146 34,-155 7,-123 -15,-35 -54,-6'],
+    ['#bc5c17', '-68,-4 -27,-51 -8,-106 15,-143 23,-133 1,-75 -20,-19 -45,-6'],
+    ['#ffba25', '-33,-12 -6,-35 13,-96 25,-131 22,-42 14,-15 -9,-7 -63,0'],
+    ['#864215', '-34,-3 5,-40 21,-89 11,-30 -6,-7'],
+    ['#803214', '-6,-154 17,-165 40,-154 49,-137 10,-148 -10,-130'],
+    [IVORY, '44,-124 59,-109 73,-48 81,-36 60,-51'],
+  ]),
+  edge('M-80 -3L-54 -26L-31 -112Q-15 -150 9 -165Q36 -173 53 -144L63 -111', '#ffec96', 3.9),
+  edge('M-19 -108Q-2 -146 31 -141L42 -134M-31 -3L8 -32', '#ffd74d', 3),
+  upward(97, -124, .76), upward(116, -105, .82),
+  g('gold mantle', [
+    tone('M16 -133Q29 -155 47 -132L73 -106L89 -109L94 -73L69 -72L47 -79L31 -103Z',
+      [63, -113, 45, -76], '#ffc23c', '#de741a', '#8d3815'),
+    cut('M32 -126L53 -102L64 -83L85 -77L53 -80L40 -92Z', '#783017'),
+    cut('M49 -125L69 -101L88 -103L62 -96L40 -120Z', '#ffce4d'),
+    edge('M19 -136Q37 -150 54 -124L73 -106L89 -111L94 -73M71 -96L87 -99L92 -73', IVORY, 2.5),
+  ]),
+], 1);
+export default panel([
+  tone(FRAME, [795, 37, 768], '#ffda8a', '#833b25', '#231826'),
+  blocks(-4, -4, 846, 353, { row: 47, span: 129 }),
+  patch(47, 18, 220, 326, '#cf7435'), patch(50, 21, 212, 320, '#ffb55c'),
+  patch(57, 25, 197, 312, '#3c1e1e'),
+  barredDoor(61, 33, 190, 296),
+  tone('-4,323 844,319 844,474 -4,474', [717, 277, 698], '#ffbd41', '#a94f1b', '#191122'),
+  light(813, 63, 390, '#ffd872', .84),
+  light(809, 86, 153, '#fff3ca', .87),
+  friend(317, 315, .92, { name: 'friend in blue', front: true }),
+  friend(381, 321, .97, { color: 'red', band: true }),
+  friend(261, 330, .95, { woman: true, item: 'prayer', headAngle: -2 }),
+  thomas,
+  vignette(334),
 ]);

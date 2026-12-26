@@ -36,12 +36,38 @@ test('the lobby and comic pages have drawn originals and decodable pictures on t
     const name = url.split('/').at(-1).replace(/^page-/, '').replace(/\.webp$/, '');
     const { default: svg } = await import(`./scenes/${name}.mjs`);
     assert.match(svg, /^<svg\b/, name);
+    assert.match(svg, /viewBox="0 0 1672 941"/, name);
     assert.doesNotMatch(svg, /<image|data:|undefined|NaN|Infinity/, name);
+    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+    const defined = new Set(ids);
+    assert.equal(defined.size, ids.length, name + ' has duplicate SVG definitions');
+    for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(defined.has(id), name + ' is missing ' + id);
     const picture = sharp(await readFile(new URL(`../../../../${source}`, import.meta.url)));
     assert.equal((await picture.metadata()).format, 'webp', source);
     const { info } = await picture.raw().toBuffer({ resolveWithObject: true });
     assert.deepEqual([info.width, info.height], name === 'cover' ? [1280, 720] : [1672, 941], source);
   }
+});
+
+test('the illustrations keep the counts, wounds and seals that the story relies on', async () => {
+  // Count the objects before the print pass. The same object may have dozens of paths.
+  const expect = async (page, subjects) => {
+    const { default: svg } = await import(`./scenes/${page}.mjs`);
+    const groups = [...svg.matchAll(/<g data-name="([^"]+)"/g)].map(match => match[1]);
+    for (const [name, count] of Object.entries(subjects)) {
+      assert.equal(groups.filter(label => label === name).length, count, page + ' / ' + name);
+    }
+  };
+  await expect('silver', { 'piece of silver': 30, 'weighing dish': 2 });
+  await expect('cross', { 'wooden cross': 3 });
+  await expect('tomb', { 'palm seal in close-up': 1, 'crew seal': 0 });
+  await expect('cover', { 'tied knot': 3, 'crew seal': 1 });
+  await expect('seal', { 'broken seal': 1, 'left shard': 1, 'right shard': 1 });
+  await expect('hands', { 'healed mark': 4, thumb: 2, toe: 10 });
+  await expect('fish', { 'healed mark': 1, 'broiled fish': 1 });
+  await expect('lamb', { 'healed mark': 2, 'Passover lamb': 1 });
+  await expect('pouch', { 'broken seal': 1, 'tied purse': 1 });
+  await expect('paid', { 'empty purse': 5, 'piece of silver': 0 });
 });
 
 test('the two accounts in Matthew and the fictional guardroom remain distinct', () => {
