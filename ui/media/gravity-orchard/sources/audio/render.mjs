@@ -17,6 +17,7 @@ if ((!write && !process.argv.includes('--verify')) || (encode && !write)) throw 
 const output = new URL('./', import.meta.url);
 const repo = new URL('../../../../../', import.meta.url);
 const sourcePaths = [
+  'ui/ensemble.mjs', ...['reed', 'pluck', 'felt', 'low'].map(name => `ui/media/ensemble/${name}.mp3`),
   'ui/audio.js', 'ui/score.mjs', 'ui/media/sofa-menu/score.mjs', 'ui/media/sofa-menu/effects.mjs',
   'ui/media/gravity-orchard/score.mjs', 'ui/media/gravity-orchard/events.mjs',
   'ui/media/gravity-orchard/sources/audio/render-harness.mjs',
@@ -53,6 +54,7 @@ const server = createServer(async (request, response) => {
       value.error ? job.reject(new Error(value.error)) : job.resolve(value.result);
     } catch (error) { response.writeHead(400); response.end(error.message); }
   } else if (path === '/favicon.ico') { response.writeHead(204); response.end(); }
+  else if (path.startsWith('/media/ensemble/') && files.has('/ui' + path)) { response.writeHead(200, { 'Content-Type': 'audio/mpeg' }); response.end(files.get('/ui' + path)); }
   else if (files.has(path)) { response.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }); response.end(files.get(path)); }
   else { response.writeHead(404); response.end('Not in audio fixture inventory'); }
 });
@@ -68,7 +70,7 @@ const report = {
   schemaVersion: 1, title: SCORE.title, key: SCORE.key, meter: SCORE.meter, bpm: SCORE.bpm,
   beatsPerBar: SCORE.beatsPerBar, scoreSeconds, sampleRate: 32000,
   browser: browser?.version() ?? 'Managed browser, user agent recorded by fixture', sourceSha256: {}, scenes: {}, cues: {}, previews: {},
-  methodology: 'Chromium OfflineAudioContext runs the unchanged ui/audio.js scheduler and synthesis graph through an authoring-only clock facade. One channel captures final output, one taps the master before the existing compressor. Two complete loops per scene, actual phrase-boundary scene requests, every cue, overlap stress and quiet phone defaults are rendered. No loudness normalization or additional runtime audio engine.',
+  methodology: 'Chromium OfflineAudioContext runs the unchanged ui/audio.js scheduler with decoded instruments and synthesis through an authoring-only clock facade. One channel captures final output, one taps the master before the existing compressor. Two complete loops per scene, actual phrase-boundary scene requests, every cue, overlap stress and quiet phone defaults are rendered. No loudness normalization or additional runtime audio engine.',
   auditoryEvaluation: 'No human audition or physical-speaker listening was performed. Offline Web Audio rendering, finite-signal measurements, MP3 decoding and preview interaction are structural checks.',
 };
 for (const path of [...sourcePaths, 'ui/media/gravity-orchard/audio-preview.mjs', 'ui/media/gravity-orchard/sources/audio/render.mjs']) report.sourceSha256[path] = sha(await readFile(new URL(path, repo)));

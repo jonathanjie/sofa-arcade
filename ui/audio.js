@@ -1,8 +1,9 @@
 /**
  * Original Sofa Arcade score, played locally with Web Audio.
- * The score is synthesized. Games can layer local recordings on the effects bus.
+ * Synthesized parts and local instrument samples share the same music bus.
  * A short look-ahead scheduler keeps the musical clock independent of rendering.
  */
+import { layer, warmEnsemble } from './ensemble.mjs';
 import { SCORE, eventsForBar } from './score.mjs?v=3';
 import * as menuMusic from './media/sofa-menu/score.mjs';
 
@@ -23,7 +24,7 @@ const preferences = {
   phoneEffects: typeof saved.phoneEffects === 'boolean' ? saved.phoneEffects : false,
   volume: Number.isFinite(saved.volume) ? clamp(saved.volume, 0, 1) : 0.45,
 };
-const scene = { role: null, view: 'collection', phase: null, forecastType: null, round: 1, maxRounds: 10, scoreScene: 'lobby' };
+const scene = { role: null, view: 'collection', phase: null, forecastType: null, round: 1, maxRounds: 10, partyGame: null, scoreScene: 'lobby' };
 const listeners = new Set();
 const voices = new Set();
 let context = null;
@@ -287,13 +288,16 @@ function brush(frequency, at, duration, level) {
   attach(source, envelope, [filter], 'effect', at, duration + .015);
 }
 
-function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music') {
+function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music', roll = 0, addLayer = true) {
   // Authored zero-level events are rests. Web Audio exponential ramps cannot
   // target zero, and a rest does not need an oscillator or a scheduler voice.
   if (!context || !Number.isFinite(pitch) || !Number.isFinite(level) || level <= 0) return;
   if (kind === 'effect' && instrument === 'brush' && context.createBufferSource) {
     brush(midi(pitch), at, duration, level);
     return;
+  }
+  if (addLayer && kind === 'music' && scene.partyGame !== 'bethlehem-dossier' && context.createBufferSource && context.decodeAudioData) {
+    level *= layer(context, attach, musicBus, roomSend(), instrument, midi(pitch), at + roll, duration, level, scene.partyGame ?? soundtrack.id);
   }
   if (kind === 'music' && Object.hasOwn(waves, instrument) && context.createPeriodicWave) {
     chamberTone(instrument, midi(pitch), at, duration, level);
@@ -389,9 +393,29 @@ function scheduleBar(index, at) {
   // Scene changes wait for the next question or answer. Melody and tempo stay
   // intact while only the accompaniment's voicing, articulation, and level vary.
   if (index % 4 === 0) phraseMode = arrangement();
-  for (const note of soundtrack.eventsForBar(index, phraseMode)) {
+  if (scene.partyGame !== 'bethlehem-dossier') warmEnsemble(context);
+  // A slight roll across a chord and a lift at the end of each phrase.
+  // Derive timing from the written part so a resumed phrase keeps its feel.
+  const notes = soundtrack.eventsForBar(index, phraseMode);
+  const game = scene.partyGame ?? soundtrack.id;
+  // Bow the written inner harmony on alternate phrases, leaving the opening
+  // sparse. Use the lowest chord tone under the lead, never the melody itself.
+  const sustained = ['sofa-kingdoms', 'odd-laws-society', 'gravity-orchard', 'sofa-menu'].includes(game);
+  if (sustained && context.createBufferSource && context.createPeriodicWave && index % 8 >= 2 && index % 8 < 7 && notes.length) {
+    const chord = notes.filter(note => note.instrument === 'pizzicato' && note.level > 0);
+    const lowest = Math.min(...chord.map(note => note.pitch));
+    if (Number.isFinite(lowest)) {
+      chamberTone('viol', midi(lowest), at + .085, barSeconds() - .37, game === 'sofa-menu' ? .018 : .028);
+    }
+  }
+  let previousBeat = -1, finger = 0;
+  for (const note of notes) {
+    finger = note.instrument === 'pizzicato' && previousBeat === note.beat ? finger + 1 : 0;
+    previousBeat = note.beat;
+    const lift = scene.partyGame === 'bethlehem-dossier' ? 1 : index % 4 === 3 && note.beat >= 1 ? .89 : index % 4 === 2 ? 1.04 : 1;
     tone(note.pitch, at + note.beat * beatSeconds(),
-      note.duration * beatSeconds(), note.level, note.instrument);
+      note.duration * beatSeconds(), note.level * lift, note.instrument, 'music', Math.min(3, finger) * .009,
+      game !== 'gravity-orchard' || index < soundtrack.score.bars.length - 1);
   }
   lastScheduledBar = index;
   lastScheduledScore = soundtrack.score;
@@ -448,9 +472,37 @@ function resume() {
   } catch { return Promise.resolve(false); }
 }
 
+// Short non-tonal attacks underneath the existing cues. Throttle a busy
+// playing field without ever suppressing a warning, a win or a rhythm target.
+const contacts = {
+  'sofa-kingdoms': { move: 860, collect: 3400, bank: 1200, cat: 440 },
+  'odd-laws-society': { build: 740, coin: 4400, seal: 920, stamp: 510, reveal: 2450 },
+  'gravity-orchard': { catch: 720, compost: 410, reject: 1340, gust: 1650, order: 3300 },
+  'nobody-got-past-us': { stamp: 620, detent: 2800, slide: 1320 },
+  'tap-race': { collect: 1650 }, 'dont-wake-lala': { lure: 920, cat: 570 },
+  'dust-bunny-sumo': { move: 420, cat: 680 }, 'wall-of-paddles': { move: 2550, bank: 1170 },
+  'tug-of-yarn': { collect: 1040 }, 'snack-stack': { collect: 3700, bank: 1880 },
+  'whiteout-drift': { move: 1850, swipe: 1460, pounce: 660, lure: 980 },
+  'head-hop': { hop: 750 }, 'balloon-bop': { bop: 1890 },
+  'timber-rush': { chop: 1040 }, 'paper-skies': { wind: 1250, collect: 4170 },
+};
+const lastContact = new Map();
 function effect(type = 'move') {
   if (!running() || !effectsEnabled() || preferences.volume <= 0 || page?.hidden) return;
   const at = context.currentTime + 0.01;
+  const colour = contacts[scene.partyGame ?? soundtrack.id]?.[type];
+  if (typeof colour === 'number' && !phone() && context.createBufferSource) {
+    const key = soundtrack.id + '/' + type;
+    if (at - (lastContact.get(key) ?? -1) < .072) return;
+    lastContact.set(key, at);
+    const air = ['gust', 'wind', 'swipe', 'slide'].includes(type);
+    brush(colour, at, air ? .31 : .085, air ? .065 : .115);
+    if (type === 'wind') return;
+    if (type === 'chop' || type === 'hop' || type === 'bop') {
+      tone(type === 'chop' ? 44 : type === 'hop' ? 67 : 77, at, .165, .088, 'pizzicato', 'effect');
+      return;
+    }
+  }
   // Navigation cues keep the menu's rhythm even when their click has just
   // selected a game with a different tempo. They still use this one graph.
   const cue = typeof type === 'string' && type.startsWith('menu-') ? menuSoundtrack : soundtrack;

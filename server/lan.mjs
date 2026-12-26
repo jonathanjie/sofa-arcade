@@ -99,6 +99,8 @@ const SOURCES = new Map([
   ...[...GRAVITY_BROWSER_FILES, ...PARTY_BROWSER_FILES].map(({ url, source }) => [url, source]),
   ['/app.js', 'ui/app.js'], ['/styles.css', 'ui/styles.css'],
   ['/shelf.mjs', 'ui/shelf.mjs'],
+  ['/ensemble.mjs', 'ui/ensemble.mjs'],
+  ...['reed','felt','pluck','low'].map(name => [`/media/ensemble/${name}.mp3`, `ui/media/ensemble/${name}.mp3`]),
   ['/audio.js', 'ui/audio.js'], ['/score.mjs', 'ui/score.mjs'],
   ['/motion.js', 'ui/motion.js'], ['/motion.css', 'ui/motion.css'],
   ['/board-view.mjs', 'ui/board-view.mjs'], ['/board-view.css', 'ui/board-view.css'],

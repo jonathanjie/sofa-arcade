@@ -94,6 +94,11 @@ export async function renderWithSharedScheduler(options) {
   if (!isPhone) audio.setEffects(true);
   const contextsBeforeUnlock = contextsCreated;
   const unlocked = await audio.unlock();
+  if (music && !isPhone) {
+    const { warmEnsemble } = await import('/ui/ensemble.mjs');
+    const loaded = await warmEnsemble(graph);
+    if (loaded.some(result => result.status !== 'fulfilled')) throw new Error('Instrument decoding failed');
+  }
   if (!unlocked) throw new Error('Offline shared scheduler did not unlock.');
   if (music && !isPhone) {
     const totalBars = SCORE.bars.length * loops;

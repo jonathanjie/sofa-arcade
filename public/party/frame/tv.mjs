@@ -1,5 +1,6 @@
 import { GAME_CATALOG, getGame } from '/games/catalog.mjs?v=6';
 import { createLookArt, LOOKS } from '../looks.mjs';
+import { contact, roundScore } from './scores.mjs';
 import { createSoundHooks } from '../kit/animation.mjs';
 import { loadGameStyles, partyGameView } from '../games/registry.mjs';
 
@@ -386,6 +387,8 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
   function disposeRenderer() {
     if (!renderer) return;
     renderer.dispose();
+    sound.setScore('sofa-kingdoms');
+    sound.setContext({ partyGame: null, view: 'lobby' });
     renderer = null;
     // The next game starts with a fresh canvas and the frame's default label.
     const replacement = emptyCanvas.cloneNode(false);
@@ -480,12 +483,20 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       if (!renderer || playingGame !== view.gameId) {
         disposeRenderer();
         playingGame = view.gameId;
+        const music = roundScore(playingGame);
+        sound.setContext({ partyGame: playingGame });
+        if (music) {
+          sound.setScore(playingGame, music);
+          sound.setContext({ view: 'game' });
+        }
         renderer = partyGameView(playingGame).mountTv(canvas, { art, sound, input: value => actions.input(value) });
         renderer.setReducedMotion(motion.checked);
         stage.toggleAttribute('data-adaptive', typeof renderer.resize === 'function');
         resize();
       }
       renderer.push(view);
+      const impact = contact(view, prior);
+      if (impact) sound.effect(impact);
       const locked = new Set(view.roster.map(({ id }) => id));
       const waiting = view.players.filter(player => player.ready && player.connected && !locked.has(player.id));
       const names = waiting.slice(0, 3).map(player => player.name).join(', ');

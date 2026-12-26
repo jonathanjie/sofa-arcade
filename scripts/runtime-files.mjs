@@ -10,6 +10,8 @@ export const BROWSER_FILES = Object.freeze([
   { url: '/app.js', source: 'ui/app.js' },
   { url: '/shelf.mjs', source: 'ui/shelf.mjs' },
   { url: '/styles.css', source: 'ui/styles.css' },
+  { url: '/ensemble.mjs', source: 'ui/ensemble.mjs' },
+  ...['reed','felt','pluck','low'].map(name => ({ url: `/media/ensemble/${name}.mp3`, source: `ui/media/ensemble/${name}.mp3` })),
   { url: '/audio.js', source: 'ui/audio.js' },
   { url: '/score.mjs', source: 'ui/score.mjs' },
   { url: '/motion.js', source: 'ui/motion.js' },

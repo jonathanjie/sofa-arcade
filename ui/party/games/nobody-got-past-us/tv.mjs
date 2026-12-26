@@ -66,6 +66,18 @@ export function mountTv(canvas, { sound, input }) {
   const pages = mountPages(root, { input });
   const releaseAudio = bindAudio(sound, 'host');
   const house = createHouseSound(sound);
+  // Route puzzle sounds through the host controls. Disconnect pending rings
+  // and knocks together when the TV returns to the lobby.
+  let puzzleBus;
+  function output() {
+    const bus = sound.hostEffects?.();
+    if (!bus) return null;
+    if (!puzzleBus) {
+      puzzleBus = bus.context.createGain();
+      puzzleBus.connect(bus);
+    }
+    return puzzleBus;
+  }
   const comic = find('.nc-comic');
   const log = createLog(find('.gp-log'));
   const media = document.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
@@ -144,7 +156,8 @@ export function mountTv(canvas, { sound, input }) {
     const key = next && `${next.round}`;
     if (key === knocked) return;
     knocked = key;
-    if (next) for (const at of next.taps.flat()) if (at >= next.t) knock((at - next.t) / 1000);
+    const bus = next && output();
+    if (bus) for (const at of next.taps.flat()) if (at >= next.t) knock((at - next.t) / 1000, bus);
   }
 
   function push(view) {
@@ -173,7 +186,8 @@ export function mountTv(canvas, { sound, input }) {
     // The silver is leaving. Nobody turns the page before it has gone.
     find('.nc-pages [data-next]').hidden = Boolean(next.hold);
     paintVotes(next);
-    if (next.wind === 1 && !windy && playing) whistle();
+    const bus = output();
+    if (bus && next.wind === 1 && !windy && playing) whistle(bus);
     windy = next.wind ?? 0;
     if (next.stage === 'job') text(find('.nc-pages [data-next]'), 'Everyone takes it');
     const nextCue = cueOf(next);
@@ -212,14 +226,14 @@ export function mountTv(canvas, { sound, input }) {
     find('.gp-ringing').hidden = !next.rings?.length || !playing;
     if (next.rings?.length && playing && performance.now() - bellAt > BELL_MS) {
       bellAt = performance.now();
-      next.rings.forEach((note, n) => document.defaultView.setTimeout(() => chime(note), n * 900));
+      if (bus) next.rings.forEach((note, n) => chime(note, bus, n * .9));
       // One bell for each trouble, swinging at the speed of its note.
       const bells = find('.gp-ringing b');
       if (bells.dataset.rings !== next.rings.join()) { bells.dataset.rings = next.rings.join(); bells.innerHTML = next.rings.map(note => `<i style="--swing:${SWING_MS[note]}ms">${icon('bell')}</i>`).join(''); }
     }
     if (next.news.n !== news) {
       news = next.news.n;
-      if (next.news.kind === 'spill') clinks(next.players.length);
+      if (bus && next.news.kind === 'spill') clinks(next.players.length, bus);
       if (next.news.kind === 'patrol') { faceUntil = performance.now() + FACE_MS; const pen = find('.gp-face canvas').getContext('2d'); pen.clearRect(0, 0, 600, 260); drawFace(pen, 0, 0, 600, 260, false); }
       if (['thud', 'bang'].includes(next.news.kind)) shakeUntil = performance.now() + SHAKE_MS;
       if (EFFECTS[next.news.kind] && !housed) sound.effect(EFFECTS[next.news.kind]);
@@ -290,6 +304,7 @@ export function mountTv(canvas, { sound, input }) {
     dispose() {
       cancelAnimationFrame(frame);
       releaseAudio();
+      puzzleBus?.disconnect();
       house.dispose();
       pages.dispose();
       sound.setScore('sofa-kingdoms');

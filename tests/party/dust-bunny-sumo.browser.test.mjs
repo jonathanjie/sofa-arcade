@@ -215,6 +215,8 @@ test('Dust Bunny Sumo plays in Chromium with a TV, two phones and fourteen socke
   // Losing sensor samples automatically restores the touch controller.
   await tilt.getByText('Drag to roll').waitFor();
   await tilt.getByRole('button', { name: 'Enable tilt' }).tap();
+  // Touch generates a delayed click. Wait until the listener is armed before sending its only sample.
+  await tilt.getByRole('button', { name: 'Use stick' }).waitFor();
   await orient(29, 5);
   await tilt.getByText('Tilt to roll').waitFor();
   await tilt.getByRole('button', { name: 'Use stick' }).tap();

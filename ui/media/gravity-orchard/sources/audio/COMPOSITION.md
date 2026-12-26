@@ -1,9 +1,9 @@
 # Over the Little Bridge
 
 Original music and sound effects for **Gravity Orchard**, authored as editable
-note data for this repository. The shared synthesizer provides the timbres; no
-recording, sample pack, sound font, external stream or random-note generator is
-used.
+note data for this repository. The shared player blends synthesis with isolated notes
+generated using Sound. The final bar returns to the dry synth arrangement so
+there is a short rest before the next loop.
 
 ## Musical design
 
@@ -143,7 +143,7 @@ gesture. The same global preferences are shown; stopping the preview does not
 change them. Recordings are optional review controls, separate from the shipped
 runtime. The gallery must serve the audio module's existing shared imports.
 
-The development-only renderer runs the **unchanged shared `ui/audio.js`** in
+The development-only renderer runs the **shared `ui/audio.js`** in
 Chromium's real `OfflineAudioContext`. A clock facade allows the existing
 look-ahead callback to schedule complete phrases immediately. One channel
 captures the final output, and a second taps the existing master gain before
@@ -201,8 +201,7 @@ are distinct from listening. Physical Mac/TV speaker balance still needs a liste
 The score and cues are original event data authored for Sofa Arcade at the
 repository owner's request. The existing compositions were inspected for API
 and arrangement conventions; their melodies were not reused. The shared audio
-engine was inspected and exercised unchanged. No third-party recording or
-sample licence is introduced. This notice records origin and does not change
+engine plays the same notes in the browser and offline renderer. This notice records origin and does not change
 the repository owner's distribution terms or add a repository-wide licence.
 
 All material in `sources/audio/`, the gallery preview helper and the test file

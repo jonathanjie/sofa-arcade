@@ -4,12 +4,12 @@
   "title": "Over the Little Bridge",
   "authoredFor": "jonathanjie/sofa-arcade",
   "baseSha": "6c6eb9343958da591b4488366c2ada4000e3ba08",
-  "origin": "Original score, effect cues and arrangement data authored directly for this workstream; no recording, sound font, external sample, third-party melody or random-note generation.",
+  "origin": "Original score, effect cues and arrangement data authored directly for this workstream. Playback layers synthesis with single notes generated using Sound in ui/media/ensemble.",
   "sourceBrief": "Compose original music with recurring melody, deliberate harmony/bass, contrasting sections and cadences. Avoid random-note music. Provide the contracted scenes and restrained effects through the existing scheduler's event vocabulary; do not create another global AudioContext or preferences system. Music belongs on the host.",
   "assignment": "docs/prompts/gravity-orchard/GO5-media.md",
   "contract": "docs/GRAVITY_ORCHARD_CONTRACT.md section 8",
   "inspectedReferences": [
-    { "path": "ui/audio.js", "role": "Unchanged shared scheduler, supported event fields, synthesis graph, user preferences and host/phone lifecycle" },
+    { "path": "ui/audio.js", "role": "Shared scheduler, supported event fields, synthesis graph, user preferences and host/phone lifecycle" },
     { "path": "ui/score.mjs", "role": "Existing collection composition and score conventions; melody not reused" },
     { "path": "ui/media/odd-laws-society/score.mjs", "role": "Existing score/event interface and original-melody comparison" },
     { "path": "ui/media/sofa-menu/score.mjs", "role": "Existing score/event interface and original-melody comparison" }

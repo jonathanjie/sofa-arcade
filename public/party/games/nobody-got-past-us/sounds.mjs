@@ -7,8 +7,8 @@ function open() {
   if (context?.state === 'suspended') context.resume().catch(() => {});
   return context;
 }
-function tone(pitch, seconds, level, type = 'sine', delay = 0) {
-  const audio = open();
+function tone(pitch, seconds, level, type = 'sine', delay = 0, output) {
+  const audio = output ? output.context : open();
   if (!audio) return;
   const at = audio.currentTime + delay;
   const source = audio.createOscillator();
@@ -17,7 +17,7 @@ function tone(pitch, seconds, level, type = 'sine', delay = 0) {
   source.frequency.value = pitch;
   envelope.gain.setValueAtTime(level, at);
   envelope.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-  source.connect(envelope).connect(audio.destination);
+  source.connect(envelope).connect(output ?? audio.destination);
   source.start(at);
   source.stop(at + seconds);
 }
@@ -25,10 +25,14 @@ function tone(pitch, seconds, level, type = 'sine', delay = 0) {
 export const NOTES = Object.freeze([196, 330, 554, 932]);
 /** Low bells swing slowly and high ones fast, in milliseconds there and back. */
 export const SWING_MS = Object.freeze([1_600, 1_000, 600, 340]);
-export function chime(note) { tone(NOTES[note], 1.6, 0.25); tone(NOTES[note] * 2.76, 0.6, 0.06); }
+export function chime(note, output, delay = 0) {
+  tone(NOTES[note], 1.6, .25, 'sine', delay, output);
+  tone(NOTES[note] * 2.76, .6, .06, 'sine', delay, output);
+  if (output) tone(NOTES[note] * 1.004, 1.15, .075, 'sine', delay + .008, output);
+}
 /** The wind before a gust: one long rising whistle. */
-export function whistle() {
-  const audio = open();
+export function whistle(output) {
+  const audio = output.context;
   if (!audio) return;
   const at = audio.currentTime;
   for (const [from, to, loud] of [[420, 1_150, 0.09], [634, 1_720, 0.035]]) {
@@ -40,11 +44,15 @@ export function whistle() {
     envelope.gain.setValueAtTime(0.0001, at);
     envelope.gain.exponentialRampToValueAtTime(loud, at + 1.2);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + 2.6);
-    source.connect(envelope).connect(audio.destination);
+    source.connect(envelope).connect(output);
     source.start(at);
     source.stop(at + 2.7);
   }
 }
 /** Silver falling into a pouch, one small ring for each player. */
-export function clinks(count) { for (let n = 0; n < count; n++) for (const [pitch, part] of [[2_350, 0.1], [3_420, 0.05]]) tone(pitch * (1 + (n % 5) * 0.035), 0.35, part, 'sine', 0.5 + n * Math.min(0.3, 3.6 / count)); }
-export function knock(delay = 0) { tone(120, 0.12, 0.6, 'triangle', delay); tone(310, 0.05, 0.2, 'square', delay); }
+export function clinks(count, output) { for (let n = 0; n < count; n++) for (const [pitch, part] of [[2_350, 0.1], [3_420, 0.05]]) tone(pitch * (1 + (n % 5) * 0.035), 0.35, part, 'sine', 0.5 + n * Math.min(0.3, 3.6 / count), output); }
+export function knock(delay, output) {
+  tone(120, .12, .48, 'triangle', delay, output);
+  tone(310, .05, .14, 'square', delay, output);
+  tone(184, .21, .13, 'sine', delay + .012, output);
+}

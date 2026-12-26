@@ -6,6 +6,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'party.css',
   'frame/phone.mjs',
   'frame/tv.mjs',
+  'frame/scores.mjs',
   'games/registry.mjs',
   'games/dont-wake-lala/art.mjs',
   'games/dont-wake-lala/phone.css',
