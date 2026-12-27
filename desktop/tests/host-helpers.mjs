@@ -6,6 +6,16 @@ import { cleanNodeEnvironment, nativeTarget } from '../scripts/prepare.mjs';
 
 export const stagedRoot = path.join(desktopRoot, 'stage/runtime');
 export const bundledNode = path.join(desktopRoot, 'src-tauri/binaries', `node-${nativeTarget()}`);
+
+/** Both hosts must serve a playable local collection regardless of the current headline. */
+export async function assertLocalCollection(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  assert.equal(response.status, 200, 'The local host serves the arcade');
+  const html = await response.text();
+  assert.match(html, /name="sofa-transport" content="lan"/);
+  assert.match(html, /name="sofa-party" content="enabled"/);
+}
+
 export async function launchHost({ database, port = 0, root = stagedRoot, arguments: supplied, executable = bundledNode } = {}) {
   const child = spawn(executable, [path.join(stagedRoot, 'desktop/host/entry.mjs'), ...(supplied || ['--root', root, '--database', database, '--port', String(port)])], {
     env: { ...cleanNodeEnvironment(), PATH: '/nonexistent' }, stdio: ['pipe', 'pipe', 'pipe'],
