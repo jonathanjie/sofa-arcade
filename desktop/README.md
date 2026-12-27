@@ -79,8 +79,17 @@ are deliberately ignored by Git.
 The Node pin is `node-runtime.json`. Staging validates the archive against the
 pinned official SHA-256 and pinned official checksum documents, executes ESM
 and `node:sqlite` with no Node on `PATH`, and preserves Node's license and
-provenance. The signed checksum document is retained for independent OpenPGP
-verification; the script does not claim to verify that signature itself.
+provenance. The build retains the signed checksum document for independent
+OpenPGP verification. The staging script verifies the pinned digests.
+
+On macOS the build uses Xcode’s `strip -x` on a staging copy to omit local
+debug symbols while keeping exported Node and V8 symbols. It signs and
+verifies that copy, then repeats the ESM and SQLite checks before packaging.
+`NODE-PROVENANCE.json` records original and staged byte counts and digests.
+Tauri signs the final executable during bundling. Its final digest can
+therefore differ from the staged digest. Linux staging keeps the original
+binary. Cargo optimizes the release shell for size and removes native symbols.
+Use a development build when debugging a native stack trace.
 
 The example uses local ad-hoc signing, as CI does. Hardened runtime remains
 enabled; the sole entitlement permits Node/V8's JIT. Native acceptance verifies
