@@ -1,12 +1,12 @@
 # Party arcade implementation contract v0.1
 
-Party play runs on the portable LAN host and the Mac host. The TV hosts a room for 2–16 phone controllers. The hosted collection lists party games as **Local host only**. A party room uses a separate in-memory authority, saved to the host's database every two seconds and when the host stops. A restarted host reopens rooms saved in the last 12 hours. The two-seat API and SQLite store have their own lifetime and credentials.
+Party play runs on the portable LAN host and the Mac host. The TV hosts a room for up to 16 phone controllers. The Bethlehem Dossier, Nobody Got Past Us, Void Deck Cats, Paper Skies and Whiteout Drift can start with one player. The other Party games need at least two. The hosted collection lists party games as **Local host only**. A party room uses a separate in-memory authority, saved to the host's database every two seconds and when the host stops. A restarted host reopens rooms saved in the last 12 hours. The two-seat API and SQLite store have their own lifetime and credentials.
 
 ## Join and round flow
 
 1. On the TV, open **Party → Tap Race → Host on the TV**.
 2. Each guest scans the QR code, or opens **Join a party** on the same host and enters the six-character code. They type a name, choose one of the free looks, and tap **Ready**. The phone joins and sends Ready as soon as the socket authenticates.
-3. The TV can start when the selected game's minimum number of connected players are ready. Start locks the roster for a three-second countdown and one round. Players who become ready after this point wait for the next round.
+3. The TV can start when the selected game's minimum number of connected players are ready. Starting a short game locks the roster for a three-second countdown and one round. Guests who become ready after this point wait for the next round. Long games that implement `addPlayer` admit ready guests during play.
 4. The TV can remove a guest from the lobby wall. After a round, **Players** returns to that wall. A kick revokes the seat credential and frees the look. A disconnected phone keeps its name, look, readiness, and place in the current round for 30 seconds after the host sees the disconnect. A replacement socket uses the same seat and has its own input sequence.
 5. The TV shows the podium and full rankings. **Next round** starts another round with the guests who are connected and ready. **Next game** appears when multiple party games are registered. It keeps the guests and opens the selected game's lobby.
 
@@ -142,7 +142,7 @@ The figure renderer and drawing helpers adapt [goofyfish](https://github.com/nil
 
 ### Optional game settings
 
-- A rules module may set `phoneSnapshotMs` and `phoneSnapshotBytes` to replace the shared phone snapshot rate and size. The Bethlehem Dossier uses 50 ms and 3,072 bytes because each phone has a camera that follows its player.
+- A rules module may set `phoneSnapshotMs` and `phoneSnapshotBytes` to replace the shared phone snapshot rate and size. The Bethlehem Dossier uses 50 ms and 3,072 bytes. Void Deck Cats uses 50 ms and 8,192 bytes for the nearby actors, toys, map pins and the other cats' positions.
 - A view may set `describeResult(playerId, view)` for a cooperative game. Results then show that line for each player instead of ranks and points.
 - A view may set `mountLobby(layer)` to stage its own TV lobby and results behind the shared controls. It returns `update({players, results, won})`, `setReducedMotion(value)` and `dispose()`. Each player has `{look, ready, node}`, where `node` is the name card to position.
 - A view may set `portrait(canvas, look, style)` to replace the arcade mouse on name cards, the look picker and the phone, and `stylesheet` to style those pages.

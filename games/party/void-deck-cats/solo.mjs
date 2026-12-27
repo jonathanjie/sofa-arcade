@@ -1,0 +1,210 @@
+import { voidDeckCats as game } from './rules.mjs';
+import { mountPhone, icon } from '../../../ui/party/games/void-deck-cats/phone.mjs';
+import { audio } from '../../../ui/audio.js';
+import { cue, foley, themes } from '../../../ui/party/games/void-deck-cats/music.mjs';
+import { portrait } from '../../../ui/party/games/void-deck-cats/cat.mjs';
+import { count } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { TRICKS } from '../../../ui/party/games/void-deck-cats/block.mjs';
+import { LOOKS } from '../../../ui/party/looks.mjs';
+
+/** Solo distribution. This entry point and the simulation are deliberately
+ * excluded from the LAN browser route list. The LAN host runs the rules. */
+const $ = (q) => document.querySelector(q);
+const root = $('[data-solo]'),
+  curtain = $('.solo-curtain');
+const who = 'solo';
+
+function soloSound() {
+  const effects = foley(audio);
+  audio.setScore(game.id, themes.lobby);
+  audio.setContext({ role: 'host', partyGame: game.id, view: 'game' });
+  let stopped = false,
+    ready = false,
+    theme;
+  void audio.unlock().then((ok) => {
+    if (!ok || stopped) return;
+    effects.warm();
+    ready = true;
+  });
+  return {
+    update(view) {
+      const next = cue(view);
+      if (ready && next !== theme) {
+        audio.setScore(game.id, themes[next]);
+        theme = next;
+      }
+      effects.update(view);
+    },
+    pause(value) {
+      if (value) effects.update({ events: [] }, true);
+    },
+    set(music, fx) {
+      void audio.unlock();
+      audio.setMusic(music);
+      audio.setEffects(fx);
+    },
+    dispose() {
+      stopped = true;
+      effects.dispose();
+      audio.setContext({ view: 'collection', partyGame: null });
+    },
+  };
+}
+let saved,
+  look = 0,
+  session,
+  controls,
+  sound,
+  state,
+  paused = true,
+  timer,
+  round = 0,
+  lag = 0,
+  last = 0,
+  queue = [];
+const saveKey = 'angsana-v' + game.resumeVersion;
+const face = $('[data-model]');
+function drawLook() {
+  portrait(face, look);
+  face.style.setProperty('--colour', LOOKS[look].colour);
+  face.setAttribute('aria-label', LOOKS[look].name);
+}
+function wardrobe(step) {
+  look = (look + step + 16) % 16;
+  drawLook();
+}
+function readSave() {
+  try {
+    const data = JSON.parse(localStorage.getItem(saveKey));
+    if (
+      data &&
+      data.cats?.length === 1 &&
+      data.cats[0].id === who &&
+      !data.won &&
+      data.t > 5000 &&
+      data.t < game.durationMs
+    ) {
+      game.projectForPhone(game.step(data, []), who);
+      saved = data;
+    }
+  } catch {
+    /* Storage is optional for a downloaded file. */
+  }
+}
+function save() {
+  if (!state) return;
+  try {
+    if (state.won) localStorage.removeItem(saveKey);
+    else localStorage.setItem(saveKey, JSON.stringify(state));
+  } catch {
+    /* File URLs and private tabs may not have a storage area. */
+  }
+}
+
+function mute(v) {
+  paused = v;
+  last = performance.now();
+  if (v) {
+    queue = [];
+    save();
+  }
+  sound?.pause(v);
+}
+function input(msg) {
+  if (paused || state.won || queue.length > 16) return;
+  const input = game.normalizeInput(msg);
+  if (input) queue.push({ playerId: who, input });
+}
+function update() {
+  const view = game.projectForPhone(state, who);
+  controls.update(view, true, { round });
+  sound.update(view);
+}
+function tick() {
+  const now = performance.now();
+  lag += paused ? 0 : Math.min(now - last, 220);
+  last = now;
+  if (paused || lag < 50) return;
+  while (lag >= 50) {
+    state = game.step(state, queue);
+    queue = [];
+    lag -= 50;
+  }
+  update();
+  if (session !== Math.floor(state.t / 3800)) {
+    session = Math.floor(state.t / 3800);
+    save();
+  }
+  if (game.isRoundOver(state)) finale();
+}
+function finale() {
+  save();
+  mute(true);
+  clearInterval(timer);
+  controls.dispose();
+  controls = null;
+  sound.dispose();
+  sound = null;
+  curtain.hidden = false;
+  curtain.dataset.over = 'yes';
+  $('h1').innerHTML = 'Kaya’s <em>parade</em>';
+  $('[data-line]').textContent =
+    'Five lanterns lit. One kitten home. ' +
+    count(state.tricks) +
+    ' of ' +
+    TRICKS.length +
+    ' bits of mischief along the way.';
+  $('[data-play]').innerHTML = icon('play') + 'Another afternoon';
+  $('[data-resume]').hidden = true;
+  saved = null;
+}
+function start(resume = false) {
+  if (curtain.hidden) return;
+  curtain.hidden = true;
+  round++;
+  lag = 0;
+  queue = [];
+  last = performance.now();
+  session = -1;
+  state = resume && saved ? saved : game.createRound([{ id: who, name: 'Pip', look }], Date.now());
+  look = state.cats[0].look;
+  drawLook();
+  sound = soloSound();
+  controls = mountPhone(root, {
+    input,
+    solo: {
+      settings: audio.getSettings(),
+      pause: mute,
+      volume: (a, b) => sound.set(a, b),
+      reset() {
+        clearInterval(timer);
+        controls.dispose();
+        sound.dispose();
+        curtain.hidden = false;
+        start();
+      },
+    },
+  });
+  paused = false;
+  update();
+  last = performance.now();
+  timer = setInterval(tick, 16);
+}
+$('[data-prev]').addEventListener('click', () => wardrobe(-1));
+$('[data-next]').addEventListener('click', () => wardrobe(1));
+$('[data-play]').addEventListener('click', () => start());
+$('[data-resume]').addEventListener('click', () => start(true));
+window.addEventListener('pagehide', save);
+window.addEventListener('keydown', (e) => {
+  if (curtain.hidden || e.target?.matches?.('button') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    start(!!saved);
+  }
+  if (e.key === 'ArrowLeft') wardrobe(-1);
+  if (e.key === 'ArrowRight') wardrobe(1);
+});
+readSave();
+drawLook();
+$('[data-resume]').hidden = !saved;
+if (saved) $('[data-resume]').textContent = 'Continue · ' + count(saved.lights) + '/5 lanterns';

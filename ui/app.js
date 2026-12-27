@@ -140,7 +140,11 @@ function loadSofaCharacterAtlas() {
   }).catch(() => { /* Keep the inline SVG if the atlas cannot load. */ });
 }
 const hasCurrentRoom = () => !!state.code && state.room?.code === state.code;
+function shelfPage() {
+  return state.view==='collection' || (state.view==='detail' && shelfForGame(gameById(state.gameId))==='party');
+}
 function header({titleOnly=false}={}) {
+  if(shelfPage())return '';
   const brandTag=titleOnly?'h1':'button';
   const inMatch=state.view==='game'||state.view==='tutorial';
   const brandTitle=inMatch?esc(gameById(state.gameId).title):'Sofa Arcade';
@@ -153,6 +157,7 @@ function notices() {
   return text ? `<div class="notice ${state.error ? 'error' : ''}" role="${state.error ? 'alert' : 'status'}"><span>${esc(text)}</span><button data-action="dismiss-notice" aria-label="Dismiss message">×</button></div>` : '';
 }
 function footer() {
+  if(shelfPage())return '';
   if(state.view==='game'||state.view==='tutorial')return '';
   return `<footer class="footer"><span>${icon('shelf')} One shelf. Many little adventures.</span>${hasCurrentRoom() && state.mode === 'network' ? `<span class="network ${state.network === 'connected' ? '' : 'offline'}">${connectionLabel()}</span>` : `<span>Made for Jon & Lydia</span>`}</footer>`;
 }
@@ -165,11 +170,19 @@ function canPlayGame(game) {
 const gameIcon = id => ({'sofa-kingdoms':'paw','borrowed-minutes':'clock','gravity-orchard':'fruit','afterglow-market':'market','odd-laws-society':'sparkles','last-ninety-seconds':'search','footprints-at-midnight':'footprints','tap-race':'race'}[id]||'sparkles');
 const SOFA_COVER_SRC = '/assets/sofa-room-1200.webp';
 const SOFA_COVER_SRCSET = [640, 1200, 1536].map(width => `/assets/sofa-room-${width}.webp ${width}w`).join(', ');
-const SOFA_HERO_SIZES = '(max-width: 370px) calc(100vw - 28px), (max-width: 760px) calc(100vw - 38px), (max-width: 1050px) calc(53.5vw - 28px), (max-width: 1447px) 50.3vw, 726px';
+const SOFA_HERO_SIZES = '(max-width: 720px) 100vw, 77vw';
 const SOFA_DETAIL_SIZES = '(max-width: 370px) calc(100vw - 26px), (max-width: 760px) min(560px, calc(100vw - 36px)), (max-width: 1050px) calc(54.05vw - 46px), (max-width: 1600px) 51.5vw, 819px';
-const SHELF_COVER_SIZES = '(max-width: 370px) calc(50vw - 42px), (max-width: 760px) calc(50vw - 52px), (max-width: 900px) calc(50vw - 67px), (max-width: 1050px) calc(33.33vw - 62px), (max-width: 1447px) calc(31.33vw - 57px), 399px';
+const SHELF_COVER_SIZES = '(max-width: 720px) 40vw, (max-width: 1100px) 25vw, 18vw';
 const CONCEPT_COVER_SIZES = '(max-width: 370px) calc(100vw - 26px), (max-width: 760px) min(600px, calc(100vw - 36px)), (max-width: 1277px) 42vw, 531px';
+function sketchCover(id,alt) {
+  const src = '/media/shelf/'+id+'.webp';
+  return {src, compact:src,srcset:src+' 816w',width:816,height:459,alt};
+}
 const GAME_COVERS = {
+  'borrowed-minutes':sketchCover('borrowed-minutes','Jon and Lydia rappel past the face of a clock with Lala hot on their heels.'),
+  'afterglow-market':sketchCover('afterglow-market','At a lantern market, Lydia holds a glowing peach up to Lala.'),
+  'last-ninety-seconds':sketchCover('last-ninety-seconds','Jon examines a sealed envelope under a magnifying glass.'),
+  'footprints-at-midnight':sketchCover('footprints-at-midnight','Lydia follows luminous paw prints through a moonlit garden.'),
   [SOFA_GAME_ID]: {
     src: '/assets/sofa-room-1536.webp', compact: '/assets/sofa-room-640.webp', compactWidth: 640,
     srcset: SOFA_COVER_SRCSET, width: 1536, height: 1024,
@@ -230,6 +243,10 @@ const GAME_COVERS = {
     src: '/assets/party/nobody-got-past-us/cover.webp', compact: '/assets/party/nobody-got-past-us/cover-560.webp', width: 1280, height: 720,
     alt: 'A round stone stands shut across a tomb in a moonlit garden, with a rope across it and a small fire below.',
   },
+  'void-deck-cats': {
+    src: '/assets/party/void-deck-cats/cover.webp', compact: '/assets/party/void-deck-cats/cover-560.webp', width: 1280, height: 720,
+    alt: 'A ginger tabby scampers across the void deck with Uncle Lim’s slipper.',
+  },
   'paper-skies': {
     src: '/assets/party/paper-skies/cover.webp', compact: '/assets/party/paper-skies/cover-560.webp', width: 1280, height: 720,
     alt: 'Colourful folded paper planes bank through a golden ring above sunlit clouds and drifting balloons while Lala peeks out.',
@@ -269,16 +286,44 @@ function joinPartyButton() {
     ? `<a class="button secondary" href="/?party=join">${icon('phone')} Join a party</a>`
     : `<button class="button secondary" disabled title="Open the local Mac host to join a party">${icon('phone')} Join a party</button>`;
 }
-function gameShelf(title, games) {
-  if (!games.length) return '';
-  const cards = games.map(game => `<button class="game-card" data-action="open-game" data-game="${esc(game.id)}" style="--game-accent:${esc(game.accent)}">
-    ${gameArtwork(game.id)}
-    <span class="concept-status">${gameAvailability(game)}</span><h3>${esc(game.title)}</h3>
-    <p>${esc(game.tagline)}</p><span class="concept-meta"><span>${esc(game.mode)}</span><span class="meta-divider" aria-hidden="true">·</span><span>${esc(game.duration)}</span></span>
-  </button>`).join('');
-  return `<section class="drawing-board"><div class="shelf-section-title"><h2>${title}</h2></div><div class="game-shelf">${cards}</div></section>`;
+// Each family of covers has its own ink, light and focal point. All colours
+// are local, so the first frame and offline play don't wait for image sampling.
+const shelfArt = {
+  'sofa-kingdoms': ['#163f38', '#28614d', '#ffce63', '54% 51%'],
+  'gravity-orchard': ['#293c51', '#506a76', '#ffda7a', '51% 60%'],
+  'odd-laws-society': ['#441e32', '#7c3739', '#ffd273', '54% 45%'],
+  'tap-race': ['#561f1b', '#a64c26', '#ffcf56', '65% 50%'],
+  'dont-wake-lala': ['#382333', '#744136', '#faba6b', '62% 44%'],
+  'dust-bunny-sumo': ['#62273d', '#974433', '#ffce78', '60% 50%'],
+  'wall-of-paddles': ['#18174d', '#303379', '#67f3e3', '53% 52%'],
+  'tug-of-yarn': ['#652123', '#af4128', '#ffce6c', '57% 52%'],
+  'snack-stack': ['#4a2739', '#98413f', '#ffca60', '60% 52%'],
+  'whiteout-drift': ['#0e1c2f', '#294666', '#ffb541', '68% 66%'],
+  'balloon-bop': ['#1a3855', '#3a6773', '#ffd85e', '53% 49%'],
+  'timber-rush': ['#243d32', '#45634d', '#faad64', '51% 49%'],
+  'head-hop': ['#3a2447', '#6f445e', '#80e6ca', '52% 50%'],
+  'paper-skies': ['#144653', '#37777c', '#ffdb84', '54% 57%'],
+  'bethlehem-dossier': ['#070d22', '#122541', '#ffc162', '50% 58%'],
+  'nobody-got-past-us': ['#111629', '#272846', '#ffb75d', '50% 50%'],
+  'void-deck-cats': ['#063e3b', '#187160', '#ffbd5b', '57% 54%'],
+};
+function gameColour(id) {
+  const [ink,light,accent,focal]=shelfArt[id]??shelfArt[SOFA_GAME_ID];
+  return `--night:${ink};--glow:${light};--sun:${accent};--focus:${focal}`;
 }
-function featuredCarousel(games) {
+function arcadeLogo() {
+  return `<svg viewBox="0 0 86 66" class="arcade-logo" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M14 56v5m58-5v5" stroke-width="6"/>
+    <path fill="var(--sun)" stroke="var(--sun)" stroke-width="3.5" d="M11 31v-8q1-10 13-10h35q15 0 15 13v6L63 47H23Z"/>
+    <g fill="var(--night)" stroke="var(--night)" stroke-width="4">
+      <path d="M18 40Q16 30 21 24l-2-14 14 8q9-3 17 0l13-8-1 15q7 9 1 16Z"/>
+      <path d="M21 41c-2-20-18-16-18-6 0 6 6 8 6 17q0 6 6 6h57q6 0 6-7c0-8 5-10 5-16 0-11-16-13-18 6Z"/>
+    </g>
+    <g stroke-width="3.8"><path d="M21 42c-1-17-17-17-17-7 0 6 6 9 6 16q0 6 7 6h53q6 0 6-6c0-8 6-10 6-16 0-10-16-10-17 7Z"/>
+    <path d="M26 32q4-5 8 0m16 0q4-5 8 0m-18 2 2 1.5 2-1.5" stroke-width="3.2"/></g>
+    <path fill="currentColor" d="M69 4l1 5 5 2-5 2-1 5-2-5-5-2 5-2Z" transform="translate(5 -1)"/></svg>Sofa Arcade`;
+}
+function featuredCarousel(games, planned) {
   const slides = games.map((game, index) => {
     const active = index === heroIndex;
     const playable = canPlayGame(game);
@@ -286,44 +331,112 @@ function featuredCarousel(games) {
     const artwork = cover
       ? coverImage(cover, {sizes: SOFA_HERO_SIZES, large: true, eager: active, descriptive: true})
       : gameArtwork(game.id, true);
-    const primary = `${playable ? 'Play' : 'View'} ${game.title}`;
+    const primary = playable ? 'Play' : 'View';
     const tutorial = playable && ({
       [SOFA_GAME_ID]: 'tutorial', [GRAVITY_ORCHARD_GAME_ID]: 'orchard-tutorial', [ODD_LAWS_GAME_ID]: 'odd-tutorial',
     })[game.id];
-    return `<section class="featured-game" role="group" aria-roledescription="slide" aria-label="${esc(game.title)}, ${index + 1} of ${games.length}" data-slide-title="${esc(game.title)}" aria-hidden="${!active}" ${active ? '' : 'inert'}>
-      <div class="featured-image">${artwork}<span class="playable-stamp">${icon('paw')} ${gameAvailability(game)}</span></div>
-      <div class="featured-copy"><span class="eyebrow">${game.category === 'party' ? 'Party on the sofa' : 'Tonight’s little adventure'}</span><h2>${esc(game.title)}</h2><p>${esc(game.description)}</p>
-        <div class="game-meta"><span>${icon('players')} ${esc(game.mode)}</span><span>${icon('clock')} ${esc(game.duration)}</span></div>
-        <button class="button" data-action="open-game" data-game="${esc(game.id)}">${esc(primary)}</button>
-        ${tutorial ? `<button class="text-button" data-action="${tutorial}" data-game="${esc(game.id)}">${icon('help')} Learn with Lala</button>` : ''}
+    const learn=tutorial ? `<button class="shelf-learn" data-action="${tutorial}" data-game="${esc(game.id)}">${icon('help')} Learn with Lala</button>` : '';
+    return `<section class="featured-game" role="group" aria-roledescription="slide"
+      aria-label="${esc(game.title)}, ${index + 1} of ${games.length}" data-slide-title="${esc(game.title)}" data-cover="${esc(game.id)}"
+      style="${gameColour(game.id)}" aria-hidden="${!active}" ${active ? '' : 'inert'}>
+      <div class="featured-image">${artwork}</div>
+      <div class="featured-copy">
+        <h2>${esc(game.title)}</h2>
+        <div class="shelf-meta"><span>${icon('players')} ${esc(game.mode)}</span><span>${icon('clock')} ${esc(game.duration.replace(' target',''))}</span></div>
+        <p>${esc(game.description)}</p>
+        <div class="shelf-play">
+          <button class="shelf-start" aria-label="${primary} ${esc(game.title)}" data-action="open-game" data-game="${esc(game.id)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 4.5c0-2.5 2.1-3.1 3.9-1.9L21 10.2q2.2 1.8 0 3.6L9 21.4C7 22.6 5 22 5 19.5Z"/></svg>
+            ${primary}
+          </button>
+          ${learn}${playable ? '' : '<span>Local host only</span>'}
+        </div>
       </div>
     </section>`;
   }).join('');
-  const dots = games.map((game, index) => `<button class="carousel-dot" type="button" aria-label="Show ${esc(game.title)}" aria-current="${index === heroIndex}"></button>`).join('');
-  return `<section class="featured-carousel" role="region" aria-roledescription="carousel" aria-label="Featured games">
+  const dots = games.map((game, index) => `<button class="carousel-dot" type="button" aria-label="Show ${esc(game.title)}" aria-current="${index === heroIndex}" title="${esc(game.title)}"></button>`).join('');
+  const cards=[...games,...planned].map((game,i)=>{
+    const draft=game.status==='planned';
+    return `<button type="button" class="game-card" data-action="open-game" data-game="${esc(game.id)}"
+      ${draft?'data-draft':`data-preview="${i}" aria-current="${i===heroIndex}"`}
+      style="--game-accent:${esc(game.accent||'#9a756e')}" title="${esc(game.title)}">
+      ${gameArtwork(game.id)}
+      <span class="game-name">${esc(game.title)}</span>
+      ${canPlayGame(game)?'':`<span class="cover-note">${draft?'In development':'Local host only'}</span>`}
+    </button>`;
+  }).join('');
+  return `<section class="featured-carousel" role="region" aria-roledescription="carousel" aria-label="Featured games" style="${gameColour(games[heroIndex].id)}">
     <div class="featured-slides">${slides}</div>
-    <div class="carousel-controls"><button class="carousel-rotation" type="button" aria-label="${heroPaused ? 'Start' : 'Pause'} slideshow" ${motionPreference.matches ? 'hidden' : ''}>${heroPaused ? 'Start' : 'Pause'}</button>${dots}</div>
+    <section class="shelf-library">
+      <div class="shelf-tools">
+        <div class="shelf-library-title"><h2>${shelfMode==='party'?'Party games':'Games for two'}</h2>
+          <button class="shelf-all" type="button" aria-expanded="false" aria-controls="shelf-list">${icon('shelf')} <span>View all</span></button>
+        </div>
+        <div class="carousel-controls">
+          <button class="carousel-rotation" type="button" aria-label="Pause slideshow" ${motionPreference.matches?'hidden':''}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+          </button>
+          <div class="carousel-dots">${dots}</div>
+          <button class="shelf-prev" type="button" aria-label="Previous game">${icon('left')}</button>
+          <button class="shelf-next" type="button" aria-label="Next game">${icon('right')}</button>
+        </div>
+      </div>
+      <div id="shelf-list" class="game-shelf">${cards}</div>
+    </section>
     <span class="carousel-announcement sr-only" aria-live="off" aria-atomic="true"></span>
   </section>`;
+}
+function shelfControls(withHelp=false) {
+  return `<div class="shelf-settings">
+        <button data-action="audio" aria-label="Music and sound settings">${icon(audio.getSettings().music?'music':'muted')}</button>
+        ${withHelp ? `<button data-action="rules" aria-label="How to play">${icon('help')}</button>` : ''}
+        <button data-action="fullscreen" aria-label="Toggle full screen">${icon('expand')}</button>
+      </div>`;
 }
 function collection() {
   const party = shelfMode === 'party';
   const games = featuredGames(GAME_CATALOG, shelfMode);
-  const planned = GAME_CATALOG.filter(game => game.category !== 'party' && game.status === 'planned');
+  const planned = party?[]:GAME_CATALOG.filter(game => game.category !== 'party' && game.status === 'planned');
   const tabs = SHELF_MODES.map(mode => `<button class="shelf-tab" role="tab" id="tab-${mode}" aria-controls="panel-${mode}" aria-selected="${mode === shelfMode}" tabindex="${mode === shelfMode ? 0 : -1}" data-action="shelf-tab" data-mode="${mode}">${mode === 'party' ? 'Party' : '2 player'}</button>`).join('');
-  const content = `${featuredCarousel(games)}<div class="collection-shelves">${party ? gameShelf('Party games', games) : gameShelf('Games for two', games) + gameShelf('On the drawing board', planned)}</div>`;
-  const panels = SHELF_MODES.map(mode => `<div class="shelf-panel" role="tabpanel" id="panel-${mode}" aria-labelledby="tab-${mode}" ${mode === shelfMode ? '' : 'hidden'}>${mode === shelfMode ? content : ''}</div>`).join('');
-  return `<main class="arcade-home"><section class="shelf-intro"><div><span class="eyebrow">Stay in. Play something wonderful.</span><h1>Your next adventure<br> starts on the sofa.</h1></div><div class="shelf-tabs" role="tablist" aria-label="Game modes">${tabs}</div>${party ? joinPartyButton() : `<button class="button secondary" data-action="join-menu">${icon('phone')} Join a room</button>`}</section>${panels}</main>`;
+  const panels = SHELF_MODES.map(mode => `<div class="shelf-panel" role="tabpanel" id="panel-${mode}" aria-labelledby="tab-${mode}" ${mode === shelfMode ? '' : 'hidden'}>${mode === shelfMode ? featuredCarousel(games,planned) : ''}</div>`).join('');
+  return `<main class="arcade-home" style="${gameColour(games[heroIndex].id)}">
+    <header class="shelf-intro">
+      <h1>${arcadeLogo()}</h1>
+      <div class="shelf-tabs" role="tablist" aria-label="Game modes">${tabs}</div>
+      ${party ? joinPartyButton() : `<button class="button secondary" data-action="join-menu">${icon('phone')} Join a room</button>`}
+      ${shelfControls()}
+    </header>
+    ${panels}
+  </main>`;
 }
 function gameDetail() {
   const selected=gameById(state.gameId),planned=!canPlayGame(selected);
   if (shelfForGame(selected) === 'party') {
     const host = `/?party=host&game=${esc(selected.id)}`;
-    const kind = [DOSSIER_GAME_ID, PAST_US_GAME_ID].includes(selected.id) ? 'Escape room' : 'Party';
     const controls = planned
-      ? '<p class="concept-note">Open Sofa Arcade on the local Mac host to play.</p>'
-      : `<a class="button full" href="${host}">${icon('tv')} Host on the TV</a><a class="button secondary full" href="/?party=join">${icon('phone')} Join a party</a>`;
-    return `<main class="concept-detail" style="--game-accent:${esc(selected.accent)}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="concept-status">${planned ? 'Local host only' : kind}</span><h1>${esc(selected.title)}</h1><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><div class="party-detail-actions">${controls}</div></section></div></main>`;
+      ? '<p><strong>Local host only</strong> · Open the local arcade to play.</p>'
+      : `<a class="shelf-start" href="${host}">${icon('tv')} Host on the TV</a>
+        <a class="shelf-learn" href="/?party=join">${icon('phone')} Join a party</a>`;
+    const cover=GAME_COVERS[selected.id];
+    const art=cover ? coverImage(cover,{sizes:SOFA_HERO_SIZES,large:true,eager:true,descriptive:true}) : gameArtwork(selected.id,true);
+    return `<main class="arcade-home concept-detail party-launch" style="${gameColour(selected.id)}">
+      <header class="launch-menu">
+        <button type="button" class="shelf-back" data-action="home" aria-label="All games">
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5l-7 7 7 7M4 12h17"/></svg>
+          All games
+        </button>
+        ${shelfControls(true)}
+      </header>
+      <section class="featured-game" data-cover="${esc(selected.id)}">
+        <div class="featured-image">${art}</div>
+        <div class="featured-copy">
+          <h1>${esc(selected.title)}</h1>
+          <div class="shelf-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div>
+          <p>${esc(selected.description)}</p>
+          <div class="shelf-play">${controls}</div>
+        </div>
+      </section>
+    </main>`;
   }
   if(planned)return `<main class="concept-detail" style="--game-accent:${esc(selected.accent||'#8d826e')}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="concept-status">${gameAvailability(selected)}</span><h1>${esc(selected.title)}</h1><h2>${esc(selected.tagline)}</h2><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><div class="concept-note">${selected.id===GRAVITY_ORCHARD_GAME_ID?'Open Sofa Arcade on the local Mac host to play Gravity Orchard.':'This game is still on the drawing board.'} Sofa Kingdoms and Odd Laws Society are ready to play.</div><button class="button" data-action="open-game" data-game="${SOFA_GAME_ID}">Play Sofa Kingdoms</button></section></div></main>`;
   if(selected.id===GRAVITY_ORCHARD_GAME_ID)return `<main class="concept-detail orchard-detail" style="--game-accent:${esc(selected.accent)}"><button class="text-button" data-action="home">${icon('shelf')} All games</button><div class="concept-detail-grid">${gameArtwork(selected.id,true)}<section><span class="eyebrow">A picnic for two</span><h1>${esc(selected.title)}</h1><h2>${esc(selected.tagline)}</h2><p>${esc(selected.description)}</p><div class="game-meta"><span>${icon('players')} ${esc(selected.mode)}</span><span>${icon('clock')} ${esc(selected.duration)}</span></div><button class="button full" data-action="create" ${state.busy?'disabled':''}>${state.busy?'<span class="spinner"></span>':icon('tv')} Host on the TV</button><button class="button secondary full" data-action="join-menu">${icon('phone')} Join a room</button><div class="detail-secondary"><button class="text-button" data-action="orchard-tutorial">${icon('help')} Learn with Lala</button><button class="text-button" data-action="orchard-practice" ${state.busy?'disabled':''}>${icon('fruit')} Untimed practice</button></div><p class="orchard-access-note">Touch controls work on any phone. Tilt needs a one-time setup on this Mac.</p>${nativeSecureAvailable()?'<button class="text-button" data-action="secure-setup">Set up phone tilt</button>':''}</section></div></main>`;
@@ -526,7 +639,23 @@ function modal() {
   if (!state.modal) return '';
   let content='';
   const close=`<button class="modal-close" data-action="close-modal" aria-label="Close dialog">${icon('close')}</button>`;
-  if(state.modal==='rules') {
+  if(state.modal==='rules' && shelfForGame(gameById(state.gameId))==='party') {
+    const selected=gameById(state.gameId);
+    const firstSteps={
+      'void-deck-cats': 'Tap to walk or drag the stick. Try the paw near an object, or meow by the chess table. Your portrait opens the notebook.',
+      [DOSSIER_GAME_ID]: 'Hold your phone sideways. Read the records and tell the other clerks what you found. You can revisit earlier scenes if you missed a clue.',
+      [PAST_US_GAME_ID]: 'Hold your phone sideways. Compare what each guard saw that night. Look back through the story if you missed something.',
+    };
+    const rules=[
+      ['tv','On the big screen','Choose Host on the TV and keep the room open.'],
+      ['phone','On each phone','Use the same Wi-Fi. Scan the TV code, pick a name and a look, then tap Ready.'],
+      ['paw','When everyone’s ready','Press Start on the TV. '+(firstSteps[selected.id]??selected.description)],
+    ];
+    content=`<div class="modal-header"><h2>${esc(selected.title)}</h2>${close}</div>
+      <div class="rule-list party-steps">${rules.map(([symbol,title,info])=>`<div class="rule-item"><span class="rule-icon">${icon(symbol)}</span>
+        <div><h3>${esc(title)}</h3><p>${esc(info)}</p></div></div>`).join('')}</div>
+      <button class="button full" data-action="close-modal">Got it</button>`;
+  } else if(state.modal==='rules') {
     const advanced = !game() || game().version >= 2;
     const fairOpening = !game() || game().version >= 3;
     const rules=[['cookie','Collect a little treasure','Move onto a crumb square, then Collect. Your bag holds five crumbs. Each move, collection, or deposit costs one action.'],['home','Make the delivery count',advanced?'Bank at your own burrow: Jon at A5, Lydia at E1. Each crumb scores one point. A full five-crumb delivery adds two bonus points. Banked points are safe.':'Bank your bag at your own burrow: Jon at A5, Lydia at E1. Only banked crumbs count, and they are always safe.'],['players','A fresh opening',fairOpening?'The first player is drawn randomly for each match. The second player starts with one secured point. You each get two actions; the starter swaps each round, then Lala acts after both turns. The same player can end one round and begin the next.':'You each get two actions per turn. This existing match starts Jon, Lydia, then Lala. The starter swaps each round, so the same player can get a fresh turn after Lala. A fresh match adds a random starter and one point for moving second.'],['paw','Watch Lala’s forecast','After both turns, Lala swipes a row or column, pounces, or naps. Swipes carry tiles, crumbs, and players; the edge wraps around. Burrows stay fixed.'],['bag','Keep your bag safe','A pounce hits the marked square plus above, below, left, and right. Diagonals are safe. Caught players drop every carried crumb on their square and return home. Banked points stay safe; nobody is eliminated.'],['toy','Steer the next swipe',advanced?'Spend one toy and one action to choose any row or column and either direction. Ride it home or disrupt a rival. Banking three or more crumbs restores one toy, up to two. Toys cannot change a pounce or nap.':'Each player has two toys for the match. Spend a toy and an action to redirect a swipe to another line of the same kind.'],['eye','Plan a move ahead','The amber lane shows this round’s swipe. The coral cross shows a pounce. Preview shows landing squares; Next round shows the following event.'],['crown','Claim your kingdom',advanced?'After ten rounds, banked crumbs, delivery bonuses, and any opening point decide the winner. Equal point totals share the crown.':'After ten rounds, the most banked crumbs wins. Equal scores share the crown. A rematch uses the expanded rules.']];
@@ -1172,7 +1301,17 @@ function goHome({navigate = true} = {}) {
   persist(LAST_SESSION_KEY,null);
   stopPolling();clearTimeout(eventTimer);tutorialReturn=null;clearTutorialReturn();state.view='collection';state.role=null;state.mode='network';state.code='';state.room=null;state.hostToken=null;state.playerToken=null;state.playerId=null;state.error='';state.notice='';state.modal=null;state.preview=false;state.eventToast='';state.turnToast='';state.resultDismissed=false;state.tutorial=null;history.replaceState({shelf:true},'', shelfUrl());render();
 }
-function openGame(id){persist(LAST_SESSION_KEY,null);stopPolling();clearTimeout(eventTimer);state.eventToast='';state.turnToast='';state.gameId=gameById(id).id;const mode=shelfForGame(gameById(id));if(mode!==shelfMode){shelfMode=mode;heroIndex=0;}state.view='detail';state.mode='network';state.role=null;state.code='';state.room=null;state.playerToken=null;state.hostToken=null;state.playerId=null;state.modal=null;state.error='';history.replaceState({},'', '/?game='+encodeURIComponent(state.gameId));render();window.scrollTo({top:0,behavior:'instant'});}
+function openGame(id){
+  persist(LAST_SESSION_KEY,null);
+  stopPolling();clearTimeout(eventTimer);
+  state.eventToast='';state.turnToast='';
+  const game=gameById(id);
+  state.gameId=game.id;
+  const mode=shelfForGame(game);
+  const index=featuredGames(GAME_CATALOG,mode).findIndex(g=>g.id===game.id);
+  if (mode!==shelfMode || index>=0)heroIndex=Math.max(0,index);
+  shelfMode=mode;
+  state.view='detail';state.mode='network';state.role=null;state.code='';state.room=null;state.playerToken=null;state.hostToken=null;state.playerId=null;state.modal=null;state.error='';history.replaceState({},'', '/?game='+encodeURIComponent(state.gameId));render();window.scrollTo({top:0,behavior:'instant'});}
 // A welcoming theme starts on an intentional interaction, never on page load.
 // Leaving a phone controller retains its quiet role while browsing the shelf.
 app.addEventListener('pointerdown',event=>{if(event.button===0&&event.isPrimary!==false&&usesMenuScore()&&!isPhoneAudio())audio.unlock();});

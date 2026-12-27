@@ -292,7 +292,7 @@ function shelfTab(page, name) {
 }
 
 const twoPlayerGames = ['sofa-kingdoms', 'gravity-orchard', 'odd-laws-society'];
-const partyShelf = ['tap-race', 'dont-wake-lala', 'dust-bunny-sumo', 'wall-of-paddles', 'tug-of-yarn', 'snack-stack', 'whiteout-drift', 'balloon-bop', 'timber-rush', 'head-hop', 'paper-skies', 'bethlehem-dossier', 'nobody-got-past-us'];
+const partyShelf = ['tap-race', 'dont-wake-lala', 'dust-bunny-sumo', 'wall-of-paddles', 'tug-of-yarn', 'snack-stack', 'whiteout-drift', 'balloon-bop', 'timber-rush', 'head-hop', 'paper-skies', 'bethlehem-dossier', 'nobody-got-past-us', 'void-deck-cats'];
 
 async function assertShelfTab(page, name, otherName) {
   const selected = shelfTab(page, name);
@@ -372,6 +372,13 @@ test('shelf mode tabs use roving focus, filter cards and preserve browser histor
     assert.equal(await page.locator('.concept-detail h1').textContent(), getGame(gameId).title);
     const host = page.getByRole('link', { name: 'Host on the TV', exact: true });
     assert.equal(await host.getAttribute('href'), `/?party=host&game=${gameId}`);
+    if (gameId === 'void-deck-cats' || gameId === 'bethlehem-dossier') {
+      await page.getByRole('button', {name:'How to play', exact:true}).click();
+      const dialog=page.getByRole('dialog', {name:'How to play', exact:true});
+      assert.equal(await dialog.locator('h2').textContent(),getGame(gameId).title);
+      assert.match(await dialog.textContent(),gameId === 'void-deck-cats' ? /notebook/ : /clerks/);
+      await dialog.getByRole('button',{name:'Got it'}).click();
+    }
     await page.getByRole('button', { name: 'All games', exact: true }).click();
     await assertShelfTab(page, 'Party', '2 player');
   }

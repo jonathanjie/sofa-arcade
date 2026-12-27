@@ -1,0 +1,600 @@
+import { NAMES, NEEDS, SIDE, SLOPE, TRICKS, WISHES, clamp, nearestWish, destination, zone } from './block.mjs';
+import {
+  COLOURS,
+  FLAG,
+  LIT,
+  NOTES,
+  PARADE,
+  STOPS,
+  STREETS,
+  count,
+  district,
+  lit,
+  localTask,
+  whisper,
+} from './districts.mjs';
+import { portrait } from './cat.mjs';
+import { LOOKS } from '../../looks.mjs';
+import { brush, group } from './paint.mjs';
+import { drawItem } from './props.mjs';
+import { stage } from './scene.mjs';
+import { controls, blend, picture } from './walk.mjs';
+
+const icons = {
+  paw: '<path fill="currentColor" stroke="none" d="M7 24Q5 21 9 17L13 12Q16 9 19 12L24 18Q30 26 22 27Q17 25 12 27Q7 28 7 24Z"/><g fill="currentColor" stroke="none"><ellipse cx="5" cy="13" rx="3.2" ry="4.4"/><ellipse cx="12" cy="6" rx="3.2" ry="4.3"/><ellipse cx="20" cy="6" rx="3.2" ry="4.3"/><ellipse cx="27" cy="13" rx="3.2" ry="4.4"/></g>',
+  meow: '<path d="M5 6L12 11Q16 9 20 11L27 6L26 17Q31 28 16 28Q1 28 6 17Z" fill="#fff0c1"/><path d="M10 18l2 1M22 18l-2 1M1 18l4 2M31 18l-4 2M11 3l1 2M21 3l-1 2"/><circle cx="16" cy="22" r="2" fill="currentColor"/>',
+  jump: '<path d="M6 17L16 6L26 17M16 7V23M7 29Q16 25 25 29" stroke-width="3.7"/>',
+  map: '<path d="M3 7L12 4L20 8L29 5V25L20 28L12 24L3 27Z" fill="#fff1c4"/><path d="M12 4V24M20 8V28M5 20L11 15L19 18L26 11" fill="none"/><circle cx="20" cy="17" r="3.8" fill="#ee5136"/>',
+  menu: '<path d="M7 9H25M7 16H25M7 23H25" stroke-width="3.1"/>',
+  close: '<path d="M8 8L24 24M8 24L24 8" stroke-width="3"/>',
+  play: '<path d="M10 5L26 16L10 27Z" fill="currentColor"/>',
+  help: '<path d="M9 10Q10 4 16 4Q24 4 23 12Q22 15 18 17Q16 18 16 21M16 26V27" stroke-width="3.8"/>',
+  plus: '<path d="M16 7V25M7 16H25" stroke-width="3"/>',
+  minus: '<path d="M7 16H25" stroke-width="3"/>',
+};
+export const icon = (key) =>
+  '<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round">' +
+  icons[key] +
+  '</svg>';
+const set = (node, value) => {
+  if (node.textContent !== value) node.textContent = value;
+};
+function want(canvas, key) {
+  canvas.width = 144;
+  canvas.height = 117;
+  const c = brush(canvas.getContext('2d'));
+  group(c, 72, 58, () => drawItem(c, key, 0, 0), 1.97);
+}
+function notation(band) {
+  if (!['show', 'echo', 'again'].includes(band.phase)) return '';
+  const demo = band.phase === 'show';
+  const beats = band.tune.map((n, i) => {
+    const seen = (demo && i < band.beat) || (band.phase === 'echo' && i < band.beat);
+    return (
+      '<span style="--beat:' +
+      (seen ? COLOURS[n] : '#83745b') +
+      '" data-on="' +
+      (demo && i === band.beat - 1) +
+      '">' +
+      (seen ? NOTES[n] : '·') +
+      '</span>'
+    );
+  });
+  return '<b>' + (demo ? 'Mei' : band.phase === 'again' ? 'Again' : 'You') + '</b>' + beats.join('');
+}
+function prompt(s, me) {
+  if (s.won) return 'Kaya’s leading the lantern walk!';
+  if (me.item) {
+    if (me.item.startsWith('crab')) return 'Back to the blue tub';
+    if (WISHES.some((w) => w.key === me.item)) return 'Take the ' + NAMES[me.item].toLowerCase() + ' to Kaya';
+    return NAMES[me.item] + ' in your teeth';
+  }
+  if (me.hide) return 'Shhh…';
+  if (me.on === 'boat') return s.boat.aboard === 7 ? 'Home to the jetty' : count(s.boat.aboard) + ' of 3 pups aboard';
+  const area = district(me);
+  if (s.parade) return 'Lantern walk · ' + clamp(s.parade - 1, 0, 5) + '/5';
+  if (s.lights === LIT) return 'Meet in Lantern square';
+  if (area.index === 0 && s.rain) return s.kaya.leader ? 'Lead Kaya to the lift' : 'Meow to call Kaya';
+  if (lit(s, area.index)) return 'One more light · ' + count(s.lights) + '/5';
+  if (area.index === 0) return 'For Kaya';
+  if (area.index === 1) return 'Crabs · ' + count(s.catch) + '/3';
+  if (area.index === 3) return 'Flowers · ' + count(s.bloom) + '/3';
+  if (area.index === 4) return 'Lanterns · ' + count(s.lights) + '/5';
+  if (area.index === 2 && s.band.phase === 'echo') return 'Play it back';
+  if (area.index === 2 && s.band.phase === 'show') return 'Watch Mei';
+  return area.task;
+}
+
+const intro =
+  '<p>A shower’s coming. Kaya won’t leave her box without a cushion, a tiger and a fish.</p><p>Help her and the neighbours light five lanterns. Then take her on the lantern walk.</p>';
+const help =
+  '<p>Tap the ground or steer with your thumb. The paw changes as you get close. A meow can turn heads. Jump to get out of reach.</p>';
+
+/** A phone only owns a camera, a control surface and a pocket map. */
+export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
+  const doc = root.ownerDocument,
+    win = doc.defaultView;
+  const compact = !solo || win.matchMedia('(pointer:coarse)').matches || win.innerWidth < 800;
+  const media = win.matchMedia('(prefers-reduced-motion: reduce)');
+  const panel = doc.createElement('section');
+  panel.className = 'vdc' + (compact ? ' vdc-touch' : ' vdc-keys');
+  panel.innerHTML = `
+    <div class="vdc-land"><canvas data-ink aria-hidden="true"></canvas></div>
+    <header>
+      <button type="button" class="vdc-note" data-open="job" aria-label="Kaya’s notebook"><canvas data-face></canvas>
+        <span><small data-area></small><strong data-aim></strong></span>
+        <span class="vdc-wishes">${WISHES.map((w) => '<canvas data-wish="' + w.key + '"></canvas>').join('')}</span>
+      </button>
+      <div class="vdc-nav">
+        <button type="button" data-open="map" aria-label="Estate map" title="Estate map (Tab)">${icon('map')}</button>
+        <button type="button" data-open="menu" aria-label="Settings" title="Settings (Esc)">${icon('menu')}</button>
+      </div>
+    </header>
+    <div class="vdc-info" data-sign hidden></div>
+    <div class="vdc-news" role="status" hidden></div>
+    <div class="vdc-hands">
+      <div data-steer role="group" aria-label="Drag to walk"><i></i></div>
+      <div class="vdc-ways"><kbd>WASD</kbd> or click to move</div>
+      <div class="vdc-acts">${[
+        ['meow', 'Meow', 'M'],
+        ['jump', 'Jump', 'Space'],
+        ['paw', 'Swat', 'E'],
+      ]
+        .map(
+          ([act, title, key]) =>
+            '<button type="button" data-act="' +
+            act +
+            '">' +
+            icon(act) +
+            '<strong>' +
+            title +
+            '</strong><kbd>' +
+            key +
+            '</kbd></button>',
+        )
+        .join('')}</div>
+    </div>
+    <div class="vdc-shade" hidden>
+      <section class="vdc-paper" aria-labelledby="vdc-heading" role="dialog" aria-modal="true">
+        <div class="vdc-heading"><h2 id="vdc-heading"></h2><button type="button" data-close aria-label="Back to play">${icon('close')}</button></div>
+        <section data-page="job" hidden>
+          <div data-body></div>
+          <div data-pictures>${WISHES.map((w) => '<button type="button" data-pick="' + w.key + '"><canvas data-sketch="' + w.key + '"></canvas><span>' + w.short + '</span></button>').join('')}</div>
+          <div data-lead></div>
+          <div class="vdc-help" hidden><span data-tip></span><button type="button" data-seek>Walk over</button></div>
+          <div class="vdc-row"><button type="button" data-hint>Give me a hint</button><button type="button" data-open="tricks">Mischief</button></div>
+        </section>
+        <section data-page="tricks" hidden><ul>${TRICKS.map(([key, words]) => '<li data-trick="' + key + '">' + words + '</li>').join('')}</ul>
+          <div class="vdc-row"><button type="button" data-back>Notebook</button><button type="button" data-turn>Next page →</button></div>
+        </section>
+        <section data-page="map" hidden>
+          <div class="vdc-map-line"><p>Tap a place to walk there.</p><button type="button" data-rally hidden>Call the cats</button></div>
+          <div class="vdc-fold"><canvas data-fold></canvas></div>
+          <div class="vdc-stops">${STREETS.map(({ index, name, colour }) => '<button type="button" data-stop="' + index + '" style="--place:' + colour + '"><b>' + name + '</b><small></small></button>').join('')}</div>
+        </section>
+        <section data-page="menu" hidden>
+          <div class="vdc-row vdc-choice"><button type="button" data-style="3d">3D</button><button type="button" data-style="book">Picture book</button></div>
+          <div class="vdc-row"><span>Camera</span><div><button type="button" data-zoom="-1" aria-label="Zoom out">${icon('minus')}</button><button type="button" data-zoom="1" aria-label="Zoom in">${icon('plus')}</button></div></div>
+          <label><input type="checkbox" data-motion-local>Reduce motion</label>
+          ${solo ? '<label><input type="checkbox" data-score checked>Music</label><label><input type="checkbox" data-fx checked>Sound effects</label>' : ''}
+          <div class="vdc-row"><button type="button" data-open="how">Controls</button>${solo ? '<button type="button" data-open="reset">New game</button>' : ''}</div>
+        </section>
+        <section data-page="how" hidden>${intro}${compact ? help : '<p>Walk with WASD or the arrows. Click to walk over. E uses the paw, M meows and Space jumps.</p><p>Tab opens the map. H opens the notebook. Esc opens settings.</p>'}</section>
+        <section data-page="reset" hidden><p>Start over with a new afternoon? Your current game will end.</p>
+          <div class="vdc-row"><button type="button" data-close>Keep playing</button><button type="button" data-new>Start over</button></div></section>
+      </section>
+    </div>`;
+  root.append(panel);
+  const $ = (q) => panel.querySelector(q);
+  const $$ = (q) => panel.querySelectorAll(q);
+  const land = $('.vdc-land'),
+    shade = $('.vdc-shade'),
+    paper = $('.vdc-paper'),
+    news = $('.vdc-news');
+  const face = $('[data-face]');
+  face.width = face.height = 112;
+  for (const canvas of $$('[data-wish],[data-sketch]')) want(canvas, canvas.dataset.wish ?? canvas.dataset.sketch);
+  const pause = (v) => solo?.pause(v);
+  const motion = $('[data-motion-local]');
+  motion.checked = media.matches;
+  const cStyle = (mode, failed) => {
+    for (const b of $$('[data-style]')) {
+      b.setAttribute('aria-pressed', String(mode === b.dataset.style));
+      b.disabled = b.dataset.style === '3d' && failed;
+    }
+    if (failed) message('Picture book view · 3D unavailable', 3300);
+  };
+  const view = picture(land, { compact, onSwitch: cStyle, prefer: initialStyle });
+  const actions = $$('[data-act]');
+  const paw = $('[data-act=paw] strong');
+  const label = $('[data-aim]'),
+    areaName = $('[data-area]'),
+    wishes = $('.vdc-wishes'),
+    sign = $('[data-sign]');
+  const book = $('[data-body]'),
+    pageTitle = $('#vdc-heading'),
+    clue = $('.vdc-help');
+  let s,
+    prev,
+    me,
+    enabled = false,
+    paused = false,
+    received = 0,
+    zoom = 1,
+    map,
+    raf,
+    last = 0,
+    mode = '',
+    look,
+    event = 0,
+    until = 0,
+    round,
+    beat = '',
+    till = 0,
+    arrived = '';
+  let origin,
+    selected = '',
+    leaf = 0,
+    memo = '';
+  const hint = $('[data-hint]'),
+    seek = $('[data-seek]'),
+    lead = $('[data-lead]'),
+    tip = $('[data-tip]');
+  const live = () => enabled && !paused && !mode && s && !s.won && !root.hidden && !doc.hidden;
+  const move = controls(panel, { send: input, live, axis: (x, y) => view.axis(x, y), shortcut });
+  function shortcut(e) {
+    if (!s || root.hidden || !enabled || paused || s.won || e.repeat) return false;
+    if (mode && e.code === 'Tab') {
+      const targets = [...paper.querySelectorAll('button:not(:disabled),input')].filter((b) => b.offsetWidth > 0);
+      const i = targets.indexOf(doc.activeElement);
+      if (mode === 'map' && !e.shiftKey && i === 0) show('');
+      else targets[(i + (e.shiftKey ? -1 : 1) + targets.length) % targets.length]?.focus();
+      return true;
+    }
+    const key = { Escape: 'menu', KeyH: 'job', Tab: 'map', KeyN: 'map', KeyQ: 'tricks' }[e.code];
+    if (key) {
+      show(mode ? '' : key);
+      return true;
+    }
+    return false;
+  }
+  function message(words, ms = 2160) {
+    set(news, words);
+    news.hidden = false;
+    until = win.performance.now() + ms;
+  }
+  // Other phones can deliver a gift, start the parade or move a target
+  // while this booklet is open. Reflect that without a jump in focus.
+  function notebook() {
+    const d = district(me);
+    const home = d.index === 0 && s.done !== NEEDS;
+    const active = home && WISHES.filter((w) => !(s.done & w.bit));
+    const chosen =
+      home && (active.find((w) => w.key === selected) ?? active.find((w) => w.key === nearestWish(s, me)) ?? active[0]);
+    const key = chosen?.key;
+    const item = chosen && s.things.find((t) => t.key === key);
+    const carried = item?.where === 'cat';
+    const mine = carried && me.item === key;
+    const story = localTask(s, d.index);
+    const mark = [d.id, s.done, story, key, carried, mine, item?.where, s.kaya.leader].join('|');
+    if (mark === memo) return;
+    if (memo) clue.hidden = true;
+    memo = mark;
+    selected = key ?? '';
+    set(pageTitle, d.task);
+    set(book, story);
+    $('[data-pictures]').hidden = lead.hidden = !home;
+    if (home) {
+      for (const w of WISHES) {
+        const b = $('[data-pick=' + w.key + ']');
+        b.disabled = Boolean(s.done & w.bit);
+        b.setAttribute('aria-pressed', String(w.key === key));
+        b.setAttribute('aria-label', w.short + (b.disabled ? ', delivered' : ''));
+      }
+      set(
+        lead,
+        mine
+          ? 'You’ve got it! Kaya’s waiting in her box.'
+          : carried
+            ? 'Another cat has the ' + chosen.short.toLowerCase() + '.'
+            : item.where === 'bird'
+              ? 'A mynah has made off with supper!'
+              : item.where === 'ground'
+                ? 'Someone left it by the ' + zone(item).toLowerCase() + '.'
+                : chosen.clue,
+      );
+    }
+    hint.hidden = lit(s, d.index) || (carried && !mine);
+    set(hint, clue.hidden ? 'Give me a hint' : 'Hide hint');
+    set(
+      tip,
+      mine
+        ? 'Take it to the cardboard box on the woven mat. Use your paw to give it to Kaya.'
+        : item?.where === 'bird'
+          ? 'Meow near the mynah to make it drop the fish.'
+          : item?.where === 'ground'
+            ? 'Use your paw to pick it up and bring it back to Kaya.'
+            : chosen
+              ? chosen.hint
+              : whisper(s, d.index),
+    );
+    seek.hidden = d.index !== 0 || hint.hidden;
+    set(seek, mine ? 'Back to Kaya' : 'Walk over');
+  }
+  const leaves = Math.ceil(TRICKS.length / 6);
+  function mischief() {
+    let i = 0;
+    for (const li of $$('[data-trick]')) {
+      li.hidden = Math.floor(i++ / 6) !== leaf;
+      li.dataset.done = Boolean(s.tricks & SIDE[li.dataset.trick]);
+    }
+    set(pageTitle, 'Mischief · ' + count(s.tricks) + '/' + TRICKS.length);
+    set($('[data-turn]'), leaf === leaves - 1 ? '← First page' : 'Next page →');
+  }
+  function show(next, source) {
+    if (!s || !me || (s.won && next)) return;
+    move.stop();
+    if (!mode && next) origin = source ?? doc.activeElement;
+    const prior = mode;
+    mode = next;
+    shade.hidden = !mode;
+    pause(Boolean(next));
+    panel.dataset.sheet = next;
+    for (const node of $$('[data-page]')) node.hidden = node.dataset.page !== mode;
+    if (!next) {
+      if (prior) origin?.focus?.({ preventScroll: true });
+      if (!compact && doc.activeElement?.matches('button')) doc.activeElement.blur();
+      return;
+    }
+    const title = {
+      job: district(me).task,
+      how: 'How to play',
+      menu: 'Settings',
+      reset: 'New afternoon',
+      tricks: 'Mischief',
+      map: 'Angsana Close',
+    };
+    set(pageTitle, title[mode]);
+    clue.hidden = true;
+    if (mode === 'job') {
+      memo = '';
+      notebook();
+    }
+    if (mode === 'tricks') {
+      leaf = 0;
+      mischief();
+    }
+    if (mode === 'map') {
+      if (!map) map = stage($('[data-fold]'), { compact: true });
+      map.resize($('.vdc-fold').clientWidth, $('.vdc-fold').clientHeight);
+      drawMap();
+      till = win.performance.now();
+    }
+    paper.scrollTop = 0;
+    $('[data-close]').focus({ preventScroll: true });
+  }
+  const inviteButton = $('[data-rally]');
+  const mapButton = $('[data-open=map]');
+  function drawMap() {
+    const available = s.cats.length > 1 && !s.won;
+    const myCall = s.invites?.find((p) => p.id === s.me);
+    inviteButton.hidden = !available;
+    if (available) {
+      const occupied = s.invites?.some((p) => p.area === district(me).index);
+      inviteButton.disabled = paused || !enabled || (!myCall && (s.resting || !!occupied));
+      set(inviteButton, myCall ? 'Clear call' : occupied ? 'Already called' : s.resting ? 'Resting…' : 'Call the cats');
+    }
+    map.render(s, { time: s.t, track: s.me, still: motion.checked });
+    for (const b of $$('[data-stop]')) {
+      const i = Number(b.dataset.stop);
+      b.classList.toggle('vdc-here', district(me).index === i);
+      b.classList.toggle('vdc-lit', lit(s, i));
+      const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
+      b.toggleAttribute('data-called', Boolean(call));
+      if (call) b.style.setProperty('--caller', LOOKS[call.look].colour);
+      set(b.querySelector('small'), call ? 'Join ' + call.name : lit(s, i) ? '✓ ' + localTask(s, i) : STREETS[i].task);
+    }
+  }
+  function walkTo(p) {
+    show('');
+    if (!live()) return;
+    if (me.on === 'boat' && (p.id || district(p).index !== 5)) {
+      message('Dock the boat first.');
+      return;
+    }
+    input({ kind: 'go', x: Math.round(p.x), z: Math.round(p.z) });
+  }
+  inviteButton.addEventListener('click', () => {
+    if (!enabled || paused || s.cats.length < 2) return;
+    show('');
+    if (live()) input({ kind: 'rally' });
+  });
+  const fold = $('[data-fold]');
+  fold.addEventListener('click', (e) => {
+    const target = map.point(e.clientX, e.clientY);
+    const gap = (pin) => Math.hypot(target.x - pin.x, (target.z - pin.z) * SLOPE) * map.coords().k;
+    const nearby = (s.invites ?? []).filter((pin) => pin.id !== s.me && gap(pin) < 21).sort((a, b) => gap(a) - gap(b));
+    walkTo(nearby[0] ?? target);
+  });
+  const mapSize = new win.ResizeObserver(() => {
+    if (!map || mode !== 'map' || !s) return;
+    const { w, h } = map.coords(),
+      box = fold.parentElement;
+    if (w === box.clientWidth && h === box.clientHeight) return;
+    map.resize(box.clientWidth, box.clientHeight);
+    drawMap();
+  });
+  mapSize.observe(fold);
+  for (const node of $$('[data-stop]'))
+    node.addEventListener('click', () => {
+      const i = Number(node.dataset.stop);
+      const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
+      if (call) walkTo(call);
+      else if (i === 4 && s.parade && !s.won) walkTo(PARADE[s.parade - 1]);
+      else walkTo(i === 0 && s.rain ? s.kaya : STOPS[i]);
+    });
+  for (const b of $$('[data-open]')) b.addEventListener('click', () => show(b.dataset.open, b));
+  $('[data-back]').addEventListener('click', () => show('job'));
+  for (const b of $$('[data-close]')) b.addEventListener('click', () => show(''));
+  for (const b of $$('[data-style]'))
+    b.addEventListener('click', () => {
+      view.select(b.dataset.style);
+      show('');
+    });
+  for (const b of $$('[data-zoom]'))
+    b.addEventListener('click', () => {
+      zoom = clamp(zoom + Number(b.dataset.zoom) * 0.145, 0.72, 1.62);
+      show('');
+    });
+  for (const b of $$('[data-pick]'))
+    b.addEventListener('click', () => {
+      selected = b.dataset.pick;
+      notebook();
+    });
+  $('[data-turn]').addEventListener('click', () => {
+    leaf = (leaf + 1) % leaves;
+    mischief();
+  });
+  seek.addEventListener('click', () => walkTo(destination(s, me, selected)));
+  hint.addEventListener('click', () => {
+    clue.hidden = !clue.hidden;
+    set(hint, clue.hidden ? 'Give me a hint' : 'Hide hint');
+  });
+  shade.addEventListener('click', (e) => {
+    if (e.target === shade) show('');
+  });
+  $('[data-new]').addEventListener('click', () => {
+    if (solo) {
+      show('');
+      solo.reset();
+    }
+  });
+  if (solo) {
+    $('[data-score]').checked = solo.settings.music;
+    $('[data-fx]').checked = solo.settings.effects;
+    for (const k of ['[data-score]', '[data-fx]'])
+      $(k).addEventListener('change', () => solo.volume($('[data-score]').checked, $('[data-fx]').checked));
+  }
+  land.addEventListener('click', (e) => {
+    if (!live()) return;
+    const msg = view.pick(e);
+    if (msg) input(msg);
+  });
+  panel.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function render(now) {
+    raf = 0;
+    if (!s || root.hidden || doc.hidden || !panel.isConnected) return;
+    raf = win.requestAnimationFrame(render);
+    if (now > until) news.hidden = true;
+    if (mode === 'map' && now - till > 130) {
+      drawMap();
+      till = now;
+    }
+    if (mode && last) return;
+    if (now - last < (motion.checked ? 46 : compact ? 21 : 14)) return;
+    const frame = motion.checked ? s : blend(s, prev, now - received);
+    view.draw(frame, {
+      dt: clamp(now - last, 1, 95),
+      time: paused ? s.t : s.t + clamp(now - received, 0, 50),
+      still: motion.checked || paused,
+      zoom,
+    });
+    last = now;
+  }
+  function wake() {
+    if (!raf && !doc.hidden && s && !root.hidden) raf = win.requestAnimationFrame(render);
+  }
+  function visibility() {
+    if (doc.hidden) {
+      move.stop();
+      if (solo && liveWhenVisible() && !mode) show('menu');
+    } else wake();
+  }
+  const liveWhenVisible = () => s && enabled && !s.won && !root.hidden;
+  doc.addEventListener('visibilitychange', visibility);
+  function update(state, active, opts = {}) {
+    if (!state || root.hidden) {
+      if (enabled) move.stop();
+      enabled = false;
+      s = null;
+      prev = null;
+      return;
+    }
+    if (round !== opts.round || state.t < (s?.t ?? 0)) {
+      round = opts.round;
+      selected = '';
+      prev = null;
+      s = null;
+      event = 0;
+      beat = '';
+      arrived = '';
+      last = 0;
+      until = 0;
+      mode = '';
+      shade.hidden = true;
+      panel.dataset.sheet = '';
+      sign.hidden = true;
+    }
+    if (active !== enabled || paused !== !!opts.paused) {
+      if (!active || opts.paused) move.stop();
+      for (const b of actions) b.disabled = !active || !!opts.paused;
+    }
+    enabled = active;
+    paused = !!opts.paused;
+    received = win.performance.now();
+    prev = s;
+    s = state;
+    me = s.cats.find((p) => p.id === s.me);
+    if (!me) return;
+    if (me.look !== look) {
+      look = me.look;
+      portrait(face, look);
+      panel.style.setProperty('--coat', LOOKS[look].colour);
+    }
+    const area = district(me);
+    set(areaName, area.name);
+    set(label, prompt(s, me));
+    set(paw, s.prompt.label);
+    panel.dataset.action = s.prompt.act;
+    panel.toggleAttribute('data-won', s.won);
+    wishes.hidden = area.index !== 0 || s.rain || !!(s.lights & FLAG.home) || !!me.item;
+    for (const w of WISHES) $('[data-wish=' + w.key + ']').classList.toggle('vdc-delivered', Boolean(s.done & w.bit));
+    if (area.id !== arrived) {
+      if (arrived && !s.to) message(lit(s, area.index) ? localTask(s, area.index) : area.task, 2090);
+      arrived = area.id;
+      selected = '';
+    }
+    const calls = (s.invites ?? []).filter((p) => p.id !== s.me);
+    mapButton.toggleAttribute('data-called', calls.length > 0);
+    mapButton.setAttribute('aria-label', calls.length ? 'Estate map, ' + calls.length + ' calls' : 'Estate map');
+    const recent = (s.invites ?? []).find(
+      (p) => !prev?.invites?.some((old) => old.id === p.id && old.until === p.until),
+    );
+    if (recent && enabled && !s.won) {
+      const place = STREETS[recent.area].name;
+      message(
+        recent.id === s.me ? 'Called the cats to ' + place : recent.name + ' called you to ' + place + ' · Check map',
+        3400,
+      );
+    }
+    if (
+      prev?.invites?.some((p) => p.id === s.me && p.until > s.t) &&
+      !s.invites?.some((p) => p.id === s.me) &&
+      s.cats.length > 1 &&
+      !s.won
+    )
+      message('Call cleared');
+    if (mode === 'job') notebook();
+    if (mode === 'tricks' && s.tricks !== prev?.tricks) mischief();
+    const sheet = area.id === 'school' ? notation(s.band) : '';
+    if (beat !== sheet) {
+      sign.innerHTML = sheet;
+      sign.hidden = !sheet;
+      beat = sheet;
+    }
+    for (const e of s.events) {
+      if (e.n <= event) continue;
+      event = e.n;
+      if (e.word && ['gift', 'light', 'trick', 'home', 'parade'].includes(e.kind)) message(e.word, e.ms);
+      if (e.kind === 'caught' && e.who === s.me) message('Caught! Try a distraction.');
+    }
+    if (!enabled || paused) message(paused ? 'Waiting for the room…' : 'Get ready…', 450);
+    if (s.won) {
+      if (mode) show('');
+      message('Five lanterns and a home for Kaya.', 850);
+    }
+    wake();
+  }
+  return {
+    update,
+    dispose() {
+      move.dispose();
+      mapSize.disconnect();
+      win.cancelAnimationFrame(raf);
+      view.dispose();
+      doc.removeEventListener('visibilitychange', visibility);
+      panel.remove();
+    },
+  };
+}

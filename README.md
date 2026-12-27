@@ -11,6 +11,7 @@ Play on one Mac with a shared TV board and phone controllers. Party play support
 | Party arcade | Playable on the local Mac host | Eleven short games with one TV and up to 16 phones |
 | [The Bethlehem Dossier](games/party/bethlehem-dossier/README.md) | Playable on the local Mac host | A cooperative escape room for up to 16 clerks in Herod’s palace |
 | [Nobody Got Past Us](games/party/nobody-got-past-us/README.md) | Playable in this local build | Stand watch at the tomb, recover the torn night log and protect a house full of friends |
+| [Void Deck Cats](docs/games/void-deck-cats.md) | Playable in this local build | Help a kitten and lead a lantern walk through a Singapore housing estate |
 | Gravity Orchard | Playable on the local Mac host | Tilt your garden and pass fruit across the bridge to fill picnic orders together |
 | Afterglow Market | Planned | Build and trade at an unpredictable night market |
 | The Odd Laws Society | Playable on the local host | Build a nine-plot borough through six sealed councils, finite markets and changing laws |
@@ -32,7 +33,7 @@ Sofa Kingdoms **Same-screen practice** lets one person play both characters in o
 
 ## Party arcade
 
-The local Party shelf includes short arcade rounds for up to 16 phones and two longer cooperative adventures. Each game lists its player count.
+The local Party shelf includes short arcade rounds for up to 16 phones and three longer cooperative adventures. Each game lists its player count.
 
 Open a Mac app build from this source or run `start-sofa.command` from the portable ZIP. On the TV, open **Party**, select a game, and select **Host on the TV**. On each phone, scan the QR code or select **Join a party** and enter the room code. Choose a name and look, then tap **Ready**. Select **Start** on the TV. Use **Next game** on the podium to keep the same players for a new game. See the [LAN party guide](docs/LAN.md#party-games).
 
@@ -43,6 +44,10 @@ Use [Sofa Arcade for Mac](https://github.com/jonathanjie/sofa-arcade/releases/la
 ### Nobody Got Past Us
 
 Choose **Nobody Got Past Us** on the Party shelf in the [portable build](public/downloads/sofa-arcade-local.zip). One to sixteen people can join with phones. Hold them sideways and keep the TV in sight. The host turns the comic pages. **Story** on a phone reopens earlier pictures privately, and **?** offers a hint. The [game guide](games/party/nobody-got-past-us/README.md) covers all three acts and the rules for late arrivals.
+
+### Void Deck Cats
+
+Pick a cat and explore Angsana Close with 1–16 phones. The TV pulls back when you split up. Each phone stays close to its cat. Bring Kaya out of the rain, help the neighbours light five lanterns and meet in the square for the parade. See the [game guide](docs/games/void-deck-cats.md) for controls, the optional walkthrough and how to build a single offline file for solo play.
 
 ## Sound and motion
 
@@ -87,5 +92,9 @@ The catalog and registry identify playable games. Gravity Orchard also needs the
 ## Art and credits
 
 Original generated artwork was created for this game using the user-provided Jon, Lydia, and Lala character references. Character atlas order: Jon, Lydia, Lala.
+
+Void Deck Cats uses original models, illustrations, music and effects. The cover and the four planned game illustrations were made with image generation. Sound generated the street recording and cat calls. The renderer and the solo file use [Three.js](docs/third-party/three-LICENSE.txt).
+
+The collection uses [Fraunces](ui/media/shelf/fraunces-LICENSE.txt) and [Nunito Sans](ui/media/shelf/nunito-sans-LICENSE.txt) under the SIL Open Font License.
 
 QR codes use `qrcode-generator` by Kazuhiko Arase under the MIT license. The complete dependency license notice is included at `public/assets/qrcode-LICENSE.txt`.

@@ -1,0 +1,69 @@
+# Void Deck Cats
+
+Kaya has found a cardboard box under Block 328. It has a nameplate, a good view of the chess table and, unfortunately, no roof. A shower is on the way. The community cats have an afternoon to make a home for her and get the neighbours to the lantern walk.
+
+Angsana Close is a fictional Singapore housing estate. You can walk from the kopi stall to the wet market, through the school court and down to the canal without a loading screen. Each of five neighbourhood favours lights one lantern. They can happen in any order. When the fifth light comes on, meet in Lantern square for the walk. The sky changes as you help people. There is no race clock.
+
+## Start an afternoon
+
+- **TV and phones** — Open the [local arcade](../LAN.md#void-deck-cats), select **Party → Void Deck Cats → Host on the TV**, then scan the QR code. Choose a name and a cat. Start with 1–16 ready phones. A late arrival can join a story already in progress.
+- **Solo** — With the root dependencies installed, run `npm run build:cats` and open `work/void-deck-cats/Void-Deck-Cats.html`. Copy that single file to play offline. When browser storage is available, the file saves every few seconds and when the game is paused. Use **Continue** in the same browser and location.
+
+Each phone follows its own cat. On TV, the camera pulls back when cats split up. **Full map** shows the entire estate and **Follow cats** brings the camera back in. The host can hover over the join code or click it to pin the QR code. Only the TV plays audio in a party.
+
+| Gesture | Keyboard | What happens |
+| --- | --- | --- |
+| Tap the ground or drag the stick | Click, WASD or arrows | Walk around obstacles or steer directly. Steering cancels a walk. |
+| Press the paw | E | Use the action shown for the object within reach. You can carry one thing at a time. |
+| Meow | M | Draw attention, shoo birds, call the kitten or herd a crab. |
+| Jump | Space | Leap in the direction of travel, land on a ledge or pounce on something. |
+| Tap the portrait | H | Read about the current place. Choose a picture at Block 328, then ask for a hint if you like. |
+| Open the map | Tab or N | Tap a destination or pick a spot on the drawing to walk there. |
+| Open **Mischief** in the notebook | Q | See which of the 15 optional tricks the group has pulled off. |
+| Open settings | Esc | Change camera distance, reduce motion, choose the picture book view or check the controls. |
+
+In a group, open the map and press **Call the cats**. The other phones get a mark on their maps. Tapping the named destination or call pin walks a cat over. No one loses control of their cat. The call stays where it was made for 27 seconds, even if the caller moves. **Clear call** removes it early. A sailor calls friends to the jetty.
+
+## Around the estate
+
+| Place | What's happening | A way to share the work |
+| --- | --- | --- |
+| Block 328 | Kaya needs a cushion, a soft toy and supper. | One cat draws a neighbour away while another gets the goods. |
+| Wet market | Three crabs have escaped Hock's blue tub. | Herd them from behind or bring them back one at a time. |
+| Angsana Primary | Mei is a drummer short for the lion dance rehearsal. | Take a drum each or cross the court to play them all. |
+| Community garden | The sunflowers need water at the same time. | Watch the spray while someone else tries the wheels. |
+| Otter canal | Three pups need a lift home. | A pilot steers the sampan while cats on the bank call to the pups. |
+| Lantern square | The neighbours gather after their jobs are done. | Walk beside Kaya, or spread out and guide her from one light to the next. |
+
+Try sending a ball through the schoolbag goal, riding the slide or leaving a slipper on the welcome mat. Jumping onto the low wall sends tins flying. A swat can set off a chain of collisions. A resident may take an object back, but nobody loses a life. Delivered treasures stay delivered.
+
+<details>
+<summary>Stuck? Open the walkthrough</summary>
+
+1. Meow by Uncle Lim or take his blue slipper and drop it some distance away. While he is up, take the cushion. Return to Kaya's carton and press **Give Kaya**.
+2. Tip the laundry basket, then pounce by the washing line while Salmah tidies up. Take the tiger to the carton.
+3. Ring the bell at the kopi stall. Grab the fish from the tray. If a mynah gets there first, meow near it. Return the fish, then call Kaya and walk towards the lift mat. Meow again if she falls behind.
+4. At the wet market, scoop up the moving crabs with the paw. Carry each one close to the blue tub before you put it down. A crab herded into the tub counts too.
+5. Strike the school gong and watch the drums flash. After Mei finishes, play back the first three notes, then the longer five-note phrase. Ring the gong to hear it again. Only the order matters.
+6. Turn on the big garden tap. The yellow wheel changes all three sprinklers. Use it to get the third bed wet, then adjust the separate red and blue wheels for the first two.
+7. Board at the left jetty, steer close to each pup and press **Dock** when you have all three. Jumping rocks the boat and calls the pups closer.
+8. Once you have five lights, go to Lantern square. Use the paw at the big lantern, then accompany Kaya through the five pools of light.
+
+</details>
+
+## Implementation and checks
+
+The [rules](../../games/party/void-deck-cats/rules.mjs) run in the shared Party room or the [solo entry point](../../games/party/void-deck-cats/solo.mjs). The host resolves steering, routes, jumps, item ownership, posture, residents and moving toys in 50 ms steps. An unattended cat releases its cargo after 24 seconds. A departing pilot leaves the boat at the jetty with rescued pups aboard. Party checkpoints include game state. The host has a three-hour round limit.
+
+Each phone receives a projection capped at 8,192 bytes every 50 ms. Distant cats keep positions and coat IDs for the map. The [Three.js renderer](../../ui/party/games/void-deck-cats/diorama.mjs) builds the scene from meshes, with a shared ground texture, directional shadows, jointed actors and cutaways through foreground cover. Phones and the TV use the same world geometry. The illustrated renderer handles the map and can continue a game after WebGL context loss.
+
+The music moves from *The first cup* in the lobby to *Under Block 328*, *Still raining, ah?* and *One more lantern*. The [score and effects](../../ui/party/games/void-deck-cats/music.mjs) mix the recorded street theme and meows with the arcade ensemble and synthesized effects. Music and effects have separate switches.
+
+Run from the repository root with the locked dependencies and Chromium available.
+
+```sh
+node --test games/party/void-deck-cats/rules.test.mjs
+node --test tests/integration/party/void-deck-cats.test.mjs
+node --test tests/party/void-deck-cats.browser.test.mjs
+npm run build:cats
+```

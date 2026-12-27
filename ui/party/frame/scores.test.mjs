@@ -7,7 +7,7 @@ test('each short game has a distinct loop, while story games keep their own cond
   const scores = new Set();
   for (const { id } of PARTY_GAMES) {
     const music = roundScore(id);
-    if (['bethlehem-dossier', 'nobody-got-past-us'].includes(id)) {
+    if (['bethlehem-dossier', 'nobody-got-past-us', 'void-deck-cats'].includes(id)) {
       assert.equal(music, null);
       continue;
     }

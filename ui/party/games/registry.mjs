@@ -32,6 +32,8 @@ import { music as guardsMusic } from './nobody-got-past-us/music.mjs';
 import { describeResult as guardsResult, mountTv as guardsTv, playHint as guardsHint, resultSummary as guardsSummary } from './nobody-got-past-us/tv.mjs';
 import { mountPhone as guardsPhone } from './nobody-got-past-us/phone.mjs';
 import { canDrawLobby, mountLobby as guardsLobby, portrait as guardPortrait } from './nobody-got-past-us/lobby.mjs';
+import * as cats from './void-deck-cats/tv.mjs';
+import { mountPhone as catsPhone } from './void-deck-cats/phone.mjs';
 import { mountPaperSkiesTv, paperSkiesPlayHintForMode, paperSkiesResultSummary } from './paper-skies/tv.mjs';
 import { mountPaperSkiesPhone } from './paper-skies/phone.mjs';
 
@@ -49,6 +51,10 @@ const views = new Map([
     get mountWardrobe() { return typeof document === 'undefined' || canDrawLobby(document) ? clerksWardrobe : undefined; },
     rememberedStyle: clerksStyle,
     stylesheet: new URL('./nobody-got-past-us/past.css', import.meta.url).href,
+  }],
+  ['void-deck-cats', {
+    ...cats, mountPhone: catsPhone, roundName: 'afternoon', showRoundTimer: false,
+    stylesheet: new URL('./void-deck-cats/play.css', import.meta.url).href,
   }],
   ['head-hop', { mountTv: hopTv, mountPhone: hopPhone, playHint: instruction }],
   ['timber-rush', { mountTv: mountTimberTv, mountPhone: mountTimberPhone, playHint: 'Tap the side clear of the lowest branch.' }],
