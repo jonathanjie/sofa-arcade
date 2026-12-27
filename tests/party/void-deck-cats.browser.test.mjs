@@ -86,9 +86,20 @@ test('the estate stays on TV while two touch players visit different streets', {
       }
     }),
   );
-  await tv.goto(origin + '/?party=host&game=' + gameId);
+  // Launch from the shelf, then leave the TV untouched while both phones
+  // join. The lobby needs the original host gesture to play its music.
+  await tv.goto(origin + '/#party');
+  await tv.locator('.game-card[data-game="' + gameId + '"]').click();
+  await tv.getByRole('link', { name: 'Host on the TV' }).click();
   await tv.locator('.vdc-wall').waitFor();
   const code = await tv.locator('[data-party-code]').textContent();
+  assert.equal(new URL(tv.url()).searchParams.get('code'), code);
+  await tv.waitForFunction(async () => {
+    const { audio } = await import('/audio.js?v=5');
+    const { themes } = await import('/party/games/void-deck-cats/music.mjs');
+    const settings = audio.getSettings();
+    return settings.unlocked && settings.canPlayMusic && settings.trackTitle === themes.lobby.SCORE.title;
+  });
   const phone = async (name, look, w, h) => {
     const p = await page(w, h, true);
     p.on('request', (r) => {

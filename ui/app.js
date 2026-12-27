@@ -8,7 +8,7 @@ import { SHELF_MODES, shelfModeFromHash, shelfTabForKey, shelfForGame, featuredG
 
 const transport = readTransportConfig();
 const routeParams = new URLSearchParams(location.search);
-const partyRoute = transport.party && routeParams.has('party');
+let partyRoute = transport.party && routeParams.has('party');
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const $ = (s, node = document) => node.querySelector(s);
@@ -286,7 +286,7 @@ function gameAvailability(game) {
 }
 let openParty = null;
 function joinPartyButton() {
-  if (openParty) return `<a class="button" href="/?party=host&code=${esc(openParty.code)}">${icon('tv')} Return to ${esc(gameById(openParty.gameId).title)}</a>`;
+  if (openParty) return `<a class="button" data-party-host href="/?party=host&code=${esc(openParty.code)}">${icon('tv')} Return to ${esc(gameById(openParty.gameId).title)}</a>`;
   return transport.party
     ? `<a class="button secondary" href="/?party=join">${icon('phone')} Join a party</a>`
     : `<button class="button secondary" disabled title="Open the local Mac host to join a party">${icon('phone')} Join a party</button>`;
@@ -420,7 +420,7 @@ function gameDetail() {
     const host = `/?party=host&game=${esc(selected.id)}`;
     const controls = planned
       ? '<p><strong>Local host only</strong> · Open the local arcade to play.</p>'
-      : `<a class="shelf-start" href="${host}">${icon('tv')} Host on the TV</a>
+      : `<a class="shelf-start" data-party-host href="${host}">${icon('tv')} Host on the TV</a>
         <a class="shelf-learn" href="/?party=join">${icon('phone')} Join a party</a>`;
     const cover=GAME_COVERS[selected.id];
     const art=cover ? coverImage(cover,{sizes:SOFA_HERO_SIZES,large:true,eager:true,descriptive:true}) : gameArtwork(selected.id,true);
@@ -1322,8 +1322,9 @@ function openGame(id){
   state.view='detail';state.mode='network';state.role=null;state.code='';state.room=null;state.playerToken=null;state.hostToken=null;state.playerId=null;state.modal=null;state.error='';history.replaceState({},'', '/?game='+encodeURIComponent(state.gameId));render();window.scrollTo({top:0,behavior:'instant'});}
 // A welcoming theme starts on an intentional interaction, never on page load.
 // Leaving a phone controller retains its quiet role while browsing the shelf.
-app.addEventListener('pointerdown',event=>{if(event.button===0&&event.isPrimary!==false&&usesMenuScore()&&!isPhoneAudio())audio.unlock();});
+app.addEventListener('pointerdown',event=>{if(!partyRoute&&event.button===0&&event.isPrimary!==false&&usesMenuScore()&&!isPhoneAudio())audio.unlock();});
 app.addEventListener('keydown', event => {
+  if (partyRoute) return;
   if (['Enter', ' '].includes(event.key) && usesMenuScore() && !isPhoneAudio()) audio.unlock();
   if (event.target.matches('[role="tab"]')) {
     const mode = shelfTabForKey(shelfMode, event.key);
@@ -1334,6 +1335,24 @@ app.addEventListener('keydown', event => {
   }
 });
 app.addEventListener('click', async event=>{
+  if (partyRoute) return;
+  // A new document loses the host's audio gesture. Keep a normal link for
+  // modified clicks and use the existing mixer for an ordinary TV launch.
+  const host = event.target.closest('a[data-party-host]');
+  if (host && transport.party && !event.defaultPrevented && event.button === 0 &&
+      !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    void audio.unlock();
+    partyRoute = true;
+    disposeShelfCarousel?.();
+    disposeShelfCarousel = null;
+    pushRoute(host.pathname + host.search);
+    app.innerHTML = '<main class="collection-loading" role="status">Opening the party…</main>';
+    window.scrollTo(0, 0);
+    try { await openPartyPage(new URLSearchParams(host.search)); }
+    catch { location.reload(); }
+    return;
+  }
   const button=event.target.closest('[data-action]');if(!button||button.disabled)return;
   const a=button.dataset.action;
   if(button.closest('#collection-game-root')&&collectionGame)return;
@@ -1456,22 +1475,22 @@ async function returnToParty() {
   } else if (phone && !routeParams.has('shelf') && rooms.some(room => room.tv)) { location.replace('/?party=join'); return true; }
   return false;
 }
+async function openPartyPage(params) {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = '/party/party.css';
+  document.head.append(css);
+  const { mountParty } = await import('/party/index.mjs');
+  const getSecureOrigin = nativeSecureAvailable()
+    ? async () => trustedPhoneOrigin(await window.sofaDesktopSecureLan.getStatus(), transport.joinOrigin)
+    : undefined;
+  mountParty(app, { params, joinOrigin: transport.joinOrigin, getSecureOrigin, sound: audio, motionPreference });
+}
 async function init() {
   const params = routeParams;
   // Links from before the game moved to the party platform.
   if (params.has('dossier')) { openGame(DOSSIER_GAME_ID); return; }
-  if (partyRoute) {
-    const css = document.createElement('link');
-    css.rel = 'stylesheet';
-    css.href = '/party/party.css';
-    document.head.append(css);
-    const { mountParty } = await import('/party/index.mjs');
-    const getSecureOrigin = nativeSecureAvailable()
-      ? async () => trustedPhoneOrigin(await window.sofaDesktopSecureLan.getStatus(), transport.joinOrigin)
-      : undefined;
-    mountParty(app, { params, joinOrigin: transport.joinOrigin, getSecureOrigin, sound: audio, motionPreference });
-    return;
-  }
+  if (partyRoute) return openPartyPage(params);
   if (params.has('party')) { openGame(params.get('game') || 'tap-race'); return; }
   if(params.has('join')){state.view='join';state.role='player';await findRoom(params.get('join')||'',params.get('seat'));return;}
   if(params.has('room')) {

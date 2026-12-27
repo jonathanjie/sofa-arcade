@@ -4,7 +4,7 @@ Party play runs on the portable LAN host and the Mac host. The TV hosts a room f
 
 ## Join and round flow
 
-1. On the TV, open **Party → Tap Race → Host on the TV**.
+1. On the TV, open **Party → Tap Race → Host on the TV**. The Host click carries the existing audio session into the lobby. If you opened a direct TV link or reloaded the page, click the TV once to start sound. Music and effects follow the saved settings. Phones start quiet.
 2. Each guest scans the QR code, or opens **Join a party** on the same host and enters the six-character code. They type a name, choose a look and tap **Ready**. In Void Deck Cats the room assigns a unique badge, so friends can share a breed and accessories. The phone joins and sends Ready as soon as the socket authenticates.
 3. The TV can start when the selected game's minimum number of connected players are ready. Starting a short game locks the roster for a three-second countdown and one round. Guests who become ready after this point wait for the next round. Long games that implement `addPlayer` admit ready guests during play.
 4. The TV can remove a guest from the lobby wall. After a round, **Players** returns to that wall. A kick revokes the seat credential and frees the look. A disconnected phone keeps its name, look, readiness, and place in the current round for 30 seconds after the host sees the disconnect. A replacement socket uses the same seat and has its own input sequence.
