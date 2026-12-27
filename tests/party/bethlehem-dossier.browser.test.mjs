@@ -106,15 +106,17 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   } finally {
     await tv.keyboard.up(' ');
   }
-  const [, landscape, portrait] = await Promise.all([
+  // Measure the stick with the first playable frame while the other views load.
+  const [, landscape, portrait, pad] = await Promise.all([
     tv.getByRole('heading', { name: 'Finish Herod’s report' }).waitFor({ timeout: firstFrame }),
     ...phones.map(phone => phone.locator('.nc-phone[data-stage=play]').getAttribute('data-turned', { timeout: firstFrame })),
+    phones[1].locator('.nc-phone[data-stage=play] .nc-stick').boundingBox({ timeout: firstFrame }),
   ]);
   assert.equal(landscape, null);
   assert.equal(portrait, '');
 
   // Walk the upright phone's clerk up and left to the star dial. Its page lies on its side, so "up" is to the glass's right.
-  const pad = await phones[1].locator('.nc-stick').boundingBox();
+  assert.ok(pad?.width > 0 && pad.height > 0, 'The upright phone has a visible thumbstick');
   const middle = [pad.x + pad.width / 2, pad.y + pad.height / 2];
   const dial = phones[1].getByRole('button', { name: 'Turn the star dial' });
   // Walk in short steps, so a slow machine does not carry the clerk past the dial.
