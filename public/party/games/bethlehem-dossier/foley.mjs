@@ -1,5 +1,8 @@
 /** A single host mix. A recording supplies the attack, the room gives it weight.
  * Bake each tail once, as in science-lab's sound bench, never on the animation thread per hit. */
+import { roomPan, stereo } from '../../kit/spatial.mjs';
+import { TOWN } from './town-map.mjs';
+
 const takes = {
   press: [91, .105], heel: [138, .06], latch: [388, .022], knob: [275, .026],
   crank: [202, .08], bleat: null, hills: null,
@@ -59,7 +62,7 @@ export function mountFoley(sound) {
     if (name === 'hills') sync();
   }
 
-  function play(name, level, rate = 1, delay = 0) {
+  function play(name, level, rate = 1, delay = 0, pan = 0) {
     const output = bus();
     if (!output || !clips.has(name)) return null;
     const ctx = output.context;
@@ -71,10 +74,11 @@ export function mountFoley(sound) {
     source.playbackRate.value = rate;
     gain.gain.setValueAtTime(source.loop ? 0 : level, at);
     if (source.loop) gain.gain.linearRampToValueAtTime(level, at + 1.8);
-    source.connect(gain).connect(output);
+    const channel = pan ? stereo(output, pan) : null;
+    source.connect(gain).connect(channel ?? output);
     const voice = { source, gain };
     voices.add(voice);
-    source.onended = () => { voices.delete(voice); source.disconnect(); gain.disconnect(); };
+    source.onended = () => { voices.delete(voice); source.disconnect(); gain.disconnect(); channel?.disconnect(); };
     source.start(at);
     return voice;
   }
@@ -129,16 +133,19 @@ export function mountFoley(sound) {
       if (next.stage !== 'play') return;
       if (next.boots && !last?.boots) {
         // A warning even when another event replaced the boots in the news slot.
-        for (let i = 0; i < 4; i++) play('boot', .16 + .058 * i, i % 2 ? .97 : .89, i * .46);
+        // A general warning moves towards the centre. No guard position is revealed.
+        for (let i = 0; i < 4; i++) play('boot', .16 + .058 * i, i % 2 ? .97 : .89, i * .46, (3 - i) * .105);
       }
       const { n, kind, source } = next.news;
       if (!last || last.news.n === n) return;
       if (kind === 'open' && next.part === 2) play('crank', .24, .58);
       if (kind === 'beat') play('press', .19, .72);
       if (kind === 'turn' && ready('turn', .09)) play('latch', .085);
-      if (kind === 'ring') play('knob', .13, 1.27);
-      if (kind === 'noise' && source === 'lamb' && ready('flock', 1.1)) play('bleat', .14);
-      if (kind === 'noise' && source === 'door') play('heel', .15, .92);
+      const pan = next.part === 3 ? roomPan(next.news.spot, TOWN.centre, 26 + 16) : 0;
+      if (kind === 'ring') play('knob', .13, 1.27, 0, pan);
+      if (kind === 'noise' && source === 'lamb' && ready('flock', 1.1)) play('bleat', .14, 1, 0, pan);
+      if (kind === 'noise' && source === 'door') play('heel', .15, .92, 0, pan);
+      if (kind === 'noise' && source === 'bell') play('latch', .17, .71, 0, pan);
     },
     dispose() {
       unsubscribe();

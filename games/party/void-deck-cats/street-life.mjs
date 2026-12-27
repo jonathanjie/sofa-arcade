@@ -30,7 +30,7 @@ export function street(s, seed) {
     water: false,
     bloom: 0,
     splashed: 0,
-    taps: 0,
+    taps: [0, 0, 0, 0],
     growers: [],
     pipes: [1, 2, 4, 5, 6][seed % 5],
     band: {
@@ -233,18 +233,29 @@ function drums(s, c, n) {
   const { GONG } = plan(s);
   const b = s.band;
   if (b.phase === 'show') return;
+  // Two paws landing on one beat count as a duet. Keep the grace period
+  // per drum so a quick response on a different drum still plays, and
+  // always accept the next expected note, even if the phrase repeats it.
+  const correct = b.phase === 'echo' && b.tune[b.beat] === n;
+  const together = !correct && b.unison?.[n] > s.t;
+  if ((correct || together) && !b.players.includes(c.id)) {
+    b.players.push(c.id);
+    if (b.phase === 'jam') c.help++;
+  }
+  if (together) return;
   strike(s, n, c.id);
   if (b.phase !== 'echo') {
     if (b.phase === 'idle') announce(s, 'mei', 'Gong first. Then we play.');
     return;
   }
-  if (b.tune[b.beat] !== n) {
+  if (!correct) {
     b.phase = 'again';
     b.when = s.t + 1090;
     announce(s, 'mei', 'From the top!', 1200);
     return;
   }
-  if (!b.players.includes(c.id)) b.players.push(c.id);
+  b.unison ??= [0, 0, 0];
+  b.unison[n] = s.t + 120;
   if (++b.beat < b.tune.length) return;
   if (!b.stage) {
     b.phase = 'again';
@@ -297,8 +308,12 @@ function spray(s, c, act, i) {
     noise(s, c, 'splash', 'Splish!');
     return;
   }
-  if (s.taps > s.t) return;
-  s.taps = s.t + 280;
+  // Each wheel and the main tap spring back independently. Older saves
+  // used one timer for all four, so honour its remaining time once.
+  if (!Array.isArray(s.taps)) s.taps = Array(4).fill(s.taps ?? 0);
+  const control = act === 'tap' ? 0 : i + 1;
+  if (s.taps[control] > s.t) return;
+  s.taps[control] = s.t + 280;
   if (act === 'tap') s.water = !s.water;
   else s.pipes ^= [1, 2, 7][i];
   s.bloom = wet(s);
@@ -329,7 +344,7 @@ export function streetLanding(s, c) {
   }
   if (c.on.startsWith('drum')) {
     const index = Number(c.on.at(-1));
-    if (s.band.phase === 'echo' && s.jobs & JOB.dance) {
+    if (s.jobs & JOB.dance && ['echo', 'again', 'jam'].includes(s.band.phase)) {
       drums(s, c, index);
       trick(s, c, SIDE.drum, 'Four paws on the beat!');
     } else if (s.band.phase !== 'show' && s.band.phase !== 'echo') {

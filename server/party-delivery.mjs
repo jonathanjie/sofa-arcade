@@ -125,14 +125,19 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/nobody-got-past-us/timeline.mjs',
   'games/nobody-got-past-us/tv.mjs',
   'games/nobody-got-past-us/past.css',
+  'games/void-deck-cats/ambience.mjs',
   'games/void-deck-cats/animals.mjs',
   'games/void-deck-cats/block-3d.mjs',
   'games/void-deck-cats/block.mjs',
   'games/void-deck-cats/cat.mjs',
   'games/void-deck-cats/diorama.mjs',
   'games/void-deck-cats/districts.mjs',
+  'games/void-deck-cats/dressing.mjs',
   'games/void-deck-cats/estate.mjs',
   'games/void-deck-cats/furniture.mjs',
+  'games/void-deck-cats/heartlands.mjs',
+  'games/void-deck-cats/karung-guni-3d.mjs',
+  'games/void-deck-cats/karung-guni.mjs',
   'games/void-deck-cats/mesh.mjs',
   'games/void-deck-cats/music.mjs',
   'games/void-deck-cats/neighbours-3d.mjs',
@@ -145,9 +150,11 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/void-deck-cats/props.mjs',
   'games/void-deck-cats/scene.mjs',
   'games/void-deck-cats/streets.mjs',
+  'games/void-deck-cats/sunlight.mjs',
   'games/void-deck-cats/things-3d.mjs',
   'games/void-deck-cats/tv.mjs',
   'games/void-deck-cats/walk.mjs',
+  'games/void-deck-cats/wardrobe.mjs',
   'vendor/three.core.min.js',
   'vendor/three.module.min.js',
   'kit/animation.mjs',
@@ -155,6 +162,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'kit/ink.mjs',
   'kit/ink-poses.mjs',
   'kit/ink-paper.mjs',
+  'kit/spatial.mjs',
   'kit/stack.mjs',
   'phone/controls.mjs',
 ].map(file => Object.freeze({ url: `/party/${file}`, source: `ui/party/${file}` })).concat(
@@ -166,13 +174,17 @@ export const PARTY_BROWSER_FILES = Object.freeze([
     url: `/assets/party/${game}/${file}`,
     source: `ui/media/party/covers/${game}/${file}`,
   }))),
+  Object.freeze({
+    url: '/assets/party/void-deck-cats/cover-portrait.webp',
+    source: 'ui/media/party/covers/void-deck-cats/cover-portrait.webp',
+  }),
   ['01-eastern-riders', '02-herods-desk', '03-kataluma-night', '04-twist-red-seal', '05-defection', '06-magi-beacon', '07-flight-to-egypt', '08-dawn-egypt', '09-five-packets', '10-locked-room', '11-road-to-bethlehem', '12-gifts', '13-josephs-dream', '14-angel-shepherds', '15-heavenly-army', '16-manger', '17-cross', '18-empty-tomb'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/comic-${name}.webp`, source: `ui/media/party/bethlehem-dossier/comic-${name}.webp`,
   })),
   ['bleat', 'crank', 'heel', 'hills', 'knob', 'latch', 'press'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/${name}.mp3`, source: `ui/media/party/bethlehem-dossier/${name}.mp3`,
   })),
-  ['call', 'kopi'].map(name => Object.freeze({
+  ['angsana', 'call', 'kopi'].map(name => Object.freeze({
     url: `/assets/party/void-deck-cats/${name}.mp3`, source: `ui/media/party/void-deck-cats/${name}.mp3`,
   })),
   ['morning', 'night', 'paper', 'skin', 'strike'].map(name => Object.freeze({

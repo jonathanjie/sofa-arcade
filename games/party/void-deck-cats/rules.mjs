@@ -1,3 +1,4 @@
+import { isStyle } from '../../../ui/party/games/void-deck-cats/wardrobe.mjs';
 import { LAYOUTS } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import {
   DEPTH,
@@ -13,7 +14,7 @@ import {
   distance,
 } from '../../../ui/party/games/void-deck-cats/block.mjs';
 import { afternoon, family } from './household.mjs';
-import { noise } from './reactions.mjs';
+import { latest, noise } from './reactions.mjs';
 import { playthings, tumble, visibleToys } from './physics.mjs';
 import { crabs, disembark, locals, street, lostThings } from './street-life.mjs';
 import { actions, ballStart, bounce, command, drop, newCat, trot } from './cats.mjs';
@@ -164,6 +165,7 @@ const publicCat = (s, c) => ({
   ...xy(c),
   id: c.id,
   look: c.look,
+  ...(c.style ? { style: c.style } : {}),
   dx: +c.dx.toFixed(2),
   dz: +c.dz.toFixed(2),
   h: Math.round(c.h),
@@ -178,7 +180,8 @@ const publicCat = (s, c) => ({
 });
 function publicScene(s, me) {
   const visible = (p) => !me || distance(s.won ? s.kaya : me, p) < 960 || p === me;
-  const { kaya } = s;
+  const { kaya, band } = s;
+  const heard = band.phase === 'show' || band.phase === 'echo' ? band.beat : 0;
   return {
     ...(s.invites?.length && !s.won ? { invites: s.invites.map((p) => ({ ...p })) } : {}),
     t: s.t,
@@ -203,7 +206,15 @@ function publicScene(s, me) {
       splash: Math.max(0, s.boat.splash - s.t),
     },
     pups: s.pups.map(xy),
-    band: { phase: s.band.phase, beat: s.band.beat, tune: s.band.tune, flash: s.band.flash, stage: s.band.stage },
+    // Keep only the demonstrated or successfully echoed notes. An unplayed
+    // beat occupies a place in the strip without exposing the next drum.
+    band: {
+      phase: band.phase,
+      beat: band.beat,
+      tune: band.tune.map((n, i) => (i < heard ? n : null)),
+      flash: band.flash,
+      stage: band.stage,
+    },
     won: s.won,
     rain: s.rain,
     end: s.end,
@@ -213,7 +224,7 @@ function publicScene(s, me) {
     cats: s.cats.map((c) =>
       visible(c)
         ? { ...publicCat(s, c), ...(!me ? { feats: c.feats, pranks: c.pranks, help: c.help, calls: c.calls } : {}) }
-        : { ...xy(c), id: c.id, look: c.look, far: true, item: c.item },
+        : { ...xy(c), id: c.id, look: c.look, ...(c.style ? { style: c.style } : {}), far: true, item: c.item },
     ),
     people: s.people.map((p) => ({
       ...xy(p),
@@ -236,10 +247,7 @@ function publicScene(s, me) {
     toys: visibleToys(s, visible),
     ball: { ...xy(s.ball), spin: +s.ball.spin.toFixed(2) },
     kaya: { ...xy(kaya), face: kaya.face, walk: kaya.walk, leader: kaya.leader, say: kaya.yelp > s.t ? kaya.say : '' },
-    events: s.events
-      .filter(visible)
-      .slice(me ? -5 : -12)
-      .map((e) => ({ ...e })),
+    events: latest(s.events.filter(visible), me ? 5 : 12).map((e) => ({ ...e })),
   };
 }
 
@@ -265,6 +273,8 @@ export const voidDeckCats = Object.freeze({
   durationMs: 3 * 60 * 60 * 1000,
   phoneSnapshotMs: 50,
   phoneSnapshotBytes: 8192,
+  autoLook: true,
+  isStyle,
   normalizeInput,
   createRound,
   addPlayer,

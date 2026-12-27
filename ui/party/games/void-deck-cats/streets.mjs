@@ -1,7 +1,7 @@
 import { plan } from './plan.mjs';
 import { DEPTH, SLOPE, WIDTH } from './block.mjs';
-import { BEDS, BLOCK_D as D, BLOCK_W as W, COLOURS, JETTY, LAKE, PARADE, STREETS } from './districts.mjs';
-import { DARK, INK, PAPER, TAU, gradient, group, oval, path, rect, rng, shadow, stroke, type } from './paint.mjs';
+import { BEDS, BLOCK_D as D, BLOCK_W as W, COLOURS, JETTY, LAKE, PARADE } from './districts.mjs';
+import { DARK, INK, PAPER, TAU, alpha, gradient, group, oval, path, poly, rect, rng, shadow, stroke, type } from './paint.mjs';
 import { drawEstate, pot } from './estate.mjs';
 import { drawItem, pawprint } from './props.mjs';
 
@@ -184,7 +184,7 @@ export function groundPrint(c, flat = false, world = plan()) {
   if (!flat) {
     c.save();
     c.scale(1, 1 / SLOPE);
-    for (const s of STREETS.slice(1, 3)) group(c, s.x, 0, () => skyline(c, s.index));
+    for (const s of world.STREETS) if (s.z === 0 && s.index) group(c, s.x, 0, () => skyline(c, s.index));
     c.restore();
   }
 }
@@ -248,7 +248,17 @@ function stall(c, f, rand) {
   rect(c, -a, -162, f.w, 193, '#874331', rim, 3);
   rect(c, -a + 12, -149, f.w - 24, 113, '#623638');
   for (let i = 0; i < 3; i++) rect(c, -a + 8, -130 + i * 32, f.w - 16, 7, '#d37a43');
-  for (let i = 0; i < 38; i++) {
+  if (f.kind === 'kueh') {
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 7; j++) {
+      const x = -a + 26 + (f.w - 52) * j / 6, y = -133 + 32 * i;
+      for (let n = 0; n < 4; n++) rect(c, x - 12, y - n * 4, 24, 4, [PAPER, '#91c858', PAPER, '#ff7085'][n]);
+    }
+  } else if (f.kind === 'fishmonger') {
+    for (let i = -2; i <= 2; i++) {
+      stroke(c, PAPER, 1.5, i * 45, -137, i * 45, -103);
+      group(c, i * 45, -94, () => drawItem(c, 'fish', 0, 0, 0.82), 1, 1, 1.4);
+    }
+  } else for (let i = 0; i < 38; i++) {
     const x = rand() * (f.w - 59) - a + 30,
       y = -140 + (i % 3) * 32;
     oval(c, x, y, 12, 10, ['#ffb739', '#ff6041', '#87b84b', '#e7e683'][i % 4], rim, 1);
@@ -262,6 +272,12 @@ function stall(c, f, rand) {
     rect(c, x, -142, f.w / 10, 16, '#42263938', null, 0, 6);
   }
   group(c, 0, -188, () => sign(c, name, f.w * 0.74, 51, col));
+  if (f.kind === 'fruit') for (const side of [-1, 1]) {
+    group(c, side * 74, -38, () => {
+      rect(c, -38, -18, 76, 38, '#fff3af', rim, 1.4, 3);
+      type(c, side > 0 ? '$2' : '50¢', 0, 0, 25, red, 'center', 'Georgia', 900);
+    }, 1, 1, -side * 0.097);
+  }
   if (f.kind === 'fishmonger') for (const x of [-114, -42, 42, 114]) drawItem(c, 'fish', x, -4, 0.82);
   if (f.kind === 'flowers') for (let i = -2; i < 3; i++) group(c, i * 59, 53, () => pot(c, rand), 0.86);
 }
@@ -335,6 +351,12 @@ export function streetProp(c, f, s) {
       for (let i = 0; i < 5; i++) rect(c, i * w * 0.24 - w / 2, -162, 31, 177, '#fdeeb6', rim, 2);
       rect(c, -w / 2 - 15, -191, w + 30, 55, '#e85b37', rim, 3);
       group(c, 0, -161, () => sign(c, 'ANGSANA PRIMARY', 492, 63, '#2d658d'));
+      for (let i = 0; i < 16; i++) {
+        const x = -w / 2 + w * i / 16, y = -136 + 39 * Math.sin(Math.PI * i / 16);
+        const u = x + w / 16, v = -136 + 39 * Math.sin(Math.PI * (i + 1) / 16);
+        stroke(c, PAPER, 2, x, y, u, v);
+        poly(c, [x + 2, y, u - 2, v, (x + u) / 2, (y + v) / 2 + 31], COLOURS[i % 3]);
+      }
       break;
     case 'bleacher':
       for (let i = 0; i < 3; i++) rect(c, -w / 2, -133 + i * 47, w, 53, i % 2 ? '#cc7757' : '#ffda9f', rim, 2);
@@ -359,6 +381,13 @@ export function streetProp(c, f, s) {
       for (let i = 0; i < 109; i++)
         oval(c, rand() * w - w / 2, -99 - rand() * 91, 24, 11, i % 2 ? '#53913b' : '#9bbe36', null, 0, rand() * 4);
       for (let i = 0; i < 18; i++) oval(c, rand() * w - w / 2, -99 - rand() * 91, 12, 7, i % 2 ? '#d83464' : '#fa88aa');
+      for (const x of [-63, -13, 62]) {
+        const y = x === -13 ? -43 : -65;
+        stroke(c, '#3e6e30', 3, x, -118, x, y);
+        oval(c, x, y, 11, 15, '#93af3a', '#436031', 1.3);
+        oval(c, x, y + 14, 17, 17, '#9bc835', '#436031', 1.5);
+        oval(c, x - 6, y + 10, 3, 7, '#cfda55');
+      }
       break;
     case 'tap':
       oval(c, 0, -7, 34, 14, '#476e7d', rim, 2);
@@ -388,6 +417,13 @@ export function streetProp(c, f, s) {
     case 'sign':
       stroke(c, '#975139', 14, 0, 0, 0, -98);
       group(c, 0, -106, () => sign(c, f.x % W < 900 ? 'JETTY' : 'OTTERS', 151, 53, '#307384'));
+      if (f.x % W < 900) {
+        oval(c, 0, -36, 28, 28, null, '#f66030', 12);
+        for (const k of [-1, 1]) {
+          rect(c, -6, -43 + 28 * k, 12, 14, PAPER);
+          rect(c, -7 + 28 * k, -42, 14, 12, PAPER);
+        }
+      }
       break;
   }
 }
@@ -424,6 +460,23 @@ export function waterways(c, s, t) {
       z = LAKE.z + (rand() - 0.5) * 617;
     const v = (t + i * 411) % 1970;
     oval(c, x, yOf(z), 21 + v / 56, 7, null, '#eeffe882', 2.2);
+  }
+  // A broken strip of sunlight between reeds. The flecks are stable
+  // in world space when a phone pans or reduced motion freezes the clock.
+  const sun = 1 - 0.73 * (s.dusk / 1000);
+  for (let i = 0; i < 76; i++) {
+    const v = rand() - 0.5;
+    const x = LAKE.x - 155 + (rand() - 0.5) * (122 + 437 * (v + 0.5)) + 182 * v;
+    const y = yOf(LAKE.z + v * (LAKE.d - 45));
+    const f = 0.5 + 0.5 * Math.sin(t / (278 + 18 * (i % 5)) + 53 * i);
+    const r = 7 + (7 + 17 * rand()) * f;
+    alpha(c, sun * (0.14 + f * f * 0.72), () => {
+      oval(c, x, y, r, i % 2 ? 1.6 : 2.7, i % 4 ? '#fff8b5' : '#ffce72');
+      if (i % 6 === 0 && f > 0.71) {
+        const d = (f - 0.71) * 40;
+        poly(c, [x - 4, y, x, y - d, x + 4, y, x, y + d], '#fffce0');
+      }
+    });
   }
   if (s.parade && !s.won) {
     const spot = PARADE[s.parade - 1];
@@ -467,7 +520,12 @@ export function riverCast(c, s, t, place) {
   );
   s.pups.forEach((p, i) =>
     place(p, 10, () => {
-      oval(c, 0, 0, 35, 13, null, '#aefff3', 2);
+      if (!(boat.aboard & (1 << i))) {
+        const wave = ((t + 330 * i) % 1600) / 1600;
+        oval(c, 0, 0, 35, 13, null, '#aefff3', 2);
+        alpha(c, 0.67 * Math.sin(wave * Math.PI), () =>
+          oval(c, 0, 0, 34 + 43 * wave, 13 + 19 * wave, null, '#fffbe5', 2.8));
+      }
       const y = (s.boat.on && s.boat.aboard & (1 << i) ? -12 : 0) + Math.sin(t * 0.004 + i) * 5;
       group(c, 0, y, () => {
         oval(c, 0, -6, 15, 12, '#975139', rim, 2);

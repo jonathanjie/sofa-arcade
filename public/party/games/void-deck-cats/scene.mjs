@@ -1,5 +1,5 @@
 import { plan } from './plan.mjs';
-import { BOX, DEPTH, MAT, NEEDS, NEST, PLAYTHINGS, SLOPE, WIDTH, WISHES, clamp, distance } from './block.mjs';
+import { BOX, DEPTH, MAT, NEEDS, NEST, PAYPHONE, PLAYTHINGS, SLOPE, WIDTH, WISHES, clamp, distance } from './block.mjs';
 import {
   DARK,
   INK,
@@ -19,10 +19,11 @@ import {
   type,
 } from './paint.mjs';
 import { canopy } from './estate.mjs';
-import { ARCH, BLOCK_W, BLOCK_D, festoon, footlights, lit, sprinklers, JOB, LOST } from './districts.mjs';
+import { ARCH, BLOCK_W, BLOCK_D, COLOURS, festoon, footlights, lit, sprinklers, JOB, LOST } from './districts.mjs';
 import { groundPrint, waterways, riverCast, growth, lantern } from './streets.mjs';
 import { fixture, loose } from './furniture.mjs';
 import { neighbour } from './neighbours.mjs';
+import { karungGuni, drawKarungGuni } from './karung-guni.mjs';
 import { carton, drawItem, mynah, soccer, stamp, smallProp } from './props.mjs';
 import { cat } from './cat.mjs';
 import { LOOKS } from '../../looks.mjs';
@@ -52,7 +53,7 @@ function landscape(document, compact, world) {
   );
   const sprites = new Map();
   for (const f of FIXTURES) {
-    if (['stall', 'basket', 'line', 'chess', 'water', 'stage'].includes(f.kind)) continue;
+    if (['stall', 'basket', 'line', 'chess', 'water', 'stage', 'column'].includes(f.kind)) continue;
     const w = Math.ceil(f.w * 1.22 + 122);
     const h = Math.ceil(Math.min(f.h, 220) + Math.min(f.d, 100) + 130);
     sprites.set(f, {
@@ -185,13 +186,61 @@ export function falling(c, t, w, h) {
   }
 }
 
+// Marks belong to their sources. Everyday sounds already have an action
+// (cart handle, nod, oar). Only a reply or a playable beat needs a mark.
+function soundMarks(c, s, cam, options, point, still) {
+  const { w, h } = cam;
+  const size = clamp(cam.k, options.compact ? 0.65 : 0.55, 1.44);
+  const phone = s.events.find((e) => e.kind === 'receiver');
+  if (phone) {
+    const age = s.t - phone.t;
+    if (age >= 660 && age < 1479) {
+      const [x, y] = point(PAYPHONE, options.project ? 124 : 169);
+      const pulse = still ? 1 : 0.94 + 0.13 * Math.sin((age - 660) / 56);
+      group(c, x - (still ? 9 : 24) * cam.k, y, () => whiskers(c, '#ffe673'), -size * pulse, size * pulse);
+    }
+  }
+  const n = s.band.flash;
+  if (n < 0) return;
+  const [x, y] = point(plan(s).DRUMS[n], 142);
+  if (x < 0 || x > w || y < 0 || y > h) return;
+  const event = s.events.findLast((e) => e.kind === 'drum' + n);
+  const beat = event && !still ? clamp((s.t - event.t) / 472, 0, 1) : 0;
+  // Count the pips as well as reading the colour. This works with the
+  // volume down and never previews the next note in Mei's phrase.
+  group(c, x, y - 13 * size * Math.sin(beat * Math.PI), () => {
+    const shape = 'M-2 0V-23Q15 -18 12 -5Q8 -11 3 -11V3C3 15 -19 16 -16 6Q-14 -1 -2 0Z';
+    path(c, shape, PAPER, PAPER, 6.3);
+    path(c, shape, COLOURS[n], INK, 2);
+    for (let i = 0; i <= n; i++) oval(c, (i - n * 0.5) * 9, 20, 3.6, 3.6, PAPER, INK, 1.7);
+  }, size);
+}
+
+// Keep the three note positions clear throughout rehearsal. Moving
+// badges on every strike makes it hard to follow one cat in a crowd.
+function scoreSpace(s, point, size) {
+  if (!['show', 'echo', 'again'].includes(s.band.phase)) return [];
+  return plan(s).DRUMS.map((drum) => {
+    const [x, y] = point(drum, 142);
+    return { x, y: y - 6 * size, w: 21 * size, h: 34 * size };
+  });
+}
+
+function whiskers(c, colour) {
+  for (const i of [-1, 0, 1]) {
+    const line = [6, 6 * i, i ? 13 : 17, i * 12];
+    stroke(c, INK, 5, ...line);
+    stroke(c, colour, 2.6, ...line);
+  }
+}
+
 export function labels(c, s, cam, options, t, still) {
   const { x, y, k, w, h } = cam;
   const compact = options.compact;
   const factor = compact ? 0.92 : clamp(w / 1350, 0.79, 1.61);
   const size = (compact ? 14.4 : 17) * factor;
   const point = options.project ?? ((p, lift = 0) => [x + p.x * k, y + (groundY(p.z) - lift) * k]);
-  const labels = [];
+  const labels = scoreSpace(s, point, clamp(k, compact ? 0.65 : 0.55, 1.44));
   const splay = [];
   const me = s.cats.find((p) => p.id === options.track);
   // Keep speech, nameplates and the wish bubble off the tracked cat, even
@@ -320,7 +369,13 @@ export function labels(c, s, cam, options, t, still) {
     const event = [...s.events]
       .reverse()
       .find((e) => e.who === p.id && e.word && ['meow', 'pick', 'join', 'reply'].includes(e.kind));
-    if (event) ping(p, event.word, 126 + p.h * 0.82, INK, coat, 1.07);
+    if (p.meow && (isMe || s.cats.length <= 6)) {
+      const side = p.dx < 0 ? -1 : 1;
+      const [a, b] = point(p, 67 + p.h * (options.project ? 1 : 0.82));
+      const size = clamp(k, 0.56, 1.3);
+      group(c, a + side * 35 * k, b - size * 5, () => whiskers(c, PAPER), side * size, size, -side * 0.24);
+    }
+    if (event && event.kind !== 'meow' && event.kind !== 'join') ping(p, event.word, 126 + p.h * 0.82, INK, coat, 1.07);
     if (s.cats.length > 1 && !compact && !event && options.roster) {
       const name = options.roster.find((c) => c.id === p.id)?.name;
       if (name && (s.t <= 5000 || s.cats.length <= 5 || p.meow || p.item)) {
@@ -330,7 +385,7 @@ export function labels(c, s, cam, options, t, still) {
     }
     if (event || (!isMe && (!other || (s.cats.length > 6 && !p.item && !p.meow)))) continue;
     if (px < 10 || px > w - 10 || py < 0 || py > h - 8) continue;
-    const box = { x: px, y: py - 8, w: 11, h: 11 };
+    const box = { x: px, y: py - (k < 0.5 ? 15 : 8), w: 11, h: 11 };
     if (labels.some((b) => collide(box, b))) {
       if (!isMe) continue;
       box.y += 24;
@@ -360,7 +415,7 @@ export function labels(c, s, cam, options, t, still) {
   off.forEach((draw) => draw());
   for (const e of s.events) {
     if (e.who && ['meow', 'pick', 'join', 'reply'].includes(e.kind)) continue;
-    if (!e.word || ['home', 'gift', 'trick', 'light', 'parade', 'rally'].includes(e.kind)) continue;
+    if (!e.word || e.kind.startsWith('drum') || ['home', 'gift', 'trick', 'light', 'parade', 'rally'].includes(e.kind)) continue;
     ping(e, e.word, 104, INK, PAPER);
   }
   if (me && s.prompt?.spot && !s.won && !s.prompt.label.includes('Kaya')) {
@@ -384,11 +439,34 @@ export function labels(c, s, cam, options, t, still) {
       }
     }
   }
+  soundMarks(c, s, cam, options, point, still);
 }
 
 function evening(c, s, cam, t) {
-  if (!s.dusk) return;
   const { x, y, k, w, h } = cam;
+  // Let a little afternoon light wash through from the top of the print.
+  // Tether the rays to the estate as we pan across it.
+  const sun = (1 - s.dusk * 0.001) * (s.rain ? 0.22 : 1);
+  if (sun > 0 && k > 0.3) {
+    c.save();
+    c.globalAlpha = sun;
+    c.globalCompositeOperation = 'screen';
+    const yellow = c.createLinearGradient(0, 0, w * 0.47, h);
+    yellow.addColorStop(0, '#ffbe533c');
+    yellow.addColorStop(1, '#ff992700');
+    rect(c, 0, 0, w, h, yellow);
+    c.globalAlpha *= 0.49;
+    const spacing = w * 0.65;
+    for (let i = -1; i < 2; i++) {
+      const a = spacing * i + ((x - 0.6 * y) % spacing);
+      for (const [start, span] of [[0, 0.17], [0.21, 0.04], [0.32, 0.09]]) {
+        const u = a + start * spacing, v = u + span * spacing;
+        poly(c, [u, 0, v, 0, v + h * 0.89, h, u + h * 0.75, h], yellow);
+      }
+    }
+    c.restore();
+  }
+  if (!s.dusk) return;
   const level = s.dusk * 0.001;
   alpha(c, level * 0.48, () => rect(c, 0, 0, w, h, '#322450'));
   c.save();
@@ -452,6 +530,10 @@ function compose(c, scene, camera, options, t, still, cache) {
   };
   waterways(c, scene, t);
   riverCast(c, scene, t, place);
+  const uncle = karungGuni(scene, still ? scene.t : t);
+  if (uncle) place(uncle, 0, () =>
+    alpha(c, behind(uncle, 177, 142) ? 0.52 : 1, () => drawKarungGuni(c, uncle, still)),
+  );
   if (scene.rain) puddles(c, t, still);
   if (scene.to) {
     const p = scene.to;
@@ -534,8 +616,10 @@ function compose(c, scene, camera, options, t, still, cache) {
       },
     ]);
   }
+  const drums = ['show', 'echo', 'again'].includes(scene.band.phase) ? cache.world.DRUMS : [];
   for (const [i, tree] of cache.trees.entries()) {
     const dim =
+      drums.some((p) => Math.abs(tree.x - p.x) < 328 && tree.z - p.z < 536 && p.z < tree.z - 40) ||
       scene.cats.some((p) => Math.abs(tree.x - p.x) < 328 && tree.z - p.z < 536 && p.z < tree.z - 40) ||
       distance(scene.kaya, tree) < 280;
     place(tree, 190, () => {
@@ -600,15 +684,31 @@ function compose(c, scene, camera, options, t, still, cache) {
     c.fillRect(0, 0, w, h);
     c.restore();
   }
-  if (options.map) streets(c, scene, camera, options, t);
+  if (options.map) streets(c, scene, camera, { ...options, still }, t);
   else if (!scene.won) labels(c, scene, camera, options, t, still);
+}
+
+// At the gong the three drums would otherwise sit behind the thumbs,
+// especially on a narrow phone. The whole court fits while Mei is playing,
+// and stays put for the reply. Keep ordinary walks elsewhere independent.
+export function rehearsalLens(s, me, w, h, compact) {
+  if (!me || s.won || !['show', 'echo', 'again'].includes(s.band?.phase)) return null;
+  const { GONG, district } = plan(s);
+  const z = GONG.z + 350;
+  if (district(me).index !== 2 || distance(me, { x: GONG.x, z }) > 620) return null;
+  const narrow = h > w;
+  return {
+    x: GONG.x + (narrow ? 0 : compact ? 111 : 37), z,
+    k: Math.min(w / (narrow ? 1180 : compact ? 2130 : 1400), h / (compact ? 1050 : 860)),
+  };
 }
 
 // Work in projected ground coordinates. Give the cats a quiet central
 // area, so two cats circling a stool won't shake the whole room. The outer
 // envelope also covers a faraway player appearing between two snapshots.
 export function groupCamera(s, w, h, prior, dt = 50, lens = null) {
-  const points = s.parade ? [...s.cats, s.kaya] : s.cats;
+  const rehearsing = s.band?.phase === 'show' && s.cats.some((p) => rehearsalLens(s, p, w, h, false));
+  const points = s.parade ? [...s.cats, s.kaya] : rehearsing ? [...s.cats, ...plan(s).DRUMS] : s.cats;
   if (!points.length || !w || !h) return null;
   const xs = points.map((p) => (lens ? p.x * lens.cos - p.z * lens.sin : p.x));
   const ys = points.map((p) =>
@@ -707,19 +807,22 @@ export function stage(canvas, { compact = false, view = 'tv', overlay = false } 
       x = w * 0.5 - (scene.kaya.x + ARCH.x) * k * 0.5;
       y = h * 0.6 - groundY(scene.kaya.z) * k;
     } else {
-      const usable = compact && h > w ? h * 0.73 : h;
-      k = (compact ? Math.min(Math.max(w / 731, usable / 793), w / 513) : Math.min(w / 1335, h / 788)) * zoom;
+      const { court } = options;
+      const usable = compact && h > w && !court ? h * 0.73 : h;
+      k = court?.k ?? (compact ? Math.min(Math.max(w / 731, usable / 793), w / 513) : Math.min(w / 1335, h / 788)) * zoom;
       const lead = still ? 0 : 35;
-      const cx = me.x + me.dx * lead,
-        cy = groundY(me.z) + me.dz * lead - 44;
-      const dx = w * 0.5 - clamp(cx, w / (2 * k) - 110, WIDTH - w / (2 * k) + 110) * k;
-      const dy = usable * 0.5 - clamp(cy, usable / (2 * k) - 235, groundY(DEPTH) - usable / (2 * k) + 108) * k;
-      if (!pan || still) pan = { x: dx, y: dy };
+      // Interpolate in world units, or a zoom on the far side of the
+      // estate could fling the picture sideways for a frame.
+      const cx = court?.x ?? clamp(me.x + me.dx * lead, w / (2 * k) - 110, WIDTH - w / (2 * k) + 110);
+      const cy = court ? groundY(court.z) - 55 : clamp(groundY(me.z) + me.dz * lead - 44, usable / (2 * k) - 235, groundY(DEPTH) - usable / (2 * k) + 108);
+      if (!pan || still) pan = { cx, cy, k };
       const ease = 1 - Math.exp(-0.012 * (options.dt || 16));
-      pan.x += (dx - pan.x) * ease;
-      pan.y += (dy - pan.y) * ease;
-      x = pan.x;
-      y = pan.y;
+      pan.cx += (cx - pan.cx) * ease;
+      pan.cy += (cy - pan.cy) * ease;
+      pan.k += (k - pan.k) * ease;
+      k = pan.k;
+      x = w * 0.5 - pan.cx * k;
+      y = usable * 0.5 - pan.cy * k;
     }
     camera = { w, h, k, x, y };
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -781,7 +884,7 @@ export function stage(canvas, { compact = false, view = 'tv', overlay = false } 
 }
 /** Map symbols are sized in screen space. Splay crowded starts from the
  * nearest point without moving any authoritative actor. */
-function streets(c, s, cam, { track, roster, compact, project }, t) {
+function streets(c, s, cam, { track, roster, compact, project, still }, t) {
   const { STREETS, district } = plan(s);
   const { x, y, k, w } = cam;
   const point = (p) => {
@@ -789,6 +892,7 @@ function streets(c, s, cam, { track, roster, compact, project }, t) {
     const [u, v] = project(p, (p.h || 0) + 43);
     return { x: u, y: v };
   };
+  const source = project ?? ((p, lift) => [x + p.x * k, y + (groundY(p.z) - lift) * k]);
   const block = BLOCK_W * k;
   const scale = compact ? clamp(w / 850, 0.55, 0.94) : clamp(w / 1320, 0.67, 1.58);
   const tiny = compact && w < 630;
@@ -835,7 +939,7 @@ function streets(c, s, cam, { track, roster, compact, project }, t) {
   const points = [];
   const showNames = roster && (!compact || w > 650);
   const children = s.cats.map((p) => ({ ...point(p), p }));
-  const boxes = [];
+  const boxes = scoreSpace(s, source, clamp(k, compact ? 0.65 : 0.55, 1.44));
   // Use a stable priority even while players cross paths.
   const ordered = children.sort((a, b) => a.p.look - b.p.look);
   for (const marker of ordered) {
@@ -843,20 +947,32 @@ function streets(c, s, cam, { track, roster, compact, project }, t) {
     const target = point(p);
     const name = showNames ? roster.find((x) => x.id === p.id)?.name : '';
     const active = p.id === track || p.meow || s.cats.length <= 6 || s.invites?.some((call) => call.id === p.id);
-    const tag = name && active;
-    const hw = tag ? Math.max(r, (name.length * 4.3 + 9) * scale) : r;
-    const pad = tag ? r * 3.35 : r * 1.38;
     const raise = Math.max(r * 2.34, (project ? 83 : 98 + (p.h || 0) * 0.82) * k);
-    marker.x = clamp(marker.x, hw + 5, w - hw - 5);
-    marker.y = clamp(marker.y - raise, pad, cam.h - 2 * r);
-    let i = 0;
-    while (boxes.some((b) => Math.abs(marker.x - b.x) < hw + b.w && Math.abs(marker.y - b.y) < r + b.h) && i < 190) {
-      const a = i * 2.39996;
-      const distance = Math.sqrt(++i) * r * 0.89;
-      marker.x = clamp(target.x + Math.cos(a) * distance, hw + 3, w - hw - 3);
-      marker.y = clamp(target.y - raise + Math.sin(a) * distance, pad, cam.h - 2 * r);
+    const pin = r * (p.item || p.meow || p.id === track ? 1.42 : 1.1);
+    // Search close to the cat. If a name can't fit, keep the smaller
+    // coat badge instead of printing one player's name on top of another.
+    function place(tag) {
+      let hw = pin;
+      if (tag) {
+        c.font = '750 19.7px system-ui, sans-serif';
+        hw = Math.max(pin, ((c.measureText(name).width + 27) * r) / 36);
+      }
+      const top = tag ? r * 2.75 : pin;
+      const hh = (top + pin) / 2;
+      for (let i = 0; i < (tag ? 48 : 190); i++) {
+        const a = i * 2.39996;
+        const d = Math.sqrt(i) * r * 0.96;
+        marker.x = clamp(target.x + Math.cos(a) * d, hw + 3, w - hw - 3);
+        marker.y = clamp(target.y - raise + Math.sin(a) * d, top + 2, cam.h - pin - 2);
+        const y = marker.y + pin - hh;
+        if (boxes.some((b) => Math.abs(marker.x - b.x) < hw + b.w && Math.abs(y - b.y) < hh + b.h)) continue;
+        boxes.push({ x: marker.x, y, w: hw, h: hh });
+        return true;
+      }
+      return false;
     }
-    boxes.push({ x: marker.x, y: marker.y, w: hw * 1.06, h: tag ? r * 2.33 : r * 1.05 });
+    const tag = name && active && place(true);
+    if (!tag) place(false);
     {
       stroke(c, INK, 3, target.x, target.y, marker.x, marker.y);
       stroke(c, LOOKS[p.look].colour, 1.6, target.x, target.y, marker.x, marker.y);
@@ -888,4 +1004,5 @@ function streets(c, s, cam, { track, roster, compact, project }, t) {
     if (p.x > 29 * scale && p.x < w - 29 * scale && p.y > 58 * scale && p.y < cam.h)
       chip(c, p.x, p.y - Math.max(42 * scale, 88 * k), 'Kaya', scale * 15.3, INK, PAPER, INK);
   }
+  if (!s.won) soundMarks(c, s, cam, { compact, project }, source, still);
 }

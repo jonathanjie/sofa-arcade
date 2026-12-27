@@ -171,7 +171,10 @@ function call({ p3: { patrols } }, { x, z }, patrol = null) {
 
 function noise(state, text, spot, source) {
   tell(state, 'noise', text);
+  // Only the public sound of a knock or bleat goes to the TV. Never
+  // use the hidden destination, an NPC's target, or the correct bell.
   state.news.source = source;
+  state.news.spot = { x: round2(spot.x), z: round2(spot.z) };
   call(state, spot);
 }
 
@@ -235,6 +238,8 @@ function ring(state, player) {
   bell.lastAt = elapsedMs;
   player.rings++;
   tell(state, 'ring', '');
+  const { x, z } = stationOf(player.at);
+  state.news.spot = { x, z };
 }
 
 const THEIR_NAME = { spear: 'spears', torch: 'torches', horse: 'horses' };

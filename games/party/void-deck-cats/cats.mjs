@@ -1,3 +1,4 @@
+import { isStyle } from '../../../ui/party/games/void-deck-cats/wardrobe.mjs';
 import { plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import {
   BACK_WALL,
@@ -12,6 +13,7 @@ import {
   NAMES,
   NEEDS,
   NEST,
+  PAYPHONE,
   RACK,
   RADIUS,
   PLAYTHINGS,
@@ -73,6 +75,7 @@ export function newCat(player, slot, present = []) {
     id: player.id,
     name: player.name ?? 'A cat',
     look: player.look,
+    ...(isStyle(player.style) ? { style: player.style } : {}),
     ...start,
     vx: 0,
     vz: 0,
@@ -242,6 +245,10 @@ function meow(s, c) {
   c.calls++;
   noise(s, c, 'meow', c.item ? 'Mmf!' : c.calls % 3 === 0 ? 'Mrrp!' : 'Meow!', 760);
   call(s, c);
+  // One shared reply per call, even if several cats reach the phone at once.
+  if (distance(c, PAYPHONE) < 139 && !s.events.some((e) => e.kind === 'receiver')) {
+    noise(s, PAYPHONE, 'receiver', '', 1720, c.id);
+  }
 }
 
 // Pin a place on the pocket map. Other cats decide if and when to visit.
@@ -439,7 +446,9 @@ function meetingPlace(s, c, from, order) {
   const parade = s.parade && PARADE[s.parade - 1];
   if (station < 0 && !(parade && distance(order, parade) < 2) && !s.invites?.some((p) => distance(order, p) < 2))
     return order;
-  const range = [116, 159, 140, 122, 128, 164][station] ?? 140;
+  // Leave every cat closer to the gong than the nearest drum (252
+  // units away on the tighter courts) when a group taps the school pin.
+  const range = [116, 159, 124, 122, 128, 164][station] ?? 140;
   const taken = s.cats
     .filter((p) => p !== c)
     .map((p) => p.route.at(-1) ?? p.leap?.to ?? p)

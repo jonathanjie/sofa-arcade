@@ -1,8 +1,10 @@
 /** The same pictures turn up in Kaya's book, the phone buttons and the TV.
  * A player sees the red cushion in the street before learning its name. */
 import { INK, DARK, PAPER, TAU, brush, group, oval, rect, path, stroke, poly } from './paint.mjs';
-import { head, cat } from './cat.mjs';
-import { drawItem, basket, bicycle, carton, smallProp, pawprint, mynah } from './props.mjs';
+import { head, cat, breedCoats, coats, portrait } from './cat.mjs';
+import { LOOKS } from '../../looks.mjs';
+import { catStyle } from './wardrobe.mjs';
+import { drawItem, basket, bicycle, carton, smallProp, pawprint, mynah, stamp as badgeArt } from './props.mjs';
 import { PLAYTHINGS, WISHES } from './block.mjs';
 import { COLOURS, LIT, LOST, JOB, lit, sleeping, sprinklers } from './districts.mjs';
 import { lantern } from './streets.mjs';
@@ -79,20 +81,20 @@ function otter(c) {
   oval(c, 0, 2, 5, 3, INK);
   ripple(c, 0, 21);
 }
-function walkCat(c, look, jump = false) {
+function walkCat(c, look, jump = false, style) {
   at(
     c,
-    0,
-    jump ? 15 : 19,
-    0.49,
-    () => cat(c, { look, face: 1, dz: 0, walk: 202, jumping: jump }, 248),
+    3,
+    jump ? 12 : 16,
+    0.39,
+    () => cat(c, { look, style, face: 1, dz: 0, walk: 202, jumping: jump }, 248),
     jump ? -0.39 : 0,
   );
 }
-function picture(c, key, look = 0) {
+function picture(c, key, look = 0, style) {
   if (objects[key]) return drawItem(c, key, 0, 0, objects[key], key === 'slipper' ? 0.5 : 0);
   if (key.startsWith('drum')) return drum(c, COLOURS[Number(key.slice(-1))] || red);
-  if (key.startsWith('cat-')) return at(c, 0, 4, 0.9, () => head(c, Number(key.slice(4))));
+  if (key.startsWith('cat-')) return at(c, 0, 0, 0.88, () => head(c, Number(key.slice(4)), 0, false, false, false, false, style));
   switch (key) {
     case 'kaya':
       return at(c, 0, 4, 0.88, () => head(c, 1, 0.1, false, false, false, true));
@@ -101,12 +103,12 @@ function picture(c, key, look = 0) {
       heart(c, 20, -18, 0.9);
       break;
     case 'meow':
-      at(c, -7, 4, 0.69, () => head(c, look, 0.35, true));
+      at(c, -7, 4, 0.69, () => head(c, look, 0.35, true, false, false, false, style));
       waves(c);
       break;
     case 'call':
-      at(c, -11, 9, 0.58, () => head(c, look, 0.3, true));
-      at(c, 15, -1, 0.57, () => head(c, look === 1 ? 0 : 1, -0.42));
+      at(c, -11, 9, 0.58, () => head(c, look, 0.3, true, false, false, false, style));
+      at(c, 14, -1, 0.57, () => head(c, look === 1 ? 0 : 1, -0.42));
       path(c, 'M-3 -17l-2 -13M-12 -16l-6 -8', null, INK, 3.8);
       break;
     case 'wake':
@@ -114,7 +116,7 @@ function picture(c, key, look = 0) {
       for (let i = 0; i < 3; i++) at(c, (i - 1) * 13, -15, 1, () => stroke(c, blue, 4, 0, -7, 0, 1), (i - 1) * 0.51);
       break;
     case 'splash':
-      at(c, 0, -6, 0.78, () => walkCat(c, look, true));
+      at(c, 0, -6, 0.78, () => walkCat(c, look, true, style));
       path(
         c,
         'M-23 25Q-26 18 -31 10Q-18 7 -14 18Q-13 8 -4 4L0 17Q7 2 15 6L12 18Q27 9 30 15L23 26Z',
@@ -124,7 +126,7 @@ function picture(c, key, look = 0) {
       );
       break;
     case 'jump':
-      walkCat(c, look, true);
+      walkCat(c, look, true, style);
       path(c, 'M-23 26Q-13 9 -6 7M-12 28Q-4 16 4 15', null, INK, 3.2);
       break;
     case 'walk':
@@ -232,7 +234,7 @@ function picture(c, key, look = 0) {
       break;
     case 'box':
       carton(c, 3, 20, 49, false);
-      at(c, 1, -6, 0.55, () => head(c, look));
+      at(c, 1, -6, 0.55, () => head(c, look, 0, false, false, false, false, style));
       carton(c, 3, 20, 49, true);
       break;
     case 'seat':
@@ -294,7 +296,7 @@ function picture(c, key, look = 0) {
       paw(c, 13, -1, 0.61, 0.3);
       break;
     case 'tricks':
-      at(c, 0, 3, 0.8, () => head(c, look, 0, false, false, false, true));
+      at(c, 0, 3, 0.8, () => head(c, look, 0, false, false, false, true, style));
       path(c, 'M-30 -13L-25 -26L-19 -18M22 -23L29 -29L29 -14', red, INK, 2);
       break;
     case 'map':
@@ -308,9 +310,25 @@ function picture(c, key, look = 0) {
   }
 }
 
+// Keep the player mark visible even if the whole room wears the same thing.
+export function collarBadge(c, look, x, y, size) {
+  group(c, x, y, () => {
+    oval(c, 0, 0, 30, 30, LOOKS[look].colour, INK, 3.4);
+    group(c, 0, 0, () => badgeArt(c, look), 1.9);
+  }, size / 64);
+}
+
+export function playerPortrait(canvas, look = 0, style) {
+  portrait(canvas, look, style);
+  const side = Math.min(canvas.width, canvas.height);
+  collarBadge(canvas.getContext('2d'), look, canvas.width - side * 0.18, canvas.height - side * 0.18, side * 0.35);
+}
+
 // On the ready screen the cat demonstrates the two grips. The playfield
 // and three pictures are arranged just like the controls during play.
-export function drawGrip(canvas) {
+export function drawGrip(canvas, look = 0, style) {
+  const outfit = catStyle(look, style);
+  const [fur, mark] = outfit.custom ? breedCoats[outfit.breed] : coats[look];
   canvas.width = 680;
   canvas.height = 324;
   const c = brush(canvas.getContext('2d'));
@@ -346,7 +364,7 @@ export function drawGrip(canvas) {
   path(c, 'M53 101H288M106 134L136 78M223 134L202 78M170 78V134', null, '#ee9759', 1.7);
   rect(c, 53, 64, 6, 34, INK, INK, 1.6, 3);
   oval(c, 164, 112, 24, 5, '#c3804c');
-  at(c, 164, 93, 0.88, () => walkCat(c, 0));
+  at(c, 164, 93, 0.88, () => walkCat(c, look, false, style));
   // Joystick and the same three stamps as the live HUD.
   oval(c, 94, 99, 29, 29, '#60392885', PAPER, 2.5);
   oval(c, 104, 92, 13, 13, PAPER, INK, 2.4);
@@ -357,7 +375,7 @@ export function drawGrip(canvas) {
   ]) {
     oval(c, x, y + 2, r, r, INK);
     oval(c, x, y, r, r, colour, INK, 2.2);
-    at(c, x, y, r / 43, () => picture(c, key));
+    at(c, x, y, r / 43, () => picture(c, key, look, style));
   }
   // Two striped paws curl over the lower corners.
   for (const side of [-1, 1])
@@ -369,11 +387,11 @@ export function drawGrip(canvas) {
         path(
           c,
           'M154 151Q167 123 155 104L127 90Q107 82 100 98Q97 107 103 113Q99 128 118 134L121 151Z',
-          '#ffad48',
+          fur,
           INK,
           3,
         );
-        path(c, 'M152 103L132 109L160 113M161 122L139 127L161 133', '#ce5420');
+        path(c, 'M152 103L132 109L160 113M161 122L139 127L161 133', mark);
         path(c, 'M103 113Q108 104 115 108M110 127Q112 118 122 118', null, INK, 2.3);
       },
       side,
@@ -383,25 +401,25 @@ export function drawGrip(canvas) {
 
 /** Each stamp uses the drawing tools for the illustrated fallback. Repaint
  * when its subject changes, never as part of the 3D frame loop. */
-export function sketch(canvas, key, look = 0) {
-  const mark = key + '|' + look;
+export function sketch(canvas, key, look = 0, style) {
+  const mark = key + '|' + look + '|' + (style ?? '');
   if (canvas.dataset.mark === mark) return;
   canvas.dataset.mark = mark;
   canvas.width = canvas.height = 144;
   const c = brush(canvas.getContext('2d'));
-  at(c, 72, 72, 2, () => picture(c, key, look));
+  at(c, 72, 72, 2, () => picture(c, key, look, style));
 }
 export const stamp = (key) => '<canvas data-art="' + key + '" aria-hidden="true"></canvas>';
 export const strip = (keys) => keys.map(stamp).join('');
-export function drawStamps(root, look = 0) {
-  for (const tile of root.querySelectorAll('[data-art]')) sketch(tile, tile.dataset.art, look);
+export function drawStamps(root, look = 0, style) {
+  for (const tile of root.querySelectorAll('[data-art]')) sketch(tile, tile.dataset.art, look, style);
 }
-export function illustrate(node, keys, alt, look = 0) {
-  const mark = keys.join('|') + ':' + look;
+export function illustrate(node, keys, alt, look = 0, style) {
+  const mark = keys.join('|') + ':' + look + '|' + (style ?? '');
   if (mark !== node.dataset.mark) {
     node.dataset.mark = mark;
     node.innerHTML = strip(keys);
-    drawStamps(node, look);
+    drawStamps(node, look, style);
   }
   if (alt && node.getAttribute('aria-label') !== alt) node.setAttribute('aria-label', alt);
 }

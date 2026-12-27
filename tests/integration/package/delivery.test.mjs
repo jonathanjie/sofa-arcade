@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { readZip, extractZip } from './zip.mjs';
-import { BROWSER_FILES, runtimeFiles } from '../../../scripts/runtime-files.mjs';
+import { ASSET_FILES, BROWSER_FILES, runtimeFiles } from '../../../scripts/runtime-files.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const prefix = 'sofa-arcade-local/';
@@ -175,17 +175,29 @@ test('isolated ZIP runs its host and serves the complete local browser graph wit
     const extracted = path.join(temp, prefix);
     const { startLanServer } = await import(pathToFileURL(path.join(extracted, 'server/lan.mjs')).href);
     server = await startLanServer({ root: extracted, databasePath: ':memory:', host: '127.0.0.1', port: 0 });
-    const pending = ['/', '/?party=join'];
+    const pages = ['/', '/?party=join'];
+    const modules = BROWSER_FILES.map(file => file.url);
+    const paths = new Set([...modules, ...ASSET_FILES.map(file => file.slice('public'.length))]);
+    // Crawl both reachable dependencies and intentional lazy entry points.
+    const pending = [...pages, ...modules];
     const visited = new Set();
-    // Check both reachable graph and intentional lazy entry points.
-    pending.push(...BROWSER_FILES.map(file => file.url));
+    const versioned = new Set();
     while (pending.length) {
       const next = new URL(pending.shift(), server.origin);
       assert.equal(next.origin, server.origin, 'No browser dependency may require internet');
       const key = next.pathname + next.search;
       if (visited.has(key)) continue;
       visited.add(key);
-      assert.ok(visited.size < 500, 'Bounded local runtime graph');
+      // Bound the crawl by the shipped inventory. Each file can also appear
+      // with one cache version, e.g. /app.js and /app.js?v=12.
+      if (!pages.includes(key)) {
+        assert.ok(paths.has(next.pathname), `Undeclared browser dependency ${key}`);
+        if (next.search) {
+          assert.match(next.search, /^\?v=\d+$/, `Unexpected browser query ${key}`);
+          assert.ok(!versioned.has(next.pathname), `Conflicting cache versions for ${next.pathname}`);
+          versioned.add(next.pathname);
+        }
+      }
       const response = await fetch(next);
       assert.equal(response.status, 200, `Missing local runtime resource ${key}`);
       const type = response.headers.get('content-type');

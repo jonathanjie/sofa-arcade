@@ -161,6 +161,10 @@ test('a noise calls the nearest patrol, which hurries, looks round and goes back
   s.floor = [];
   s = push(s, 0, 1, 1, 400);
   assert.equal(s.news.source, 'lamb');
+  const tv = game.projectForTv(s);
+  const { x, z } = tv.players[0];
+  assert.deepEqual(tv.news.spot, { x, z });
+  assert.equal(game.projectForPhone(s, 'p1').news, undefined);
   assert.match(s.news.text, /Clerk 1 startled a lamb/);
   assert.ok(patrolOf(s, 'spear').call.ms === 0 && patrolOf(s, 'horse').call.ms < 0, 'only the nearest comes');
   s = put(s, 7, 1.1);
@@ -402,7 +406,11 @@ test('each patrol answers to its own number, and any other brings the nearest', 
   }
   let s = night();
   const wrong = [1, 2, 3, 10, 11, 12].find(n => !Object.values(s.case.counts).includes(n));
-  s = idle(ring(s, wrong), 1_800);
+  s = ring(s, wrong);
+  const { x, z } = stationOf('bell1');
+  assert.deepEqual(tv(s).news.spot, { x, z });
+  s = idle(s, 1_800);
+  assert.deepEqual(tv(s).news.spot, { x, z });
   assert.match(s.news.text, /nobody’s number/);
   assert.deepEqual(s.p3.patrols.map(({ call }) => call.ms >= 0), [false, true, false], 'the torches were nearest');
 

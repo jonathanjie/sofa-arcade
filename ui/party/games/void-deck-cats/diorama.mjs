@@ -2,13 +2,15 @@ import { plan } from './plan.mjs';
 /** Shared orthographic scene. The TV fits everyone in the room and each
  * phone has its own camera. Do not send model or camera data to the server. */
 import * as T from '../../vendor/three.module.min.js';
-import { NEST, PLAYTHINGS, WIDTH, DEPTH, clamp, distance } from './block.mjs';
+import { NEST, PLAYTHINGS, WIDTH, DEPTH, SLIDE, SLIDE_END, clamp, distance } from './block.mjs';
 import { ARCH, BLOCK_W, BLOCK_D, FLAG, PARADE, festoon, footlights } from './districts.mjs';
 import { catRig } from './animals.mjs';
 import { resident } from './neighbours-3d.mjs';
+import { karungGuniRig } from './karung-guni-3d.mjs';
 import { mynah, pup, toy, smallProp } from './things-3d.mjs';
 import { bloom, border, buildProp, extras, flats, lamp, sampan, tree } from './block-3d.mjs';
 import { groundPrint } from './streets.mjs';
+import { contactShadows, sunDirection, sunlight } from './sunlight.mjs';
 import { rng } from './paint.mjs';
 import { PI, joint, workshop } from './mesh.mjs';
 
@@ -119,7 +121,8 @@ function thingPosition(s, it, object, t, cats, humans, birds, slot) {
   );
 }
 
-function actors(kit, scene, shared) {
+function actors(kit, scene, shared, cutaway) {
+  const pushcart = karungGuniRig(kit, scene, cutaway);
   const cats = new Map(),
     humans = new Map(),
     toys = new Map();
@@ -155,9 +158,10 @@ function actors(kit, scene, shared) {
     return { root, wings, beak: joint(root, 0, 18, 26) };
   });
   const byLook = new Map();
-  return function update(s, me, time, dt, still, close) {
+  return function update(s, me, time, dt, still, close, cam, targets) {
     const t = still ? 0 : time;
     const k = s.kaya;
+    pushcart(s, still, close, time, cam, targets);
     const roll = !still && s.boat.splash ? (Math.sin(s.boat.splash * 0.0187) * s.boat.splash) / 840 : 0;
     kitten.root.visible = close(k);
     if (kitten.root.visible) {
@@ -179,8 +183,12 @@ function actors(kit, scene, shared) {
     for (const rig of byLook.values()) rig.root.visible = false;
     for (const p of s.cats) {
       if (p.far || !close(p)) continue;
-      if (!byLook.has(p.look)) byLook.set(p.look, catRig(kit, scene, p.look));
-      const rig = byLook.get(p.look);
+      let rig = byLook.get(p.look);
+      if (!rig || rig.style !== p.style) {
+        rig?.dispose();
+        rig = catRig(kit, scene, p.look, false, p.style);
+        byLook.set(p.look, rig);
+      }
       rig.root.visible = shared || p.id === me.id || distance(p, me) > 13;
       const turn = s.won && distance(p, k) < 340 ? Math.sign(k.x - p.x) : 0;
       rig.update(
@@ -375,7 +383,7 @@ function lights(kit, scene, doc) {
   };
 }
 
-function street(kit, scene, { FIXTURES }) {
+function street(kit, scene, { FIXTURES, tiles, DRUMS }) {
   const panels = Array.from({ length: 3 }, () => null);
   const p = joint(scene);
   extras(kit, p);
@@ -413,33 +421,44 @@ function street(kit, scene, { FIXTURES }) {
   }
   // Keep the outline of a foreground object. Cutting a small opening in
   // screen space avoids looking through dozens of translucent leaf layers.
-  const windows = Array.from({ length: 16 }, () => new T.Vector3());
+  // Up to sixteen cats plus the three coloured heads during rehearsal.
+  const windows = Array.from({ length: 19 }, () => new T.Vector3());
   const openings = { value: 0 };
-  const cutaway = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: true });
-  cutaway.onBeforeCompile = (shader) => {
-    shader.uniforms.opening = { value: windows };
-    shader.uniforms.openCount = openings;
-    shader.fragmentShader =
-      'uniform vec3 opening[16]; uniform int openCount;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `float d = 2.0;
-       for (int i=0; i<16; ++i) {
-         if (i>=openCount) break;
-         d = min(d, length(gl_FragCoord.xy - opening[i].xy) / opening[i].z);
-       }
-       if (d < 0.66) discard;
-       diffuseColor.a *= smoothstep(0.66, 1.20, d);
-       #include <opaque_fragment>`,
-      );
-  };
+  function reveal(inner, outer, minimum) {
+    const material = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: true });
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.opening = { value: windows };
+      shader.uniforms.openCount = openings;
+      shader.uniforms.edge = { value: new T.Vector3(inner, outer, minimum) };
+      shader.fragmentShader =
+        'uniform vec3 opening[19]; uniform int openCount; uniform vec3 edge;\n' +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `float d = 2.0;
+         for (int i=0; i<19; ++i) {
+           if (i>=openCount) break;
+           d = min(d, length(gl_FragCoord.xy - opening[i].xy) / opening[i].z);
+         }
+         if (d < edge.x && edge.z == 0.0) discard;
+         diffuseColor.a *= mix(edge.z, 1.0, smoothstep(edge.x, edge.y, d));
+         #include <opaque_fragment>`,
+        );
+    };
+    return material;
+  }
+  const cutaway = reveal(0.66, 1.2, 0);
+  // Keep the passing collector and the slide recognisable even when the
+  // cat runs behind them. Only the small opening near the cat fades.
+  const softCutaway = reveal(0.37, 0.59, 0.09);
   // Avoid waiting for the other end of the estate before drawing the first
   // frame. Static meshes are shared for all subsequent visits.
-  function update(s, targets, close, cam, ratio, project, shared) {
-    openings.value = targets.length;
-    for (let i = 0; i < targets.length; i++) {
-      const p = targets[i];
-      const [x, y] = project(p, (p.h || 0) + 37);
+  function update(s, targets, close, cam, ratio, project, shared, still) {
+    const rehearsal = ['show', 'echo', 'again'].includes(s.band.phase);
+    const clear = rehearsal ? [...targets, ...DRUMS] : targets;
+    openings.value = clear.length;
+    for (let i = 0; i < clear.length; i++) {
+      const p = clear[i];
+      const [x, y] = project(p, i < targets.length ? (p.h || 0) + 37 : 80);
       windows[i].set(x * ratio, (cam.h - y) * ratio, Math.max(shared ? 19 : 48, 103 * cam.k) * ratio);
     }
     for (const p of green) {
@@ -456,9 +475,10 @@ function street(kit, scene, { FIXTURES }) {
       const show = close({ x: 920 + i * 1840, z: 0 }, 1040);
       if (show && !panels[i]) {
         panels[i] = joint(scene);
-        flats(kit, panels[i], i);
+        flats(kit, panels[i], i, tiles[i]);
       }
       if (panels[i]) panels[i].visible = show;
+      if (show) panels[i].userData.updateWindows?.(s.dusk);
     }
     for (const f of FIXTURES) {
       const show = close(f, Math.max(f.w, f.d) * 0.55 + 390);
@@ -468,7 +488,7 @@ function street(kit, scene, { FIXTURES }) {
         const root = joint(scene, f.x, 0, f.z);
         const model = buildProp(kit, root, f);
         const foliage = f.kind === 'tree' ? kit.batch(root) : null;
-        if (foliage) tree(foliage, rng(f.x), true);
+        if (foliage) tree(foliage, rng(f.x), true, f);
         const leaves = foliage?.mesh();
         const signs = root.children.filter((o) => o.material?.map);
         data = { root, model, leaves, signs, original: model?.material };
@@ -493,9 +513,11 @@ function street(kit, scene, { FIXTURES }) {
         if (occludes && f.h >= 89 && !(f.kind === 'slide' && s.prompt?.act === 'riding')) open = true;
         if (leaves && ahead > -40 && ahead < 377 * reach + 226 && Math.abs(dx) < 337) cutLeaves = true;
       }
-      model.material = open ? cutaway : original;
+      const climbing = f.kind === 'slide' && s.prompt?.act === 'slide';
+      model.material = open ? (climbing ? softCutaway : cutaway) : original;
+      root.userData.updatePhone?.(s, still, open, cutaway);
       for (const sign of data.signs) sign.visible = !open;
-      if (leaves) leaves.material = cutLeaves ? cutaway : original;
+      if (leaves) leaves.material = cutLeaves || rehearsal ? cutaway : original;
       if (f.kind === 'basket') {
         root.rotation.z = s.basket ? -1.1 : 0;
         root.position.y = s.basket ? 25 : 0;
@@ -504,8 +526,10 @@ function street(kit, scene, { FIXTURES }) {
   }
   return {
     update,
+    softCutaway,
     dispose() {
       cutaway.dispose();
+      softCutaway.dispose();
       for (const p of shadows) p.shadow.material.dispose();
     },
   };
@@ -551,8 +575,8 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
   const depth = shared ? 6700 : 3000;
   const camera = new T.OrthographicCamera(-640, 640, 360, -360, 1, 2 * depth + 900);
   const kit = workshop({ wide: shared });
-  const sky = new T.HemisphereLight('#fff3ff', '#f3c9ee', 1.53);
-  const sun = new T.DirectionalLight('#fff3e3', 2.49);
+  const sky = new T.HemisphereLight('#e1edff', '#fac5af', 1.52);
+  const sun = new T.DirectionalLight('#ffdda7', 2.61);
   scene.background = new T.Color('#56956c');
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -561,18 +585,18 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
   sun.shadow.mapSize.set(size, size);
   sun.shadow.normalBias = 0.95;
   sun.shadow.bias = -0.00028;
-  sun.shadow.radius = 1.15;
+  sun.shadow.radius = 2.15;
   scene.add(sun, sun.target, sky);
   const layout = street(kit, scene, world);
   const celebrate = lights(kit, scene, canvas.ownerDocument);
-  const daylight = new T.Color('#fff3e3'),
-    amber = new T.Color('#ff9850');
-  const overheadDay = new T.Color('#fff3ff'),
-    evening = new T.Color('#8499e3');
+  const daylight = sun.color.clone(),
+    amber = new T.Color('#ff8751');
+  const overheadDay = sky.color.clone(),
+    evening = new T.Color('#889aea');
   const pool = new T.PointLight('#ff973b', 0, 967, 1);
   pool.position.set(2760, 295, 1830);
   scene.add(pool);
-  const animate = actors(kit, scene, shared);
+  const animate = actors(kit, scene, shared, layout.softCutaway);
   const beds = garden(kit, scene, world),
     markers = rings(kit, scene, world);
   const paper = canvas.ownerDocument.createElement('canvas');
@@ -586,14 +610,9 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
   ctx.scale(paper.width / wide, paper.height / tall);
   ctx.translate(xPad, zPad);
   groundPrint(ctx, true, world);
+  contactShadows(ctx, world);
   const ground = kit.surface(scene, paper, WIDTH / 2, 0, DEPTH / 2, wide, tall, -PI / 2);
-  // In the shelter the same warm tiles take the colour of the blue sky.
-  ground.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      'outgoingLight = mix(outgoingLight * vec3(0.42,0.49,1.10),outgoingLight,smoothstep(0.025,0.24,reflectedLight.directDiffuse.r));\n#include <opaque_fragment>',
-    );
-  };
+  const sunbeams = sunlight(kit, scene, canvas.ownerDocument, ground, world, compact);
   let w = 0,
     h = 0,
     ratio = 1,
@@ -641,11 +660,10 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
   }
   function render(
     s,
-    { track, time, dt = 17, still = false, zoom = 1, portrait = false, angle = 0.18, pitch, focus } = {},
+    { track, time, dt = 17, still = false, zoom = 1, portrait = false, angle = 0.18, pitch, focus, court } = {},
   ) {
     const me = s.won ? { ...s.kaya, dx: 0, dz: 0, h: 0 } : (s.cats.find((c) => c.id === track) ?? s.cats[0]);
     if (!me || !w || !h) return;
-    const area = world.district(me);
     // Blend into a steeper view as the cat reaches an open court, rather
     // than popping the camera on the exact frame of a street crossing.
     let overhead = 0;
@@ -654,6 +672,12 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
       const edge = Math.min(me.x - x, x + BLOCK_W - me.x, me.z - z, z + BLOCK_D - me.z);
       overhead = Math.max(overhead, clamp((edge + 160) / 320, 0, 1));
     }
+    // A shop awning or school gate can sit right below the slide. Lift the
+    // view on approach and keep it level for the whole ride to the foot.
+    const edge = Math.hypot(me.x - clamp(me.x, SLIDE_END.x, SLIDE.x), me.z - SLIDE.z);
+    const playground = clamp((365 - edge) / 252, 0, 1);
+    const lift = playground * playground * (3 - 2 * playground);
+    overhead = Math.max(overhead, lift);
     const unit = compact
       ? portrait
         ? Math.max(w / 610, h / 1070)
@@ -663,7 +687,7 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
     const distanceScale = (1 - 0.16 * overhead) * unit * (s.won ? 0.94 + 0.24 * finale : zoom);
     const yaw = s.won ? -0.08 + 0.31 * finale : angle;
     const low = compact ? (portrait ? 0.64 : 0.544) : 0.473;
-    const tilt = pitch ?? (s.won ? 0.41 - 0.1 * finale : low + (0.75 - low) * overhead);
+    const tilt = pitch ?? (s.won ? 0.41 - 0.1 * finale : low + (0.75 - low) * overhead + 0.15 * lift);
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw),
       up = Math.sin(tilt),
@@ -671,7 +695,7 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
     const x = focus?.x ?? me.x + (still ? 0 : me.dx * 39);
     const z =
       focus?.z ?? me.z - (portrait ? 127 : 37 + (compact ? 37 : 95) * (1 - overhead)) + (still ? 0 : me.dz * 27);
-    const target = { x: clamp(x, 122, WIDTH - 165), z: clamp(z, 40, DEPTH - 93), k: distanceScale };
+    const target = court ?? { x: clamp(x, 122, WIDTH - 165), z: clamp(z, 40, DEPTH - 93), k: distanceScale };
     if (s.won) {
       target.x = (s.kaya.x + 2760) / 2;
       target.z = s.kaya.z - (portrait ? 19 : 56);
@@ -704,12 +728,16 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
     const u = Math.round(pan.x / snap) * snap,
       v = Math.round(pan.z / snap) * snap;
     sun.target.position.set(u, 0, v);
-    sun.position.set(u + 1002 * reach, 1744 * reach, v + 638 * reach);
+    sun.position.set(u + sunDirection.x * reach, sunDirection.y * reach, v + sunDirection.z * reach);
     const dusk = s.dusk * 0.001;
-    sun.intensity = (s.rain && area.index === 0 ? 1.3 : 2.43) * (1 - 0.73 * dusk);
+    // The shower falls at 328. Blend light by the framing even on a TV
+    // where one cat is under shelter and another is across the canal.
+    const rain = s.rain ? (still ? 1 : clamp((s.t - s.rain) / 2200, 0, 1)) : 0;
+    const shower = rain * clamp(0.5 + Math.min(BLOCK_W - pan.x, BLOCK_D - pan.z) / 523, 0, 1);
+    sun.intensity = (2.61 - 1.32 * shower) * (1 - 0.74 * dusk);
     sun.color.copy(daylight).lerp(amber, dusk);
     sky.color.copy(overheadDay).lerp(evening, dusk);
-    sky.intensity = 1.53 - 0.35 * dusk;
+    sky.intensity = 1.52 - 0.34 * dusk;
     pool.intensity = Math.max(0, dusk - 0.34) * 1370;
     celebrate(
       s,
@@ -721,8 +749,10 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
     const visible = (p, extra = 149) =>
       Math.abs(p.x - pan.x) < halfW + halfH * 0.52 + extra && Math.abs(p.z - pan.z) < halfH / up + halfW * 0.29 + extra;
     const t = still ? 0 : (time ?? s.t);
-    layout.update(s, shared && !s.won ? s.cats : [me], visible, cam, ratio, project, shared);
-    animate(s, me, t, dt, still, visible);
+    sunbeams(s, camera, cam, t, still, rain, dusk, shower);
+    const targets = shared && !s.won ? s.cats : [me];
+    layout.update(s, targets, visible, cam, ratio, project, shared, still);
+    animate(s, me, t, dt, still, visible, cam, targets);
     markers(s, t);
     beds(s, t);
     renderer.render(scene, camera);

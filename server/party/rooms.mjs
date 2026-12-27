@@ -27,7 +27,7 @@ const retryKey = value => typeof value === 'string' && CREDENTIAL.test(value);
 const isLook = value => Number.isInteger(value) && value >= 0 && value < MAX_PLAYERS;
 // Only games with a wardrobe carry a style, so other games' small phone packets stay small.
 const publicSeat = (seat, game) => ({
-  id: seat.id, name: seat.name, look: seat.look, ready: seat.ready, ...(game.isStyle && seat.style ? { style: seat.style } : {}),
+  id: seat.id, name: seat.name, look: seat.look, ready: seat.ready, ...(game.isStyle?.(seat.style) ? { style: seat.style } : {}),
 });
 const fail = (status, code, message) => { throw new PartyError(status, code, message); };
 
@@ -256,9 +256,17 @@ export function createPartyRooms({ now, wallClock = Date.now, store = null, reso
     }
     if (room.nextPlayer > PARTY_ROOM_LIMITS.joinsPerRoom) fail(409, 'party_retired', 'Start a new party for more guests.');
     if (room.seats.size >= MAX_PLAYERS) fail(409, 'party_full', 'This party is full.');
-    if ([...room.seats.values()].some(seat => seat.look === body.look)) fail(409, 'look_taken', 'That look is taken. Choose another.');
+    // Some wardrobes hide the badge picker. Resolve simultaneous requests
+    // here, retaining the requested badge for an identical HTTP retry.
+    const taken = new Set([...room.seats.values()].map(seat => seat.look));
+    let look = body.look;
+    if (taken.has(look)) {
+      if (!room.game.autoLook) fail(409, 'look_taken', 'That look is taken. Choose another.');
+      look = 0;
+      while (taken.has(look)) look++;
+    }
     const id = `p${room.nextPlayer++}`;
-    room.seats.set(id, newSeat(id, token, time, { name, look: body.look, joinLook: body.look, retryKey: key, peer }));
+    room.seats.set(id, newSeat(id, token, time, { name, look, joinLook: body.look, retryKey: key, peer }));
     if (peer) room.peerJoins.set(peer, previousJoins + 1);
     room.touchedAt = time;
     saveRoom(room, time);
@@ -335,6 +343,13 @@ export function createPartyRooms({ now, wallClock = Date.now, store = null, reso
     } else {
       const game = resolveGame(message.gameId);
       if (!game) fail(400, 'invalid_game', 'Choose an available party game.');
+      // Wardrobes use different style codes. Keep compatible outfits
+      // across games that share one (and through games without a wardrobe).
+      if (game.isStyle) {
+        for (const seat of room.seats.values()) {
+          if (!game.isStyle(seat.style)) delete seat.style;
+        }
+      }
       room.game = game;
       room.mode = game.defaultMode ?? null;
       room.gameRound = 0;

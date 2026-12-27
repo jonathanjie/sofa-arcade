@@ -4,7 +4,6 @@ import { diorama } from './diorama.mjs';
 import { count, LIT, STREETS, lit, localTask } from './districts.mjs';
 import { WISHES } from './block.mjs';
 import { cue, foley, themes } from './music.mjs';
-import { portrait } from './cat.mjs';
 import { illustrate, lampRow, taskPictures, shortPlaces, stamp, drawStamps } from './pictures.mjs';
 import { blend } from './walk.mjs';
 
@@ -173,7 +172,7 @@ export function mountTv(canvas, { sound }) {
         sound.setScore('void-deck-cats', themes[theme]);
         sound.setContext({ role: 'host', view: 'game' });
       }
-      f.update(s, !!next.paused);
+      f.update(s, !!next.paused, overview || still || !models ? art.coords() : models.coords());
       const hit = s.events.findLast(
         (e) => e.word && ['gift', 'light', 'goal', 'trick', 'parade', 'home', 'rally'].includes(e.kind),
       );
@@ -230,5 +229,8 @@ export function mountTv(canvas, { sound }) {
   };
 }
 
-export { portrait };
+export { playerPortrait as portrait } from './pictures.mjs';
+export { isStyle } from './wardrobe.mjs';
+export { mountWardrobe, rememberedStyle } from './dressing.mjs';
+export const dressLabel = 'Change your cat';
 export const lobbyScore = (won) => (won ? themes.walk : themes.lobby);

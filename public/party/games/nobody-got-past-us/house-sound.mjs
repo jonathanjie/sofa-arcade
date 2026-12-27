@@ -3,13 +3,33 @@
  * There is no tune in this part. At "Here now" everything stops, and nothing sounds until the first page after it.
  */
 import { ENDING_AT } from './timeline.mjs';
+import { SETS, houseMap } from './maps.mjs';
+import { roomPan, stereo } from '../../kit/spatial.mjs';
+
+// Positions on the public cutaway. Every knock comes from the same door,
+// whoever is on the other side. The tally and its cloth fill the frame
+// in close-up, so both stay centred like the lamp and the final breath.
+const house = houseMap();
+const stations = new Map(house.stations.map((spot) => [spot.id, spot]));
+export const housePan = (id) => roomPan(stations.get(id), SETS.house.centre, house.size[0] + house.size[1]);
+const location = {
+  pot: 'back', clatter: 'back', pin: 'shut-shutters', lookout: 'lookout',
+  thud: 'door', bang: 'shut-shutters',
+  friend: 'door', patrol: 'door', clear: 'door', unlock: 'door', out: 'door',
+};
 
 const BOOTS_EVERY_MS = [16_000, 34_000];
 
 /** Route the house through the host's existing effects fader and compressor. */
 export function createHouseSound(sound) {
   let audio = null;
-  let master;
+  let master, target;
+  const positions = new Map();
+  function atStation(id) {
+    if (!stations.has(id)) return master;
+    if (!positions.has(id)) positions.set(id, stereo(master, housePan(id)));
+    return positions.get(id);
+  }
   let bed;
   let noise;
   const sources = new Set();
@@ -25,6 +45,10 @@ export function createHouseSound(sound) {
   function stop() {
     for (const source of sources) source.stop();
     sources.clear();
+    for (const channel of positions.values()) channel.disconnect();
+    positions.clear();
+    nextBoots = 0;
+    target = null;
     master?.disconnect();
     master = bed = noise = audio = null;
   }
@@ -68,7 +92,7 @@ export function createHouseSound(sound) {
 
   function hit(at, { pitch, to = pitch, seconds, loud, type = 'sine' }) {
     const source = audio.createOscillator();
-    const envelope = gain(0, master);
+    const envelope = gain(0, target ?? master);
     source.type = type;
     source.frequency.setValueAtTime(pitch, at);
     source.frequency.exponentialRampToValueAtTime(to, at + seconds);
@@ -79,7 +103,7 @@ export function createHouseSound(sound) {
     source.stop(at + seconds + 0.02);
   }
   function burst(at, { kind = 'bandpass', frequency, q = 1, seconds, loud }) {
-    const envelope = gain(0, master);
+    const envelope = gain(0, target ?? master);
     envelope.gain.setValueAtTime(loud, at);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
     const source = audio.createBufferSource();
@@ -153,9 +177,14 @@ export function createHouseSound(sound) {
         news = n;
         // The last lock shuts as the ending starts, so it is slammed by the ending itself.
         const at = audio.currentTime + 0.02;
+        // Several locks can close between frames. Route the slam to the
+        // stamped lock, including the last bolt after the fade to black.
+        const lock = kind === 'bolted' ? 'bolt' : kind === 'shut' ? view.stamp?.lock : null;
+        target = atStation(lock ? 'shut-' + lock : location[kind]);
         if (kind === 'bolted') slam(at);
         else if (kind === 'breathe') breath(at);
         else if (here && stage === 'play') NEWS[kind]?.(at);
+        target = null;
       }
       return here && (stage === 'ending' || kind in NEWS);
     },

@@ -1,8 +1,23 @@
+// A chorus of cats mustn't interrupt the phone animation or drown out
+// Mei's latest beat between snapshots. Reserve at most two slots and keep
+// sequence order so the TV still plays each sound once.
+export function latest(events, limit) {
+  if (events.length <= limit) return events;
+  const receiver = events.find((e) => e.kind === 'receiver');
+  const beat = events.findLast((e) => e.kind === 'gong' || e.kind.startsWith('drum'));
+  let spare = events.length - limit;
+  return events.filter((e) => {
+    if (!spare || e === receiver || e === beat) return true;
+    spare--;
+    return false;
+  });
+}
+
 export function noise(s, where, kind, word = '', ms = 1250, who = null) {
   const x = Math.round(where.x),
     z = Math.round(where.z);
   s.events.push({ n: ++s.next, t: s.t, x, z, kind, word, ms, who: who ?? where.id ?? null });
-  if (s.events.length > 12) s.events.shift();
+  s.events = latest(s.events, 12);
 }
 export function say(s, p, words, length = 2300) {
   p.say = words;

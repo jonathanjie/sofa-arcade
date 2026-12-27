@@ -33,6 +33,18 @@ Both use compression method 6. The twelve files together occupy about 1.9 MiB.
 All files decoded at their target dimensions; the compact covers were visually
 inspected together to check faces and composition.
 
+## Void Deck Cats
+
+The cover star is a female ginger tabby. Her hibiscus matches the one
+in the wardrobe. ImageGen produced separate landscape and portrait
+paintings from the original cover. Keep the lossless sources in
+`raw/void-deck-cats.webp` and `raw/void-deck-cats-portrait.webp`.
+Run `node ui/media/party/sources/void-deck-cats-cover.mjs` from the
+repository root with the locked dependencies installed. It uses Sharp to
+make the two shelf sizes above and a 768 × 1152 portrait at quality 85.
+The portrait keeps the whole stride on tall phones. The offline edition
+embeds both orientations and the LAN host serves them on demand.
+
 ## Delivery
 
 Optimized files are under `ui/media/party/covers/<game-id>/`.

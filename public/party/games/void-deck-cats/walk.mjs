@@ -16,7 +16,7 @@ import {
   distance,
 } from './block.mjs';
 import { ARCH, LOST, BOARD, DRUMS, GONG, JETTY, PARADE, TAP, TUB, VALVES } from './districts.mjs';
-import { stage, labels, falling } from './scene.mjs';
+import { stage, labels, falling, rehearsalLens } from './scene.mjs';
 import { diorama } from './diorama.mjs';
 import { INK, PAPER, TAU, alpha, brush, group, oval, path, poly, rect, stroke } from './paint.mjs';
 import { LOOKS } from '../../looks.mjs';
@@ -499,7 +499,8 @@ export function picture(slot, { compact, onSwitch, prefer = '3d' }) {
     me = s.cats.find((p) => p.id === s.me);
     if (!me) return;
     const portrait = compact && box.h > box.w;
-    art.render(s, { ...opts, portrait, track: s.me });
+    const court = rehearsalLens(s, me, box.w, box.h, compact);
+    art.render(s, { ...opts, portrait, track: s.me, court });
     paint.clearRect(0, 0, box.w, box.h);
     overlay(paint, s, art, me, opts.time, opts.still, compact, mode === '3d');
   }
@@ -519,6 +520,7 @@ export function picture(slot, { compact, onSwitch, prefer = '3d' }) {
     pick,
     resize,
     mode: () => mode,
+    camera: () => art?.coords(),
     axis: (x, z) => art?.axis?.(x, z) ?? { x, z },
     dispose() {
       observer.disconnect();

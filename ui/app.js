@@ -245,7 +245,8 @@ const GAME_COVERS = {
   },
   'void-deck-cats': {
     src: '/assets/party/void-deck-cats/cover.webp', compact: '/assets/party/void-deck-cats/cover-560.webp', width: 1280, height: 720,
-    alt: 'A ginger tabby scampers across the void deck with Uncle Lim’s slipper.',
+    portrait: '/assets/party/void-deck-cats/cover-portrait.webp',
+    alt: 'A ginger tabby with a hibiscus behind her ear makes off with Uncle Lim’s slipper outside Block 328.',
   },
   'paper-skies': {
     src: '/assets/party/paper-skies/cover.webp', compact: '/assets/party/paper-skies/cover-560.webp', width: 1280, height: 720,
@@ -267,7 +268,11 @@ function sofaCover(alt, sizes) {
 function coverImage(cover, {sizes, large = false, eager = false, descriptive = false}) {
   const {src, compact, compactWidth = 560, width, height, alt} = cover;
   const srcset = cover.srcset || `${compact} ${compactWidth}w, ${src} ${width}w`;
-  return `<img src="${large ? src : compact}" srcset="${srcset}" sizes="${sizes}" width="${width}" height="${height}" alt="${descriptive ? esc(alt) : ''}" decoding="async" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+  const image = `<img src="${large ? src : compact}" srcset="${srcset}" sizes="${sizes}" width="${width}" height="${height}" alt="${descriptive ? esc(alt) : ''}" decoding="async" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+  if (large && cover.portrait) {
+    return `<picture><source media="(max-aspect-ratio: 3/5)" srcset="${cover.portrait}">${image}</picture>`;
+  }
+  return image;
 }
 function gameArtwork(id, large = false) {
   const cover = GAME_COVERS[id];
@@ -305,7 +310,7 @@ const shelfArt = {
   'paper-skies': ['#144653', '#37777c', '#ffdb84', '54% 57%'],
   'bethlehem-dossier': ['#070d22', '#122541', '#ffc162', '50% 58%'],
   'nobody-got-past-us': ['#111629', '#272846', '#ffb75d', '50% 50%'],
-  'void-deck-cats': ['#063e3b', '#187160', '#ffbd5b', '57% 54%'],
+  'void-deck-cats': ['#063e3b', '#187160', '#ffbd5b', '82% 74%'],
 };
 function gameColour(id) {
   const [ink,light,accent,focal]=shelfArt[id]??shelfArt[SOFA_GAME_ID];

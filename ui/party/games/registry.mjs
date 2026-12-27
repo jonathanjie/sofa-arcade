@@ -26,6 +26,7 @@ import { mountPhone as hopPhone } from './head-hop/phone.mjs';
 import { describeClerk, mountTv as clerksTv, playHint as clerksHint, resultSummary as clerksSummary } from './bethlehem-dossier/tv.mjs';
 import { mountPhone as clerksPhone } from './bethlehem-dossier/phone.mjs';
 import { mountLobby as clerksLobby } from './bethlehem-dossier/lobby.mjs';
+import { STYLE as clerkStyle } from './bethlehem-dossier/wardrobe.mjs';
 import { mountWardrobe as clerksWardrobe, rememberedStyle as clerksStyle } from './bethlehem-dossier/dressing.mjs';
 import { drawPortrait as clerkPortrait } from './bethlehem-dossier/portraits.mjs';
 import { music as guardsMusic } from './nobody-got-past-us/music.mjs';
@@ -37,11 +38,12 @@ import { mountPhone as catsPhone } from './void-deck-cats/phone.mjs';
 import { mountPaperSkiesTv, paperSkiesPlayHintForMode, paperSkiesResultSummary } from './paper-skies/tv.mjs';
 import { mountPaperSkiesPhone } from './paper-skies/phone.mjs';
 
+const acceptsClerk = value => typeof value === 'string' && clerkStyle.test(value);
 const views = new Map([
   ['bethlehem-dossier', {
     mountTv: clerksTv, mountPhone: clerksPhone, roundName: 'night', showRoundTimer: false,
     playHint: clerksHint, resultSummary: clerksSummary, describeResult: describeClerk,
-    mountLobby: clerksLobby, portrait: clerkPortrait, mountWardrobe: clerksWardrobe, rememberedStyle: clerksStyle,
+    mountLobby: clerksLobby, portrait: clerkPortrait, mountWardrobe: clerksWardrobe, rememberedStyle: clerksStyle, isStyle: acceptsClerk,
     stylesheet: new URL('./bethlehem-dossier/dossier.css', import.meta.url).href,
   }],
   ['nobody-got-past-us', {
@@ -49,7 +51,7 @@ const views = new Map([
     playHint: guardsHint, resultSummary: guardsSummary, describeResult: guardsResult,
     lobbyScore: won => won ? guardsMusic.peace : guardsMusic.opening, mountLobby: guardsLobby, portrait: guardPortrait,
     get mountWardrobe() { return typeof document === 'undefined' || canDrawLobby(document) ? clerksWardrobe : undefined; },
-    rememberedStyle: clerksStyle,
+    rememberedStyle: clerksStyle, isStyle: acceptsClerk,
     stylesheet: new URL('./nobody-got-past-us/past.css', import.meta.url).href,
   }],
   ['void-deck-cats', {

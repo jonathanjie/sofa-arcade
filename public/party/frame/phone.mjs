@@ -385,14 +385,16 @@ export function mountPartyPhone(root, { credential, actions }) {
       : view.self.ready ? 'Ready for the TV' : 'Tap Ready when you’re set';
     setText(statusLabel, status);
     readyButton.hidden = !lobby || Boolean(autoReady);
-    dressButton.hidden = !lobby || !partyGameView(view.gameId)?.mountWardrobe;
+    const game = partyGameView(view.gameId);
+    dressButton.hidden = !lobby || !game?.mountWardrobe;
+    if (!dressButton.hidden) setText(dressButton, game.dressLabel ?? 'Change your character');
     if (wardrobe && (dressButton.hidden || wardrobe.gameId !== view.gameId)) closeWardrobe();
     try { wardrobe?.view.update(view.self); } catch (error) { report(error); }
     setText(readyButton, view.self.ready ? 'Not ready' : 'Ready');
     controls.hidden = !practice && (view.waiting || (!active && view.phase !== 'countdown'));
     // The countdown and practice use the same screen as play, so the controls never move or hang off the edge.
     phone.toggleAttribute('data-playing', !controls.hidden);
-    tell(view.state, active, { practice, round: view.round, paused: Boolean(view.paused) });
+    tell(view.state, active, { practice, self: view.self, round: view.round, paused: Boolean(view.paused) });
   }
 
   readyButton.addEventListener('click', () => {
@@ -454,11 +456,16 @@ export function mountPartyPhone(root, { credential, actions }) {
         setText(find('h1[data-game]'), getGame(view.gameId)?.title ?? 'Party');
       }
       setText(find('[data-you]'), view.self.name);
-      // Wear what this phone chose last time.
-      if (!previous && !view.self.style) {
-        const { mountWardrobe, rememberedStyle } = partyGameView(view.gameId);
-        const style = mountWardrobe && (credential.style ?? rememberedStyle?.());
-        if (style) dress({ look: view.self.look, style });
+      // A room can switch between wardrobes with different style codes.
+      // Restore the current game's choice before readying a drop-in player.
+      if (!previous || previous.gameId !== view.gameId) {
+        wanted = null;
+        const { mountWardrobe, rememberedStyle, isStyle } = partyGameView(view.gameId);
+        const editable = view.waiting || ['lobby', 'results'].includes(view.phase);
+        if (mountWardrobe && editable && !view.self.style) {
+          const style = !previous && isStyle?.(credential.style) ? credential.style : rememberedStyle?.(view.self.look);
+          if (style) dress({ look: view.self.look, style });
+        }
       }
       if (autoReady && view.self.ready) {
         autoReady = null;

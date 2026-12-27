@@ -321,12 +321,26 @@ test('Dossier foley shares the host effects bus, survives mute and stops on exit
   await tab.waitForFunction(() => window.heard.length === 2);
   await tab.evaluate(() => {
     const before = { stage: 'play', part: 3, news: { n: 0 } };
-    const after = { ...before, news: { n: 1, kind: 'noise', source: 'lamb' } };
+    const panner = AudioContext.prototype.createStereoPanner;
+    window.channels = [];
+    AudioContext.prototype.createStereoPanner = function () {
+      const node = panner.call(this);
+      window.channels.push(node);
+      return node;
+    };
+    const after = { ...before, news: { n: 1, kind: 'noise', source: 'lamb', spot: { x: 3, z: 12 } } };
     window.foley.update(after, before);
     window.foley.update(after, after);
+    const bell = { ...after, news: { n: 2, kind: 'ring', spot: { x: 22, z: 2 } } };
+    window.foley.update(bell, after);
+    window.foley.update({ ...bell, news: { ...bell.news, n: 3, kind: 'noise', source: 'bell' } }, bell);
     window.foley.dispose();
   });
   await tab.waitForFunction(() => window.heard.every(v => v.ended));
-  assert.deepEqual(await tab.evaluate(() => window.heard.map(v => v.loop)), [true, true, false]);
+  assert.deepEqual(await tab.evaluate(() => window.heard.map(v => v.loop)), [true, true, false, false, false]);
+  const pans = await tab.evaluate(() => window.channels.map(c => c.pan.value));
+  assert.equal(pans.length, 3);
+  assert.equal(pans[1], pans[2], 'the extra clang comes from the bell the player rang');
+  assert.ok(pans[0] < -0.3 && pans[1] > 0.3);
   assert.deepEqual(issues, []);
 });

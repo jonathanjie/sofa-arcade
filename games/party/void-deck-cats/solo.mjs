@@ -6,6 +6,8 @@ import { drawStamps } from '../../../ui/party/games/void-deck-cats/pictures.mjs'
 import { portrait } from '../../../ui/party/games/void-deck-cats/cat.mjs';
 import { count } from '../../../ui/party/games/void-deck-cats/districts.mjs';
 import { TRICKS } from '../../../ui/party/games/void-deck-cats/block.mjs';
+import { mountWardrobe, rememberedStyle, rememberCat } from '../../../ui/party/games/void-deck-cats/dressing.mjs';
+import { BREEDS, catStyle, outfitName, withBreed } from '../../../ui/party/games/void-deck-cats/wardrobe.mjs';
 import { LOOKS } from '../../../ui/party/looks.mjs';
 
 /** Solo distribution. This entry point and the simulation are deliberately
@@ -34,7 +36,7 @@ function soloSound() {
         audio.setScore(game.id, themes[next]);
         theme = next;
       }
-      effects.update(view);
+      effects.update(view, false, controls?.camera());
     },
     pause(value) {
       if (value) effects.update({ events: [] }, true);
@@ -53,6 +55,8 @@ function soloSound() {
 }
 let saved,
   look = 0,
+  style = rememberedStyle(look),
+  maker,
   session,
   controls,
   sound,
@@ -66,14 +70,33 @@ let saved,
 const saveKey = 'angsana-v' + game.resumeVersion;
 const face = $('[data-model]');
 function drawLook() {
-  portrait(face, look);
+  portrait(face, look, style);
   face.style.setProperty('--colour', LOOKS[look].colour);
-  face.setAttribute('aria-label', LOOKS[look].name);
+  const label = outfitName(style);
+  face.setAttribute('aria-label', label);
+  face.dataset.style = style;
+  $('[data-dress]').title = label;
 }
 function wardrobe(step) {
-  look = (look + step + 16) % 16;
+  const { breed } = catStyle(look, style);
+  style = withBreed(style, (breed + step + BREEDS.length) % BREEDS.length);
+  rememberCat(style);
   drawLook();
 }
+$('[data-dress]').addEventListener('click', () => {
+  if (maker) return;
+  maker = mountWardrobe(document.body, {
+    self: { look, style },
+    dress(choice) {
+      style = choice.style;
+      drawLook();
+    },
+    close() {
+      maker.dispose();
+      maker = null;
+    },
+  });
+});
 function readSave() {
   try {
     const data = JSON.parse(localStorage.getItem(saveKey));
@@ -163,8 +186,9 @@ function start(resume = false) {
   queue = [];
   last = performance.now();
   session = -1;
-  state = resume && saved ? saved : game.createRound([{ id: who, name: 'Pip', look }], Date.now());
+  state = resume && saved ? saved : game.createRound([{ id: who, name: 'Pip', look, style }], Date.now());
   look = state.cats[0].look;
+  style = state.cats[0].style ?? style;
   drawLook();
   sound = soloSound();
   controls = mountPhone(root, {
@@ -193,7 +217,7 @@ $('[data-play]').addEventListener('click', () => start());
 $('[data-resume]').addEventListener('click', () => start(true));
 window.addEventListener('pagehide', save);
 window.addEventListener('keydown', (e) => {
-  if (curtain.hidden || e.target?.matches?.('button') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (maker || curtain.hidden || e.target?.matches?.('button') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') {
     e.preventDefault();
     start(!!saved);

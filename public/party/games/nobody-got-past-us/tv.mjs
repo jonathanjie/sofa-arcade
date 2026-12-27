@@ -8,8 +8,9 @@ import { storyPictures } from './book.mjs';
 import { createLog, groupCrew, paintBoard, paintBroken, paintCrew, paintFinal, signature, stamp } from './board.mjs';
 import { LATER, LOCK_NAMES, PAGES, PARTS, TALK, clockText, goalLine, lockShown, momentLines, nextPart, placeName } from './copy.mjs';
 import { mountGuardTv } from './guardroom.mjs';
-import { createHouseSound } from './house-sound.mjs';
-import { mapOf } from './maps.mjs';
+import { createHouseSound, housePan } from './house-sound.mjs';
+import { stereo, roomPan } from '../../kit/spatial.mjs';
+import { mapOf, BELL_SPOTS, GARDEN } from './maps.mjs';
 import { markFor } from './marks.mjs';
 import { createScenes, sceneTags } from './scenes.mjs';
 import { SWING_MS, chime, clinks, knock, whistle } from './sounds.mjs';
@@ -27,7 +28,7 @@ const EFFECTS = {
 const FACE_MS = 1_600;
 const SHAKE_MS = 420;
 const NEWS_MS = 4_200;
-const BELL_MS = 2_600;
+const BELL_GAP = .9;
 /** How long a fresh SHUT stamp stands large in the middle. */
 const SLAM_MS = 1_900;
 const LATER_MS = 4_500;
@@ -58,14 +59,28 @@ export function mountTv(canvas, { sound, input }) {
   const pages = mountPages(root, { input });
   const score = conduct(sound);
   const foley = mountFoley(sound);
-  const house = createHouseSound(sound);
-  // Route puzzle sounds through the host controls. Disconnect pending rings
-  // and knocks together when the TV returns to the lobby.
-  let puzzleBus;
-  function output() {
-    const bus = sound.hostEffects?.();
+  // An answered knock may still have several seconds of future taps.
+  // Discard their route on pause, mute or exit, even between TV packets.
+  let host, puzzleBus, doorBus, bellBus;
+  const house = createHouseSound({ hostEffects: () => puzzleBus });
+  function disconnect() {
+    doorBus?.disconnect();
+    bellBus?.disconnect();
+    puzzleBus?.disconnect();
+    host = doorBus = bellBus = puzzleBus = null;
+    house.dispose();
+  }
+  function checkOutput() {
+    if (host && host !== sound.hostEffects?.()) disconnect();
+  }
+  const off = sound.subscribe(checkOutput);
+  document.addEventListener('visibilitychange', checkOutput);
+  function output(paused) {
+    const bus = paused ? null : sound.hostEffects?.();
+    if (host && host !== bus) disconnect();
     if (!bus) return null;
     if (!puzzleBus) {
+      host = bus;
       puzzleBus = bus.context.createGain();
       puzzleBus.connect(bus);
     }
@@ -86,8 +101,7 @@ export function mountTv(canvas, { sound, input }) {
   let stamped = 0;
   let laterUntil = 0;
   let phase;
-  let knocked = null;
-  let bellAt = 0;
+  let knocked, bellAt;
   let faceUntil = 0;
   let shakeUntil = 0;
   let windy = 0;
@@ -148,12 +162,36 @@ export function mountTv(canvas, { sound, input }) {
   }
 
   /** Each tap once, on time, as the host's clock passes it. */
-  function playKnock(next) {
-    const key = next && `${next.round}`;
-    if (key === knocked) return;
-    knocked = key;
-    const bus = next && output();
-    if (bus) for (const at of next.taps.flat()) if (at >= next.t) knock((at - next.t) / 1000, bus);
+  function playKnock(next, bus) {
+    if (next && doorBus && next.round === knocked) return;
+    doorBus?.disconnect();
+    doorBus = null;
+    if (!next || !bus) return;
+    knocked = next.round;
+    doorBus = stereo(bus, housePan('door'));
+    for (const at of next.taps.flat()) if (at >= next.t) knock((at - next.t) / 1000, doorBus);
+  }
+
+  function playBells(rings, bus) {
+    const row = find('.gp-ringing');
+    const bells = row.querySelector('b');
+    const key = rings?.join() ?? '';
+    row.hidden = !key;
+    if (bells.dataset.rings !== key) {
+      bellBus?.disconnect();
+      bellBus = null;
+      bells.dataset.rings = key;
+      bells.innerHTML = (rings ?? []).map(note => `<i style="--swing:${SWING_MS[note]}ms">${icon('bell')}</i>`).join('');
+    }
+    if (!key || !bus) return;
+    const now = bus.context.currentTime;
+    if (bellBus && now < bellAt) return;
+    // The pitch is the clue. Keep the whole rack in one position so the
+    // stereo direction can never give away the corresponding post.
+    const [x, z] = BELL_SPOTS[1];
+    bellBus ??= stereo(bus, roomPan({ x, z }, GARDEN.centre, GARDEN.size[0] + GARDEN.size[1]));
+    rings.forEach((note, n) => chime(note, bellBus, n * BELL_GAP));
+    bellAt = now + Math.max(2.6, rings.length * BELL_GAP);
   }
 
   function push(view) {
@@ -190,7 +228,7 @@ export function mountTv(canvas, { sound, input }) {
     // The silver is leaving. Nobody turns the page before it has gone.
     find('.nc-pages [data-next]').hidden = Boolean(next.hold);
     paintVotes(next);
-    const bus = output();
+    const bus = output(view.paused);
     if (bus && next.wind === 1 && !windy && playing) whistle(bus);
     windy = next.wind ?? 0;
     if (next.stage === 'job') text(find('.nc-pages [data-next]'), 'Everyone takes it');
@@ -226,21 +264,14 @@ export function mountTv(canvas, { sound, input }) {
     moment.dataset.kind = next.stage !== 'ending' ? next.stage : next.t >= ENDING_AT.peace ? 'peace' : next.t >= ENDING_AT.here ? 'here' : 'count';
     if (moment.dataset.key !== lines.join()) { moment.dataset.key = lines.join(); moment.replaceChildren(...lines.map(line => node('p', line))); }
     const housed = house.update(next);
-    playKnock(playing ? next.knock : null);
-    find('.gp-ringing').hidden = !next.rings?.length || !playing;
-    if (next.rings?.length && playing && performance.now() - bellAt > BELL_MS) {
-      bellAt = performance.now();
-      if (bus) next.rings.forEach((note, n) => chime(note, bus, n * .9));
-      // One bell for each trouble, swinging at the speed of its note.
-      const bells = find('.gp-ringing b');
-      if (bells.dataset.rings !== next.rings.join()) { bells.dataset.rings = next.rings.join(); bells.innerHTML = next.rings.map(note => `<i style="--swing:${SWING_MS[note]}ms">${icon('bell')}</i>`).join(''); }
-    }
+    playKnock(playing ? next.knock : null, bus);
+    playBells(playing ? next.rings : null, bus);
     if (next.news.n !== news) {
       news = next.news.n;
       if (bus && next.news.kind === 'spill') clinks(next.players.length, bus);
       if (next.news.kind === 'patrol') { faceUntil = performance.now() + FACE_MS; const pen = find('.gp-face canvas').getContext('2d'); pen.clearRect(0, 0, 600, 260); drawFace(pen, 0, 0, 600, 260, false); }
       if (['thud', 'bang'].includes(next.news.kind)) shakeUntil = performance.now() + SHAKE_MS;
-      if (EFFECTS[next.news.kind] && !housed) sound.effect(EFFECTS[next.news.kind]);
+      if (!view.paused && EFFECTS[next.news.kind] && !housed) sound.effect(EFFECTS[next.news.kind]);
       // The night log says these.
       if (next.news.text && !(next.news.kind === 'done' && !find('.gp-log').hidden)) { text(find('.nc-news'), next.news.text); newsUntil = performance.now() + NEWS_MS; }
     }
@@ -334,8 +365,9 @@ export function mountTv(canvas, { sound, input }) {
       cancelAnimationFrame(frame);
       guard?.dispose();
       foley.dispose();
-      puzzleBus?.disconnect();
-      house.dispose();
+      off();
+      document.removeEventListener('visibilitychange', checkOutput);
+      disconnect();
       pages.dispose();
       scenes.dispose();
       root.remove();

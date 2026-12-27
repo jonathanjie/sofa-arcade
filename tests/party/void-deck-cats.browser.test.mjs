@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { launchPartyHarness } from './harness.mjs';
-import { voidDeckCats as game } from '../../games/party/void-deck-cats/rules.mjs';
+import { voidDeckCats as game, startAfternoon } from '../../games/party/void-deck-cats/rules.mjs';
+import { SLOPE } from '../../ui/party/games/void-deck-cats/block.mjs';
+import { plan } from '../../ui/party/games/void-deck-cats/plan.mjs';
+import { rehearsalLens } from '../../ui/party/games/void-deck-cats/scene.mjs';
 
 const gameId = 'void-deck-cats';
 
@@ -67,14 +70,18 @@ test('the estate stays on TV while two touch players visit different streets', {
   const { page, issues } = await browserPages(t);
   const tv = await page(850, 478);
   const tracks = new Set();
-  let calls = 0;
+  let calls = 0,
+    outfits;
   tv.on('response', (r) => {
     if (r.ok() && r.url().includes('void-deck-cats/') && r.url().endsWith('.mp3')) tracks.add(r.url().split('/').pop());
   });
   tv.on('websocket', (ws) =>
     ws.on('framereceived', ({ payload }) => {
       const scene = JSON.parse(payload).view?.scene;
-      if (scene?.cats) calls = Math.max(calls, ...scene.cats.map((c) => c.calls));
+      if (scene?.cats) {
+        calls = Math.max(calls, ...scene.cats.map((c) => c.calls));
+        outfits = scene.cats.map((cat) => cat.style);
+      }
     }),
   );
   await tv.goto(origin + '/?party=host&game=' + gameId);
@@ -87,15 +94,17 @@ test('the estate stays on TV while two touch players visit different streets', {
     });
     await p.goto(origin + '/?party=join&code=' + code);
     await p.getByLabel('Your name').fill(name);
-    await p
-      .locator('.party-look')
-      .filter({ has: p.getByRole('radio', { name: look, exact: true }) })
-      .tap();
+    await p.getByRole('button', { name: look, exact: true }).tap();
+    await p.getByRole('button', { name: 'Accessories', exact: true }).tap();
+    const flower = p.getByRole('button', { name: 'Hibiscus', exact: true });
+    assert.equal(await flower.getAttribute('aria-pressed'), name === 'Pip' ? 'true' : 'false');
+    if (name === 'Tom') await p.getByRole('button', { name: 'Round glasses', exact: true }).tap();
     await p.getByRole('button', { name: 'Ready', exact: true }).tap();
     return p;
   };
-  const a = await phone('Pip', 'Bolt', 360, 720);
-  const b = await phone('Tom', 'Heart', 680, 330);
+  const a = await phone('Pip', 'Singapura', 360, 720);
+  await tv.getByText('1 of 16 ready').waitFor();
+  const b = await phone('Tom', 'Maine Coon', 680, 330);
   await tv.getByText('2 of 16 ready').waitFor();
   await a.locator('.vdc-grip').waitFor();
   assert.equal(await b.locator('.vdc-grip').isVisible(), false);
@@ -106,6 +115,7 @@ test('the estate stays on TV while two touch players visit different streets', {
     await checkControls(p);
   }
   await tv.locator('.vdc-crawl').waitFor();
+  assert.deepEqual(outfits, ['14', '67'], 'the players on the host wear the choices from their phones');
   const stage = tv.locator('[data-party-canvas]');
   const zoom = async () => Number(await stage.getAttribute('data-zoom'));
   await tv.locator('[data-party-canvas][data-camera="3d"]').waitFor();
@@ -144,13 +154,14 @@ test('the estate stays on TV while two touch players visit different streets', {
   await b.tap('[data-open=map]');
   const join = b.locator('[data-stop="0"][data-called]');
   assert.equal(await join.locator('small').textContent(), 'Join Pip');
+  assert.match(await join.locator('canvas').getAttribute('data-mark'), /\|14$/, 'the caller wears their hibiscus');
   await join.tap();
   await b.locator('[data-area]', { hasText: 'Block 328' }).waitFor();
   await a.tap('[data-open=map]');
   await a.getByRole('button', { name: 'Clear call' }).tap();
   await b.locator('[data-open=map][data-called]').waitFor({ state: 'detached' });
   assert.ok(calls > 0);
-  assert.deepEqual([...tracks].sort(), ['call.mp3', 'kopi.mp3']);
+  assert.deepEqual([...tracks].sort(), ['angsana.mp3', 'call.mp3', 'kopi.mp3']);
   await tv.locator('[data-room-chip] button').hover();
   await tv.locator('[data-card-qr]').waitFor();
   assert.deepEqual(issues, []);
@@ -182,12 +193,22 @@ test('the standalone game works offline, resumes a walk and survives loss of Web
     return route.abort();
   });
   await p.goto(site);
+  assert.equal(await p.locator('[data-model]').getAttribute('data-style'), '04', 'the tabby from the cover');
   await p.click('[data-next]');
+  await p.click('[data-dress]');
+  await p.getByRole('button', { name: 'Accessories', exact: true }).click();
+  for (const name of ['Pandan leaf', 'Round glasses', 'Jingle bell']) await p.getByRole('button', { name }).click();
+  await p.click('[data-done]');
+  await p.click('[data-next]');
+  assert.equal(await p.locator('[data-model]').getAttribute('data-style'), '2157');
+  await p.click('[data-prev]');
+  assert.equal(await p.locator('[data-model]').getAttribute('data-style'), '1157');
   await p.click('[data-play]');
   await p.locator('[data-world="3d"]').waitFor();
   await checkControls(p);
-  await p.waitForFunction(() => window.clips.length >= 6);
-  assert.ok(await p.evaluate(() => window.clips.some((seconds) => seconds > 40)));
+  await p.waitForFunction(() =>
+    [3.035, 48, 92.29].every((target) => window.clips.some((seconds) => Math.abs(seconds - target) < 0.12)),
+  );
   await p.keyboard.press('m');
   await p.keyboard.press('Space');
   await p.keyboard.press('Tab');
@@ -203,9 +224,16 @@ test('the standalone game works offline, resumes a walk and survives loss of Web
   await p.uncheck('[data-score]');
   await p.uncheck('[data-fx]');
   await p.reload();
+  assert.equal(await p.locator('[data-model]').getAttribute('data-style'), '1157');
+  await p.click('[data-next]');
   await p.click('[data-resume]');
   await p.locator('[data-world="3d"]').waitFor();
   assert.equal(await p.locator('[data-area]').textContent(), 'Angsana Primary');
+  assert.match(
+    await p.locator('[data-motion=meow]').getAttribute('data-mark'),
+    /\|1157$/,
+    'Continue keeps all of the saved cat’s accessories',
+  );
   await p.keyboard.press('h');
   await p.locator('[data-page=job] [data-hint]').waitFor();
   assert.deepEqual(issues, []);
@@ -348,6 +376,37 @@ test(
     await p.locator('.vdc[data-turned]').waitFor();
     await p.tap('[data-stop="1"]');
     assert.equal((await actions()).at(-1).kind, 'go');
+    // Every drum needs to be in reach while the stick and jump buttons
+    // occupy the sides of a small phone. Tap the real canvas, including
+    // the shuffled school locations, and check the host-bound commands.
+    await p.setViewportSize({ width: 568, height: 320 });
+    await p.locator('.vdc:not([data-turned])').waitFor();
+    for (const layout of [0, 2, 4]) {
+      const state = startAfternoon([{ id: 'pip', look: 0, name: 'Pip' }], '328', { layout, jobs: 0 });
+      const { GONG, DRUMS } = plan(state);
+      Object.assign(state.cats[0], GONG);
+      Object.assign(state.band, { phase: 'show', flash: 1, tune: [1, 0, 2], beat: 1 });
+      const view = game.projectForPhone(state, 'pip');
+      const focus = rehearsalLens(view, view.cats[0], 568, 320, true);
+      await p.evaluate(async (frame) => {
+        window.pad.update(frame, true, { round: 1 });
+        // The last two layouts share a gong but may move the drums.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }, view);
+      await p.waitForFunction(
+        ([x, y]) => {
+          const c = window.pad.camera();
+          return c.w === 568 && Math.abs(c.x + x * c.k - 284) < 0.5 && Math.abs(c.y + y * c.k - 160) < 0.5;
+        },
+        [focus.x, focus.z * SLOPE - 55],
+      );
+      const lens = await p.evaluate(() => window.pad.camera());
+      assert.equal(await p.locator('[data-sign] i').count(), 2, 'show just the first beat, with two dots');
+      for (const { x, z } of DRUMS) {
+        await p.touchscreen.tap(lens.x + x * lens.k, lens.y + (z * SLOPE - 62) * lens.k);
+        assert.deepEqual((await actions()).at(-1), { kind: 'go', x, z });
+      }
+    }
     await p.evaluate(() => window.pad.dispose());
     assert.deepEqual(issues, []);
   },
@@ -400,5 +459,138 @@ test('a full room can lose the TV and turn a phone without losing the open map',
     sent.map((m) => m.kind),
     ['go'],
   );
+  assert.deepEqual(issues, []);
+});
+
+test(
+  'the TV locates a meow, preserves mono and cancels a pending payphone answer on mute',
+  { timeout: 40_000 },
+  async (t) => {
+    const { origin } = await launchPartyHarness(t, { gameId });
+    const { page, issues } = await browserPages(t);
+    const p = await page(800, 400);
+    await p.goto(origin);
+    const renders = await p.evaluate(async () => {
+      const { foley } = await import('/party/games/void-deck-cats/music.mjs');
+      async function listen(mono) {
+        const rate = 24000;
+        const ac = new OfflineAudioContext(mono ? 1 : 2, 5 * rate, rate);
+        if (mono) ac.createStereoPanner = undefined;
+        const bus = ac.createGain();
+        bus.connect(ac.destination);
+        const decode = ac.decodeAudioData.bind(ac);
+        let clips = 0;
+        ac.decodeAudioData = async (...args) => {
+          const b = await decode(...args);
+          clips++;
+          return b;
+        };
+        const fx = foley({ hostEffects: () => bus });
+        fx.warm();
+        for (let i = 0; clips < 2 && i < 800; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+        if (clips < 2) throw new Error('The party host could not decode both effects reels.');
+        const camera = { w: 800, x: 0, k: 1 };
+        const cue = (n, t, x, kind = 'meow') => ({
+          t,
+          layout: 0,
+          dusk: 0,
+          lights: 0,
+          band: { phase: 'idle' },
+          boat: {},
+          cats: [{ id: 'p', look: 0, x, z: 880 }],
+          events: [{ n, t, kind, x, z: 880, who: 'p' }],
+        });
+        const pickup = cue(4, 3000, 400, 'receiver');
+        fx.update(cue(1, 0, 40), false, camera);
+        const waits = [1.5, 3, 3.2, 3.4].map((time) => ac.suspend(time));
+        const result = ac.startRendering();
+        await waits[0];
+        fx.update(cue(3, 1500, 760), false, camera);
+        await ac.resume();
+        await waits[1];
+        fx.update(pickup, false, camera);
+        await ac.resume();
+        await waits[2];
+        fx.update(pickup, true, camera);
+        await ac.resume();
+        await waits[3];
+        // The last player has left. Nothing should answer on an empty street.
+        fx.update({ ...pickup, cats: [] }, false, camera);
+        await ac.resume();
+        const sound = await result;
+        fx.dispose();
+        return Array.from({ length: sound.numberOfChannels }, (_, i) => {
+          const samples = sound.getChannelData(i);
+          const rms = (start, end) => {
+            const slice = samples.subarray(start * rate, end * rate);
+            return Math.sqrt(slice.reduce((sum, x) => sum + x * x, 0) / slice.length);
+          };
+          return [rms(0, 1.22), rms(1.5, 2.72), rms(3.76, 4.9)];
+        });
+      }
+      return [await listen(false), await listen(true)];
+    });
+    const [[left, right], [mono]] = renders;
+    assert.ok(left[0] > 1.8 * right[0] && right[1] > 1.8 * left[1], JSON.stringify(renders));
+    assert.ok(mono[0] > 0.001 && mono[1] > 0.001, 'both calls survive on a single speaker');
+    assert.ok(
+      [left, right, mono].every((side) => side[2] < 1e-6),
+      JSON.stringify(renders),
+    );
+    assert.deepEqual(issues, []);
+  },
+);
+
+test('a bell jingles on the landing side and stays out of the school rhythm', { timeout: 30_000 }, async (t) => {
+  const { origin } = await launchPartyHarness(t, { gameId });
+  const { page, issues } = await browserPages(t);
+  const tab = await page(640, 360);
+  await tab.goto(origin);
+  await tab.route('**/silent-test-reel', (route) => route.fulfill({ status: 204, body: '' }));
+  const [plain, bell, show, echo] = await tab.evaluate(async () => {
+    const { foley } = await import('/party/games/void-deck-cats/music.mjs');
+    // A silent sample library isolates the landing and the collar. The
+    // unadorned impact is repeatable, so subtract it to locate the jingle.
+    async function landing(style, phase) {
+      const ac = new OfflineAudioContext(2, 12000, 24000);
+      const bus = ac.createGain();
+      bus.connect(ac.destination);
+      const fx = foley({ hostEffects: () => bus }, '/silent-test-reel', '/silent-test-reel');
+      const cat = { x: 748, z: 640, id: 'p', look: 1, style };
+      const s = {
+        t: 300,
+        layout: 0,
+        cats: [cat],
+        band: { phase },
+        events: [{ n: 1, t: 300, who: 'p', kind: 'land', x: cat.x, z: cat.z }],
+      };
+      fx.update(s, false, { w: 800, x: 0, k: 1 });
+      const result = await ac.startRendering();
+      fx.dispose();
+      return [0, 1].map((i) => Array.from(result.getChannelData(i)));
+    }
+    const ref = await landing('0257', 'idle');
+    const difference = (channels) =>
+      channels.map((samples, i) =>
+        Math.sqrt(samples.reduce((sum, value, j) => sum + (value - ref[i][j]) ** 2, 0) / samples.length),
+      );
+    return Promise.all(
+      [
+        ['00', 'idle'],
+        ['0157', 'idle'],
+        ['0157', 'show'],
+        ['0157', 'echo'],
+      ].map(async (args) => difference(await landing(...args))),
+    );
+  });
+  assert.deepEqual(
+    [plain, show, echo],
+    [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ],
+  );
+  assert.ok(bell[1] > 0.001 && bell[1] > 2 * bell[0], JSON.stringify(bell));
   assert.deepEqual(issues, []);
 });

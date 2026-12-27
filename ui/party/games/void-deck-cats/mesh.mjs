@@ -22,6 +22,8 @@ export function workshop({ wide = false } = {}) {
     materials = new Set();
   const grey = new T.MeshLambertMaterial({ vertexColors: true });
   const ink = new T.MeshBasicMaterial({ vertexColors: true });
+  // A new player can take an old collar before this world is retired.
+  const release = (event) => buffers.delete(event.target);
   materials.add(grey);
   materials.add(ink);
   const shape = (tag, make) => {
@@ -163,6 +165,7 @@ export function workshop({ wide = false } = {}) {
         geo.setAttribute(k, new T.Float32BufferAttribute(a, 3));
       geo.setIndex(index);
       buffers.add(geo);
+      geo.addEventListener('dispose', release);
       const m = new T.Mesh(geo, unlit ? ink : grey);
       m.castShadow = cast;
       m.receiveShadow = receive;

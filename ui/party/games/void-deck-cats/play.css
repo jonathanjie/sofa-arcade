@@ -261,17 +261,36 @@
   background: var(--paper);
   border-color: var(--ink);
 }
+.vdc-info b {
+  margin-right: 0.27em;
+}
 .vdc-info span {
-  background: var(--beat);
-  padding: 0.36em;
-  font-weight: 800;
-  color: white;
-  text-shadow: 0 1px 2px #34262977;
-  min-width: 1.5em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.09em;
+  width: 2.12em;
+  height: 1.75em;
   border-radius: 50%;
+  border: 2px solid var(--beat, #bb9977);
+  background: #ffe1a1;
+  box-shadow: 0 0.19em var(--beat, #bb9977);
+}
+.vdc-info span:empty {
+  opacity: 0.55;
+  border-style: dashed;
+  box-shadow: none;
+}
+.vdc-info span i {
+  width: 0.38em;
+  height: 0.38em;
+  border-radius: 50%;
+  background: var(--beat);
+  box-shadow: 0 0 0 0.6px #6c3429;
 }
 .vdc-info [data-on='true'] {
   outline: 2px solid var(--ink);
+  transform: translateY(-0.17em);
 }
 .vdc .vdc-news {
   bottom: calc(var(--base) + 123px);
@@ -720,8 +739,9 @@
     font-size: 13px;
   }
   .vdc .vdc-info {
-    top: 18px;
-    left: 62%;
+    top: calc(var(--top) + 5px);
+    left: 52%;
+    padding-inline: 0.5em;
   }
   .vdc[data-sheet='menu'] .vdc-paper {
     width: min(100%, 610px);
@@ -845,8 +865,20 @@
 .vdc-wishes canvas[data-art='arrow'] {
   max-width: 16px;
 }
-.vdc [data-face] {
+.vdc-avatar {
+  display: block;
   flex-shrink: 0;
+  position: relative;
+}
+.vdc-avatar canvas {
+  display: block;
+}
+.vdc-avatar [data-badge] {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 47%;
+  height: auto;
 }
 .vdc [data-open='map'] {
   position: relative;
@@ -1351,6 +1383,263 @@
     display: none;
   }
 }
+/* Change room on the landing at Block 328 */
+.vdc-wardrobe,
+.vdc-wardrobe * {
+  box-sizing: border-box;
+}
+.vdc-wardrobe {
+  --tile: #fff8e3;
+  --rust: #ad3f27;
+  --ink: #213e39;
+  --pine: #1e685d;
+  color: var(--ink);
+  font: 650 16px/1.2 system-ui, sans-serif;
+  min-width: 0;
+  display: grid;
+  justify-items: stretch;
+  gap: 10px;
+}
+.vdc-wardrobe [hidden], dialog.vdc-wardrobe:not([open]) {
+  display: none !important;
+}
+dialog.vdc-wardrobe[open] {
+  width: min(420px, calc(100vw - 22px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 16px;
+  border-radius: 18px;
+  border: 3px solid #463638;
+  background: #fff2d4;
+  box-shadow: 0 5px #e49443, 0 8px #563435;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.vdc-wardrobe::backdrop {
+  background: #132f30aa;
+}
+.vdc-fitting {
+  align-self: center;
+  min-width: 0;
+  position: relative;
+}
+.vdc-landing {
+  position: relative;
+  width: 100%;
+  height: clamp(120px, 24dvh, 212px);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  border: 2px solid #69432f;
+  border-radius: 11px 12px 9px 14px;
+  background: #f3d2a2;
+  cursor: grab;
+}
+.vdc-landing:active { cursor: grabbing; }
+.vdc-landing canvas {
+  position: absolute;
+  display: block;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.vdc-landing :is([data-print], [data-glass]) {
+  object-fit: contain;
+}
+.vdc-landing [data-collar] {
+  inset: auto auto 5px 6px;
+  width: 36px;
+  height: 36px;
+}
+.vdc-wardrobe output canvas {
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+}
+.vdc-wardrobe output {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 1.4em;
+  margin: 3px 0 0;
+  text-align: center;
+  color: #633c35;
+  font: 700 clamp(14px,4.1vw,19px)/1.15 Georgia, serif;
+}
+.vdc-fitting-controls {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 9px;
+}
+.vdc-wardrobe button,
+.party .vdc-wardrobe button {
+  touch-action: manipulation;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+  font: 780 15px/1.1 system-ui,sans-serif;
+}
+.vdc-wardrobe button:focus-visible {
+  outline: 3px solid #115a68;
+  outline-offset: 2px;
+}
+.vdc-wardrobe button:active { transform: translateY(1px); }
+.vdc-tabs {
+  display: grid;
+  grid-template-columns: 4fr 6fr 46px;
+  border-bottom: 2px solid var(--pine);
+  gap: 4px;
+}
+.vdc-tabs [data-part] {
+  align-self: end;
+  border-radius: 10px 10px 0 0;
+}
+.vdc-tabs [aria-pressed=true],
+.party .vdc-tabs [aria-pressed=true] {
+  color: #fff9dd;
+  background: var(--pine);
+  border-radius: 10px 10px 0 0;
+}
+.vdc-tabs svg {
+  width: 30px;
+  height: 30px;
+  color: #462c30;
+}
+.vdc-wardrobe [data-choices] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.vdc-wardrobe [data-choice],
+.party .vdc-wardrobe [data-choice] {
+  background: var(--tile);
+  position: relative;
+  border: 1.5px solid #dab580;
+  border-radius: 12px 8px 10px 9px;
+  height: clamp(46px, min(17vw,9dvh), 79px);
+}
+.vdc-wardrobe [data-choice][aria-pressed=true] {
+  background: #ffda84;
+  border: 2px solid var(--rust);
+  box-shadow: inset 0 -2px #f4b467;
+}
+.vdc-wardrobe [data-choice][aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  right: -3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--rust) url("data:image/svg+xml,%3Csvg width='14' height='14' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m3 7 3 3 5-6' fill='none' stroke='%23fff6d9' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center;
+}
+.vdc-wardrobe [data-choice] canvas {
+  width: 94%;
+  height: 94%;
+  min-height: 0;
+  object-fit: contain;
+}
+.vdc-wardrobe [data-done],
+.party .vdc-wardrobe [data-done] {
+  border-radius: 9px;
+  background: var(--pine);
+  color: #fff6d8;
+  border: 2px solid #143d39;
+  box-shadow: 0 3px #173531;
+  min-height: 46px;
+  font-size: 18px;
+}
+.party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) {
+  justify-content: center;
+  background-color: #1a5853;
+  background-image: radial-gradient(circle, #94b19236 1.25px, transparent 1.35px);
+  background-size: 11px 11px;
+}
+.party-phone[data-game='void-deck-cats'] .party-phone-card:has([data-maker]:not([hidden])) {
+  padding: clamp(12px, 2dvh, 21px);
+  gap: 12px;
+  box-shadow: 0 6px 0 #113f3c;
+}
+.party-phone[data-game='void-deck-cats'] .party-phone-card:has(section.vdc-wardrobe) h1 {
+  font-size: clamp(25px, 8.1vw, 39px);
+}
+.party-phone[data-game='void-deck-cats'] [data-maker] {
+  min-width: 0;
+}
+@media (max-height: 696px) {
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) {
+    padding-block: max(5px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-bottom));
+    padding-inline: max(9px,env(safe-area-inset-left)) max(9px,env(safe-area-inset-right));
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) .party-bar {
+    min-height: 28px;
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) [data-different] { min-height: 30px; }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) :is(.party-phone-card,[data-join-form]) {
+    gap: 8px;
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) :is([data-join-form] input, .party-primary) {
+    min-height: 42px;
+    padding-block: 6px;
+  }
+  .vdc-wardrobe { gap: 7px; }
+  .vdc-wardrobe output { font-size: 15px; }
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) > * { width: min(100%, 815px); }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) .party-bar {
+    min-height: 26px;
+    margin: 0;
+    align-items: start;
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) .party-change {
+    margin-left: auto;
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) .party-phone-card {
+    position: relative;
+    padding: 10px 12px 12px;
+    gap: 6px;
+  }
+  .party-phone[data-game='void-deck-cats'] .party-phone-card:has(section.vdc-wardrobe) h1 {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 3px;
+    color: #fff2ca;
+    font-size: clamp(20px,7.4dvh,29px);
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) [data-join-form] {
+    grid-template-columns: auto minmax(0, 1fr) 30%;
+  }
+  .party-phone[data-game='void-deck-cats']:has(section.vdc-wardrobe) [data-join-form] > .party-primary { grid-area: 1 / 3; }
+  .vdc-wardrobe {
+    grid-template-columns: 1fr 1.08fr;
+    align-items: center;
+    gap: 13px;
+  }
+  dialog.vdc-wardrobe[open] {
+    width: min(760px, calc(100vw - 24px));
+    padding: 11px;
+  }
+  .vdc-wardrobe .vdc-landing { height: clamp(109px, 41dvh, 214px); }
+  .vdc-wardrobe [data-choice], .party .vdc-wardrobe [data-choice] { height: clamp(44px, 16.5dvh, 75px); }
+  .vdc-wardrobe [data-done] { grid-column: 1 / -1; }
+  .vdc-wardrobe .vdc-tabs button { font-size: 14px; }
+}
+
 /* Host screens */
 .party-tv[data-game='void-deck-cats'] {
   --cream: #fff3d3;
@@ -1370,7 +1659,7 @@
   inset: 0 calc(var(--rail) + var(--pad) * 1.8) 0 0;
   background:
     linear-gradient(#102e29bb 0%, #23221d18 36%, transparent 65%, #1c362ca6),
-    url('/assets/party/void-deck-cats/cover.webp') center 56% / cover;
+    var(--painting, url('/assets/party/void-deck-cats/cover.webp')) 84% 75% / cover;
 }
 .party-tv[data-game='void-deck-cats'] :is(.party-back, .party-tv-title) {
   text-shadow: 0 2px 5px #241312;
@@ -1416,15 +1705,24 @@
 }
 .party-tv[data-game='void-deck-cats'] .party-lounge {
   align-self: end;
-  padding: clamp(9px, 1.2vw, 20px);
+  padding: clamp(7px, 1.25svh, 15px);
   max-height: calc(87svh - 42px - 6.8vw);
   background: #103b35f2;
   border: 2px solid #345952;
   border-radius: 5px 20px 5px 20px;
   box-shadow: 0 4px 0 #102821;
 }
-.party-tv[data-game='void-deck-cats'][data-crowd='none'] .party-lobby-top {
+.party-tv[data-game='void-deck-cats'][data-crowd='none'] .party-lobby-top,
+.party-tv[data-game='void-deck-cats'][data-outcome='lobby'] .party-play-hint,
+.party-tv[data-game='void-deck-cats'][data-outcome='lobby'][data-crowd='none'] .party-lounge {
   display: none;
+}
+.party-tv[data-game='void-deck-cats'][data-crowd='some'] .party-lounge {
+  justify-self: start;
+  width: min(100%, max(330px, 36vw));
+}
+.party-tv[data-game='void-deck-cats'][data-crowd='some'] .party-wall {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .party-tv[data-game='void-deck-cats'] .party-lobby {
   display: flex;
@@ -1440,19 +1738,19 @@
   text-wrap: pretty;
 }
 .party-tv[data-game='void-deck-cats'] .party-lobby-top {
-  margin: 10px 0 7px;
+  margin: 0 0 6px;
 }
 .party-tv[data-game='void-deck-cats'] .party-lobby-top h2 {
   font-size: clamp(15px, 1.4vw, 24px);
 }
 .party-tv[data-game='void-deck-cats'] .party-wall {
-  gap: 7px;
+  gap: clamp(3px, 0.6svh, 7px);
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .party-tv[data-game='void-deck-cats'] .party-player {
   min-height: 0;
-  padding: 5px 23px 5px 5px;
-  grid-template-columns: min(7svh, 38%) minmax(0, 1fr);
+  padding: 3px 23px 3px 4px;
+  grid-template-columns: min(6.4svh, 38%) minmax(0, 1fr);
   gap: 0.5vw;
   background: #23554b;
   border-radius: 6px;
@@ -1475,6 +1773,7 @@
   height: 23px;
 }
 .party-tv[data-game='void-deck-cats'] .party-invite {
+  grid-column: 2;
   background: none;
   align-self: center;
   padding: 4px 0;
@@ -1662,27 +1961,143 @@
     font-size: 26px;
   }
 }
-@media (max-width: 640px) {
-  .party-tv[data-game='void-deck-cats'][data-lobby-scene] {
-    height: auto;
-    overflow: auto;
-  }
+/* The QR rail takes about a quarter of a TV. A portrait tablet has
+   just enough width for the upright painting beside that rail. */
+@media (max-aspect-ratio: 1/1) and (min-width: 641px) {
   .party-tv[data-game='void-deck-cats'] .vdc-wall {
-    inset: 0;
-    background-position: center;
+    --painting: url('/assets/party/void-deck-cats/cover-portrait.webp');
+    background-position: 80% 60%;
   }
-  .party-tv[data-game='void-deck-cats'][data-lobby-scene] .party-tv-grid {
-    margin-top: 95px;
-    grid-template-columns: 1fr;
-    gap: 15px;
+}
+@media (max-width: 900px) {
+  .party-tv[data-game='void-deck-cats'] .party-wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .party-tv[data-game='void-deck-cats'] .party-invite {
-    padding: 16px;
-    background: #153e38ed;
-    border-radius: 16px;
+  .party-tv[data-game='void-deck-cats'] .party-player {
+    padding-inline-end: 20px;
+    grid-template-columns: min(5svh, 34%) minmax(0, 1fr);
+  }
+}
+@media (max-width: 660px) {
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] {
+    height: 100svh;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
   }
   .party-tv[data-game='void-deck-cats'] .party-wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] .party-bar {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] :is(.party-secondary, summary) {
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 500px), (max-width: 640px) and (orientation: portrait) {
+  .party-tv[data-game='void-deck-cats'] .party-invite {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: center;
+    gap: 4px 8px;
+    font-size: 13px;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-invite h2 {
+    display: none;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-invite .party-qr {
+    width: clamp(88px, 22svh, 130px);
+    grid-row: 1 / 4;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-code {
+    font-size: 23px;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-invite a {
+    font-size: 14px;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-host-controls {
+    grid-column: 1 / -1;
+    gap: 6px;
+    margin-top: 3px;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-next-game {
+    gap: 3px;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-next-game select {
+    min-height: 32px;
+  }
+}
+/* On a short screen keep the cat's face above the roster. The total
+   stays visible, so only waiting and disconnected players need a label. */
+@media (max-height: 560px), (max-width: 640px) {
+  .party-tv[data-game='void-deck-cats'][data-outcome='lobby'] .party-player[data-ready='true'] small {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .party-tv[data-game='void-deck-cats'][data-outcome='lobby'] .party-player {
+    min-height: 29px;
+    padding-block: 1px;
+    grid-template-columns: min(26px, 32%) minmax(0, 1fr);
+  }
+  .party-tv[data-game='void-deck-cats'] .party-lobby-top {
+    margin-bottom: 3px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .party-tv[data-game='void-deck-cats'][data-outcome='lobby'] .party-lounge {
+    max-height: 44svh;
+  }
+}
+@media (max-height: 560px) and (min-width: 701px) {
+  .party-tv[data-game='void-deck-cats'] .party-wall {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-height: 360px) {
+  .party-tv[data-game='void-deck-cats'] .party-next-game {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] .party-tv-title h1 {
+    font-size: 9svh;
+  }
+}
+@media (min-width: 378px) and (max-width: 640px) and (orientation: portrait) {
+  .party-tv[data-game='void-deck-cats'][data-crowd='many'] .party-wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] {
+    --art-height: clamp(202px, 44svh, 75vw);
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .party-tv[data-game='void-deck-cats'] .vdc-wall {
+    inset: 0 0 auto;
+    height: var(--art-height);
+  }
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] .party-tv-grid {
+    margin-top: calc(var(--art-height) - 44px - 4svh);
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .party-tv[data-game='void-deck-cats'] .party-invite {
+    grid-area: 1 / 1;
+    width: min(100%, 380px);
+    justify-self: center;
+  }
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] .party-invite .party-qr {
+    width: clamp(94px, 17svh, 142px);
+  }
+  .party-tv[data-game='void-deck-cats'][data-lobby-scene] .party-lounge {
+    width: 100%;
+    align-self: start;
+    max-height: 100%;
+    box-shadow: none;
   }
 }
 

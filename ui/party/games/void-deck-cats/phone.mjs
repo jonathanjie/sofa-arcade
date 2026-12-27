@@ -25,6 +25,7 @@ import {
   stamp,
   strip,
   drawStamps,
+  collarBadge,
   drawGrip,
   illustrate,
   symbols,
@@ -60,15 +61,11 @@ function notation(band) {
   if (!['show', 'echo', 'again'].includes(band.phase)) return '';
   const demo = band.phase === 'show';
   const beats = band.tune.map((n, i) => {
-    const seen = (demo && i < band.beat) || (band.phase === 'echo' && i < band.beat);
+    if (n == null || band.phase === 'again' || i >= band.beat) return '<span aria-hidden="true"></span>';
     return (
-      '<span style="--beat:' +
-      (seen ? COLOURS[n] : '#83745b') +
-      '" data-on="' +
-      (demo && i === band.beat - 1) +
-      '">' +
-      (seen ? NOTES[n] : '·') +
-      '</span>'
+      '<span role="img" aria-label="' + NOTES[n] + ', ' + (n + 1) + (n ? ' dots' : ' dot') +
+      '" style="--beat:' + COLOURS[n] + '" data-on="' + (demo && i === band.beat - 1) + '">' +
+      '<i></i>'.repeat(n + 1) + '</span>'
     );
   });
   return '<b>' + (demo ? 'Mei' : band.phase === 'again' ? 'Again' : 'You') + '</b>' + beats.join('');
@@ -150,7 +147,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   panel.innerHTML = `
     <div class="vdc-land"><canvas data-ink aria-hidden="true"></canvas></div>
     <header>
-      <button type="button" class="vdc-note" data-open="job" aria-label="Kaya’s notebook"><canvas data-face></canvas>
+      <button type="button" class="vdc-note" data-open="job" aria-label="Kaya’s notebook"><span class="vdc-avatar"><canvas data-face></canvas><canvas width="56" height="56" data-badge aria-hidden="true"></canvas></span>
         <span class="vdc-area"><small data-area></small><strong data-aim class="vdc-sr"></strong>
           <span class="vdc-wishes" role="img"></span></span>
       </button>
@@ -278,6 +275,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     last = 0,
     mode = '',
     look,
+    style,
     event = 0,
     until = 0,
     round,
@@ -302,6 +300,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   const handheld = compact && (win.matchMedia('(pointer:coarse)').matches || win.navigator.maxTouchPoints > 0);
   const handset = !solo && handheld && root.closest('.party-handset');
   const grip = handset ? doc.createElement('canvas') : null;
+  let gripLook = 0, gripStyle;
   if (grip) {
     grip.className = 'vdc-grip';
     grip.setAttribute('role', 'img');
@@ -381,7 +380,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     selected = key ?? '';
     set(pageTitle, home ? 'Kaya' : d.name);
     book.hidden = home;
-    if (!home) illustrate(book, taskPictures(s, d.index, me), story, look);
+    if (!home) illustrate(book, taskPictures(s, d.index, me), story, look, style);
     $('[data-pictures]').hidden = lead.hidden = !home;
     if (home) {
       const trail =
@@ -394,7 +393,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
               : key === 'tiger'
                 ? ['basket', 'arrow', 'jump', 'tiger']
                 : ['bell', 'arrow', 'fish'];
-      illustrate($('[data-guide]'), trail, chosen.hint, look);
+      illustrate($('[data-guide]'), trail, chosen.hint, look, style);
       for (const w of WISHES) {
         const b = $('[data-pick=' + w.key + ']');
         b.disabled = Boolean(s.done & w.bit);
@@ -508,7 +507,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     inviteButton.setAttribute('aria-label', words);
     inviteButton.title = words;
     set(inviteButton.querySelector('span'), myCall ? 'Cancel' : 'Call');
-    sketch(inviteButton.querySelector('canvas'), myCall ? 'pin' : 'call', look);
+    sketch(inviteButton.querySelector('canvas'), myCall ? 'pin' : 'call', look, style);
     map.render(s, { time: s.t, track: s.me, still: motion.checked });
     for (const b of $$('[data-stop]')) {
       const i = Number(b.dataset.stop);
@@ -527,6 +526,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       sketch(
         b.querySelector('canvas'),
         call ? 'cat-' + call.look : returning ? me.item : done ? 'lantern' : symbols[i],
+        call?.look, call && s.cats.find((cat) => cat.id === call.id)?.style,
       );
       const detail = returning ? prompt(s, me) : STREETS[i].name + ', ' + localTask(s, i);
       b.setAttribute('aria-label', name ? name + ' at ' + STREETS[i].name : detail);
@@ -667,6 +667,12 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   const liveWhenVisible = () => s && enabled && !s.won && !root.hidden;
   doc.addEventListener('visibilitychange', visibility);
   function update(state, active, opts = {}) {
+    const self = opts.self;
+    if (grip && root.hidden && self && (gripLook !== self.look || gripStyle !== self.style)) {
+      gripLook = self.look;
+      gripStyle = self.style;
+      drawGrip(grip, gripLook, gripStyle);
+    }
     if (!state || root.hidden) {
       if (enabled) move.stop();
       enabled = false;
@@ -703,11 +709,16 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     s = state;
     me = s.cats.find((p) => p.id === s.me);
     if (!me) return;
-    if (me.look !== look) {
+    if (me.look !== look || me.style !== style) {
       look = me.look;
-      portrait(face, look);
-      drawStamps(panel, look);
-      for (const act of ['jump', 'meow']) sketch($('[data-motion=' + act + ']'), act, look);
+      style = me.style;
+      portrait(face, look, style);
+      const badge = $('[data-badge]').getContext('2d');
+      badge.clearRect(0, 0, 56, 56);
+      collarBadge(badge, look, 28, 28, 56);
+      locationBadge.setAttribute('aria-description', LOOKS[look].name + ' badge');
+      drawStamps(panel, look, style);
+      for (const act of ['jump', 'meow']) sketch($('[data-motion=' + act + ']'), act, look, style);
       panel.style.setProperty('--coat', LOOKS[look].colour);
     }
     const area = plan(s).district(me);
@@ -720,7 +731,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       locationBadge.setAttribute('aria-label', description);
     }
     const art = actionArt(s.prompt, me);
-    sketch(actionDrawing, art, look);
+    sketch(actionDrawing, art, look, style);
     set(paw, verb(s.prompt));
     if (actionButton.title !== s.prompt.label) {
       actionButton.title = s.prompt.label;
@@ -729,7 +740,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     actionButton.dataset.symbol = art;
     panel.dataset.action = s.prompt.act;
     panel.toggleAttribute('data-won', s.won);
-    illustrate(wishes, progress(s, area.index, me), goal, look);
+    illustrate(wishes, progress(s, area.index, me), goal, look, style);
     if (area.id !== arrived) {
       arrived = area.id;
       selected = '';
@@ -739,7 +750,8 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     mapButton.setAttribute('aria-label', calls.length ? 'Estate map, ' + calls.length + ' calls' : 'Estate map');
     const lastCall = calls.at(-1);
     callBadge.hidden = !lastCall;
-    if (lastCall) sketch(callBadge, 'cat-' + lastCall.look);
+    if (lastCall)
+      sketch(callBadge, 'cat-' + lastCall.look, lastCall.look, s.cats.find((cat) => cat.id === lastCall.id)?.style);
     if (lastCall && !prev?.invites?.some((p) => p.id === lastCall.id && p.until === lastCall.until)) {
       message(lastCall.name + ' · ' + shortPlaces[lastCall.area], 2400);
     }
@@ -766,6 +778,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   }
   return {
     update,
+    camera: view.camera,
     dispose() {
       upright.removeEventListener('change', layout);
       grip?.remove();

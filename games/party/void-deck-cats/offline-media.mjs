@@ -7,6 +7,7 @@ import pluck from '../../../ui/media/ensemble/pluck.mp3';
 import low from '../../../ui/media/ensemble/low.mp3';
 import track from '../../../ui/media/party/void-deck-cats/kopi.mp3';
 import call from '../../../ui/media/party/void-deck-cats/call.mp3';
+import neighbourhood from '../../../ui/media/party/void-deck-cats/angsana.mp3';
 
 const clips = new Map([
   ['/media/ensemble/reed.mp3', reed],
@@ -15,6 +16,7 @@ const clips = new Map([
   ['/media/ensemble/low.mp3', low],
   ['/assets/party/void-deck-cats/kopi.mp3', track],
   ['/assets/party/void-deck-cats/call.mp3', call],
+  ['/assets/party/void-deck-cats/angsana.mp3', neighbourhood],
 ]);
 
 export async function fetch(url) {

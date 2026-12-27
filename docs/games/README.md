@@ -4,7 +4,7 @@ These briefs cover implemented and planned games. The [Sofa Kingdoms rules](sofa
 
 | Game | Core decision | Version or design scope | Platform dependency |
 | --- | --- | --- | --- |
-| Implemented — [Void Deck Cats](void-deck-cats.md) | Distract neighbours, help Kaya and light five lanterns together | Six connected areas and 15 optional tricks | Local Party host with 1–16 phones or a standalone solo file |
+| Implemented — [Void Deck Cats](void-deck-cats.md) | Distract neighbours, help Kaya and light five lanterns together | Six connected areas and 18 optional tricks | Local Party host with 1–16 phones or a standalone solo file |
 | Implemented — [The Bethlehem Dossier](../../games/party/bethlehem-dossier/README.md) | Split up, share what each phone shows and escape together | One palace, 1–16 phones, 20–30 minutes | Party rooms over WebSockets |
 | Planned — [Borrowed Minutes](borrowed-minutes.md) | Spend an attempt to create useful echoes, then coordinate a better heist | Three loops of eight simultaneous beats; two authored missions | Private commitments and deterministic simultaneous resolution |
 | Implemented — [Gravity Orchard v0.2](gravity-orchard.md) | Steer separate garden trays, coordinate bridge transfers, and buffer fruit for shared picnic orders | Three 90-second real-time co-op stages; tilt or touch; 6–10-minute session target | Local authoritative simulation/WebSockets; optional trusted HTTPS/WSS for browser motion |

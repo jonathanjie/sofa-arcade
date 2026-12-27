@@ -3,6 +3,7 @@ import { DARK, INK, PAPER, group, oval, path, poly, rect, rng, shadow, stroke, t
 import { basket, bicycle, carton, drawItem, kopibell } from './props.mjs';
 import { planter, pot, treeBase } from './estate.mjs';
 import { streetProp } from './streets.mjs';
+import { drawCourtesy, mosaic, receiverLift } from './heartlands.mjs';
 import { neighbour } from './neighbours.mjs';
 
 const red = '#ef5039',
@@ -75,7 +76,47 @@ function table(c, rand) {
   stroke(c, '#ffe2a7', 3.5, -108, -38, 107, -38);
 }
 
-function column(c) {
+function coinPhone(c, lift) {
+  const black = '#242238';
+  rect(c, -27, -148, 60, 83, '#8b503c');
+  rect(c, -29, -150, 58, 78, '#ed5d28', '#863d30', 1.8, 5);
+  rect(c, -28, -149, 56, 5, '#ffac34', null, 0, 3);
+  type(c, '10¢', 12, -138, 11, PAPER);
+  rect(c, -3, -131, 27, 37, '#ffdd9e', rim, 1, 2);
+  rect(c, 1, -128, 18, 3, black);
+  for (let i = 0; i < 12; i++) {
+    rect(c, 1 + 6.6 * (i % 3), -120 + 6 * Math.floor(i / 3), 5, 4.5, i === 11 ? red : black);
+  }
+  rect(c, 0, -89, 21, 11, '#74382c', null, 0, 3);
+  rect(c, 2, -88, 17, 4, '#e4c89e');
+  rect(c, -26, -131, 17, 49, '#7c3731');
+  for (const y of [-119, -102]) rect(c, -27, y, 20, 5, '#ffa433');
+  const x = -17 - 15 * lift, y = -89 - 12 * lift;
+  for (let i = 0; i <= 25; i++) {
+    const f = i / 25;
+    oval(c, x + f * (9 - x), y * (1 - f) - 72 * f + 148 * f * (1 - f), 2.1, 2.9, null, black, 1.6);
+  }
+  group(c, x, y, () => {
+    stroke(c, black, 11, 0, 0, -1, -37);
+    for (const dy of [-37, 0]) {
+      oval(c, 0, dy, 10, 9, '#353148', black, 2);
+      stroke(c, '#8e8894', 1.8, -5, dy - 4, 2, dy - 5);
+    }
+  }, 1, 1, -0.21 * lift);
+}
+
+function playgroundTiles(c) {
+  for (const [j, row] of mosaic.half.entries()) {
+    for (let i = 0; i < 7; i++) {
+      if (row[i] === ' ') continue;
+      for (const side of i === 6 ? [1] : [-1, 1]) {
+        rect(c, 63 + side * (6 - i) * 6, -116 + j * 7, 6, 7, mosaic.glaze[row[i]], PAPER, 0.65);
+      }
+    }
+  }
+}
+
+function column(c, o, s, still) {
   rect(c, -35, -202, 71, 230, '#f3c69a', '#996d5b', 1.3);
   rect(c, -35, -46, 71, 74, '#46a398');
   rect(c, -35, 17, 71, 11, '#2b7774');
@@ -86,6 +127,10 @@ function column(c) {
   poly(c, [36, 28, 54, 5, 54, -65, 36, -46], '#2c736f');
   poly(c, [-35, -202, 36, -202, 54, -219, -18, -219], '#ffdfaf');
   rect(c, -35, -200, 5, 213, '#fff7ca52');
+  if (o.x < 900) {
+    const event = !still && s.events.find((e) => e.kind === 'receiver');
+    coinPhone(c, event ? receiverLift(s.t - event.t) : 0);
+  } else group(c, -30, -152, () => drawCourtesy(c));
 }
 
 function kopi(c, moving, t) {
@@ -230,6 +275,7 @@ export function fixture(c, o, s, t, still) {
       for (const y of [-8, 42])
         group(c, 0, y, () => path(c, 'M-134 -32 C-51 -32 -30 -134 52 -134', null, '#d02e2b', 11));
       path(c, 'M-125 -9 C-48 -9 -25 -114 42 -114', null, '#ff8c66', 3);
+      playgroundTiles(c);
       break;
     case 'chess':
       marble(c, rand, true, s.chess);
@@ -239,7 +285,7 @@ export function fixture(c, o, s, t, still) {
       table(c, rand);
       break;
     case 'column':
-      column(c);
+      column(c, o, s, still);
       break;
     case 'planter':
     case 'hedge':

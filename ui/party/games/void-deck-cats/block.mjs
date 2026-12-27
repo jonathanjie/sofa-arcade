@@ -11,6 +11,8 @@ export const NEST = { x: 919, z: 770 };
 export const MAT = { x: 920, z: 157 };
 export const SEAT = { x: 482, z: 642 };
 export const BELL = { x: 344, z: 171 };
+// The handset faces the footpath from the east pillar of the coffee stall.
+export const PAYPHONE = { x: 482, z: 163 };
 export const TRAY = { x: 226, z: 264 };
 export const RACK = { x: 1510, z: 251 };
 export const BASKET = { x: 1640, z: 356 };

@@ -1,8 +1,31 @@
 import { PI } from './mesh.mjs';
 import { BELL, MAT, NEST } from './block.mjs';
-import { BLOCK_W as W, BLOCK_D as D, COLOURS, JETTY, LAKE } from './districts.mjs';
+import { BLOCK_W as W, BLOCK_D as D, COLOURS, JETTY, LAKE, STREETS } from './districts.mjs';
 import { rng } from './paint.mjs';
 import { box } from './things-3d.mjs';
+import { cartLane } from './karung-guni.mjs';
+import {
+  awning,
+  bamboo,
+  clock,
+  courtesyPoster,
+  curtains,
+  durian,
+  eveningWindows,
+  fruitPrice,
+  gourds,
+  kopi,
+  kueh,
+  liftLobby,
+  lifebuoy,
+  mail,
+  mosaicCat,
+  nursery,
+  otterNotice,
+  payphone,
+  pennants,
+  seafood,
+} from './heartlands.mjs';
 
 const red = '#ef4840',
   clay = '#c96643',
@@ -50,13 +73,22 @@ function pillar(m, x, z, height = 274, w = 63) {
   m.box('#4c9c82', x, 5.1, z, w + 1.8, 10.2, w + 1.8);
 }
 
-export function flats(kit, parent, i) {
-  const m = kit.batch(parent),
-    school = i === 2;
-  const light = school ? '#ffdf8c' : cream;
-  const trim = i === 1 ? '#099686' : school ? '#386ea0' : rail;
-  const dx = i * W;
-  const rand = rng(i + 733);
+// The block above each court follows the place even after a shuffle.
+const facade = {
+  home: [cream, rail],
+  market: ['#ffddb3', '#099686'],
+  school: ['#ffdf8c', '#386ea0'],
+  garden: ['#d8e5ad', '#337658'],
+  canal: ['#bde0dc', '#2c7991'],
+};
+export function flats(kit, parent, slot, street) {
+  const m = kit.batch(parent);
+  const id = STREETS[street].id;
+  const school = id === 'school';
+  const [light, trim] = facade[id];
+  const dx = slot * W;
+  eveningWindows(kit, parent, slot, W);
+  const rand = rng(street + 733);
   m.box('#d7a88c', dx + W / 2, 213, -375, W, 480, 40);
   m.box('#b28975', dx + W / 2, 0, -145, W, 6, 316);
   m.box(light, dx + W / 2, 232, -118, W + 2, 48, 538);
@@ -124,14 +156,17 @@ export function flats(kit, parent, i) {
     m.box(trim, x, 273, 115, W / 6 + 1, 8, 8);
     for (let p = 0; p < 13; p++) m.box(trim, x - 146 + p * 23, 307, 115, 5.7, 68, 5.8);
     m.box(light, x - 144, 360, 116, 27, 209, 51);
-    if ((k + 2 * i) % 3 !== 0) {
+    if (school) {
+      if (k === 3) clock(m, dx + W * 0.5);
+    } else if ((k + street * 2) % 6 === 1) bamboo(m, x);
+    else if ((k + 2 * street) % 3 !== 0) {
       m.tube('#b8653b', [x - 87, 361, 152], [x + 121, 361, 152], 3);
       for (let n = 0; n < 3; n++) {
         const a = x + n * 63 - 48,
-          col = wash[(n + i + k) % 5];
+          col = wash[(n + street + k) % 5];
         m.box(col, a, 317, 154, 47, 85, 3.5);
         m.box(col, a, 355, 150, 47, 11, 10);
-        if ((i + k + n) % 2) {
+        if ((street + k + n) % 2) {
           for (const f of [-1, 1]) m.box(col, a + f * 29, 348, 154, 22, 28, 6, [0, 0, f * 0.4]);
           m.box('#ffead4', a, 300, 156, 47, 4, 1);
         } else {
@@ -144,10 +179,10 @@ export function flats(kit, parent, i) {
       m.box('#a16558', x, 33, -173, 127, 13, 40);
       for (const f of [-1, 1]) m.box('#704543', x + f * 46, 16, -173, 16, 31, 33);
     }
-    if (i || k === 0 || k === 5) pillar(m, x - 88, -48, 221, 53);
+    if (slot || k === 0 || k === 5) pillar(m, x - 88, -48, 221, 53);
     for (let j = 0; j < 2; j++) m.box('#a4c0ad', x + rand() * 15 - 57, 195, -110 - j * 72, 88, 5, 15);
   }
-  if (i === 0) {
+  if (id === 'home') {
     const x = MAT.x;
     m.box('#f7d4b4', x, 107, -39, 381, 221, 88);
     m.box(mint, x, 37, 1, 382, 74, 13);
@@ -160,8 +195,8 @@ export function flats(kit, parent, i) {
     m.box('#ffb44b', x, 190, 13, 5, 13, 3);
     m.box('#d1d5c7', x + 118, 83, 10, 14, 30, 5);
     m.oval('#faaa2a', x + 118, 85, 15, 5, 5, 2);
-    sign(kit, parent, '328', '#126967', 647, 157, 16, 150, 85);
-    sign(kit, parent, 'LIFT', '#146957', x - 135, 103, 10, 56, 31);
+    liftLobby(m, kit, parent, x);
+    sign(kit, parent, 'LIFT', '#146957', x - 135, 93, 10, 56, 31);
     m.box('#fff0ce', 647, 116, -3, 160, 202, 32);
     m.box('#ef9564', 647, 63, 17, 160, 14, 4);
   }
@@ -178,14 +213,17 @@ export function border(kit, scene) {
     for (let i = 0; i < 10; i++) {
       const u = dx * i,
         v = dz * i;
-      m.box('#c7754e', u, 13, v, dx ? 77 : 99, 27, dz ? 77 : 99);
-      m.box('#ffc486', u, 28, v, dx ? 77 : 107, 6, dz ? 77 : 107);
-      for (let j = 0; j < 9; j++) {
-        const q = u + rand() * 79 - 39,
-          b = v + rand() * 77 - 41;
-        const y = 41 + rand() * 27;
-        m.gem(green[j % 4], q, y, b, 26, 21, 34, [rand(), rand(), rand()]);
-        if (j % 3 === 0) m.gem(['#f6457d', '#f981a0', '#fff3a0'][(j % 4) % 3], q + 5, y + 21, b, 11, 9, 13);
+      // The rag-and-bone cart enters from the path between the two rows of blocks.
+      if (!dz || Math.abs(z + v - cartLane(x)) > 84) {
+        m.box('#c7754e', u, 13, v, dx ? 77 : 99, 27, dz ? 77 : 99);
+        m.box('#ffc486', u, 28, v, dx ? 77 : 107, 6, dz ? 77 : 107);
+        for (let j = 0; j < 9; j++) {
+          const q = u + rand() * 79 - 39,
+            b = v + rand() * 77 - 41;
+          const y = 41 + rand() * 27;
+          m.gem(green[j % 4], q, y, b, 26, 21, 34, [rand(), rand(), rand()]);
+          if (j % 3 === 0) m.gem(['#f6457d', '#f981a0', '#fff3a0'][(j % 4) % 3], q + 5, y + 21, b, 11, 9, 13);
+        }
       }
       if (i % 3 === 1) {
         const px = u + (dz ? Math.sign(x - 2600) * 201 : 0),
@@ -253,10 +291,10 @@ function stall(m, f, kit, root, rand) {
   const [title, colour] = stalls[f.kind];
   const w = f.w,
     d = f.d / 2;
-  const kopi = f.kind === 'stall';
+  const hasCook = f.kind === 'stall';
   // The kopi counter is staffed. Tuck the awning up under the gallery
   // so you can see the cook from the bell, even at the steeper phone angle.
-  const rise = kopi ? 44 : 0;
+  const rise = hasCook ? 44 : 0;
   m.box('#784738', 0, 79, -d, w, 166, 11);
   m.box('#a87d61', 0, 102, -d + 17, w - 10, 6, 44);
   m.box('#ce996e', 0, 68, -d + 17, w - 10, 6, 44);
@@ -273,36 +311,38 @@ function stall(m, f, kit, root, rand) {
   m.box(colour, 0, 28, d - 9, w, 55, 48);
   m.box('#fdd7ae', 0, 60, d - 8, w + 11, 10, 58);
   m.box('#dfaa86', 0, 60, d + 22, w + 11, 4, 2);
-  for (let i = 0; i < 23; i++) {
+  for (let i = 0; i < 16; i++) {
     const u = rand() * (w - 43) - w / 2 + 19;
-    m.box(i % 2 ? '#ecaf37' : '#d08635', u, 85 + (i % 2) * 34, -d + 25, 22, 24, 19);
+    if (hasCook && u > 95) continue;
+    const tint = ['#efbf46', '#da8c43', '#a25d33', '#f3dc9e'][i % 4];
+    m.box(tint, u, 85 + (i % 2) * 34, -d + 25, 22, 24, 19);
   }
-  if (kopi) {
+  if (hasCook) {
     const x = BELL.x - f.x;
     m.post('#673b35', x, 68, d + 3, 26, 5);
     m.oval('#ffc238', x, 72, d + 3, 22, 20, 22);
     m.post('#b17138', x, 93, d + 3, 3, 7);
     m.oval('#ffd659', x, 98, d + 3, 7, 4, 7);
     for (const a of [-131, -103, -70, 42]) cup(m, a, 66, d - 4);
-    m.post('#b7b2b2', -41, 85, d - 11, 12, 39, 11);
-    m.post('#77788b', -41, 105, d - 11, 14, 4);
-    m.box('#318778', 0, 30, d + 16, w - 18, 42, 3);
-  } else {
+    kopi(m, d);
+  } else if (f.kind === 'kueh') kueh(m, d);
+  else if (f.kind === 'fishmonger') seafood(m, d);
+  else if (f.kind === 'shed') nursery(m, d);
+  else {
     for (let i = 0; i < 10; i++) {
       const x = ((i - 4.5) * (w - 54)) / 10;
       if (f.kind === 'flowers' && i % 2) pot(m, x, d + 12, rand, 0.54);
-      else if (f.kind === 'fishmonger' && i % 2) {
-        m.oval('#86d1d6', x, 72, d - 5, 26, 6, 11, [0, 0.2, 0]);
-        m.gem('#2393a8', x + 21, 73, d - 5, 11, 4, 13);
-      } else m.leaf(i % 2 ? '#ffb636' : '#94bb44', x, 78, d - 9, 14, 14, 14);
+      else m.leaf(i % 2 ? '#ffb636' : '#94bb44', x, 78, d - 9, 14, 14, 14);
     }
   }
-  sign(kit, root, title, '#1c695e', 0, 189 + rise, d + 14, Math.min(w * 0.84, 234), 56);
+  awning(kit, root, f.kind, title, colour, 189 + rise, d + 33, Math.min(w * 0.84, 273));
 }
 
 function cup(m, x, y, z) {
   m.post('#f1d3b2', x, y + 1, z, 11, 3);
   m.post(cream, x, y + 10, z, 6.5, 16, 8);
+  m.post('#338b80', x, y + 10, z, 7.8, 3);
+  m.post('#31917a', x, y + 17, z, 8.3, 1);
   m.post('#744431', x, y + 18.2, z, 6, 1);
   m.hoop(cream, x + 8, y + 11, z, 4, 1.3);
 }
@@ -317,29 +357,49 @@ function stool(m) {
   m.post('#bd373a', 0, 48.2, 0, 6, 1);
 }
 
-export function tree(m, rand, leafy) {
+export function tree(m, rand, leafy, fixture) {
+  // At each street entrance the trees have been pruned away from the shops.
+  // Lean the trunk and its crown together, also when the market is mirrored.
+  const u = fixture.x % W;
+  const lean = u < W * 0.16 ? -1 : u > W * 0.84 ? 1 : 0;
+  const spread = lean ? 0.58 : 1;
+  const centre = lean * (lean > 0 ? 91 : 71);
   if (!leafy) {
     m.post('#e37853', 0, 7, 0, 62, 14, 63, 17);
     m.post('#965137', 0, 15, 0, 56, 3);
-    m.tube('#86432b', [0, 0, 0], [-8, 162, 2], 28, 19);
+    m.tube('#86432b', [0, 0, 0], [centre * 0.34 - 8, 162, 2], 28, 19);
     for (let i = 0; i < 6; i++) {
       const a = i * 1.047;
-      m.tube('#733b2f', [-8, 115, 2], [Math.cos(a) * 108, 205 + rand() * 49, Math.sin(a) * 99], 14, 6, 6);
+      m.tube(
+        '#733b2f',
+        [centre * 0.25 - 8, 115, 2],
+        [centre + Math.cos(a) * 108 * spread, 217 + rand() * 49, Math.sin(a) * 99],
+        14,
+        6,
+        6,
+      );
       m.gem('#76a337', Math.cos(a) * 39, 20, Math.sin(a) * 39, 15, 9, 18);
     }
     return;
   }
-  for (let i = 0; i < 32; i++) {
+  const clusters = lean ? 22 : 32;
+  const flowers = fixture.h % 3 === 0;
+  for (let i = 0; i < clusters; i++) {
     const a = i * 2.39996,
-      r = Math.sqrt(i / 32),
-      y = 294 - 72 * r + rand() * 31;
-    const x = Math.cos(a) * r * 157,
-      z = Math.sin(a) * r * 141;
-    m.leaf(green[i % 5], x, y, z, 79, 54, 75, [0.7, a, 0.36]);
+      r = Math.sqrt(i / clusters),
+      y = 308 - 72 * r + rand() * 31;
+    const x = centre + Math.cos(a) * r * 157 * spread,
+      z = Math.sin(a) * r * 123;
+    const colour = green[(i + Math.floor(fixture.x / 109)) % 5];
+    m.leaf(colour, x, y, z, lean ? 54 : 79, 54, 75, [0.7, a, 0.36]);
+    if (flowers && i % 2) {
+      for (let k = 0; k < 4; k++)
+        m.gem(k === 3 ? '#fff6c8' : '#ffc234', x + (k - 2) * 11, y + 41 + (k % 2) * 14, z + 44, 10, 9, 12);
+    }
     for (let j = 0; j < 5; j++)
       m.gem(
         green[Math.floor(rand() * 5)],
-        x + rand() * 136 - 68,
+        x + (rand() * 136 - 68) * spread,
         y + rand() * 68 - 36,
         z + rand() * 128 - 64,
         25,
@@ -472,12 +532,14 @@ export function buildProp(kit, root, f) {
   switch (kind) {
     case 'column':
       pillar(m, 0, 0, 243, 72);
+      if (f.x < MAT.x) payphone(m, kit, root);
+      else courtesyPoster(m, kit, root);
       break;
     case 'pots':
       pot(m, 0, 0, rand);
       break;
     case 'tree':
-      tree(m, rand, false);
+      tree(m, rand, false, f);
       break;
     case 'slide': {
       const blue = '#2489c9',
@@ -554,6 +616,7 @@ export function buildProp(kit, root, f) {
         1.3,
         24,
       );
+      mosaicCat(m);
       break;
     }
     case 'bike':
@@ -616,6 +679,7 @@ export function buildProp(kit, root, f) {
           m.box('#483e40', x * 29, 20 + y * 22, d * 0.31, 19, 3, 4);
         }
       sign(kit, root, '328', '#216864', 0, 133, d * 0.27, 100, 39);
+      mail(m, d);
       break;
     case 'tub':
       m.box('#278ac2', 0, 26, 0, w, 52, d);
@@ -631,15 +695,26 @@ export function buildProp(kit, root, f) {
       if (kind === 'cart') for (const f of [-1, 1]) m.hoop(ink, f * w * 0.3, 17, d / 2 + 4, 16, 4);
       for (let j = 0; j < 3; j++)
         for (let i = 0; i < Math.floor(w / 26); i++) {
+          if (kind === 'cart' && w > 160 && i <= 2) continue;
           const col = kind === 'ice' ? '#ddf4f4' : ['#f29c18', '#83a624', '#e13f30', '#b3753e'][Math.floor(i / 3) % 4];
           m.gem(col, 14 + i * 26 - w / 2, 68 + j * 5, d / 2 - j * 25 - 21, 13, 16, 14);
         }
+      if (kind === 'produce') fruitPrice(m, kit, root, w, f.x % W < W / 2 ? '$2' : '$3');
+      if (kind === 'cart' && w > 160) {
+        for (const [u, v] of [
+          [-70, 20],
+          [-31, 18],
+          [-52, -19],
+        ])
+          durian(m, u, v);
+      }
       break;
     case 'gate':
       m.box('#2b5367', 0, 39, 0, w, 78, 45);
       m.box('#ef7c4b', 0, 161, 0, w, 41, d);
       for (let i = -2; i <= 2; i++) m.box(cream, i * 171, 83, 0, 22, 166, 58);
       sign(kit, root, 'ANGSANA PRIMARY', '#2e6389', 0, 163, d / 2 + 1, 497, 62, true);
+      pennants(m, w - 50, d);
       break;
     case 'bleacher':
       for (let i = 0; i < 3; i++)
@@ -671,6 +746,7 @@ export function buildProp(kit, root, f) {
       for (const f of [-1, 1]) for (const j of [-1, 1]) m.post(wood, f * 124, 81, j * 47, 8, 162);
       for (let i = -3; i <= 3; i++) m.box(wood, i * 44, 164, 0, 22, 11, 159);
       for (let i = 0; i < 38; i++) m.gem(green[i % 4], rand() * w - w / 2, 167, rand() * d - d / 2, 35, 29, 31);
+      gourds(m);
       break;
     case 'tap':
       m.line(
@@ -692,6 +768,7 @@ export function buildProp(kit, root, f) {
       for (const f of [-1, 1]) m.post('#a32c31', f * 245, 119, -33, 13, 116);
       m.box('#872936', 0, 198, -33, w + 29, 38, d);
       for (let i = -3; i <= 3; i++) lamp(m, i * 65, 146, -50, true, 0.71);
+      curtains(m);
       sign(kit, root, 'ANGSANA CLOSE', '#ba3029', 0, 196, 37, 353, 64, true);
       break;
     case 'dais':
@@ -707,7 +784,10 @@ export function buildProp(kit, root, f) {
     case 'sign':
       m.post('#b3533b', 0, 57, 0, 7, 114);
       m.box('#276d80', 0, 106, 0, 137, 57, 11);
-      sign(kit, root, f.x % W < 900 ? 'JETTY' : 'OTTERS', '#276d80', 0, 106, 6.5, 137, 57, true);
+      if (f.x % W < W / 2) {
+        lifebuoy(m);
+        sign(kit, root, 'JETTY', '#276d80', 0, 106, 8.5, 137, 57, true);
+      } else otterNotice(kit, root);
       break;
     case 'water': {
       const x = JETTY.x - LAKE.x,

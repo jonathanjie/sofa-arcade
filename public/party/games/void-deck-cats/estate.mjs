@@ -1,5 +1,6 @@
 /** The facade, hard court and plantings form the dry print beneath the
  * moving layer. It is drawn once per display. */
+import { drawNoticeboard } from './heartlands.mjs';
 import { BLOCK_W as WIDTH, BLOCK_D as DEPTH } from './districts.mjs';
 import { SLOPE, GOAL, MAT, NEST, SLIDE } from './block.mjs';
 import { DARK, TAU, gradient, group, oval, path, poly, rect, rng, shadow, stroke, type } from './paint.mjs';
@@ -281,12 +282,8 @@ function facade(c, rand) {
     stroke(c, '#e9b080', 11, x, -208, x, -5);
     for (const y of [-171, -84, -32]) stroke(c, '#8d6452', 4, x - 6, y, x + 6, y);
   }
-  rect(c, 1368, -171, 180, 103, '#214c51', '#59a68b', 6, 3);
-  type(c, 'NOTICE BOARD', 1458, -154, 13, '#fcdfa0');
-  for (let i = 0; i < 4; i++) {
-    rect(c, 1378 + i * 40, -137 + (i % 2) * 6, 35, 48, ['#ffc269', '#f6edc7', '#fad4ae', '#7dd3b0'][i]);
-    for (let j = 0; j < 5; j++) rect(c, 1383 + i * 40, -127 + j * 6 + (i % 2) * 6, 13 + rand() * 13, 2, '#8b544c');
-  }
+  rect(c, 1359, -175, 198, 127, '#885239', '#773b32', 3, 3);
+  group(c, 1360, -175, () => drawNoticeboard(c));
 }
 
 function court(c, rand) {

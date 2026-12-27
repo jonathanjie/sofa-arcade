@@ -125,7 +125,7 @@ function showPodium(container, view, art) {
     node.style.setProperty('--look', LOOKS[result.look].colour);
     node.dataset.place = result.place;
     if (index < 3) {
-      node.append(place, portrait(document, art, result.look, view.gameId, 10), name, score);
+      node.append(place, portrait(document, art, result.look, view.gameId, 10, result.style), name, score);
       podium.append(node);
     } else {
       node.append(place, name, score);

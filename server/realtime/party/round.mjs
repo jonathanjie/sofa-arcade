@@ -19,7 +19,7 @@ export function startRound(room, now, seed) {
   const players = [...room.seats.values()].filter(seat => seat.ready && seat.connection);
   if (players.length < room.game.minPlayers) return false;
   const roster = players.slice(0, room.game.maxPlayers).map(({ id, name, look, style }) => ({
-    id, name, look, ...(room.game.isStyle && style ? { style } : {}),
+    id, name, look, ...(room.game.isStyle?.(style) ? { style } : {}),
   }));
   room.round++;
   room.gameRound++;
@@ -64,7 +64,7 @@ export function admitLatecomers(room) {
   if (room.phase !== 'playing' || !room.game.addPlayer) return;
   for (const { id, name, look, style, ready, connection } of room.seats.values()) {
     if (!ready || !connection || round.players.has(id) || round.players.size >= room.game.maxPlayers) continue;
-    const player = { id, name, look, ...(room.game.isStyle && style ? { style } : {}) };
+    const player = { id, name, look, ...(room.game.isStyle?.(style) ? { style } : {}) };
     const state = room.game.addPlayer(round.state, player);
     if (!state) continue;
     round.state = state;

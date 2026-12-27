@@ -184,11 +184,13 @@ test('checkout LAN serves declared Odd Laws media but denies actual media source
   }
 });
 
-test('checkout LAN serves both cover sizes for each party game but not the retained originals', async t => {
+test('checkout LAN serves the cover variants for each party game but not the retained originals', async t => {
   const host = await startLanServer({ root: checkout, databasePath: ':memory:', host: '127.0.0.1', port: 0 });
   t.after(() => host.close());
   for (const game of GAME_CATALOG.filter(game => game.category === 'party')) {
-    for (const file of ['cover.webp', 'cover-560.webp']) {
+    const covers = ['cover.webp', 'cover-560.webp'];
+    if (game.id === 'void-deck-cats') covers.push('cover-portrait.webp');
+    for (const file of covers) {
       const url = `/assets/party/${game.id}/${file}`;
       const source = `ui/media/party/covers/${game.id}/${file}`;
       assert.ok(BROWSER_FILES.some(entry => entry.url === url && entry.source === source), url);

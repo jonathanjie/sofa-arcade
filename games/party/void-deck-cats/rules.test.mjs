@@ -15,6 +15,7 @@ import {
   MAT,
   NEEDS,
   NEST,
+  PAYPHONE,
   RACK,
   SEAT,
   SIDE,
@@ -89,6 +90,81 @@ function afternoon(seed = '328', n = 1, options = original) {
     },
   };
 }
+
+test('the school strip only knows beats already shown or echoed in this phrase', () => {
+  const a = afternoon('turn-taking', 2);
+  const { GONG, DRUMS } = plan(a.s);
+  const strip = (expected) => {
+    for (const view of [game.projectForTv(a.s), a.phone(), a.phone(1)]) {
+      assert.deepEqual(view.band.tune, expected);
+    }
+  };
+  const blank = [null, null, null];
+  const [first, second, third] = a.s.band.tune;
+  strip(blank);
+  a.use(GONG, 'gong');
+  strip(blank);
+  a.wait(1050);
+  strip([first, null, null]);
+  a.wait(850);
+  strip([first, second, null]);
+  a.wait(850);
+  strip([first, second, third]);
+  a.wait(850);
+  assert.equal(a.s.band.phase, 'echo');
+  strip(blank);
+  a.use(DRUMS[first], 'drum');
+  strip([first, null, null]);
+  a.use(DRUMS[second], 'drum');
+  a.use(DRUMS[third], 'drum');
+  strip([null, null, null, null, null]);
+});
+
+test('a chorus on the next tick cannot push Mei’s beat off the TV or a nearby phone', () => {
+  const a = afternoon('lion-dance', 16);
+  const { GONG, DRUMS } = plan(a.s);
+  a.use(GONG, 'gong');
+  a.wait(1050);
+  const beat = a.s.events.find((e) => e.kind.startsWith('drum'));
+  assert.ok(beat && beat.who === 'mei');
+  for (const cat of a.s.cats) Object.assign(cat, DRUMS[0]);
+  a.tick(...players.map(({ id }) => order({ kind: 'meow' }, id)));
+  for (const view of [game.projectForTv(a.s), a.phone(), a.phone(15)]) {
+    assert.ok(view.events.some((e) => e.n === beat.n && e.kind === beat.kind));
+    assert.deepEqual(view.events, view.events.toSorted((a, b) => a.n - b.n));
+    assert.ok(view.events.length <= (view.me ? 5 : 12));
+  }
+  a.wait(750);
+  assert.ok(!a.s.events.some((e) => e.n === beat.n));
+});
+
+test('the ten-cent phone answers once over a chorus, even on the smallest street snapshot', () => {
+  const a = afternoon('party-line', 16);
+  a.go(PAYPHONE);
+  assert.ok(distance(a.cat(), PAYPHONE) < 139);
+  // Simultaneous presses would otherwise evict the moving receiver.
+  for (const cat of a.s.cats) Object.assign(cat, { x: a.cat().x, z: a.cat().z });
+  const chorus = () => a.tick(...players.map(({ id }) => order({ kind: 'meow' }, id)));
+  chorus();
+  const answer = a.s.events.find((e) => e.kind === 'receiver');
+  assert.ok(answer);
+  for (const view of [game.projectForTv(a.s), a.phone(), a.phone(15)]) {
+    assert.deepEqual(view.events.filter((e) => e.kind === 'receiver'), [answer]);
+    assert.deepEqual(view.events, view.events.toSorted((a, b) => a.n - b.n));
+    assert.ok(view.events.length <= (view.me ? 5 : 12));
+  }
+  a.wait(750);
+  chorus();
+  assert.deepEqual(a.s.events.filter((e) => e.kind === 'receiver'), [answer]);
+  a.wait(1000);
+  assert.ok(!a.s.events.some((e) => e.kind === 'receiver'));
+  a.go(PAYPHONE);
+  a.act('meow');
+  assert.ok(a.s.events.some((e) => e.kind === 'receiver' && e.n > answer.n));
+  const away = afternoon();
+  away.act('meow');
+  assert.ok(!away.s.events.some((e) => e.kind === 'receiver'));
+});
 
 // Real player inputs throughout, including the escape from the chase.
 // The planted puzzle, music and wandering neighbours vary with the seed.
@@ -815,6 +891,19 @@ test('sixteen simultaneous directions to each map stop leave room for every cat'
     }
     function safe(c) {
       return distance(p, c) <= 165 && onFloor(c.x, c.z);
+    }
+  }
+});
+
+test('the school pin brings a full room to the gong even when a drum sits just behind it', () => {
+  for (const layout of [2, 3, 8, 9, 14, 15, 20, 21]) {
+    const a = afternoon('328', 16, { layout, jobs: 0 });
+    const { GONG } = plan(a.s);
+    a.tick(...players.map((p) => order({ kind: 'go', ...GONG }, p.id)));
+    for (let t = 0; t < 600 && a.s.cats.some((p) => p.route.length); t++) a.tick();
+    for (const [i, cat] of a.s.cats.entries()) {
+      assert.equal(cat.route.length, 0);
+      assert.equal(a.phone(i).prompt.act, 'gong', 'layout ' + layout + ', cat ' + cat.id);
     }
   }
 });

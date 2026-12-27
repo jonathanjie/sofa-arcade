@@ -38,15 +38,19 @@ const body = `<!doctype html>
 <body>
 <main data-solo aria-label="${title}"></main>
 <section class="solo-curtain">
-  <img src="${await data('covers/void-deck-cats/cover.webp', 'image/webp')}" alt="A tabby makes off with Uncle Lim’s slipper outside Block 328.">
+  <picture>
+    <source media="(max-aspect-ratio: 1/1)" srcset="${await data('covers/void-deck-cats/cover-portrait.webp', 'image/webp')}">
+    <img src="${await data('covers/void-deck-cats/cover.webp', 'image/webp')}" alt="A ginger tabby with a hibiscus behind her ear makes off with Uncle Lim’s slipper outside Block 328.">
+  </picture>
   <div class="solo-card">
     <h1>Void Deck <em>Cats</em></h1>
     <div class="solo-intro" role="img" aria-label="Help Kaya out of the rain. Light five lanterns.">${strip(['rain', 'arrow', 'kaya', 'arrow', 'lantern'])}</div>
     <p data-line>Bring Kaya home.</p>
     <div class="solo-go">
       <div class="solo-looks">
-        <button type="button" data-prev aria-label="Previous cat">‹</button><canvas data-model width="144" height="144" role="img"></canvas>
-        <button type="button" data-next aria-label="Next cat">›</button>
+        <button type="button" data-prev aria-label="Previous breed">‹</button>
+        <button type="button" data-dress aria-label="Change your cat"><canvas data-model width="144" height="144" role="img"></canvas><span aria-hidden="true">✎</span></button>
+        <button type="button" data-next aria-label="Next breed">›</button>
       </div>
       <button type="button" data-play>${icon('play')}Play</button>
       <button type="button" data-resume hidden>Continue</button>

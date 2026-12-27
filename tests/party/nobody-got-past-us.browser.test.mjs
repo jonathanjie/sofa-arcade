@@ -353,3 +353,120 @@ test('the phone reader shows each of the sixteen pictures in full with readable 
   await page.getByRole('button', { name: 'Return' }).tap();
   assert.equal(await page.locator('.gp-book').isVisible(), false);
 });
+
+test('TV stereo follows the locks without giving away a knock or a bell, and cancels old cues', { timeout: 30_000 }, async t => {
+  const { origin } = await launchPartyHarness(t, { gameId });
+  const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROMIUM_EXECUTABLE, args: ['--disable-webgl'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const issues = [];
+  page.on('pageerror', error => issues.push(error.message));
+  await page.route('**/mix', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><canvas></canvas>' }));
+  await page.goto(origin + '/mix');
+
+  const state = game.createRound([{ id: 'g', name: 'Guard', look: 0, style: '12103101' }], 'rain');
+  function scene(part) {
+    startPart(state, part);
+    Object.assign(state, { stage: 'play', page: null, pages: [], then: null });
+    return game.projectForTv(state);
+  }
+  const garden = scene(1);
+  const house = scene(3);
+  function knock(friend) {
+    state.p3.next = state.p3.visits.findIndex(v => (v.friend !== null) === friend);
+    // Fix the rhythms for the listening windows below. Only the public
+    // taps reach the TV. Both have a tap at 1.70 s and a group after 2 s.
+    state.p3.visits[state.p3.next].groups = friend ? [1, 3, 1] : [2, 2, 3];
+    state.p3.knock = { ms: 0, sayMs: 0, say: null, called: false };
+    return game.projectForTv(state).knock;
+  }
+  const results = await page.evaluate(async ({ garden, house, friend, patrol, ending }) => {
+    const { mountTv } = await import('/party/games/nobody-got-past-us/tv.mjs');
+    const rate = 24000;
+    const ac = new OfflineAudioContext(2, 17 * rate, rate);
+    const bus = ac.createGain();
+    bus.connect(ac.destination);
+    const listeners = new Set();
+    let enabled = true;
+    const sound = {
+      subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+      hostEffects: () => enabled ? bus : null,
+      setScore() {}, setContext() {}, effect() {},
+    };
+    const tv = mountTv(document.querySelector('canvas'), { sound, input() {} });
+    const push = (scene, paused = false) => tv.push({ phase: 'playing', scene, paused });
+    const news = (n, kind, extra) => push({ ...house, news: { n, kind }, ...extra });
+    // Leave night ambience out of the measurement. All the actions below
+    // use the same TV, fader, panners and clock that play in the room.
+    const ring = (rings, paused) => push({ ...garden, rings, hush: 5000 }, paused);
+    const visit = (knock, t) => push({ ...house, knocking: 1, knock: { ...knock, t } });
+    ring([0, 3]);
+    const program = [
+      [1.4, () => ring([2, 1, 0])],
+      [2.55, () => ring([2, 1, 0], true)],
+      [3, () => visit(friend, 0)],
+      [5.1, () => push(house)], // The door was answered before the last group.
+      [6, () => visit(patrol, 0)],
+      [6.6, () => { enabled = false; listeners.forEach(fn => fn()); }],
+      [7.6, () => { enabled = true; listeners.forEach(fn => fn()); visit(patrol, 1600); }],
+      [8.2, () => push(house)],
+      [9, () => news(1, 'shut', { stamp: { n: 1, lock: 'beam' } })],
+      [10.25, () => news(2, 'shut', { stamp: { n: 2, lock: 'hatch' } })],
+      [11.5, () => news(3, 'pin')],
+      [12, () => news(4, 'cloth')],
+      [12.5, () => news(5, 'chalk')],
+      [12.8, () => news(6, 'bolted', { stage: 'ending', t: 50 })],
+      [14.2, () => news(7, 'silence', { stage: 'ending', t: ending.here })],
+      [15.4, () => news(8, 'breathe', { stage: 'ending', t: ending.end - 500 })],
+      [15.9, () => tv.dispose()],
+    ];
+    const pauses = program.map(([at]) => ac.suspend(at));
+    const rendering = ac.startRendering();
+    for (const [i, [, apply]] of program.entries()) {
+      await pauses[i];
+      apply();
+      await ac.resume();
+    }
+    const audio = await rendering;
+    const [l, r] = [audio.getChannelData(0), audio.getChannelData(1)];
+    function sample(start, end) {
+      let left = 0, right = 0, side = 0;
+      for (let i = Math.round(start * rate); i < end * rate; i++) {
+        left += l[i] ** 2;
+        right += r[i] ** 2;
+        side += (l[i] - r[i]) ** 2;
+      }
+      const rms = power => Math.sqrt(power / ((end - start) * rate));
+      return { left: rms(left), right: rms(right), side: rms(side) };
+    }
+    return {
+      bells: [sample(.03, .25), sample(.95, 1.12), sample(1.45, 1.65), sample(2.35, 2.5)],
+      paused: sample(2.7, 2.97), staleBell: sample(3.19, 3.28),
+      friend: sample(3.3, 3.38), answered: sample(5.4, 5.9), patrol: sample(6.3, 6.38),
+      muted: sample(6.8, 7.55), resumed: sample(7.7, 7.8),
+      beam: sample(9.03, 9.35), hatch: sample(10.3, 10.6), pin: sample(11.52, 11.73),
+      cloth: sample(12.02, 12.25), chalk: sample(12.52, 12.73), bolt: sample(12.83, 13.1),
+      quiet: sample(15, 15.35), breath: sample(15.45, 15.8), disposed: sample(16, 16.8),
+      listeners: listeners.size,
+    };
+  }, { garden, house, friend: knock(true), patrol: knock(false), ending: ENDING_AT });
+  const { bells, friend, patrol, resumed, answered, beam, hatch, bolt, pin } = results;
+  const ratio = cue => cue.left / cue.right;
+  for (const bell of bells) {
+    assert.ok(bell.right > .005 && ratio(bell) > 1.1);
+    assert.ok(Math.abs(ratio(bell) - ratio(bells[0])) < .01, 'one position for every pitch');
+  }
+  assert.ok(ratio(friend) > 1.6 && ratio(patrol) > 1.6 && ratio(resumed) > 1.6);
+  assert.ok(Math.abs(friend.side - patrol.side) < .001, 'one position for both visits');
+  assert.equal(results.staleBell.side, 0, 'no bell tails after leaving the garden');
+  assert.equal(answered.side, 0, 'only the centred room bed after answering');
+  assert.ok(ratio(beam) > 1.6 && ratio(hatch) < .7 && ratio(bolt) < .8 && ratio(pin) < .9);
+  for (const key of ['cloth', 'chalk', 'breath']) {
+    assert.ok(results[key].left > .0005 && results[key].side === 0, key + ' is centred');
+  }
+  for (const key of ['paused', 'muted', 'quiet', 'disposed']) {
+    assert.ok(results[key].left + results[key].right < .0001, key + ' is silent');
+  }
+  assert.equal(results.listeners, 0);
+  assert.deepEqual(issues, []);
+});

@@ -244,7 +244,10 @@
   mask-image: linear-gradient(to right, transparent, #0002 13%, #0008 25%, #000 44%);
   overflow: hidden;
 }
-.featured-image > img {
+.featured-image > picture {
+  display: contents;
+}
+.featured-image img {
   width: 100%;
   height: 100%;
   display: block;
@@ -760,10 +763,10 @@
     height: calc(env(safe-area-inset-top) + max(282px, min(48svh, 105vw)));
     mask-image: linear-gradient(transparent 0, #0007 8%, #000 40%, #000 65%, transparent);
   }
-  .featured-image > img {
+  .featured-image img {
     object-position: var(--focus);
   }
-  [data-cover='void-deck-cats'] .featured-image > img {
+  [data-cover='void-deck-cats'] .featured-image img {
     object-position: 76% 56%;
   }
   [data-cover='gravity-orchard'] .featured-image > img {
@@ -858,6 +861,13 @@
   }
   .is-open .game-shelf {
     row-gap: 1em;
+  }
+}
+/* The cat's ears and the sole of the slipper sit at 40% and 60% of
+   the taller painting. Keep both clear of the controls and title. */
+@media (max-aspect-ratio: 3/5) {
+  [data-cover='void-deck-cats'] .featured-image img {
+    object-position: 50% 51%;
   }
 }
 @media (max-aspect-ratio: 10/11) and (min-width: 610px) {
@@ -1153,6 +1163,10 @@
   .party-launch .shelf-play {
     font-size: 14px;
     gap: 12px;
+  }
+  .party-launch [data-cover='void-deck-cats'] .shelf-meta {
+    flex-wrap: wrap;
+    gap: 0.1em 0.8em;
   }
   .party-launch .shelf-play .shelf-start {
     padding-inline: 0.79em;
