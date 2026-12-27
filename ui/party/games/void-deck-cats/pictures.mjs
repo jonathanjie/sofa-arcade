@@ -308,6 +308,79 @@ function picture(c, key, look = 0) {
   }
 }
 
+// On the ready screen the cat demonstrates the two grips. The playfield
+// and three pictures are arranged just like the controls during play.
+export function drawGrip(canvas) {
+  canvas.width = 680;
+  canvas.height = 324;
+  const c = brush(canvas.getContext('2d'));
+  c.scale(2, 2);
+  // The top of a portrait phone turns to the left.
+  rect(c, 57, 4, 14, 25, PAPER, INK, 2, 3);
+  oval(c, 64, 8, 1.6, 1.6, INK);
+  path(c, 'M51 14Q28 16 29 38M21 31L29 39L36 30', null, jade, 4);
+  // The phone frame, Block 328 and the tiled path.
+  rect(c, 43, 23, 254, 125, INK, INK, 3, 19);
+  rect(c, 43, 19, 254, 125, '#69c3ac', INK, 3, 19);
+  rect(c, 50, 26, 240, 111, '#ffca89', INK, 3, 13);
+  rect(c, 52, 28, 236, 54, '#b1ded8', null, 0, 11);
+  rect(c, 84, 40, 168, 37, '#fff3cc', INK, 1.9);
+  for (const x of [91, 114, 137, 160, 183, 206, 229]) {
+    rect(c, x, 46, 16, 22, '#477274');
+    rect(c, x + 7, 46, 2, 22, PAPER);
+  }
+  rect(c, 80, 36, 176, 7, '#f27046', INK, 1.9, 2);
+  rect(c, 84, 59, 168, 11, '#ffdfad', '#93513c', 1.8);
+  rect(c, 84, 70, 168, 7, '#ef8153', INK, 1.9);
+  rect(c, 132, 56, 19, 10, red, INK, 1, 2);
+  rect(c, 154, 56, 12, 12, blue, INK, 1, 2);
+  for (const [x, r] of [
+    [78, 24],
+    [245, 17],
+    [263, 19],
+  ]) {
+    oval(c, x, 60, r, r, '#4c994e', INK, 1.8);
+    oval(c, x - 5, 51, r * 0.71, r * 0.66, '#94bf4b');
+    rect(c, x - 2, 71, 5, 15, '#814337');
+  }
+  path(c, 'M53 101H288M106 134L136 78M223 134L202 78M170 78V134', null, '#ee9759', 1.7);
+  rect(c, 53, 64, 6, 34, INK, INK, 1.6, 3);
+  oval(c, 164, 112, 24, 5, '#c3804c');
+  at(c, 164, 93, 0.88, () => walkCat(c, 0));
+  // Joystick and the same three stamps as the live HUD.
+  oval(c, 94, 99, 29, 29, '#60392885', PAPER, 2.5);
+  oval(c, 104, 92, 13, 13, PAPER, INK, 2.4);
+  for (const [key, x, y, r, colour] of [
+    ['jump', 224, 76, 15, '#92d9c3'],
+    ['meow', 220, 112, 15, '#ffe076'],
+    ['swat', 261, 94, 19, PAPER],
+  ]) {
+    oval(c, x, y + 2, r, r, INK);
+    oval(c, x, y, r, r, colour, INK, 2.2);
+    at(c, x, y, r / 43, () => picture(c, key));
+  }
+  // Two striped paws curl over the lower corners.
+  for (const side of [-1, 1])
+    group(
+      c,
+      170,
+      0,
+      () => {
+        path(
+          c,
+          'M154 151Q167 123 155 104L127 90Q107 82 100 98Q97 107 103 113Q99 128 118 134L121 151Z',
+          '#ffad48',
+          INK,
+          3,
+        );
+        path(c, 'M152 103L132 109L160 113M161 122L139 127L161 133', '#ce5420');
+        path(c, 'M103 113Q108 104 115 108M110 127Q112 118 122 118', null, INK, 2.3);
+      },
+      side,
+      1,
+    );
+}
+
 /** Each stamp uses the drawing tools for the illustrated fallback. Repaint
  * when its subject changes, never as part of the 3D frame loop. */
 export function sketch(canvas, key, look = 0) {

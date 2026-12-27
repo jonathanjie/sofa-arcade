@@ -33,6 +33,15 @@ const keymap = {
 };
 const instant = { KeyE: 'paw', Space: 'jump', KeyJ: 'jump', KeyM: 'meow', KeyF: 'meow' };
 
+// Camera picking and steering share the controller's axes. In a portrait
+// viewport the landscape surface turns a quarter turn clockwise.
+export function localPoint(node, e) {
+  const bounds = node.getBoundingClientRect();
+  return node.closest('.vdc[data-turned]')
+    ? { x: e.clientY - bounds.top, y: bounds.right - e.clientX }
+    : { x: e.clientX - bounds.left, y: e.clientY - bounds.top };
+}
+
 /** Input has its own modest clock. Releasing the last finger, switching tabs
  * or losing capture sends neutral once. The server lease is the final stop. */
 export function controls(root, { send, live, shortcut, axis }) {
@@ -76,16 +85,20 @@ export function controls(root, { send, live, shortcut, axis }) {
     }
     direct(u, v);
   }
-  function stop() {
+  function stopWalking() {
     held.clear();
     pointer = null;
     if (move) direct(0, 0);
   }
+  function stop() {
+    stopWalking();
+    for (const button of root.querySelectorAll('[data-pressed]')) button.removeAttribute('data-pressed');
+  }
   function steer(e) {
     if (!live() || e.pointerId !== pointer) return;
-    const r = stick.getBoundingClientRect();
-    const dx = (e.clientX - r.left - r.width / 2) / (r.width * 0.34);
-    const dy = (e.clientY - r.top - r.height / 2) / (r.height * 0.34);
+    const point = localPoint(stick, e);
+    const dx = (point.x / stick.offsetWidth - 0.5) / 0.34;
+    const dy = (point.y / stick.offsetHeight - 0.5) / 0.34;
     if (Math.hypot(dx, dy) < 0.107) {
       if (move) direct(0, 0);
       return;
@@ -108,17 +121,43 @@ export function controls(root, { send, live, shortcut, axis }) {
     stick.addEventListener(
       type,
       (e) => {
-        if (e.pointerId === pointer) stop();
+        if (e.pointerId === pointer) stopWalking();
       },
       opts,
     );
   }
   for (const button of root.querySelectorAll('[data-act]')) {
+    // A second thumb doesn't reliably produce a click while the first
+    // holds the stick. Retain native clicks for mouse, keyboard and AT.
+    const press = () => {
+      if (live()) send({ kind: button.dataset.act });
+      button.blur();
+    };
+    let fromTouch = false;
+    button.addEventListener(
+      'pointerdown',
+      (e) => {
+        fromTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
+        if (!fromTouch || e.button !== 0) return;
+        e.preventDefault();
+        if (!live() || button.hasAttribute('data-pressed')) return;
+        // :active follows the primary pointer only on many phones.
+        button.setPointerCapture(e.pointerId);
+        button.dataset.pressed = String(e.pointerId);
+        press();
+      },
+      opts,
+    );
+    const release = (e) => {
+      if (button.dataset.pressed === String(e.pointerId)) button.removeAttribute('data-pressed');
+    };
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      button.addEventListener(name, release, opts);
     button.addEventListener(
       'click',
-      () => {
-        if (live()) send({ kind: button.dataset.act });
-        button.blur();
+      (e) => {
+        if (!fromTouch || e.detail === 0) press();
+        fromTouch = false;
       },
       opts,
     );
@@ -466,10 +505,10 @@ export function picture(slot, { compact, onSwitch, prefer = '3d' }) {
   }
   function pick(e) {
     if (!art || !scene || !box || !me || !art.coords()) return;
-    const r = slot.getBoundingClientRect();
-    const hit = targetAt(scene, me, art.project, e.clientX - r.left, e.clientY - r.top, art.coords().k);
+    const { x, y } = localPoint(slot, e);
+    const hit = targetAt(scene, me, art.project, x, y, art.coords().k);
     if (hit && scene.prompt?.spot && distance(hit, scene.prompt.spot) < 14) return { kind: 'paw' };
-    const target = hit ?? art.point(e.clientX, e.clientY);
+    const target = hit ?? art.point(x, y);
     return { kind: 'go', x: Math.round(target.x), z: Math.round(target.z) };
   }
   const observer = new ResizeObserver(resize);

@@ -737,11 +737,10 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
       h / 2 + k * ((p.x - x) * sin * up + (p.z - z) * cos * up + (cy - lift) * forward),
     ];
   }
-  function point(clientX, clientY) {
+  function point(localX, localY) {
     const { k, x, z, sin, cos, cy, up, forward } = cam;
-    const r = canvas.getBoundingClientRect();
-    const u = (clientX - r.left - w / 2) / k,
-      v = ((clientY - r.top - h / 2) / k - cy * forward) / up;
+    const u = (localX - w / 2) / k,
+      v = ((localY - h / 2) / k - cy * forward) / up;
     return { x: clamp(x + u * cos + v * sin, 0, WIDTH), z: clamp(z - u * sin + v * cos, 0, DEPTH) };
   }
   return {

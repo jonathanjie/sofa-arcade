@@ -770,10 +770,9 @@ export function stage(canvas, { compact = false, view = 'tv', overlay = false } 
       if (scene.cats.length > 6 || cam.k < w / 2740) streets(c, scene, cam, { ...options, project }, t);
       else labels(c, scene, cam, { ...options, project }, t, still);
     },
-    point(clientX, clientY) {
-      const r = canvas.getBoundingClientRect(),
-        { x, y, k } = camera;
-      return { x: clamp((clientX - r.left - x) / k, 0, WIDTH), z: clamp((clientY - r.top - y) / k / SLOPE, 0, DEPTH) };
+    point(localX, localY) {
+      const { x, y, k } = camera;
+      return { x: clamp((localX - x) / k, 0, WIDTH), z: clamp((localY - y) / k / SLOPE, 0, DEPTH) };
     },
     coords() {
       return camera;

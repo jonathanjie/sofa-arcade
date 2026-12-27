@@ -648,7 +648,7 @@ function modal() {
     const rules=selected.id==='void-deck-cats' ? [
       ['tv','Host on the TV','One cat per phone.'],
       ['phone','Scan the code','Same Wi-Fi. Pick a cat, tap Ready. Then Start on TV.'],
-      ['paw','Bring Kaya home','Tap to walk. Paw to play. Tap your portrait for the notebook.'],
+      ['paw','Bring Kaya home','Hold sideways. Tap your cat for the notebook.'],
     ] : [
       ['tv','On the big screen','Choose Host on the TV and keep the room open.'],
       ['phone','On each phone','Use the same Wi-Fi. Scan the TV code, pick a name and a look, then tap Ready.'],

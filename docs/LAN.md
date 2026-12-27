@@ -51,7 +51,7 @@ See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authori
 
 ## Void Deck Cats
 
-Choose **Party → Void Deck Cats → Host on the TV**. Start with 1–16 phones in portrait or landscape. Each cat gets a close view. The TV follows the group, with a **Full map** button for the whole estate. New players can join during play. Use **Call** on the phone map to invite friends to a spot. Your friends can tap the pin to walk there. Tap your portrait for the notebook and optional hints.
+Choose **Party → Void Deck Cats → Host on the TV**. Start with 1–16 phones. Hold the phone sideways to play. If rotation is locked, keep the top of the phone to the left or tap the rotate icon for portrait. Each cat gets a close view. The TV follows the group, with a **Full map** button for the whole estate. New players can join during play. Use **Call** on the phone map to invite friends to a spot. Your friends can tap the pin to walk there. Tap your portrait for the notebook and optional hints.
 
 Tap the ground to walk or drag the stick to steer. Use the paw to interact, jump to reach a perch and meow to catch someone's attention. Light the five lanterns in any order, then meet at the arch in Lantern square. With a keyboard, use WASD, E, Space and M. Open the map with Tab or the notebook with H.
 

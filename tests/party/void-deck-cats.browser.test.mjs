@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { launchPartyHarness } from './harness.mjs';
+import { voidDeckCats as game } from '../../games/party/void-deck-cats/rules.mjs';
 
 const gameId = 'void-deck-cats';
 
@@ -96,9 +97,12 @@ test('the estate stays on TV while two touch players visit different streets', {
   const a = await phone('Pip', 'Bolt', 360, 720);
   const b = await phone('Tom', 'Heart', 680, 330);
   await tv.getByText('2 of 16 ready').waitFor();
+  await a.locator('.vdc-grip').waitFor();
+  assert.equal(await b.locator('.vdc-grip').isVisible(), false);
   await tv.getByRole('button', { name: 'Start', exact: true }).click();
   for (const p of [a, b]) {
     await p.locator('[data-world="3d"]').waitFor();
+    assert.equal(await p.locator('.vdc-grip').isVisible(), false);
     await checkControls(p);
   }
   await tv.locator('.vdc-crawl').waitFor();
@@ -204,5 +208,197 @@ test('the standalone game works offline, resumes a walk and survives loss of Web
   assert.equal(await p.locator('[data-area]').textContent(), 'Angsana Primary');
   await p.keyboard.press('h');
   await p.locator('[data-page=job] [data-hint]').waitFor();
+  assert.deepEqual(issues, []);
+});
+
+// Exercise multi-touch in Chromium. The operating system is allowed to
+// keep the viewport upright even while the player holds the phone sideways.
+test(
+  'the two-thumb controller follows the long edge and keeps touch targets aligned',
+  { timeout: 110_000 },
+  async (t) => {
+    const { origin } = await launchPartyHarness(t, { gameId, manual: false });
+    const { page, issues } = await browserPages(t);
+    const p = await page(390, 844, true);
+    const s = game.createRound([{ id: 'pip', look: 0, name: 'Pip' }], 'ang332');
+    await p.goto(origin);
+    await p.addStyleTag({ url: origin + '/party/games/void-deck-cats/play.css' });
+    await p.evaluate(
+      async (view) => {
+        const { mountPhone } = await import('/party/games/void-deck-cats/phone.mjs');
+        const root = document.createElement('main');
+        root.style.cssText = 'position:fixed;inset:0;z-index:9999';
+        document.body.append(root);
+        window.commands = [];
+        window.pad = mountPhone(root, { input: (cmd) => window.commands.push(cmd) });
+        window.pad.update(view, true, { round: 1 });
+      },
+      game.projectForPhone(s, 'pip'),
+    );
+    await p.locator('[data-world="3d"]').waitFor();
+    const actions = () => p.evaluate(() => window.commands.splice(0));
+    const touch = await p.context().newCDPSession(p);
+    const contacts = (type, ...touchPoints) => touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+    async function alongLongEdge(turned) {
+      await p.waitForFunction((value) => {
+        const root = document.querySelector('.vdc');
+        const canvas = root.querySelector('[data-world]');
+        return (
+          root.hasAttribute('data-turned') === value &&
+          root.clientWidth > root.clientHeight &&
+          canvas.width > canvas.height
+        );
+      }, turned);
+      await checkControls(p);
+      const point = async (selector, dx = 0.5, dy = 0.5, id = 2) => {
+        const b = await p.locator(selector).boundingBox();
+        return { id, x: b.x + b.width * (turned ? 1 - dy : dx), y: b.y + b.height * (turned ? dx : dy) };
+      };
+      const left = await point('[data-steer]', 0.85, 0.5, 1);
+      await actions();
+      await contacts('touchStart', left);
+      for (const act of ['jump', 'meow', 'paw']) {
+        const right = await point('[data-act=' + act + ']');
+        await contacts('touchStart', left, right);
+        assert.equal(await p.locator('[data-pressed]').getAttribute('data-act'), act);
+        await contacts('touchEnd', right);
+        assert.equal(await p.locator('[data-pressed]').count(), 0);
+      }
+      // Keep walking after lifting only the action thumb. The last move
+      // must still make it out before the stick itself is released.
+      await p.waitForFunction(() => {
+        const paw = window.commands.findIndex((c) => c.kind === 'paw');
+        return paw >= 0 && window.commands.slice(paw + 1).some((c) => c.kind === 'move' && c.x > 0.95);
+      });
+      await contacts('touchEnd');
+      const list = await actions();
+      assert.deepEqual(
+        list.filter((c) => c.kind !== 'move').map((c) => c.kind),
+        ['jump', 'meow', 'paw'],
+      );
+      assert.ok(list[0].x > 0.95 && Math.abs(list[0].z) < 0.22, 'right goes right');
+      assert.ok(list.at(-1).kind === 'move' && !list.at(-1).x && !list.at(-1).z, 'release stops walking');
+      // An OS gesture may cancel both contacts mid-stride, even when
+      // the action thumb landed first. A fresh press must still work.
+      const right = await point('[data-act=meow]');
+      await contacts('touchStart', right);
+      await contacts('touchStart', right, left);
+      await contacts('touchCancel');
+      assert.equal(await p.locator('[data-pressed]').count(), 0);
+      const cancelled = await actions();
+      assert.deepEqual(
+        cancelled.filter((c) => c.kind !== 'move'),
+        [{ kind: 'meow' }],
+      );
+      assert.ok(cancelled.some((c) => c.kind === 'move' && c.x > 0.95));
+      assert.ok(cancelled.at(-1).kind === 'move' && !cancelled.at(-1).x && !cancelled.at(-1).z);
+      await p.tap('[data-act=meow]');
+      assert.deepEqual(await actions(), [{ kind: 'meow' }]);
+      const tap = async (...args) => {
+        const pos = await point(...args);
+        await p.touchscreen.tap(pos.x, pos.y);
+      };
+      await tap('[data-world]', 0.69, 0.46);
+      const [walk] = await actions();
+      assert.equal(walk.kind, 'go');
+      assert.ok(walk.x > s.cats[0].x);
+      await p.tap('[data-open=map]');
+      await tap('[data-fold]', 0.73, 0.66);
+      const [go] = await actions();
+      assert.equal(go.kind, 'go');
+      assert.ok(go.x > 3500 && go.z > 1200, JSON.stringify(go));
+    }
+    await touch.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { top: 47, bottom: 34, left: 0, right: 0 },
+    });
+    await alongLongEdge(true);
+    const stick = await p.locator('[data-steer]').boundingBox();
+    const paw = await p.locator('[data-act=paw]').boundingBox();
+    assert.ok(stick.y >= 47 && paw.y + paw.height <= 844 - 34, 'thumbs clear the notch and home indicator');
+    await p.tap('[data-turn-phone]');
+    await p.locator('.vdc:not([data-turned])').waitFor();
+    await checkControls(p);
+    assert.ok(
+      await p.evaluate(() => document.querySelector('.vdc').clientHeight > document.querySelector('.vdc').clientWidth),
+    );
+    assert.equal(await p.evaluate(() => sessionStorage.getItem('vdc-phone-orientation')), 'portrait');
+    await p.tap('[data-turn-phone]');
+    await p.locator('.vdc[data-turned]').waitFor();
+    await p.tap('[data-open=menu]');
+    await p.tap('[data-style=book]');
+    await p.locator('[data-world=book]').waitFor();
+    await alongLongEdge(true);
+    await touch.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { top: 0, bottom: 21, left: 47, right: 47 },
+    });
+    await p.setViewportSize({ width: 844, height: 390 });
+    await alongLongEdge(false);
+    await p.setViewportSize({ width: 740, height: 278 });
+    await checkControls(p);
+    await p.tap('[data-open=menu]');
+    const fits = () =>
+      p.locator('.vdc-paper').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight);
+    assert.ok(await fits(), 'settings fit with browser bars visible');
+    await p.tap('[data-open=how]');
+    assert.ok(await fits(), 'pictorial instructions fit');
+    await p.tap('.vdc-heading [data-close]');
+    await touch.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await p.tap('[data-open=map]');
+    await p.setViewportSize({ width: 320, height: 568 });
+    await p.locator('.vdc[data-turned]').waitFor();
+    await p.tap('[data-stop="1"]');
+    assert.equal((await actions()).at(-1).kind, 'go');
+    await p.evaluate(() => window.pad.dispose());
+    assert.deepEqual(issues, []);
+  },
+);
+
+test('a full room can lose the TV and turn a phone without losing the open map', { timeout: 88_000 }, async (t) => {
+  const lan = await launchPartyHarness(t, { gameId, manual: false });
+  const host = await lan.create();
+  for (let look = 1; look < game.maxPlayers; look++) {
+    const peer = await lan.connect(await lan.join(host.code, look));
+    peer.send({ type: 'ready', value: true });
+  }
+  const { page, issues } = await browserPages(t);
+  const p = await page(390, 844, true);
+  const sent = [];
+  p.on('websocket', (ws) =>
+    ws.on('framesent', ({ payload }) => {
+      const msg = JSON.parse(payload);
+      if (msg.type === 'input') sent.push(msg.input);
+    }),
+  );
+  await p.goto(lan.origin + '/?party=join&code=' + host.code);
+  await p.getByLabel('Your name').fill('Pip');
+  await p.getByRole('button', { name: 'Ready', exact: true }).tap();
+  await p.getByRole('button', { name: 'Not ready', exact: true }).waitFor();
+  const tv = await lan.connect(host);
+  assert.equal(tv.view.players.filter((c) => c.ready).length, game.maxPlayers);
+  tv.send({ type: 'start', round: 0 });
+  await p.locator('.vdc[data-turned] [data-act=jump]:enabled').waitFor();
+  assert.equal(tv.view.scene.cats.length, game.maxPlayers);
+  await p.tap('[data-open=map]');
+  const canal = p.locator('[data-stop="5"]');
+  await canal.waitFor();
+  await tv.disconnect();
+  await p.locator('[data-fold][aria-disabled=true]').waitFor();
+  assert.ok(await canal.isDisabled());
+  assert.ok(await p.locator('[data-rally]').isDisabled());
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.locator('.vdc:not([data-turned]) [data-fold]').waitFor();
+  // A tap in the picture must not dismiss it while the room is paused.
+  const rect = await p.locator('[data-fold]').boundingBox();
+  await p.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  assert.ok(await canal.isVisible());
+  await lan.connect(host);
+  await p.locator('[data-stop="5"]:enabled').waitFor();
+  assert.deepEqual(sent, []);
+  await canal.tap();
+  await p.locator('[data-area]', { hasText: 'Otter canal' }).waitFor();
+  assert.deepEqual(
+    sent.map((m) => m.kind),
+    ['go'],
+  );
   assert.deepEqual(issues, []);
 });

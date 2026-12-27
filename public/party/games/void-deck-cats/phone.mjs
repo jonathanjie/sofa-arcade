@@ -25,6 +25,7 @@ import {
   stamp,
   strip,
   drawStamps,
+  drawGrip,
   illustrate,
   symbols,
   shortPlaces,
@@ -32,9 +33,10 @@ import {
   progress,
   trickPictures,
 } from './pictures.mjs';
-import { controls, blend, picture } from './walk.mjs';
+import { controls, blend, picture, localPoint } from './walk.mjs';
 
 const icons = {
+  turn: '<rect x="4" y="10" width="24" height="13" rx="3" fill="#ffe3a0"/><path d="M23 15v3M6 6q10-8 20 1m-5 0h5V2M26 27q-10 7-20-1m5 0H6v5" stroke-width="2.2"/>',
   next: '<path d="M4 16H27M17 6L27 16L17 26" stroke-width="3.2"/>',
   paw: '<path fill="currentColor" stroke="none" d="M7 24Q5 21 9 17L13 12Q16 9 19 12L24 18Q30 26 22 27Q17 25 12 27Q7 28 7 24Z"/><g fill="currentColor" stroke="none"><ellipse cx="5" cy="13" rx="3.2" ry="4.4"/><ellipse cx="12" cy="6" rx="3.2" ry="4.3"/><ellipse cx="20" cy="6" rx="3.2" ry="4.3"/><ellipse cx="27" cy="13" rx="3.2" ry="4.4"/></g>',
   meow: '<path d="M5 6L12 11Q16 9 20 11L27 6L26 17Q31 28 16 28Q1 28 6 17Z" fill="#fff0c1"/><path d="M10 18l2 1M22 18l-2 1M1 18l4 2M31 18l-4 2M11 3l1 2M21 3l-1 2"/><circle cx="16" cy="22" r="2" fill="currentColor"/>',
@@ -153,6 +155,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
           <span class="vdc-wishes" role="img"></span></span>
       </button>
       <div class="vdc-nav">
+        <button type="button" data-turn-phone hidden aria-label="Use portrait controls">${icon('turn')}</button>
         <button type="button" data-open="map" aria-label="Estate map" title="Estate map (Tab)">${stamp('map')}<canvas data-caller hidden aria-hidden="true"></canvas></button>
         <button type="button" data-open="menu" aria-label="Settings" title="Settings (Esc)">${icon('menu')}</button>
       </div>
@@ -254,7 +257,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     if (failed) message('Picture book view · 3D unavailable', 3300);
   };
   const view = picture(land, { compact, onSwitch: cStyle, prefer: initialStyle });
-  const actions = $$('[data-act]');
+  const gameButtons = $$('[data-act], [data-stop], [data-seek], [data-rally]');
   const paw = $('[data-act=paw] strong');
   const label = $('[data-aim]'),
     areaName = $('[data-area]'),
@@ -289,10 +292,57 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     seek = $('[data-seek]'),
     lead = $('[data-lead]'),
     tip = $('[data-tip]');
-  const live = () => enabled && !paused && !mode && s && !s.won && !root.hidden && !doc.hidden;
+  const canAct = () => enabled && !paused && s && !s.won && !root.hidden && !doc.hidden;
+  const live = () => !mode && canAct();
   const move = controls(panel, { send: input, live, axis: (x, y) => view.axis(x, y), shortcut });
+  // iOS and many in-app browsers cannot lock screen orientation. Turn
+  // only the controller, leaving the join page and other games alone.
+  const rotate = $('[data-turn-phone]');
+  const upright = win.matchMedia('(orientation: portrait) and (max-width: 540px) and (max-aspect-ratio: 4/5)');
+  const handheld = compact && (win.matchMedia('(pointer:coarse)').matches || win.navigator.maxTouchPoints > 0);
+  const handset = !solo && handheld && root.closest('.party-handset');
+  const grip = handset ? doc.createElement('canvas') : null;
+  if (grip) {
+    grip.className = 'vdc-grip';
+    grip.setAttribute('role', 'img');
+    grip.setAttribute(
+      'aria-label',
+      'Hold your phone sideways, top to the left. Steer with your left thumb. Jump, meow or use the paw with your right.',
+    );
+    drawGrip(grip);
+    handset.append(grip);
+  }
+  const orientationKey = 'vdc-phone-orientation';
+  let preferPortrait = false;
+  try {
+    preferPortrait = win.sessionStorage.getItem(orientationKey) === 'portrait';
+  } catch {
+    /* Private, offline browser. */
+  }
+  function layout() {
+    move.stop();
+    rotate.hidden = !(handheld && upright.matches);
+    const turned = !rotate.hidden && !preferPortrait;
+    panel.toggleAttribute('data-turned', turned);
+    if (grip) grip.hidden = !turned;
+    rotate.title = turned ? 'Use portrait controls' : 'Use landscape controls';
+    rotate.setAttribute('aria-label', rotate.title);
+    last = 0;
+  }
+  rotate.addEventListener('click', () => {
+    preferPortrait = !preferPortrait;
+    try {
+      win.sessionStorage.setItem(orientationKey, preferPortrait ? 'portrait' : 'landscape');
+    } catch {
+      /* Optional. */
+    }
+    layout();
+    rotate.blur();
+  });
+  upright.addEventListener('change', layout);
+  layout();
   function shortcut(e) {
-    if (!s || root.hidden || !enabled || paused || s.won || e.repeat) return false;
+    if (!s || root.hidden || s.won || e.repeat) return false;
     if (mode && e.code === 'Tab') {
       const targets = [...paper.querySelectorAll('button:not(:disabled),input')].filter((b) => b.offsetWidth > 0);
       const i = targets.indexOf(doc.activeElement);
@@ -415,7 +465,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       menu: 'Settings',
       reset: 'New afternoon',
       tricks: 'Mischief',
-      map: 'Angsana',
+      map: mapTitle(),
     };
     set(pageTitle, title[mode]);
     clue.hidden = true;
@@ -444,6 +494,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     paper.scrollTop = 0;
     $('[data-close]').focus({ preventScroll: true });
   }
+  const mapTitle = () => (paused ? 'Waiting…' : enabled ? 'Angsana' : 'Get ready…');
   const inviteButton = $('[data-rally]');
   const mapButton = $('[data-open=map]');
   function drawMap() {
@@ -453,7 +504,6 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     // Don't show a disabled duplicate or move anyone without a tap.
     const occupied = s.invites?.some((p) => p.area === plan(s).district(me).index);
     inviteButton.hidden = !available || (!myCall && (s.resting || !!occupied));
-    inviteButton.disabled = paused || !enabled;
     const words = myCall ? 'Clear call' : 'Call the cats';
     inviteButton.setAttribute('aria-label', words);
     inviteButton.title = words;
@@ -483,23 +533,31 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       b.title = name || detail;
     }
   }
+  function orderFromSheet(command) {
+    // If the host goes away, preserve the player's place on the map.
+    // Never replay a stale tap on reconnect. Solo resumes on dismissal.
+    if (!canAct()) return;
+    if (solo) {
+      show('');
+      input(command);
+    } else if (input(command) !== false) show('');
+  }
   function walkTo(p) {
-    show('');
-    if (!live()) return;
+    if (!canAct()) return;
     if (me.on === 'boat' && (p.id || plan(s).district(p).index !== 5)) {
+      show('');
       message('Dock the boat first.');
       return;
     }
-    input({ kind: 'go', x: Math.round(p.x), z: Math.round(p.z) });
+    orderFromSheet({ kind: 'go', x: Math.round(p.x), z: Math.round(p.z) });
   }
   inviteButton.addEventListener('click', () => {
-    if (!enabled || paused || s.cats.length < 2) return;
-    show('');
-    if (live()) input({ kind: 'rally' });
+    if (s?.cats.length > 1) orderFromSheet({ kind: 'rally' });
   });
   const fold = $('[data-fold]');
   fold.addEventListener('click', (e) => {
-    const target = map.point(e.clientX, e.clientY);
+    const { x, y } = localPoint(fold, e);
+    const target = map.point(x, y);
     const gap = (pin) => Math.hypot(target.x - pin.x, (target.z - pin.z) * SLOPE) * map.coords().k;
     const nearby = (s.invites ?? []).filter((pin) => pin.id !== s.me && gap(pin) < 21).sort((a, b) => gap(a) - gap(b));
     walkTo(nearby[0] ?? target);
@@ -631,12 +689,15 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       panel.dataset.sheet = '';
       sign.hidden = true;
     }
-    if (active !== enabled || paused !== !!opts.paused) {
-      if (!active || opts.paused) move.stop();
-      for (const b of actions) b.disabled = !active || !!opts.paused;
+    if (!s || active !== enabled || paused !== !!opts.paused) {
+      const disabled = !active || !!opts.paused;
+      if (disabled) move.stop();
+      enabled = active;
+      paused = !!opts.paused;
+      for (const b of gameButtons) b.disabled = disabled;
+      fold.setAttribute('aria-disabled', String(disabled));
+      if (mode === 'map') set(pageTitle, mapTitle());
     }
-    enabled = active;
-    paused = !!opts.paused;
     received = win.performance.now();
     prev = s;
     s = state;
@@ -706,6 +767,8 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   return {
     update,
     dispose() {
+      upright.removeEventListener('change', layout);
+      grip?.remove();
       move.dispose();
       mapSize.disconnect();
       win.cancelAnimationFrame(raf);

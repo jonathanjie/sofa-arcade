@@ -9,6 +9,8 @@ Angsana Close is a fictional Singapore housing estate. You can walk from the kop
 - **TV and phones** — Open the [local arcade](../LAN.md#void-deck-cats), select **Party → Void Deck Cats → Host on the TV**, then scan the QR code. Choose a name and a cat. Start with 1–16 ready phones. A late arrival can join a story already in progress.
 - **Solo** — With the root dependencies installed, run `npm run build:cats` and open `work/void-deck-cats/Void-Deck-Cats.html`. Copy that single file to play offline. When browser storage is available, the file saves every few seconds and when the game is paused. Use **Continue** in the same browser and location.
 
+Choose your cat upright, then hold the phone sideways. The left thumb steers while the right thumb can jump, meow or use the paw without letting go of the stick. With rotation locked, turn the top of the phone to the left. Tap the rotate icon beside the map if you prefer portrait. The choice lasts for the browser tab.
+
 Each phone follows its own cat. On TV, the camera pulls back when cats split up. **Full map** shows the entire estate and **Follow cats** brings the camera back in. The host can hover over the join code or click it to pin the QR code. Only the TV plays audio in a party.
 
 | Gesture | Keyboard | What happens |
@@ -23,6 +25,8 @@ Each phone follows its own cat. On TV, the camera pulls back when cats split up.
 | Open settings | Esc | Change camera distance, reduce motion, choose the picture book view or check the controls. |
 
 In a group, open the map and press **Call**. Other players can tap your pin or **Join** beside your name. The pin stays where you placed it for 27 seconds, even if you move. **Cancel** clears it early. There’s room for one call per neighbourhood at a time. A sailor calls friends to the jetty.
+
+If the TV disconnects, an open map stays in place. When the destinations light up again, tap one to walk there.
 
 ## Another afternoon
 
@@ -79,4 +83,4 @@ npm run test:exhaustive -- void-deck-cats
 npm run build:cats
 ```
 
-The exhaustive test plays the five favours, all three returns and the lantern walk with one cat for every layout and errand combination. Each run samples one seed. The integration tests cover groups of 1, 2, 8 and 16 phones.
+The exhaustive test plays the five favours, all three returns and the lantern walk with one cat for every layout and errand combination. Each run samples one seed. The integration tests cover groups of 1, 2, 8 and 16 phones. The browser tests check two simultaneous touches, portrait rotation lock, the native landscape view, safe areas and an open map during a TV reconnect.

@@ -40,6 +40,22 @@
 .party-phone[data-game='void-deck-cats'] .party-looks :is(canvas, img) {
   image-rendering: auto;
 }
+.party-phone .vdc-grip {
+  display: none;
+}
+.party-phone[data-game='void-deck-cats']:has(.vdc-grip):not([data-playing]) {
+  justify-content: center;
+  min-height: 100dvh;
+}
+@media (orientation: portrait) and (min-height: 500px) {
+  .party-phone[data-game='void-deck-cats']:not([data-playing]) [data-ready]:not([hidden]) ~ .vdc-grip:not([hidden]) {
+    display: block;
+    width: min(100%, 40svh);
+    height: auto;
+    justify-self: center;
+    pointer-events: none;
+  }
+}
 .party-phone[data-game='void-deck-cats'][data-playing],
 .party-phone[data-game='void-deck-cats'][data-playing] .party-handset {
   padding: 0;
@@ -81,6 +97,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .vdc {
+  container: handset / size;
   --leaf: #12564e;
   --ink: #362d33;
   --paper: #fff1cd;
@@ -100,6 +117,26 @@
     sans-serif;
   color: var(--ink);
   background: #ffce92;
+}
+/* With auto-rotate disabled the top of the phone is the left edge
+   of the controls. Map the safe areas to the same edges as the artwork. */
+.vdc[data-turned] {
+  inset: 0 auto auto 100%;
+  width: 100dvh;
+  height: 100dvw;
+  transform-origin: 0 0;
+  transform: rotate(90deg);
+  --left: max(env(safe-area-inset-top), var(--g));
+  --right: max(env(safe-area-inset-bottom), var(--g));
+  --top: max(env(safe-area-inset-right), var(--g));
+  --base: max(env(safe-area-inset-left), var(--g));
+}
+.vdc[data-turned] [data-turn-phone] svg {
+  transform: rotate(-90deg);
+}
+.vdc .vdc-acts button {
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 .vdc [hidden] {
   display: none !important;
@@ -553,7 +590,7 @@
 .vdc .vdc-fold {
   width: 100%;
   aspect-ratio: 2.2;
-  max-height: 39dvh;
+  max-height: 39cqh;
   border: 2px solid var(--ink);
   background: #ffdb98;
   cursor: crosshair;
@@ -562,6 +599,14 @@
   width: 100%;
   height: 100%;
   display: block;
+}
+.vdc [data-fold][aria-disabled='true'],
+.vdc [data-stop]:disabled,
+.vdc [data-seek]:disabled,
+.vdc [data-rally]:disabled {
+  cursor: wait;
+  opacity: 0.5;
+  filter: grayscale(0.65);
 }
 .vdc-stops {
   display: grid;
@@ -592,7 +637,7 @@
     filter: brightness(1.08);
   }
 }
-@media (max-width: 550px) {
+@container handset (max-width: 550px) {
   .vdc-stops {
     grid-template-columns: 1fr 1fr;
   }
@@ -600,7 +645,7 @@
     min-height: 51px;
   }
 }
-@media (max-height: 495px) {
+@container handset (max-height: 495px) {
   .vdc .vdc-paper {
     padding: 10px 15px;
   }
@@ -666,8 +711,8 @@
   .vdc-stops small {
     display: none;
   }
-  .vdc.vdc-touch {
-    --unit: 46px;
+  .vdc.vdc-touch .vdc-hands {
+    --unit: clamp(46px, 13.6cqmin, 58px);
   }
   .vdc-touch .vdc-news {
     bottom: calc(var(--base) + 15px);
@@ -678,17 +723,39 @@
     top: 18px;
     left: 62%;
   }
+  .vdc[data-sheet='menu'] .vdc-paper {
+    width: min(100%, 610px);
+  }
   .vdc [data-page='menu']:not([hidden]) {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 16px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px 10px;
   }
   .vdc [data-page='menu'] .vdc-row {
-    margin-block: 0 7px;
+    grid-column: span 3;
+    margin: 0;
+  }
+  .vdc [data-page='menu'] [data-style='3d'] {
+    flex: 0.6;
+  }
+  .vdc [data-page='menu'] label {
+    grid-column: span 2;
+    gap: 5px;
+  }
+  .vdc [data-page='menu'] label input {
+    flex-shrink: 0;
+    margin: 0;
   }
   .vdc [data-page='menu'] .vdc-row:last-child {
     grid-column: 1 / -1;
     gap: 10px;
+  }
+  .vdc [data-page='menu'] label:only-of-type,
+  .vdc [data-page='menu'] label:only-of-type + .vdc-row {
+    grid-column: span 3;
+  }
+  .vdc [data-page='menu'] label:only-of-type + .vdc-row {
+    justify-content: flex-end;
   }
   .vdc [data-page='menu'] .vdc-row button {
     padding: 0.37em 0.54em;
@@ -698,7 +765,7 @@
     background: var(--paper);
   }
 }
-@media (max-width: 360px) {
+@container handset (max-width: 360px) {
   .vdc-touch [data-face] {
     width: 32px;
     height: 32px;
@@ -710,7 +777,7 @@
   .vdc .vdc-note strong {
     font-size: 14px;
   }
-  .vdc-touch {
+  .vdc-touch :is(header, .vdc-hands, .vdc-shade) {
     --g: 8px;
   }
   .vdc .vdc-row button {
@@ -723,7 +790,7 @@
   display: none;
 }
 .vdc[data-won] .vdc-news {
-  bottom: calc(var(--base) + 5dvh);
+  bottom: calc(var(--base) + 5cqh);
   font:
     bold clamp(20px, 4.9vmin, 39px)/1.12 Georgia,
     serif;
@@ -827,11 +894,16 @@
     0 6px 10px #59271154;
   color: var(--ink);
 }
-.vdc .vdc-acts button:active {
-  transform: translateY(3px);
+.vdc .vdc-acts button[data-act]:is(:active, [data-pressed]) {
+  transform: translateY(3px) scale(0.95);
   box-shadow:
-    inset 0 3px #382d2833,
+    inset 0 4px #382d2833,
     0 1px var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vdc .vdc-acts button:not(:active, [data-pressed]) {
+    transition: transform 100ms ease-out;
+  }
 }
 .vdc .vdc-acts [data-motion] {
   width: 74%;
@@ -1106,7 +1178,7 @@
 }
 .vdc .vdc-fold {
   aspect-ratio: 2.33;
-  max-height: 43dvh;
+  max-height: 43cqh;
   overflow: hidden;
   border-radius: 7px;
 }
@@ -1115,7 +1187,7 @@
   height: 100%;
   pointer-events: auto;
 }
-@media (max-width: 360px) {
+@container handset (max-width: 360px) {
   .vdc .vdc-heading [data-rally] {
     font-size: 13px;
     padding-right: 7px;
@@ -1137,7 +1209,7 @@
     gap: 1px;
   }
 }
-@media (max-height: 495px) {
+@container handset (max-height: 495px) {
   .vdc[data-sheet='how'] .vdc-paper {
     width: min(720px, 100%);
   }
@@ -1163,7 +1235,7 @@
     gap: 10px;
   }
   .vdc .vdc-fold {
-    max-height: 49dvh;
+    max-height: 49cqh;
   }
   .vdc .vdc-stops {
     grid-template-columns: 1fr 1fr;
@@ -1194,7 +1266,7 @@
     margin-top: 3px;
   }
 }
-@media (max-width: 655px) and (max-height: 495px) {
+@container handset (max-width: 655px) and (max-height: 495px) {
   .vdc .vdc-paper [data-page='map']:not([hidden]) {
     grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr);
   }
@@ -1226,7 +1298,7 @@
 .vdc [data-guide] canvas[data-art='arrow'] {
   width: 19px;
 }
-@media (max-height: 495px) {
+@container handset (max-height: 495px) {
   .vdc [data-guide] {
     grid-row: 2;
   }
@@ -1234,8 +1306,30 @@
     width: 29px;
   }
 }
+/* Keep thumbs away from the corners and the home indicator. */
+@container handset (orientation: landscape) {
+  .vdc-touch .vdc-hands {
+    --grip: clamp(4px, 4cqw - 17px, 38px);
+    left: calc(var(--left) + var(--grip));
+    right: calc(var(--right) + var(--grip));
+    bottom: calc(var(--base) + clamp(7px, 4cqh, 31px));
+  }
+  .vdc-touch [data-steer] {
+    --stick: clamp(106px, 33cqmin, 158px);
+    margin-bottom: 3px;
+  }
+}
+@container handset (max-width: 365px) {
+  .vdc-touch .vdc-nav {
+    gap: 4px;
+  }
+  .vdc-touch [data-turn-phone] {
+    width: 40px;
+    height: 40px;
+  }
+}
 /* Three columns echo the physical map on the small handheld screen. */
-@media (max-width: 550px) and (min-height: 496px) {
+@container handset (max-width: 550px) and (min-height: 496px) {
   .vdc .vdc-stops {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 7px;
