@@ -15,12 +15,25 @@ import {
 } from './districts.mjs';
 import { portrait } from './cat.mjs';
 import { LOOKS } from '../../looks.mjs';
-import { brush, group } from './paint.mjs';
-import { drawItem } from './props.mjs';
 import { stage } from './scene.mjs';
+import {
+  actionArt,
+  verb,
+  sketch,
+  stamp,
+  strip,
+  drawStamps,
+  illustrate,
+  symbols,
+  shortPlaces,
+  taskPictures,
+  progress,
+  trickPictures,
+} from './pictures.mjs';
 import { controls, blend, picture } from './walk.mjs';
 
 const icons = {
+  next: '<path d="M4 16H27M17 6L27 16L17 26" stroke-width="3.2"/>',
   paw: '<path fill="currentColor" stroke="none" d="M7 24Q5 21 9 17L13 12Q16 9 19 12L24 18Q30 26 22 27Q17 25 12 27Q7 28 7 24Z"/><g fill="currentColor" stroke="none"><ellipse cx="5" cy="13" rx="3.2" ry="4.4"/><ellipse cx="12" cy="6" rx="3.2" ry="4.3"/><ellipse cx="20" cy="6" rx="3.2" ry="4.3"/><ellipse cx="27" cy="13" rx="3.2" ry="4.4"/></g>',
   meow: '<path d="M5 6L12 11Q16 9 20 11L27 6L26 17Q31 28 16 28Q1 28 6 17Z" fill="#fff0c1"/><path d="M10 18l2 1M22 18l-2 1M1 18l4 2M31 18l-4 2M11 3l1 2M21 3l-1 2"/><circle cx="16" cy="22" r="2" fill="currentColor"/>',
   jump: '<path d="M6 17L16 6L26 17M16 7V23M7 29Q16 25 25 29" stroke-width="3.7"/>',
@@ -39,12 +52,6 @@ export const icon = (key) =>
 const set = (node, value) => {
   if (node.textContent !== value) node.textContent = value;
 };
-function want(canvas, key) {
-  canvas.width = 144;
-  canvas.height = 117;
-  const c = brush(canvas.getContext('2d'));
-  group(c, 72, 58, () => drawItem(c, key, 0, 0), 1.97);
-}
 function notation(band) {
   if (!['show', 'echo', 'again'].includes(band.phase)) return '';
   const demo = band.phase === 'show';
@@ -85,10 +92,45 @@ function prompt(s, me) {
   return area.task;
 }
 
-const intro =
-  '<p>A shower’s coming. Kaya won’t leave her box without a cushion, a tiger and a fish.</p><p>Help her and the neighbours light five lanterns. Then take her on the lantern walk.</p>';
-const help =
-  '<p>Tap the ground or steer with your thumb. The paw changes as you get close. A meow can turn heads. Jump to get out of reach.</p>';
+// Demonstrate the gesture with the same artwork as the actual controls.
+function primer(compact) {
+  const diagrams = [
+    ['Walk', compact ? 'Tap' : 'WASD', ['tap', 'arrow', 'walk']],
+    ['Paw', 'E', ['swat', 'arrow', 'slipper']],
+    ['Meow', 'M', ['meow', 'arrow', 'bird']],
+    ['Jump', 'Space', ['jump', 'arrow', 'seat']],
+    ['Map', 'Tab', ['map', 'arrow', 'pin']],
+    ['Notebook', 'H', ['book', 'arrow', 'kaya']],
+  ];
+  return (
+    '<div class="vdc-primer">' +
+    diagrams
+      .map(
+        ([verb, key, pics]) =>
+          '<figure><div>' +
+          strip(pics) +
+          '</div><figcaption>' +
+          (compact ? '' : '<kbd>' + key + '</kbd> ') +
+          verb +
+          '</figcaption></figure>',
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function signs() {
+  return STREETS.map(
+    ({ index, colour }) =>
+      '<button type="button" data-stop="' +
+      index +
+      '" style="--place:' +
+      colour +
+      '">' +
+      '<canvas data-site aria-hidden="true"></canvas><span><b>' +
+      shortPlaces[index] +
+      '</b><small hidden></small></span></button>',
+  ).join('');
+}
 
 /** A phone only owns a camera, a control surface and a pocket map. */
 export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
@@ -102,11 +144,11 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     <div class="vdc-land"><canvas data-ink aria-hidden="true"></canvas></div>
     <header>
       <button type="button" class="vdc-note" data-open="job" aria-label="Kaya’s notebook"><canvas data-face></canvas>
-        <span><small data-area></small><strong data-aim></strong></span>
-        <span class="vdc-wishes">${WISHES.map((w) => '<canvas data-wish="' + w.key + '"></canvas>').join('')}</span>
+        <span class="vdc-area"><small data-area></small><strong data-aim class="vdc-sr"></strong>
+          <span class="vdc-wishes" role="img"></span></span>
       </button>
       <div class="vdc-nav">
-        <button type="button" data-open="map" aria-label="Estate map" title="Estate map (Tab)">${icon('map')}</button>
+        <button type="button" data-open="map" aria-label="Estate map" title="Estate map (Tab)">${stamp('map')}<canvas data-caller hidden aria-hidden="true"></canvas></button>
         <button type="button" data-open="menu" aria-label="Settings" title="Settings (Esc)">${icon('menu')}</button>
       </div>
     </header>
@@ -114,7 +156,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     <div class="vdc-news" role="status" hidden></div>
     <div class="vdc-hands">
       <div data-steer role="group" aria-label="Drag to walk"><i></i></div>
-      <div class="vdc-ways"><kbd>WASD</kbd> or click to move</div>
+      <div class="vdc-ways" aria-label="Walk with WASD or click">${stamp('walk')}<kbd>WASD</kbd></div>
       <div class="vdc-acts">${[
         ['meow', 'Meow', 'M'],
         ['jump', 'Jump', 'Space'],
@@ -124,11 +166,18 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
           ([act, title, key]) =>
             '<button type="button" data-act="' +
             act +
-            '">' +
-            icon(act) +
-            '<strong>' +
+            '" aria-label="' +
             title +
-            '</strong><kbd>' +
+            '" title="' +
+            title +
+            ' (' +
+            key +
+            ')">' +
+            '<canvas data-motion="' +
+            act +
+            '" aria-hidden="true"></canvas>' +
+            (act === 'paw' ? '<strong></strong><i>' + icon('paw') + '</i>' : '') +
+            '<kbd aria-hidden="true">' +
             key +
             '</kbd></button>',
         )
@@ -136,21 +185,32 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     </div>
     <div class="vdc-shade" hidden>
       <section class="vdc-paper" aria-labelledby="vdc-heading" role="dialog" aria-modal="true">
-        <div class="vdc-heading"><h2 id="vdc-heading"></h2><button type="button" data-close aria-label="Back to play">${icon('close')}</button></div>
+        <div class="vdc-heading"><h2 id="vdc-heading"></h2><button type="button" data-rally hidden>${stamp('call')}<span>Call</span></button><button type="button" data-close aria-label="Back to play">${icon('close')}</button></div>
         <section data-page="job" hidden>
-          <div data-body></div>
-          <div data-pictures>${WISHES.map((w) => '<button type="button" data-pick="' + w.key + '"><canvas data-sketch="' + w.key + '"></canvas><span>' + w.short + '</span></button>').join('')}</div>
+          <div data-body role="img"></div>
+          <div data-pictures>${WISHES.map((w) => '<button type="button" data-pick="' + w.key + '">' + stamp(w.key) + '</button>').join('')}</div>
           <div data-lead></div>
-          <div class="vdc-help" hidden><span data-tip></span><button type="button" data-seek>Walk over</button></div>
-          <div class="vdc-row"><button type="button" data-hint>Give me a hint</button><button type="button" data-open="tricks">Mischief</button></div>
+          <div class="vdc-help" hidden><span data-tip></span><button type="button" data-seek>${stamp('walk')}<span>Go</span></button></div>
+          <div class="vdc-row"><button type="button" data-hint aria-expanded="false">${icon('help')}<span>Hint</span></button><button type="button" data-open="tricks">${stamp('tricks')}Mischief</button></div>
         </section>
-        <section data-page="tricks" hidden><ul>${TRICKS.map(([key, words]) => '<li data-trick="' + key + '">' + words + '</li>').join('')}</ul>
-          <div class="vdc-row"><button type="button" data-back>Notebook</button><button type="button" data-turn>Next page →</button></div>
+        <section data-page="tricks" hidden><ul>${TRICKS.map(
+          ([key, words]) =>
+            '<li data-trick="' +
+            key +
+            '"><button type="button" data-trick-key="' +
+            key +
+            '" aria-label="' +
+            words +
+            '">' +
+            strip(trickPictures[key]) +
+            '</button></li>',
+        ).join('')}</ul>
+          <p data-trick-name aria-live="polite"></p>
+          <div class="vdc-row"><button type="button" data-back aria-label="Notebook" title="Notebook">${stamp('book')}</button><span data-leaf></span><button type="button" data-turn aria-label="Next page">${icon('next')}</button></div>
         </section>
         <section data-page="map" hidden>
-          <div class="vdc-map-line"><p>Tap a place to walk there.</p><button type="button" data-rally hidden>Call the cats</button></div>
-          <div class="vdc-fold"><canvas data-fold></canvas></div>
-          <div class="vdc-stops">${STREETS.map(({ index, name, colour }) => '<button type="button" data-stop="' + index + '" style="--place:' + colour + '"><b>' + name + '</b><small></small></button>').join('')}</div>
+          <div class="vdc-fold"><canvas data-fold aria-label="Tap a spot to walk there"></canvas></div>
+          <div class="vdc-stops">${signs()}</div>
         </section>
         <section data-page="menu" hidden>
           <div class="vdc-row vdc-choice"><button type="button" data-style="3d">3D</button><button type="button" data-style="book">Picture book</button></div>
@@ -159,7 +219,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
           ${solo ? '<label><input type="checkbox" data-score checked>Music</label><label><input type="checkbox" data-fx checked>Sound effects</label>' : ''}
           <div class="vdc-row"><button type="button" data-open="how">Controls</button>${solo ? '<button type="button" data-open="reset">New game</button>' : ''}</div>
         </section>
-        <section data-page="how" hidden>${intro}${compact ? help : '<p>Walk with WASD or the arrows. Click to walk over. E uses the paw, M meows and Space jumps.</p><p>Tab opens the map. H opens the notebook. Esc opens settings.</p>'}</section>
+        <section data-page="how" hidden>${primer(compact)}</section>
         <section data-page="reset" hidden><p>Start over with a new afternoon? Your current game will end.</p>
           <div class="vdc-row"><button type="button" data-close>Keep playing</button><button type="button" data-new>Start over</button></div></section>
       </section>
@@ -173,7 +233,11 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     news = $('.vdc-news');
   const face = $('[data-face]');
   face.width = face.height = 112;
-  for (const canvas of $$('[data-wish],[data-sketch]')) want(canvas, canvas.dataset.wish ?? canvas.dataset.sketch);
+  const actionButton = $('[data-act=paw]');
+  const actionDrawing = $('[data-motion=paw]');
+  const locationBadge = $('[data-open=job]');
+  const callBadge = $('[data-caller]');
+  const trickName = $('[data-trick-name]');
   const pause = (v) => solo?.pause(v);
   const motion = $('[data-motion-local]');
   motion.checked = media.matches;
@@ -261,8 +325,9 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     if (memo) clue.hidden = true;
     memo = mark;
     selected = key ?? '';
-    set(pageTitle, d.task);
-    set(book, story);
+    set(pageTitle, home ? 'Kaya' : d.name);
+    book.hidden = home;
+    if (!home) illustrate(book, taskPictures(s, d.index, me), story, look);
     $('[data-pictures]').hidden = lead.hidden = !home;
     if (home) {
       for (const w of WISHES) {
@@ -274,32 +339,33 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       set(
         lead,
         mine
-          ? 'You’ve got it! Kaya’s waiting in her box.'
+          ? 'Back to Kaya!'
           : carried
             ? 'Another cat has the ' + chosen.short.toLowerCase() + '.'
             : item.where === 'bird'
-              ? 'A mynah has made off with supper!'
+              ? 'Thieving mynah!'
               : item.where === 'ground'
-                ? 'Someone left it by the ' + zone(item).toLowerCase() + '.'
+                ? 'By the ' + zone(item).toLowerCase() + '.'
                 : chosen.clue,
       );
     }
     hint.hidden = lit(s, d.index) || (carried && !mine);
-    set(hint, clue.hidden ? 'Give me a hint' : 'Hide hint');
+    hint.setAttribute('aria-expanded', String(!clue.hidden));
+    set(hint.querySelector('span'), clue.hidden ? 'Hint' : 'Hide');
     set(
       tip,
       mine
-        ? 'Take it to the cardboard box on the woven mat. Use your paw to give it to Kaya.'
+        ? 'Use the paw by Kaya’s box.'
         : item?.where === 'bird'
-          ? 'Meow near the mynah to make it drop the fish.'
+          ? 'Meow at the mynah.'
           : item?.where === 'ground'
-            ? 'Use your paw to pick it up and bring it back to Kaya.'
+            ? 'Take it back to Kaya.'
             : chosen
               ? chosen.hint
               : whisper(s, d.index),
     );
     seek.hidden = d.index !== 0 || hint.hidden;
-    set(seek, mine ? 'Back to Kaya' : 'Walk over');
+    seek.setAttribute('aria-label', mine ? 'Back to Kaya' : 'Walk over');
   }
   const leaves = Math.ceil(TRICKS.length / 6);
   function mischief() {
@@ -309,7 +375,8 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       li.dataset.done = Boolean(s.tricks & SIDE[li.dataset.trick]);
     }
     set(pageTitle, 'Mischief · ' + count(s.tricks) + '/' + TRICKS.length);
-    set($('[data-turn]'), leaf === leaves - 1 ? '← First page' : 'Next page →');
+    set($('[data-leaf]'), leaf + 1 + ' / ' + leaves);
+    $('[data-turn]').setAttribute('aria-label', leaf === leaves - 1 ? 'First page' : 'Next page');
   }
   function show(next, source) {
     if (!s || !me || (s.won && next)) return;
@@ -320,6 +387,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     shade.hidden = !mode;
     pause(Boolean(next));
     panel.dataset.sheet = next;
+    inviteButton.hidden = true;
     for (const node of $$('[data-page]')) node.hidden = node.dataset.page !== mode;
     if (!next) {
       if (prior) origin?.focus?.({ preventScroll: true });
@@ -332,7 +400,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       menu: 'Settings',
       reset: 'New afternoon',
       tricks: 'Mischief',
-      map: 'Angsana Close',
+      map: 'Angsana',
     };
     set(pageTitle, title[mode]);
     clue.hidden = true;
@@ -341,6 +409,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       notebook();
     }
     if (mode === 'tricks') {
+      set(trickName, '');
       leaf = 0;
       mischief();
     }
@@ -358,12 +427,16 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   function drawMap() {
     const available = s.cats.length > 1 && !s.won;
     const myCall = s.invites?.find((p) => p.id === s.me);
-    inviteButton.hidden = !available;
-    if (available) {
-      const occupied = s.invites?.some((p) => p.area === district(me).index);
-      inviteButton.disabled = paused || !enabled || (!myCall && (s.resting || !!occupied));
-      set(inviteButton, myCall ? 'Clear call' : occupied ? 'Already called' : s.resting ? 'Resting…' : 'Call the cats');
-    }
+    // While a nearby call exists its portrait is the only invitation.
+    // Don't show a disabled duplicate or move anyone without a tap.
+    const occupied = s.invites?.some((p) => p.area === district(me).index);
+    inviteButton.hidden = !available || (!myCall && (s.resting || !!occupied));
+    inviteButton.disabled = paused || !enabled;
+    const words = myCall ? 'Clear call' : 'Call the cats';
+    inviteButton.setAttribute('aria-label', words);
+    inviteButton.title = words;
+    set(inviteButton.querySelector('span'), myCall ? 'Cancel' : 'Call');
+    sketch(inviteButton.querySelector('canvas'), myCall ? 'pin' : 'call', look);
     map.render(s, { time: s.t, track: s.me, still: motion.checked });
     for (const b of $$('[data-stop]')) {
       const i = Number(b.dataset.stop);
@@ -371,8 +444,16 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       b.classList.toggle('vdc-lit', lit(s, i));
       const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
       b.toggleAttribute('data-called', Boolean(call));
+      const name = call ? 'Join ' + call.name : '';
+      const done = lit(s, i);
       if (call) b.style.setProperty('--caller', LOOKS[call.look].colour);
-      set(b.querySelector('small'), call ? 'Join ' + call.name : lit(s, i) ? '✓ ' + localTask(s, i) : STREETS[i].task);
+      const line = b.querySelector('small');
+      line.hidden = !call;
+      set(line, name);
+      sketch(b.querySelector('canvas'), call ? 'cat-' + call.look : done ? 'lantern' : symbols[i]);
+      const detail = STREETS[i].name + ', ' + (done ? localTask(s, i) : STREETS[i].task);
+      b.setAttribute('aria-label', name ? name + ' at ' + STREETS[i].name : detail);
+      b.title = name || detail;
     }
   }
   function walkTo(p) {
@@ -431,14 +512,21 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       selected = b.dataset.pick;
       notebook();
     });
+  for (const b of $$('[data-trick-key]'))
+    b.addEventListener('click', () => {
+      const label = b.getAttribute('aria-label');
+      set(trickName, trickName.textContent === label ? '' : label);
+    });
   $('[data-turn]').addEventListener('click', () => {
+    set(trickName, '');
     leaf = (leaf + 1) % leaves;
     mischief();
   });
   seek.addEventListener('click', () => walkTo(destination(s, me, selected)));
   hint.addEventListener('click', () => {
     clue.hidden = !clue.hidden;
-    set(hint, clue.hidden ? 'Give me a hint' : 'Hide hint');
+    hint.setAttribute('aria-expanded', String(!clue.hidden));
+    set(hint.querySelector('span'), clue.hidden ? 'Hint' : 'Hide');
   });
   shade.addEventListener('click', (e) => {
     if (e.target === shade) show('');
@@ -530,41 +618,42 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     if (me.look !== look) {
       look = me.look;
       portrait(face, look);
+      drawStamps(panel, look);
+      for (const act of ['jump', 'meow']) sketch($('[data-motion=' + act + ']'), act, look);
       panel.style.setProperty('--coat', LOOKS[look].colour);
     }
     const area = district(me);
     set(areaName, area.name);
-    set(label, prompt(s, me));
-    set(paw, s.prompt.label);
+    const goal = prompt(s, me);
+    set(label, goal);
+    if (locationBadge.title !== goal) {
+      locationBadge.title = goal;
+      locationBadge.setAttribute('aria-label', 'Kaya’s notebook. ' + area.name + '. ' + goal);
+    }
+    const art = actionArt(s.prompt, me);
+    sketch(actionDrawing, art, look);
+    set(paw, verb(s.prompt));
+    if (actionButton.title !== s.prompt.label) {
+      actionButton.title = s.prompt.label;
+      actionButton.setAttribute('aria-label', s.prompt.label);
+    }
+    actionButton.dataset.symbol = art;
     panel.dataset.action = s.prompt.act;
     panel.toggleAttribute('data-won', s.won);
-    wishes.hidden = area.index !== 0 || s.rain || !!(s.lights & FLAG.home) || !!me.item;
-    for (const w of WISHES) $('[data-wish=' + w.key + ']').classList.toggle('vdc-delivered', Boolean(s.done & w.bit));
+    illustrate(wishes, progress(s, area.index, me), goal, look);
     if (area.id !== arrived) {
-      if (arrived && !s.to) message(lit(s, area.index) ? localTask(s, area.index) : area.task, 2090);
       arrived = area.id;
       selected = '';
     }
     const calls = (s.invites ?? []).filter((p) => p.id !== s.me);
     mapButton.toggleAttribute('data-called', calls.length > 0);
     mapButton.setAttribute('aria-label', calls.length ? 'Estate map, ' + calls.length + ' calls' : 'Estate map');
-    const recent = (s.invites ?? []).find(
-      (p) => !prev?.invites?.some((old) => old.id === p.id && old.until === p.until),
-    );
-    if (recent && enabled && !s.won) {
-      const place = STREETS[recent.area].name;
-      message(
-        recent.id === s.me ? 'Called the cats to ' + place : recent.name + ' called you to ' + place + ' · Check map',
-        3400,
-      );
+    const lastCall = calls.at(-1);
+    callBadge.hidden = !lastCall;
+    if (lastCall) sketch(callBadge, 'cat-' + lastCall.look);
+    if (lastCall && !prev?.invites?.some((p) => p.id === lastCall.id && p.until === lastCall.until)) {
+      message(lastCall.name + ' · ' + shortPlaces[lastCall.area], 2400);
     }
-    if (
-      prev?.invites?.some((p) => p.id === s.me && p.until > s.t) &&
-      !s.invites?.some((p) => p.id === s.me) &&
-      s.cats.length > 1 &&
-      !s.won
-    )
-      message('Call cleared');
     if (mode === 'job') notebook();
     if (mode === 'tricks' && s.tricks !== prev?.tricks) mischief();
     const sheet = area.id === 'school' ? notation(s.band) : '';
@@ -577,12 +666,12 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       if (e.n <= event) continue;
       event = e.n;
       if (e.word && ['gift', 'light', 'trick', 'home', 'parade'].includes(e.kind)) message(e.word, e.ms);
-      if (e.kind === 'caught' && e.who === s.me) message('Caught! Try a distraction.');
+      if (e.kind === 'caught' && e.who === s.me) message('Caught!');
     }
     if (!enabled || paused) message(paused ? 'Waiting for the room…' : 'Get ready…', 450);
     if (s.won) {
       if (mode) show('');
-      message('Five lanterns and a home for Kaya.', 850);
+      message('Kaya’s home!', 850);
     }
     wake();
   }

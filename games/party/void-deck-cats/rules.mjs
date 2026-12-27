@@ -218,12 +218,12 @@ function publicScene(s, me) {
 export function projectForPhone(s, id) {
   const c = s.cats.find((c) => c.id === id);
   if (!c) return null;
-  const { act, label, spot } = actions(s, c);
+  const { act, label, spot, key } = actions(s, c);
   return {
     ...publicScene(s, c),
     me: id,
     ...(c.calledUntil > s.t ? { resting: true } : {}),
-    prompt: { act, label, spot },
+    prompt: { act, label, spot, ...(key !== undefined && key !== '' ? { key } : {}) },
     to: c.route.length ? xy(c.route.at(-1)) : null,
     home: s.done === NEEDS ? MAT : NEST,
   };

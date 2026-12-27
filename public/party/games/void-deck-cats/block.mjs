@@ -43,8 +43,8 @@ export const WISHES = [
     title: 'A soft seat',
     short: 'Cushion',
     place: SEAT,
-    clue: 'Uncle Lim takes off one slipper to play chess.',
-    hint: 'Meow by the chess table or move the blue slipper. Grab the cushion while Uncle’s up.',
+    clue: 'One slipper under the chess table…',
+    hint: 'Move the slipper. Take the cushion.',
   },
   {
     key: 'tiger',
@@ -52,8 +52,8 @@ export const WISHES = [
     title: 'A friend',
     short: 'Tiger',
     place: RACK,
-    clue: 'I saw two little striped paws poking out of the laundry.',
-    hint: 'Tip the basket to distract Auntie Salmah, then pounce on the tiger at the washing line.',
+    clue: 'Stripes on the washing line…',
+    hint: 'Tip the basket. Pounce on the tiger.',
   },
   {
     key: 'fish',
@@ -61,8 +61,8 @@ export const WISHES = [
     title: 'Supper',
     short: 'Fish',
     place: BELL,
-    clue: 'The mynahs know exactly what the kopi bell means.',
-    hint: 'Ring the counter bell. Meow at the birds while the fish is on the tray.',
+    clue: 'The mynahs know that bell…',
+    hint: 'Ring the bell. Meow at the birds.',
   },
 ];
 export const SIDE = {

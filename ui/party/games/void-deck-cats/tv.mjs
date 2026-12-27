@@ -4,9 +4,10 @@ import { count, district, LIT, STREETS, lit, localTask } from './districts.mjs';
 import { WISHES } from './block.mjs';
 import { cue, foley, themes } from './music.mjs';
 import { portrait } from './cat.mjs';
+import { illustrate, lampRow, taskPictures, shortPlaces, stamp, drawStamps } from './pictures.mjs';
 import { blend } from './walk.mjs';
 
-export const playHint = 'Bring Kaya in before the rain. Light five lanterns for the walk.';
+export const playHint = 'Kaya’s lantern walk';
 export const resultSummary = ({ scene }) => ({
   label: scene?.won
     ? 'Kaya led the lantern walk. ' + count(scene.tricks) + ' bits of mischief along the way.'
@@ -44,24 +45,13 @@ export function mountLobby(layer) {
   };
 }
 
-function line(s) {
-  if (s.won) return 'Five lanterns and a new home for Kaya.';
-  if (s.parade) return 'Lead Kaya past the glowing lanterns · ' + (s.parade - 1) + '/5';
-  if (s.lights === LIT) return 'Five lights! Meet at the big lantern in the square.';
-  if (s.rain) return 'Meow to lead Kaya out of the rain and into the lift lobby.';
-  const where = STREETS.filter((d) => d.index !== 4 && !lit(s, d.index));
-  const here = where.filter((d) => s.cats.some((p) => district(p).id === d.id));
-  const remaining = here.length ? here : where;
-  const current = remaining[Math.floor(s.t / 6750) % remaining.length];
-  if (current.index === 0 && !s.done && s.t < 11500) return 'Kaya wants a cushion, a toy tiger and a fish.';
-  if (current.index === 0) return 'Kaya’s box · ' + count(s.done) + '/3 treasures';
-  const status = {
-    market: count(s.catch) + ' of 3 crabs back in Hock’s blue tub.',
-    school: s.band.phase === 'idle' ? 'Mei needs a drummer. Try the gong.' : localTask(s, 2),
-    garden: count(s.bloom) + ' of 3 flowerbeds watered.',
-    canal: s.boat.on ? count(s.boat.aboard) + ' of 3 otter pups aboard.' : 'The otter pups need a ride home.',
-  };
-  return current.name + '  ·  ' + status[current.id];
+function spotlight(s) {
+  if (s.rain) return 0;
+  if (s.lights === LIT) return 4;
+  const open = STREETS.filter((d) => d.index !== 4 && !lit(s, d.index));
+  const here = open.filter((d) => s.cats.some((p) => district(p).id === d.id));
+  const active = here.length ? here : open;
+  return active[Math.floor(s.t / 6750) % active.length].index;
 }
 export function mountTv(canvas, { sound }) {
   const art = stage(canvas, { overlay: true });
@@ -90,15 +80,26 @@ export function mountTv(canvas, { sound }) {
   notes.className = 'vdc-crawl';
   const progress = doc.createElement('strong'),
     caption = doc.createElement('span');
-  notes.append(progress, caption);
+  const drawings = doc.createElement('div');
+  drawings.className = 'vdc-story';
+  progress.setAttribute('role', 'img');
+  drawings.setAttribute('role', 'img');
+  notes.append(progress, caption, drawings);
   canvas.after(notes);
   const f = foley(sound);
   const camera = doc.createElement('button');
   camera.type = 'button';
   camera.className = 'vdc-camera';
   camera.setAttribute('aria-label', 'Show full map');
-  camera.innerHTML =
-    '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l7-2 6 2 7-2v16l-7 2-6-2-7 2zM9 3v16M15 5v16"/></svg><span>Full map</span>';
+  function drawSwitch(overview) {
+    const label = overview ? 'Follow cats' : 'Show full map';
+    camera.setAttribute('aria-label', label);
+    camera.title = label;
+    camera.setAttribute('aria-pressed', String(overview));
+    camera.innerHTML = stamp(overview ? 'walk' : 'map');
+    drawStamps(camera);
+  }
+  drawSwitch(false);
   canvas.after(camera);
   let overview = false,
     drawn = 0;
@@ -140,12 +141,9 @@ export function mountTv(canvas, { sound }) {
   }
   camera.addEventListener('click', () => {
     overview = !overview;
-    camera.setAttribute('aria-label', overview ? 'Follow cats' : 'Show full map');
-    camera.setAttribute('aria-pressed', String(overview));
-    camera.querySelector('span').textContent = overview ? 'Follow cats' : 'Full map';
+    drawSwitch(overview);
     draw(win.performance.now());
   });
-  camera.setAttribute('aria-pressed', 'false');
   function loop(t) {
     if (!doc.hidden && t - recent > (still ? 75 : 32) && (overview || still || !models || models.ready())) {
       draw(t);
@@ -183,10 +181,23 @@ export function mountTv(canvas, { sound }) {
         arrival = hit.t + Math.max(1800, hit.ms);
       }
       const name = event?.who && view.roster.find((p) => p.id === event.who)?.name;
-      const words = s.t < arrival ? (name ? name + ' · ' : '') + event.word : line(s);
+      const i = spotlight(s);
+      const fresh = s.t < arrival;
+      const words = fresh
+        ? (name ? name + ' · ' : '') + event.word
+        : s.won
+          ? 'Kaya’s home!'
+          : s.parade
+            ? 'Kaya · ' + (s.parade - 1) + '/5'
+            : s.lights === LIT
+              ? 'Lantern square'
+              : s.rain
+                ? 'Kaya'
+                : shortPlaces[i];
       if (caption.textContent !== words) caption.textContent = words;
-      const total = count(s.lights) + ' / 5 lanterns';
-      if (progress.textContent !== total) progress.textContent = total;
+      illustrate(progress, lampRow(s), count(s.lights) + ' of 5 lanterns');
+      drawings.hidden = fresh;
+      if (!fresh) illustrate(drawings, taskPictures(s, i), localTask(s, i));
       if (!frame) {
         draw(now);
         frame = win.requestAnimationFrame(loop);

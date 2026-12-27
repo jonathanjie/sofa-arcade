@@ -181,18 +181,16 @@ export function localTask(s, i) {
 export function whisper(s, i) {
   switch (i) {
     case 0:
-      return 'Meow near Kaya, then walk to the mat in front of the lift. Call again if she stops.';
+      return 'Meow. Lead Kaya to the lift mat.';
     case 1:
-      return 'Approach a crab, scoop it up and carry it to the blue tub. A meow will send crabs scuttling away from you.';
+      return 'Carry the crabs to the blue tub.';
     case 2:
-      return 'Hit the gong. Copy the colours and sounds in order, one drum at a time. The gong can repeat it.';
+      return 'Gong first. Copy Mei’s beat.';
     case 3:
-      return 'Turn on the tap. The red and blue wheels each water one bed. The yellow wheel changes both neighbours too. Make all three run together.';
+      return 'Tap first. Yellow flips all three.';
     case 4:
-      return s.lights === LIT
-        ? 'Press the paw by the big lantern, then take the kitten from one glowing pool of light to the next.'
-        : 'The lamp needs a light from every corner of the estate. Your map shows which ones are still dark.';
+      return s.lights === LIT ? 'Light the lantern. Follow the glow.' : 'Five favours. Five lights.';
     case 5:
-      return 'Board by the striped jetty on the left. Paddle up to each pup. Meow nearby to draw them to the boat. Dock on the left when all three are aboard.';
+      return 'Sail to the pups. Meow. Dock.';
   }
 }

@@ -139,6 +139,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'games/void-deck-cats/neighbours.mjs',
   'games/void-deck-cats/paint.mjs',
   'games/void-deck-cats/phone.mjs',
+  'games/void-deck-cats/pictures.mjs',
   'games/void-deck-cats/play.css',
   'games/void-deck-cats/props.mjs',
   'games/void-deck-cats/scene.mjs',

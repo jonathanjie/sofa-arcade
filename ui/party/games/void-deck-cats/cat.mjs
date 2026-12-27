@@ -24,7 +24,7 @@ export const coats = [
 
 const silhouette =
   'M-28 -8 Q-32 -19 -30 -36 Q-29 -42 -23 -38 L-9 -28 Q-1 -30 8 -28 L23 -39 Q27 -42 29 -37 Q32 -26 28 -10 Q36 2 32 11 L35 13 Q30 23 17 25 Q0 31 -19 25 Q-30 22 -35 12 L-31 11 Q-35 4 -28 -8Z';
-function head(c, look, ...pose) {
+export function head(c, look, ...pose) {
   // The ginger tom has a narrow jaw and taller ears, even on his join stamp.
   if (look === 0) group(c, 0, 0, () => faceArt(c, look, ...pose), 0.87, 0.96);
   else faceArt(c, look, ...pose);

@@ -2,6 +2,7 @@ import { voidDeckCats as game } from './rules.mjs';
 import { mountPhone, icon } from '../../../ui/party/games/void-deck-cats/phone.mjs';
 import { audio } from '../../../ui/audio.js';
 import { cue, foley, themes } from '../../../ui/party/games/void-deck-cats/music.mjs';
+import { drawStamps } from '../../../ui/party/games/void-deck-cats/pictures.mjs';
 import { portrait } from '../../../ui/party/games/void-deck-cats/cat.mjs';
 import { count } from '../../../ui/party/games/void-deck-cats/districts.mjs';
 import { TRICKS } from '../../../ui/party/games/void-deck-cats/block.mjs';
@@ -147,13 +148,9 @@ function finale() {
   sound = null;
   curtain.hidden = false;
   curtain.dataset.over = 'yes';
+  $('.solo-intro').hidden = true;
   $('h1').innerHTML = 'Kaya’s <em>parade</em>';
-  $('[data-line]').textContent =
-    'Five lanterns lit. One kitten home. ' +
-    count(state.tricks) +
-    ' of ' +
-    TRICKS.length +
-    ' bits of mischief along the way.';
+  $('[data-line]').textContent = 'Kaya’s home! ' + count(state.tricks) + '/' + TRICKS.length + ' tricks.';
   $('[data-play]').innerHTML = icon('play') + 'Another afternoon';
   $('[data-resume]').hidden = true;
   saved = null;
@@ -205,6 +202,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') wardrobe(1);
 });
 readSave();
+drawStamps(curtain);
 drawLook();
 $('[data-resume]').hidden = !saved;
 if (saved) $('[data-resume]').textContent = 'Continue · ' + count(saved.lights) + '/5 lanterns';

@@ -207,6 +207,7 @@
     {"path": "ui/party/games/void-deck-cats/neighbours.mjs"},
     {"path": "ui/party/games/void-deck-cats/paint.mjs"},
     {"path": "ui/party/games/void-deck-cats/phone.mjs"},
+    {"path": "ui/party/games/void-deck-cats/pictures.mjs"},
     {"path": "ui/party/games/void-deck-cats/play.css"},
     {"path": "ui/party/games/void-deck-cats/props.mjs"},
     {"path": "ui/party/games/void-deck-cats/scene.mjs"},

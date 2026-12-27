@@ -249,3 +249,31 @@ body {
     font-size: 10vh;
   }
 }
+
+.solo-intro {
+  display: flex;
+  gap: 0.21em;
+  align-items: center;
+  margin: clamp(8px, 1.5vmin, 22px) 0 0;
+}
+.solo-intro canvas {
+  width: clamp(33px, 7.65vmin, 70px);
+}
+.solo-intro [data-art='arrow'] {
+  width: clamp(17px, 3vmin, 32px);
+}
+.solo-card [data-line] {
+  margin: 0.38em 0 1em;
+  font-weight: 660;
+}
+@media (max-height: 454px) {
+  .solo-intro canvas {
+    width: 29px;
+  }
+  .solo-intro {
+    margin-top: 4px;
+  }
+  .solo-card [data-line] {
+    margin: 0.24em 0 0.56em;
+  }
+}

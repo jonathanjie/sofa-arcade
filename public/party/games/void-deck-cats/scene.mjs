@@ -752,7 +752,7 @@ function streets(c, s, cam, { track, roster, compact, project }, t) {
     if (!compact && close && !s.cats.some((p) => district(p).index === street.index)) continue;
     const done = lit(s, street.index);
     const { x: u, y: v } = point(street);
-    const cy = v + (street.z ? -27 : -353) * k;
+    const cy = Math.max(compact ? 13 : 0, v + (street.z ? -27 : -353) * k);
     const title = tiny ? ['328', 'Market', 'School', 'Garden', 'Parade', 'Canal'][street.index] : street.name;
     const ink = done ? '#795039' : '#fff7df';
     const bg = done ? '#ffd484' : street.colour;

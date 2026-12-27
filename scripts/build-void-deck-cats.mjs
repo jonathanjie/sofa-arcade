@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { strip } from '../ui/party/games/void-deck-cats/pictures.mjs';
 import { icon } from '../ui/party/games/void-deck-cats/phone.mjs';
 
 const base = fileURLToPath(new URL('..', import.meta.url));
@@ -40,7 +41,8 @@ const body = `<!doctype html>
   <img src="${await data('covers/void-deck-cats/cover.webp', 'image/webp')}" alt="A tabby makes off with Uncle Lim’s slipper outside Block 328.">
   <div class="solo-card">
     <h1>Void Deck <em>Cats</em></h1>
-    <p data-line>Get Kaya out of the rain, help the neighbours light five lanterns and lead the lantern walk.</p>
+    <div class="solo-intro" role="img" aria-label="Help Kaya out of the rain. Light five lanterns.">${strip(['rain', 'arrow', 'kaya', 'arrow', 'lantern'])}</div>
+    <p data-line>Bring Kaya home.</p>
     <div class="solo-go">
       <div class="solo-looks">
         <button type="button" data-prev aria-label="Previous cat">‹</button><canvas data-model width="144" height="144" role="img"></canvas>
@@ -49,8 +51,6 @@ const body = `<!doctype html>
       <button type="button" data-play>${icon('play')}Play</button>
       <button type="button" data-resume hidden>Continue</button>
     </div>
-    <p class="solo-keys">WASD or click to walk · E to use your paw · M to meow · Space to jump</p>
-    <p class="solo-touch">Tap to walk. Use the paw when you get close.</p>
   </div>
 </section>
 <!--
