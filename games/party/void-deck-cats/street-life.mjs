@@ -12,6 +12,7 @@ import {
   PARADE,
   count,
 } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { festivalAction } from './festival.mjs';
 import { navigation } from './paths.mjs';
 import { noise, removeItem, say, trick } from './reactions.mjs';
 
@@ -93,7 +94,7 @@ export function lostThings(s) {
     { x: 2591, z: 646 },
     { x: 3183, z: 335 },
     { x: 4250, z: 350 },
-    { x: 4764, z: 1013 },
+    { x: 4820, z: 345 },
     { x: 1199, z: 1592 },
     { x: 2231, z: 1701 },
     { x: 3186, z: 1748 },
@@ -120,7 +121,7 @@ function light(s, task, c, spot, words) {
   s.lights |= FLAG[task];
   c.help++;
   noise(s, spot, 'light', words, 2900, c.id);
-  if (s.lights === LIT) {
+  if (s.lights === LIT && !s.night) {
     announce(s, 'ahma', 'Bring the little one over!', 5800);
     noise(s, ARCH, 'parade', 'Lantern square is ready!', 3900);
   }
@@ -143,7 +144,8 @@ export function extraActions(s, c, offer) {
   // A friend arriving at a crowded pier must stay in range when a
   // different cat boards. Map arrivals fan out up to 164 units away.
   offer(JETTY, 168, s.boat.on ? 'Call boat' : 'Board', s.boat.on ? 'ferry' : 'board');
-  offer(ARCH, 130, s.parade ? 'Call parade' : 'Light up', 'lantern');
+  const waiting = s.night && s.night.stamps.length < s.night.order.length && s.lights === LIT;
+  offer(ARCH, 130, waiting ? 'Ask Ah Ma' : s.parade ? 'Call parade' : 'Light up', 'lantern');
   return null;
 }
 
@@ -179,7 +181,8 @@ function crabLife(s, dt) {
   }
 }
 
-export function streetCall(s, c, radius) {
+export function streetCall(s, c, radius, splash = false) {
+  festivalAction(s, c, 'call', splash);
   const { district, BOARD, STREETS } = plan(s);
   const { landing } = navigation(s);
   const market = STREETS[1];
@@ -337,6 +340,7 @@ function bloom(s, c) {
 // Evaluate a jump at the landing site, including jumps from the free controls.
 // Cats can cooperate on the same tune or divide the three sprays.
 export function streetLanding(s, c) {
+  festivalAction(s, c, 'land');
   const { BEDS } = plan(s);
   if (c.on === 'ice') {
     trick(s, c, SIDE.ice, 'Chilled to the toe beans!');
@@ -405,7 +409,7 @@ export function commandBoat(s, c, input) {
     if (b.splash > s.t) return true;
     b.splash = s.t + 840;
     noise(s, c, 'splash', '', 940);
-    streetCall(s, c, 440);
+    streetCall(s, c, 440, true);
     if (distance(c, BOARD) > 355) trick(s, c, SIDE.sampan, 'Rock the boat!');
     return true;
   }
@@ -474,7 +478,9 @@ export function streetPaw(s, c, act, key) {
     noise(s, BOARD, 'splash');
   } else if (act === 'ferry') {
     if (s.t - s.boat.last > 9000) disembark(s, true);
-    else noise(s, c, 'reply', 'Meow to call the pups over!', 1800);
+    else if (s.night?.games[5]?.score < 3) noise(s, c, 'reply', 'Try the reels on shore!', 1800);
+    else if (!(s.lights & FLAG.canal)) noise(s, c, 'reply', 'Meow to call the pups over!', 1800);
+    else noise(s, c, 'reply', 'Boat’s out!', 1300);
   } else if (act === 'lantern') parade(s, c);
   else return false;
   return true;
@@ -483,6 +489,11 @@ export function streetPaw(s, c, act, key) {
 function parade(s, c) {
   if (s.lights !== LIT) {
     announce(s, 'ahma', count(s.lights) + ' out of five. I’ll wait!');
+    noise(s, ARCH, 'gong');
+    return;
+  }
+  if (s.night && s.night.stamps.length < s.night.order.length) {
+    announce(s, 'ahma', 'Kaya needs three stamps. Try the map!');
     noise(s, ARCH, 'gong');
     return;
   }
@@ -569,7 +580,7 @@ function joinWalk(s, p, dt) {
 export function streetLife(s, dt) {
   const { district } = plan(s);
   // Measured by the help given, so an idle room never runs out of daylight.
-  const level = [0, 45, 120, 255, 470, 700][count(s.lights)];
+  const level = [0, 45, 120, 255, 470, 700][count(s.lights)] + (s.night?.stamps.length ?? 0) * 64;
   s.dusk = Math.min(s.parade ? 1000 : level, s.dusk + Math.round(78 * dt));
   crabLife(s, dt);
   rehearse(s);

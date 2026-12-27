@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Build-time-only downloads. The installed application never invokes this. */
-import { readFile, writeFile, mkdir, rm, copyFile, chmod, lstat, mkdtemp } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, copyFile, chmod, lstat, mkdtemp, rename } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,6 @@ export async function checkedDownload(url, filename, expected) {
       execFileSync('curl', ['--fail', '--silent', '--show-error', '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '20', '--max-time', '300', '--retry', '2', '--output', partial, url], { stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 1024 * 1024 });
       contents = await readFile(partial);
       if (sha256(contents) !== expected) throw new Error(`Official Node checksum mismatch: ${path.basename(filename)}`);
-      const { rename } = await import('node:fs/promises');
       await rename(partial, filename);
     } finally { await rm(partial, { force: true }); }
   }
@@ -43,6 +42,37 @@ export async function verifyNode(executable, expected) {
   const actual = JSON.parse(output);
   if (actual.version !== expected.version || actual.platform !== expected.platform || actual.arch !== expected.arch || actual.sqlite !== 'ESM + SQLite' || !actual.esm) throw new Error('Bundled Node capability/architecture verification failed.');
   return actual;
+}
+
+// Work on a build copy only, after authenticating and probing the official
+// archive. Keep exported Node/V8 symbols for dynamic linking. On Apple
+// silicon the new executable needs a valid signature before its first run.
+// Tauri signs the finished bundle under the configured distribution identity.
+async function stageNode(original, binary, expected) {
+  const source = await readFile(original);
+  const mac = expected.platform === 'darwin';
+  if (mac) {
+    const run = (tool, args) => execFileSync(tool, args, {
+      env: cleanNodeEnvironment(), timeout: 60_000, stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    run('/usr/bin/xcrun', ['strip', '-x', '-o', binary, original]);
+    run('/usr/bin/codesign', [
+      '--force', '--sign', '-', '--timestamp=none', '--options', 'runtime',
+      '--entitlements', path.join(desktopRoot, 'src-tauri/Entitlements.plist'), binary,
+    ]);
+    run('/usr/bin/codesign', ['--verify', '--strict', binary]);
+  } else {
+    await copyFile(original, binary);
+  }
+  await chmod(binary, 0o755);
+  const staged = await readFile(binary);
+  if (mac && staged.length >= source.length) throw new Error('Local symbols were not removed from the staged Mac host.');
+  const capabilities = await verifyNode(binary, expected);
+  return {
+    originalBinarySha256: sha256(source), originalBinaryBytes: source.length,
+    preparation: mac ? 'strip -x, ad-hoc stage signature, then Tauri bundle signing' : 'unaltered',
+    binarySha256: sha256(staged), binaryBytes: staged.length, capabilities,
+  };
 }
 
 export async function prepare({ target = nativeTarget() } = {}) {
@@ -64,11 +94,15 @@ export async function prepare({ target = nativeTarget() } = {}) {
     const prefix = selected.archive.replace(/\.tar\.gz$/, '');
     execFileSync('tar', ['-xzf', archive, '-C', temporary, '--strip-components=1', `${prefix}/bin/node`, `${prefix}/LICENSE`], { stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 1024 * 1024 });
     for (const name of ['bin/node', 'LICENSE']) if (!(await lstat(path.join(temporary, name))).isFile()) throw new Error('Official archive is missing a required regular file.');
-    const verified = await verifyNode(path.join(temporary, 'bin/node'), { version: pin.version, ...selected });
+    const original = path.join(temporary, 'bin/node');
+    const expected = { version: pin.version, ...selected };
+    await verifyNode(original, expected);
     const binary = path.join(desktopRoot, 'src-tauri/binaries', `node-${target}`);
     await mkdir(path.dirname(binary), { recursive: true });
-    await copyFile(path.join(temporary, 'bin/node'), binary);
-    await chmod(binary, 0o755);
+    const ready = path.join(temporary, 'node');
+    const prepared = await stageNode(original, ready, expected);
+    // Replace the last build atomically after probing the new file.
+    await rename(ready, binary);
     const inventory = await stageRuntime();
     await verifyRuntime();
     const licenses = path.join(desktopRoot, 'stage/licenses');
@@ -79,14 +113,14 @@ export async function prepare({ target = nativeTarget() } = {}) {
     await writeFile(path.join(licenses, 'NODE-SHASUMS256.txt.asc'), signed);
     const provenance = {
       schemaVersion: 1, version: pin.version, target, archiveUrl,
-      archiveSha256: selected.sha256, binarySha256: sha256(await readFile(binary)),
+      archiveSha256: selected.sha256, ...prepared,
       checksumsUrl: pin.checksumsUrl, checksumsSha256: pin.checksumsSha256,
       signedChecksumsUrl: pin.signedChecksumsUrl, signedChecksumsSha256: pin.signedChecksumsSha256,
       verification: 'Pinned SHA-256 of official TLS-downloaded archive and release checksum documents; OpenPGP signature retained for independent verification, not verified by this script.',
-      capabilities: verified,
     };
     await writeFile(path.join(licenses, 'NODE-PROVENANCE.json'), JSON.stringify(provenance, null, 2) + '\n');
-    const result = { target, runtimeVersion: pin.version, files: inventory.length, binary, runtime: path.join(desktopRoot, 'stage/runtime'), verified };
+    const result = { target, runtimeVersion: pin.version, files: inventory.length, binary, runtime: path.join(desktopRoot, 'stage/runtime'), verified: prepared.capabilities,
+      originalBinaryBytes: prepared.originalBinaryBytes, binaryBytes: prepared.binaryBytes };
     await mkdir(path.join(desktopRoot, 'artifacts'), { recursive: true });
     await writeFile(path.join(desktopRoot, 'artifacts/runtime-verification.json'), JSON.stringify(result, null, 2) + '\n');
     return result;

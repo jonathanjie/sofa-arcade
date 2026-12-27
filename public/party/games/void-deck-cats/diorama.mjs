@@ -1,3 +1,5 @@
+import { fairground, openStall } from './festival.mjs';
+import { courtSightlines } from './night-court.mjs';
 import { plan } from './plan.mjs';
 /** Shared orthographic scene. The TV fits everyone in the room and each
  * phone has its own camera. Do not send model or camera data to the server. */
@@ -421,7 +423,7 @@ function street(kit, scene, { FIXTURES, tiles, DRUMS }) {
   }
   // Keep the outline of a foreground object. Cutting a small opening in
   // screen space avoids looking through dozens of translucent leaf layers.
-  // Up to sixteen cats plus the three coloured heads during rehearsal.
+  // Up to sixteen cats plus three targets during rehearsal or takraw.
   const windows = Array.from({ length: 19 }, () => new T.Vector3());
   const openings = { value: 0 };
   function reveal(inner, outer, minimum) {
@@ -454,12 +456,14 @@ function street(kit, scene, { FIXTURES, tiles, DRUMS }) {
   // frame. Static meshes are shared for all subsequent visits.
   function update(s, targets, close, cam, ratio, project, shared, still) {
     const rehearsal = ['show', 'echo', 'again'].includes(s.band.phase);
-    const clear = rehearsal ? [...targets, ...DRUMS] : targets;
-    openings.value = clear.length;
-    for (let i = 0; i < clear.length; i++) {
-      const p = clear[i];
-      const [x, y] = project(p, i < targets.length ? (p.h || 0) + 37 : 80);
-      windows[i].set(x * ratio, (cam.h - y) * ratio, Math.max(shared ? 19 : 48, 103 * cam.k) * ratio);
+    const play = openStall(s, 2) ? courtSightlines(s) : rehearsal ? DRUMS : [];
+    openings.value = targets.length + play.length;
+    for (let i = 0; i < openings.value; i++) {
+      const cat = i < targets.length;
+      const p = cat ? targets[i] : play[i - targets.length];
+      const [x, y] = project(p, cat ? (p.h || 0) + 37 : (p.h ?? 80));
+      const radius = !cat && p.h > 140 ? 165 : 103;
+      windows[i].set(x * ratio, (cam.h - y) * ratio, Math.max(shared ? 19 : 48, radius * cam.k) * ratio);
     }
     for (const p of green) {
       p.mesh.visible = !s.won && close(p, 655);
@@ -486,9 +490,12 @@ function street(kit, scene, { FIXTURES, tiles, DRUMS }) {
       if (!show && !data) continue;
       if (!data) {
         const root = joint(scene, f.x, 0, f.z);
-        const model = buildProp(kit, root, f);
         const foliage = f.kind === 'tree' ? kit.batch(root) : null;
-        if (foliage) tree(foliage, rng(f.x), true, f);
+        const prop = foliage && DRUMS.some((d) =>
+          Math.abs(d.x - f.x) < 140 && f.z > d.z && f.z - d.z < 590)
+          ? { ...f, courtside: true } : f;
+        const model = buildProp(kit, root, prop);
+        if (foliage) tree(foliage, rng(f.x), true, prop);
         const leaves = foliage?.mesh();
         const signs = root.children.filter((o) => o.material?.map);
         data = { root, model, leaves, signs, original: model?.material };
@@ -517,7 +524,7 @@ function street(kit, scene, { FIXTURES, tiles, DRUMS }) {
       model.material = open ? (climbing ? softCutaway : cutaway) : original;
       root.userData.updatePhone?.(s, still, open, cutaway);
       for (const sign of data.signs) sign.visible = !open;
-      if (leaves) leaves.material = cutLeaves || rehearsal ? cutaway : original;
+      if (leaves) leaves.material = cutLeaves || play.length ? cutaway : original;
       if (f.kind === 'basket') {
         root.rotation.z = s.basket ? -1.1 : 0;
         root.position.y = s.basket ? 25 : 0;
@@ -589,6 +596,7 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
   scene.add(sun, sun.target, sky);
   const layout = street(kit, scene, world);
   const celebrate = lights(kit, scene, canvas.ownerDocument);
+  const festival = fairground(kit, scene, world);
   const daylight = sun.color.clone(),
     amber = new T.Color('#ff8751');
   const overheadDay = sky.color.clone(),
@@ -755,6 +763,7 @@ function buildWorld(canvas, gl, renderer, compact, shared, world) {
     animate(s, me, t, dt, still, visible, cam, targets);
     markers(s, t);
     beds(s, t);
+    festival(s, t, still, visible);
     renderer.render(scene, camera);
     if (pending) gl.deleteSync(pending);
     pending = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

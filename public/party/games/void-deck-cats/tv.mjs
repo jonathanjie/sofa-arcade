@@ -1,10 +1,11 @@
 import { plan } from './plan.mjs';
+import { collectStamps, festival, festivalSpotlight, keepsakes, stalls } from './festival.mjs';
 import { stage, groupLens } from './scene.mjs';
 import { diorama } from './diorama.mjs';
 import { count, LIT, STREETS, lit, localTask } from './districts.mjs';
 import { WISHES } from './block.mjs';
 import { cue, foley, themes } from './music.mjs';
-import { illustrate, lampRow, taskPictures, shortPlaces, stamp, drawStamps } from './pictures.mjs';
+import { illustrate, lampRow, stampRow, taskPictures, shortPlaces, stamp, drawStamps } from './pictures.mjs';
 import { blend } from './walk.mjs';
 
 export const playHint = 'Kaya’s lantern walk';
@@ -46,6 +47,7 @@ export function mountLobby(layer) {
 }
 
 function spotlight(s) {
+  if (festival(s)) return festivalSpotlight(s, plan(s));
   if (s.rain) return 0;
   if (s.lights === LIT) return 4;
   const open = STREETS.filter((d) => d.index !== 4 && !lit(s, d.index));
@@ -183,21 +185,40 @@ export function mountTv(canvas, { sound }) {
       const name = event?.who && view.roster.find((p) => p.id === event.who)?.name;
       const i = spotlight(s);
       const fresh = s.t < arrival;
+      const fair = festival(s);
+      const album = s.won && s.night?.stamps.length;
+      const task = fair && stalls[i];
+      notes.toggleAttribute('data-fair', !!fair);
       const words = fresh
         ? (name ? name + ' · ' : '') + event.word
-        : s.won
-          ? 'Kaya’s home!'
-          : s.parade
-            ? 'Kaya · ' + (s.parade - 1) + '/5'
-            : s.lights === LIT
-              ? 'Lantern square'
-              : s.rain
-                ? 'Kaya'
-                : shortPlaces[i];
+        : task
+          ? shortPlaces[i] + ' · ' + task.title
+          : s.won
+            ? 'Kaya’s home!'
+            : s.parade
+              ? 'Kaya · ' + (s.parade - 1) + '/5'
+              : s.lights === LIT
+                ? 'Lantern square'
+                : s.rain
+                  ? 'Kaya'
+                  : shortPlaces[i];
       if (caption.textContent !== words) caption.textContent = words;
-      illustrate(progress, lampRow(s), count(s.lights) + ' of 5 lanterns');
+      if (album) {
+        if (!prev?.won) {
+          const saved = collectStamps(s.night);
+          illustrate(progress, keepsakes(saved), count(saved) + ' of 5 night stamps');
+        }
+      } else if (fair) {
+        illustrate(progress, stampRow(s), s.night.stamps.length + ' of 3 stamps');
+        for (const j of s.night.order.keys()) {
+          progress.children[j].toggleAttribute('data-current', !fresh && i === s.night.order[j]);
+        }
+      } else illustrate(progress, lampRow(s), count(s.lights) + ' of 5 lanterns');
       drawings.hidden = fresh;
-      if (!fresh) illustrate(drawings, taskPictures(s, i), localTask(s, i));
+      if (!fresh) {
+        const pilot = task && i === 5 && s.cats.find((p) => p.id === s.boat.on);
+        illustrate(drawings, taskPictures(s, i, pilot), task ? task.story : localTask(s, i), pilot?.look, pilot?.style);
+      }
       if (!frame) {
         draw(now);
         frame = win.requestAnimationFrame(loop);

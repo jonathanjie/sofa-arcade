@@ -1,169 +1,142 @@
-/** Room for One More • chamber two-step • G major, with a middle strain in C. */
+/** The Good Seats · G major · 4/4. The quarter is the clock.
+ * Each melody row has eight places. A dash sustains, a dot leaves a breath.
+ * Only the offbeat moves, to the last third of a triplet on the shelf. */
 export { eventsForEffect } from './effects.mjs';
 
-// Concert pitch, middle C = 60. Times below are in quarter-note beats.
-const [E2, G2, A2, B2] = [40, 43, 45, 47];
-const [C3, Cs3, D3, Eb3, E3, F3, G3, A3, B3] = [48, 49, 50, 51, 52, 53, 55, 57, 59];
-const [C4, D4, E4, F4, Fs4, G4, A4, B4, C5, D5, E5, F5] =
-  [60, 62, 64, 65, 66, 67, 69, 71, 72, 74, 76, 77];
+export const brushKit = '/media/ensemble/porch.mp3';
+const H = '-', R = '.';
+const D = 62, E = 64, F = 65, Fs = 66, G = 67, Gs = 68, A = 69, B = 71;
+const c = 72, cs = 73, d = 74, e = 76, fs = 78, g = 79;
 
-// Each row is [pitch, onset, sounding length, optional dynamic multiplier].
-// Shortening the dotted eighth leaves just enough space for the sixteenth to speak.
-function skip(opening, flick, landing) {
-  return [[opening, 0, .6875, .97], [flick, .75, .25, .91], [landing, 1, .8125, 1]];
-}
 
-function reply(first, low, last) {
-  return [[first, 0, .5], [low, .75, .25, .85], [last, 1, .75, .92]];
-}
-
-function settle(pitch, length = 1.25) {
-  return [[pitch, 0, length, .90]];
-}
-
-function anchor(pitch) {
-  return [[pitch, 0, 1.5]];
-}
-
-function walk(first, next, beat = 1) {
-  return [[first, 0, beat - .125], [next, beat, 1.875 - beat, .78]];
-}
-
-function pluck(beat, ...pitches) {
-  return pitches.map(pitch => [pitch, beat, .375]);
-}
-
-function bar(harmony, melody, bass, pizzicato = [], bell = []) {
-  return { harmony, melody, bass, pizzicato, bell };
-}
-
-// The opening two bars are one gesture. The leap back to D is answered by E.
-// The downbeat pluck in bar 1 resolves the last bar's seventh across the loop.
-const invitation = [
-  bar('G',     skip(G4, B4, A4),       anchor(G2), pluck(0, B3)),
-  bar('G/B',   reply(G4, D4, E4),      walk(B2, D3, .75), pluck(.5, G3, D4)),
-  bar('Am7/C', [[E4, 0, .5], [A4, .5, .375], [G4, 1, .8125]],
-                                       walk(C3, A2), pluck(.5, A3, E4)),
-  bar('D',     settle(Fs4, 1.375),
-                                       anchor(D3), pluck(.5, A3)),
-  bar('G',     skip(G4, B4, A4),       walk(G2, B2, 1.5), pluck(.5, D4)),
-  bar('C',     reply(G4, E4, D4),      walk(C3, E3), pluck(.5, G3, C4)),
-  bar('D7',    [[D4, 0, .5], [E4, .5, .375, .84], [Fs4, 1, .875]],
-                                       anchor(D3), pluck(1, A3, C4)),
-  bar('G',     settle(G4),             anchor(G2), pluck(0, B3)),
+// One chord per bar. The bass plays the first two numbers and a small
+// section of strings answers with the three inner voices. The last number,
+// when present, is a quiet bass approach to the following downbeat.
+const A1 = [
+  ['G6',   [43,50, 55,59,64],    [B, d, e, H, R, d, B, H]],
+  ['Em9',  [40,47, 55,62,66,44], [A, G, E, H, H, R, G, A]],
+  ['Am9',  [45,52, 55,60,64],    [B, c, e, H, H, c, B, A]],
+  ['D9',   [38,45, 54,60,64,46], [Fs,H, H, H, R, R, D, Fs]],
+  ['Bm7',  [47,42, 57,62,66],    [A, B, d, H, R, B, A, H]],
+  ['E7',   [40,47, 56,59,62,44], [Gs, B, e, H, d, H, B, H]],
+  ['Am7',  [45,48, 55,60,64],    [c, H, A, G, E, H, H, R]],
+  ['D13',  [38,45, 48,54,59,42], [R, E, Fs,A, H, H, R, R]],
 ];
 
-const higherAnswer = [
-  bar('Em',    skip(B4, D5, C5),       walk(E2, B2, .75), pluck(.5, G3, B3)),
-  bar('G/B',   reply(B4, G4, A4),      walk(B2, D3), pluck(1.5, G3, B3)),
-  bar('A7/C#', [[A4, 0, .5], [E4, .5, .5, .85], [Fs4, 1, .375], [G4, 1.5, .5]],
-                                       anchor(Cs3), pluck(.5, E3, A3)),
-  bar('D',     settle(Fs4, 1.375),     anchor(D3), pluck(0, A3, D4)),
-  bar('G/B',   [[G4, 0, .75], [B4, .75, .25], [D5, 1, .875]],
-                                       walk(B2, G2), pluck(.5, D4)),
-  bar('Am/C',  skip(C5, B4, A4),       walk(C3, E3, 1.5), pluck(.5, A3, E4)),
-  bar('D7',    [[A4, 0, .875], [Fs4, 1, .875]],
-                                       anchor(D3), pluck(1, A3, C4)),
-  bar('G',     settle(G4),             anchor(G2), pluck(0, B3)),
+const A2 = [
+  A1[0],
+  ['G7/F', [41,47, 55,59,62],    [A, G, F, H, D, R, F, G]],
+  ['Cmaj9',[48,43, 55,59,64],    [B, c, e, H, H, d, B, G]],
+  ['Cm6',  [48,43, 55,57,63,48], [A, H, G, H, R, 63, D, R]],
+  ['G/B',  [47,50, 55,59,62],    [G, A, B, H, R, d, B, A]],
+  ['E7',   [40,47, 56,59,62,44], [Gs, H, B, d, e, H, d, B]],
+  ['Am7',  [45,52, 55,60,64],    [c, H, H, R, A, G, E, H]],
+  ['D9',   [38,45, 54,60,64,47], [Fs,H, H, H, R, R, A, B]],
 ];
 
-// The low, soft bell now has a tune. It enters in the reed's gaps and keeps
-// its own attacks, including across the longer notes at the two C cadences.
-const middle = [
-  bar('Em',    [[G4, 0, 1.125], [E4, 1.25, .5]],
-                                       walk(E2, G2), [], [[B3, .75, .5], [G3, 1.5, .375]]),
-  bar('Am7',   [[E4, 0, .5], [A4, .75, .625], [G4, 1.5, .375]],
-                                       walk(A2, C3, 1.5), pluck(.5, C4), [[A3, .25, .5], [C4, 1.25, .625]]),
-  bar('Dm7/F', [[F4, 0, .875], [E4, 1, .375, .84], [F4, 1.5, .375]],
-                                       walk(F3, D3), pluck(.5, A3), [[D4, .5, .5], [C4, 1.5, .375]]),
-  bar('G',     [[A4, 0, .5], [G4, .5, .375], [B4, 1, .6875]],
-                                       anchor(G2), pluck(.5, D4), [[B3, 0, .625], [C4, .75, .375], [D4, 1.25, .5]]),
-  bar('C',     [[C5, 0, 1.25], [G4, 1.5, .375]],
-                                       walk(C3, E3), pluck(.5, G3), [[E4, .5, .75], [D4, 1.5, .375]]),
-  bar('F/A',   skip(F4, A4, G4),       anchor(A2), pluck(.5, F3), [[C4, .5, .5], [A3, 1.25, .625]]),
-  bar('G7',    [[D5, 0, .5], [C5, .5, .375], [B4, 1, .875]],
-                                       anchor(G2), pluck(1, F3), [[G3, .5, .5], [D4, 1.25, .625]]),
-  bar('C',     settle(C5, 1.375),      anchor(C3), pluck(0, E3), [[C4, 0, .875], [G3, 1, .5]]),
-
-  bar('C/E',   skip(C5, E5, D5),       walk(E3, C3, .75), [], [[G3, .25, .5], [C4, 1.25, .625]]),
-  bar('Dm7',   reply(D5, B4, C5),      walk(D3, A2), pluck(.5, A3), [[D4, .5, .75], [F4, 1.5, .375]]),
-  bar('G',     settle(B4, 1.75),       anchor(G2), [], [[D4, .25, .625], [A3, 1, .375], [G3, 1.5, .375]]),
-  bar('Am',    [[C5, 0, 1], [E5, 1, .5], [D5, 1.5, .375]],
-                                       walk(A2, C3), pluck(.5, E4), [[A3, .5, .75], [C4, 1.5, .375]]),
-  bar('F',     [[C5, 0, .75], [A4, .75, .375], [C5, 1.5, .5]],
-                                       anchor(F3), pluck(.5, A3), [[C4, .25, .625], [F4, 1, .875]]),
-  bar('Dm/F',  [[D5, 0, .75], [E5, .75, .5], [F5, 1.25, .75, 1.07]],
-                                       walk(F3, D3, 1.25), pluck(.5, A3), [[D4, 0, .625], [C4, .75, .25], [B3, 1, .25], [A3, 1.25, .625]]),
-  bar('G7',    [[E5, 0, .5], [D5, .5, .625], [B4, 1.25, .625]],
-                                       anchor(G2), pluck(1, F3), [[G3, .5, .75], [D4, 1.5, .375]]),
-  bar('C',     settle(C5),             anchor(C3), pluck(0, E3), [[C4, 0, .875]]),
+// The reed takes over. A stepwise line in the bass crosses under the
+// long notes, lifting into the only high G, then falling back to the keys.
+const bridge = [
+  ['Cmaj7',[48,47, 55,59,64],    [c, H, H, e, d, H, B, H]],
+  ['Bm7',  [47,45, 54,57,62],    [A, H, H, R, R, Fs,G, A]],
+  ['Am7',  [45,43, 55,60,64],    [c, H, H, e, d, H, c, H]],
+  ['G6',   [43,47, 55,59,64],    [B, H, H, H, R, G, A, B]],
+  ['A9',   [45,52, 55,59,61],    [cs,H, e, H, fs,H, e, cs]],
+  ['Am9',  [45,48, 55,60,64],    [c, H, e, H, g, H, H, e]],
+  ['D9sus',[38,45, 55,60,64],    [d, H, H, c, A, H, G, H]],
+  ['D9',   [38,50, 54,60,64,42], [Fs,H, H, H, H, R, R, R]],
 ];
 
-// First hear the opening over the old tonic, C. The 4–3 over D in bar 34
-// restores F sharp, so that the third statement of the call feels like home.
-const homecoming = [
-  bar('C/E',   skip(G4, B4, A4),       anchor(E3), pluck(.5, C4)),
-  bar('D7',    [[G4, 0, .75], [Fs4, .75, 1]],
-                                       anchor(D3), pluck(.75, A3, C4)),
-  bar('G',     [[G4, 0, .875], [A4, 1, .375], [B4, 1.5, .375]],
-                                       walk(G2, B2, 1.5), pluck(0, B3)),
-  bar('D',     [[A4, 0, .875], [Fs4, 1, .625]],
-                                       anchor(D3), pluck(.5, A3)),
-  bar('G',     skip(G4, B4, A4),       anchor(G2)),
-  bar('C',     reply(G4, D4, E4),      anchor(C3), pluck(.5, G3)),
-  bar('D7',    [[D4, 0, .75], [E4, .75, .25], [Fs4, 1, .875]],
-                                       anchor(D3), pluck(1, A3, C4)),
-  bar('G',     settle(G4),             anchor(G2), pluck(0, B3)),
+const home = [
+  A1[0],
+  A1[1],
+  ['Am9',  [45,52, 55,60,64],    [B, c, e, H, fs, e, d, c]],
+  ['D13',  [38,45, 48,54,59,46], [B, H, A, H, R, Fs,G, A]],
+  ['Bm7',  [47,42, 54,57,62],    [B, H, d, H, R, A, B, H]],
+  ['Am7',  [45,48, 55,60,64],    [c, B, A, G, E, H, D, H]],
+  ['G6',   [43,50, 55,59,64],    [G, H, H, H, H, R, R, R]],
+  ['D9',   [38,45, 54,60,64,42], [R, R, R, R, R, D, Fs,A]],
 ];
 
-const tag = [
-  bar('G/B',   [[G4, 0, 1.5], [B4, 1.5, .5, .92]], anchor(B2), pluck(.75, D4)),
-  bar('C/E',   [[A4, 0, .875], [G4, 1, .875]],     anchor(E3), pluck(.75, C4)),
-  bar('Cm/Eb', settle(G4, 1.75),                     anchor(Eb3), pluck(.75, C4)),
-  bar('G/D',   [[B4, 0, .5], [A4, .5, .375], [G4, 1, .875]],
-                                       anchor(D3), pluck(1, B3)),
-  bar('D7',    settle(Fs4, 1.75),      anchor(D3), pluck(0, A3, C4)),
-  bar('G',     settle(G4),             anchor(G2), pluck(0, B3)),
-  bar('Am7/C', [[E4, 0, .75], [A4, .75, .25], [G4, 1, .875]],
-                                       walk(C3, A2, 1.5), pluck(.5, E4)),
-  bar('D7',    [[Fs4, 0, .625], [A4, .75, .25], [Fs4, 1.25, .625, .88]],
-                                       anchor(D3), pluck(1.25, A3, C4)),
-];
+const freeze = Object.freeze;
+const accent = [1, .73, .88, .76, .95, .74, .82, .76];
 
-function freezeLine(rows) {
-  return Object.freeze(rows.map(([pitch, beat, duration, accent = 1]) =>
-    Object.freeze({ pitch, beat, duration, accent })));
-}
+// The shelf and Angsana's lobby use the same players. Keep time here in
+// beats, so a sample still loading can never hold up the rest of the band.
+export function comboBar([harmony, part, tune], section, i, straight = false) {
+  const beat = (n) => Math.floor(n / 2) + (n % 2 ? (straight ? .5 : 2 / 3) : 0);
+  const melody = [], events = [];
+  const put = (instrument, pitch, at, duration, level) => {
+    const note = freeze({ instrument, pitch, beat: at, duration, level });
+    events.push(note);
+    return note;
+  };
+  const reed = section === 'B';
+  const ending = i === 7;
+  const [root, thirdBeat, low, middle, high, approach] = part;
+  tune.forEach((pitch, j) => {
+    if (typeof pitch !== 'number') return;
+    let end = j + 1;
+    while (tune[end] === H) end++;
+    const duration = (beat(end) - beat(j)) * (tune[end] === R ? .77 : .91);
+    melody.push(put(reed ? 'woodwind' : 'felt', pitch, beat(j), duration, (reed ? .066 : .132) * accent[j]));
+  });
+  put('bass', root, 0, 1.38, .119);
+  put('bass', thirdBeat, 2, approach ? 1.13 : 1.36, .094);
+  if (approach) put('bass', approach, beat(7), (4 - beat(7)) * .89, .067);
 
-const bars = [];
-for (const [section, strain] of [['A', invitation], ['A′', higherAnswer], ['B', middle], ['A″', homecoming], ['Tag', tag]]) {
-  for (const { harmony, melody, bass, pizzicato, bell } of strain) {
-    bars.push(Object.freeze({
-      section, harmony, melody: freezeLine(melody), bass: freezeLine(bass),
-      pizzicato: freezeLine(pizzicato), bell: freezeLine(bell),
-    }));
+  const off = straight ? (i % 2 ? [1, 4, 6] : [1, 3, 6]) : (i % 2 ? [2, 5] : [2, 6]);
+  const chord = reed ? 'felt' : 'pizzicato';
+  for (const n of off) {
+    if (ending && n > 4) continue;
+    const gain = (reed ? .043 : .049) * (n % 2 ? .81 : 1);
+    const length = n === off[0] ? .58 : .46;
+    [low, middle, high].forEach((pitch, voice) =>
+      put(chord, pitch, beat(n), length, gain * [1,.92,.81][voice]));
   }
-}
 
-export const SCORE = Object.freeze({
-  title: 'Room for One More', key: 'G major', contrastingKey: 'C major', meter: '2/4',
-  bpm: 96, beatsPerBar: 2, phraseBars: 4, form: 'A A′ B A″ Tag',
-  scenes: Object.freeze(['menu', 'lobby']), bars: Object.freeze(bars),
-});
-
-/** The collection and lobby share one arrangement. Every call returns fresh events. */
-export function eventsForBar(index, mode = 'play') {
-  void mode;
-  const cursor = Number.isFinite(index) ? Math.floor(index) : 0;
-  const measure = SCORE.bars[((cursor % bars.length) + bars.length) % bars.length];
-  const events = [];
-  for (const [line, instrument, gain] of [
-    [measure.melody, 'woodwind', .125], [measure.bass, 'bass', .078],
-    [measure.pizzicato, 'pizzicato', .030], [measure.bell, 'bell', .041],
-  ]) {
-    for (const { pitch, beat, duration, accent } of line) {
-      events.push({ instrument, pitch, beat, duration, level: gain * accent });
+  // A second player answers in the rests. Leave the opening eight bars
+  // to the pianist, and let the reed lay out on the last turnaround.
+  if (!straight && section === 'A′') {
+    if (i === 1 || i === 3 || i === 6) {
+      put('woodwind', high, 2, .58, .033);
+      put('woodwind', middle, beat(5), i === 6 ? 1.14 : .65, .028);
     }
   }
-  return events.sort((left, right) => left.beat - right.beat);
+  if (reed && (i === 1 || i === 3 || ending)) {
+    put('pizzicato', high + 12, beat(3), .35, .036);
+    put('pizzicato', middle + 12, beat(4), .56, .028);
+  }
+  if (section === 'A″' && i !== 7) {
+    put('woodwind', middle, i % 2 ? 0 : 2, i % 2 ? 2.51 : 1.83, i === 6 ? .036 : .027);
+  }
+
+  // The kick and rim trade quarters. Brushes thin out under the reed
+  // and pick up into each new phrase, keeping every quarter in place.
+  const touch = reed ? .86 : .97 + [0, -.05, .08, .02][i % 4];
+  put('kick', 36, 0, .72, .19 * touch);
+  put('rim',  60, 1, .32, (i % 2 ? .087 : .079) * touch);
+  put('kick', 36, 2, .72, .142 * touch);
+  put('rim',  61, 3, .32, (ending ? .072 : .085) * touch);
+  const swishes = reed ? [1, 5] : i % 2 ? [1, 3, 7] : [1, 3, 5, 7];
+  for (const n of swishes) {
+    if (ending && n === 7) continue;
+    put('sweep', i % 2 ? 70 : 72, beat(n), .31, (n % 4 === 3 ? .023 : .014) * touch);
+  }
+  if ((straight && i % 2 === 0) || i === 3) put('kick', 36, beat(3), .31, .076);
+  if (ending) put('rim', 60, beat(7), .26, .052);
+  return freeze({ harmony, section, melody: freeze(melody), events: freeze(events.sort((a,b) => a.beat - b.beat)) });
+}
+
+const parts = [['A', A1], ['A′', A2], ['B', bridge], ['A″', home]];
+const bars = freeze(parts.flatMap(([section, strain]) => strain.map((row, i) => comboBar(row, section, i))));
+export const SCORE = freeze({
+  title: 'The Good Seats', key: 'G major', meter: '4/4', bpm: 96, beatsPerBar: 4, phraseBars: 4,
+  form: parts.map(([name]) => name).join(' '), scenes: freeze(['menu', 'lobby']),
+  bars, kit: brushKit, preload: freeze([brushKit]),
+});
+
+export function eventsForBar(index) {
+  const cursor = Number.isFinite(index) ? Math.floor(index) : 0;
+  return bars[((cursor % bars.length) + bars.length) % bars.length].events.map((note) => ({ ...note }));
 }

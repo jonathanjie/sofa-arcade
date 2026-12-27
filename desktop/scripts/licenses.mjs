@@ -18,7 +18,9 @@ async function licenseFiles(root, directory = root, depth = 0) {
   return found;
 }
 
-export async function collectLicenses({ target = nativeTarget(), metadata } = {}) {
+export async function collectLicenses({
+  target = nativeTarget(), metadata, output = path.join(desktopRoot, 'stage/licenses'),
+} = {}) {
   metadata ||= JSON.parse(execFileSync('cargo', ['metadata', '--manifest-path', path.join(desktopRoot, 'src-tauri/Cargo.toml'), '--locked', '--format-version', '1', '--filter-platform', target, '--no-default-features', '--features', 'native'], { encoding: 'utf8', timeout: 300_000, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
   const nodes = new Map(metadata.resolve.nodes.map(node => [node.id, node]));
   const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]));
@@ -36,6 +38,16 @@ export async function collectLicenses({ target = nativeTarget(), metadata } = {}
     `Target: ${target}`,
     'Generated from Cargo.lock and the native feature graph. Development/test-only dependencies are excluded. Build dependencies are included conservatively. Each section preserves the upstream crate licensing expression and all notice/license files present in its published source archive. For published crates omitting full license text, pinned upstream notices and canonical license texts are supplied with their exact source URLs and digests. Canonical texts retain any placeholder copyright text verbatim; declared crate authors are recorded separately without inventing a copyright statement.',
   ];
+  // Keep every package entry and attribution. A reference is safe only
+  // for an exact duplicate, including the copyright and line endings.
+  notices.push('Each file below points to its full text in the numbered appendix of this document. Identical texts share a number.');
+  const texts = new Map();
+  function include(bytes) {
+    const contents = bytes.toString('utf8');
+    if (!Buffer.from(contents).equals(bytes)) throw new Error('Cannot preserve non-UTF-8 notice in a text file');
+    if (!texts.has(contents)) texts.set(contents, texts.size + 1);
+    notices.push('See full text [' + texts.get(contents) + '] below.');
+  }
   const index = [];
   for (const id of [...selected].sort()) {
     if (id === metadata.resolve.root) continue;
@@ -60,18 +72,21 @@ export async function collectLicenses({ target = nativeTarget(), metadata } = {}
         const source = fallback.files[name];
         const contents = await readFile(path.join(fallbackRoot, name));
         if (!source || sha256(contents) !== source.sha256) throw new Error(`Supplemental license checksum mismatch: ${name}`);
-        notices.push(`\n--- Supplemental ${name} ---`, `Source: ${source.url}`, `SHA-256: ${source.sha256}`, contents.toString('utf8'));
+        notices.push(`\n--- Supplemental ${name} ---`, `Source: ${source.url}`, `SHA-256: ${source.sha256}`);
+        include(contents);
         supplemental.push({ file: name, ...source });
       }
     }
     for (const filename of filenames.sort()) {
       const stats = await lstat(filename);
       if (stats.size > 2 * 1024 * 1024) throw new Error(`Unexpectedly large license file: ${pkg.name}`);
-      notices.push(`\n--- ${path.relative(directory, filename)} ---`, await readFile(filename, 'utf8'));
+      notices.push(`\n--- ${path.relative(directory, filename)} ---`);
+      include(await readFile(filename));
     }
     index.push({ name: pkg.name, version: pkg.version, license: pkg.license, source: pkg.source, repository: pkg.repository, authors: pkg.authors, files: names, supplemental });
   }
-  const output = path.join(desktopRoot, 'stage/licenses');
+  notices.push('\nFULL LICENSE AND NOTICE TEXTS');
+  for (const [contents, id] of texts) notices.push(`\n--- Full text [${id}] ---`, contents);
   await mkdir(output, { recursive: true });
   await writeFile(path.join(output, 'RUST-THIRD-PARTY-NOTICES.txt'), notices.join('\n') + '\n');
   await writeFile(path.join(output, 'RUST-LICENSE-INDEX.json'), JSON.stringify({ schemaVersion: 1, target, features: ['native'], packages: index }, null, 2) + '\n');

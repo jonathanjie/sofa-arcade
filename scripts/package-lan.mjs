@@ -2,10 +2,10 @@
 /** Reproducible, dependency-free local-play ZIP. Only named runtime files enter it. */
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { deflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runtimeFiles } from './runtime-files.mjs';
+import { zip } from './zip.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const prefix = 'sofa-arcade-local/';
@@ -41,16 +41,6 @@ Artwork and music were created for Jon, Lydia, and Lala.
 The QR-code library's MIT license is in public/assets/qrcode-LICENSE.txt.
 `;
 
-const crcTable = Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-  return value >>> 0;
-});
-function crc32(buffer) {
-  let crc = 0xffffffff;
-  for (const byte of buffer) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
 const files = await Promise.all(runtime.map(async name => ({
   name: prefix + name,
   data: await readFile(path.join(root, name)),
@@ -78,54 +68,7 @@ for (const file of files) {
 }
 const entries = [...directories].sort().map(name => ({ name, data: Buffer.alloc(0), mode: 0o40755, directory: true })).concat(files);
 
-// Standard ZIP local headers + central directory; no Zip64 is needed for this
-// small collection. Stable 1980 timestamps keep unchanged source reproducible.
-const bodies = [];
-const central = [];
-let offset = 0;
-for (const entry of entries) {
-  const name = Buffer.from(entry.name, 'utf8');
-  const compressed = entry.directory ? entry.data : deflateRawSync(entry.data, { level: 6 });
-  const method = entry.directory ? 0 : 8;
-  const crc = crc32(entry.data);
-  if (compressed.length > 0xffffffff || entry.data.length > 0xffffffff || offset > 0xffffffff) throw new Error('The local bundle exceeds standard ZIP limits.');
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0);
-  local.writeUInt16LE(20, 4);
-  local.writeUInt16LE(0x0800, 6);
-  local.writeUInt16LE(method, 8);
-  local.writeUInt16LE(33, 12);
-  local.writeUInt32LE(crc, 14);
-  local.writeUInt32LE(compressed.length, 18);
-  local.writeUInt32LE(entry.data.length, 22);
-  local.writeUInt16LE(name.length, 26);
-  bodies.push(local, name, compressed);
-
-  const record = Buffer.alloc(46);
-  record.writeUInt32LE(0x02014b50, 0);
-  record.writeUInt16LE((3 << 8) | 20, 4); // Unix creator, ZIP 2.0.
-  record.writeUInt16LE(20, 6);
-  record.writeUInt16LE(0x0800, 8);
-  record.writeUInt16LE(method, 10);
-  record.writeUInt16LE(33, 14);
-  record.writeUInt32LE(crc, 16);
-  record.writeUInt32LE(compressed.length, 20);
-  record.writeUInt32LE(entry.data.length, 24);
-  record.writeUInt16LE(name.length, 28);
-  record.writeUInt32LE(((entry.mode << 16) | (entry.directory ? 0x10 : 0)) >>> 0, 38);
-  record.writeUInt32LE(offset, 42);
-  central.push(record, name);
-  offset += local.length + name.length + compressed.length;
-}
-const directory = Buffer.concat(central);
-if (entries.length > 0xffff || offset + directory.length > 0xffffffff) throw new Error('The local bundle exceeds standard ZIP limits.');
-const end = Buffer.alloc(22);
-end.writeUInt32LE(0x06054b50, 0);
-end.writeUInt16LE(entries.length, 8);
-end.writeUInt16LE(entries.length, 10);
-end.writeUInt32LE(directory.length, 12);
-end.writeUInt32LE(offset, 16);
-const archive = Buffer.concat([...bodies, directory, end]);
+const archive = zip(entries);
 await mkdir(path.dirname(output), { recursive: true });
 await writeFile(output, archive);
 console.log(JSON.stringify({ archive: output, files: files.length, bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex') }));

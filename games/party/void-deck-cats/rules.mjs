@@ -13,6 +13,7 @@ import {
   clamp,
   distance,
 } from '../../../ui/party/games/void-deck-cats/block.mjs';
+import { festivalStep, programme, viewFestival } from './festival.mjs';
 import { afternoon, family } from './household.mjs';
 import { latest, noise } from './reactions.mjs';
 import { playthings, tumble, visibleToys } from './physics.mjs';
@@ -49,8 +50,8 @@ function afternoonSeed(n, { layout, jobs }) {
   return { layout: layout ?? bits % LAYOUTS, jobs: jobs ?? bits >>> 28, finds: (bits >>> 8) & 65535 };
 }
 
-export function createRound(players, seed = '328') {
-  return startAfternoon(players, seed);
+export function createRound(players, seed = '328', round = 1, match = {}) {
+  return startAfternoon(players, seed, { previous: round > 1 ? match.rematch : undefined });
 }
 export function startAfternoon(players, seed, options = {}) {
   let n = 0;
@@ -78,6 +79,13 @@ export function startAfternoon(players, seed, options = {}) {
   return {
     seed: n,
     ...world,
+    night: {
+      seed: world.finds,
+      order: options.festival ?? programme(world.finds, options.previous),
+      at: 0,
+      games: {},
+      stamps: [],
+    },
     invites: [],
     ...street(world, n),
     t: 0,
@@ -157,6 +165,7 @@ export function step(previous, inputs, dt = 50, { departures = [] } = {}) {
   bounce(s, dt / 1000);
   tumble(s, dt / 1000);
   afternoon(s, dt / 1000);
+  festivalStep(s, dt / 1000);
   return s;
 }
 
@@ -180,6 +189,7 @@ const publicCat = (s, c) => ({
 });
 function publicScene(s, me) {
   const visible = (p) => !me || distance(s.won ? s.kaya : me, p) < 960 || p === me;
+  const audible = (e) => visible(e) || (s.night?.at && (e.kind === 'parade' || e.kind === 'light'));
   const { kaya, band } = s;
   const heard = band.phase === 'show' || band.phase === 'echo' ? band.beat : 0;
   return {
@@ -191,6 +201,7 @@ function publicScene(s, me) {
     tricks: s.tricks,
     dusk: s.dusk,
     lights: s.lights,
+    ...(s.night?.at ? { night: viewFestival(s) } : {}),
     parade: s.parade,
     paradeAt: s.paradeAt,
     catch: s.catch,
@@ -234,7 +245,9 @@ function publicScene(s, me) {
       sit: p.sit,
       mode: p.mode,
       carry: p.carry,
-      ...(p.until > s.t ? { say: p.say } : {}),
+      ...(p.reach > s.t
+        ? { reach: p.reach - s.t, yaw: +p.yaw.toFixed(2) }
+        : p.until > s.t ? { say: p.say } : {}),
     })),
     things: s.things.map((t) => ({
       key: t.key,
@@ -247,7 +260,7 @@ function publicScene(s, me) {
     toys: visibleToys(s, visible),
     ball: { ...xy(s.ball), spin: +s.ball.spin.toFixed(2) },
     kaya: { ...xy(kaya), face: kaya.face, walk: kaya.walk, leader: kaya.leader, say: kaya.yelp > s.t ? kaya.say : '' },
-    events: latest(s.events.filter(visible), me ? 5 : 12).map((e) => ({ ...e })),
+    events: latest(s.events.filter(audible), me ? 5 : 12).map((e) => ({ ...e })),
   };
 }
 
@@ -277,6 +290,7 @@ export const voidDeckCats = Object.freeze({
   isStyle,
   normalizeInput,
   createRound,
+  rematch: (s) => s.night?.order.slice(),
   addPlayer,
   step,
   projectForPhone,

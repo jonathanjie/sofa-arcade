@@ -4,6 +4,7 @@ import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
 import { configureToolEnvironment } from "./scripts/tool-environment.mjs";
 import { sites } from "./scripts/vite/sites-vite-plugin";
+import { archiveName } from "./scripts/vite/portable.mjs";
 import { stagePublicDelivery } from "./scripts/vite/collection-public.mjs";
 import { connectorPreview } from "./scripts/vite/connector-preview-plugin.mjs";
 
@@ -18,7 +19,7 @@ const managedLinux = readExecutionProfile() === "managed-linux";
 
 const localBindingConfig = {
   main: "./worker/index.ts",
-  assets: { binding: "ASSETS" },
+  assets: { binding: "ASSETS", run_worker_first: ["/" + archiveName] },
   compatibility_flags: ["nodejs_compat"],
   d1_databases: d1
     ? [

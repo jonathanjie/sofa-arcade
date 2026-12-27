@@ -2,7 +2,7 @@
 
 Kaya has found a cardboard box under Block 328. It has a nameplate, a good view of the chess table and, unfortunately, no roof. A shower is on the way. The community cats have an afternoon to make a home for her and get the neighbours to the lantern walk.
 
-Angsana Close is a fictional Singapore housing estate. You can walk from the kopi stall to the wet market, through the school court and down to the canal without a loading screen. Each of five neighbourhood favours lights one lantern. They can happen in any order. When the fifth light comes on, meet in Lantern square for the walk. The sky changes as you help people. There is no race clock.
+Angsana Close is a fictional Singapore housing estate. You can walk from the kopi stall to the wet market, through the school court and down to the canal without a loading screen. Each of five neighbourhood favours lights one lantern. They can happen in any order. When the fifth light comes on, three night stalls open. Each gives Kaya a stamp for her lantern walk. The sky changes as you help people. There is no race clock.
 
 ![Pip and Tom meet on the jetty in the shared TV view](void-deck-cats/tv.png)
 
@@ -11,7 +11,7 @@ The TV and each phone show the same 3D estate. The [view on Pip’s phone](void-
 ## Start an afternoon
 
 - **TV and phones** — Open the [local arcade](../LAN.md#void-deck-cats), select **Party → Void Deck Cats → Host on the TV**, then scan the QR code. Choose a name and a cat. Start with 1–16 ready phones. A late arrival can join a story already in progress.
-- **Solo** — With the root dependencies installed, run `npm run build:cats` and open `work/void-deck-cats/Void-Deck-Cats.html`. Copy that single file to play offline. When browser storage is available, the file saves every few seconds and when the game is paused. Use **Continue** in the same browser and location.
+- **Solo** — With the root dependencies installed, run `npm run build:cats` and open `work/void-deck-cats/Void-Deck-Cats.html`. Copy that single file to play offline, or send the smaller `Void-Deck-Cats.zip` in the same folder. Extract the ZIP before opening the HTML. When browser storage is available, the file saves every few seconds and when the game is paused. Use **Continue** in the same browser and location.
 
 The ginger tabby on the cover wears a hibiscus behind her ear. She greets the first player in a new room and solo players on a fresh browser. To choose her again, pick **Domestic Shorthair** and add **Hibiscus** under **Accessories**.
 
@@ -48,6 +48,24 @@ Three lost objects turn up away from their owners. A cat can carry one across th
 
 The [mission design proposal](void-deck-cats-missions.md) describes a future set of connected favours. The table below covers what you can play today.
 
+## The night stalls
+
+After five lights, tap a stamp in Kaya’s notebook. Each picture stands for a place. **Go** takes you to the next piece of the game. One cat can visit all three stalls, or friends can spread out and work on them at once.
+
+![Three cats split up at the lantern festival](void-deck-cats/festival-tv.webp)
+
+| Where | Tonight’s trouble | Two cats can… |
+| --- | --- | --- |
+| Block 328 | A tin can telephone stretches all the way to the laundry. | Wait at opposite ends and call back and forth. |
+| Wet market | Ah Seng’s durians have rolled off the lorry. | Draw a durian closer with a meow while a friend rolls it towards the basket. |
+| Angsana Primary | Mei is swinging a hoop over the takraw court. | Steady the hoop and kick the rattan ball through it. |
+| Community garden | Three moths have lost their lanterns. | Guide different moths or coax one towards a waiting friend. |
+| Otter canal | Pieces of Din’s paper moon drift past the floats. | Take different banks or splash from the sampan. |
+
+Each stall takes three successes. You can see progress through the [notebook on a phone](void-deck-cats/festival-phone.webp). If you arrive halfway through, the same stamps are waiting for you.
+
+After your first stamp, open **Album** in the notebook. The last page keeps the group’s five different night stamps on this device. Turn the page to see the mischief list. A rematch in the same room or **Another afternoon** in solo brings both missing games and one familiar one. You start the next walk with an empty card even if your album is full. A private tab may forget the album when you close it.
+
 ## Around the estate
 
 | Place | What's happening | A way to share the work |
@@ -59,9 +77,9 @@ The [mission design proposal](void-deck-cats-missions.md) describes a future set
 | Otter canal | Three pups need a lift home. | A pilot steers the sampan while cats on the bank call to the pups. |
 | Lantern square | The neighbours gather after their jobs are done. | Walk beside Kaya, or spread out and guide her from one light to the next. |
 
-Try sending a ball through the schoolbag goal, riding the slide or leaving a slipper on the welcome mat. Jumping onto the low wall sends tins flying. A swat can set off a chain of collisions. A resident may take an object back, but nobody loses a life. Delivered treasures stay delivered.
+Try sending a ball through the schoolbag goal, riding the slide or leaving a slipper on the welcome mat. Jumping onto the low wall sends tins flying. A swat can set off a chain of collisions. Uncle Lim sprints after a thief. Auntie Salmah tries to cut off the route home. When the reach appears, jump or cut sharply across it. A friend can draw a pursuer away with a meow. Getting caught costs the item you’re carrying. Delivered treasures stay delivered.
 
-Follow the sound of a two-note horn. The karung guni uncle pushes his trolley past the void deck and calls out as he goes. Meow while he’s nearby and watch his cap. The orange ten-cent phone near the lift answers a meow too. Neither encounter counts towards the five lanterns or the trick book.
+Listen for two quick squeezes of a rubber horn. The karung guni uncle pushes his trolley past the void deck and calls out as he goes. Meow while he’s nearby and watch his cap. The orange ten-cent phone near the lift answers a meow too. Neither encounter counts towards the five lanterns or the trick book.
 
 Two cats can operate different garden wheels together. If two cats play the same beat together, both get credit. The phone pulls back at rehearsal so the three drums sit between your thumbs. Watch the coloured note and count the dots below it. Mei plays the phrase first. The strip clears for your turn and fills as you play. You can learn the whole phrase with the volume off.
 
@@ -75,7 +93,8 @@ Two cats can operate different garden wheels together. If two cats play the same
 5. Strike the school gong and watch the drums flash. After Mei finishes, play back the first three notes, then the longer five-note phrase. Ring the gong to hear it again. Only the order matters. If the notebook shows a jumping cat, use **Jump** on each drum in turn.
 6. Turn on the big garden tap. The yellow wheel changes all three sprinklers. Use it to get the third bed wet, then adjust the separate red and blue wheels for the first two. If the sprinklers stay on, jump through all three sprays. Returning the watering can to the tap takes care of the red bed.
 7. Board at the left jetty, steer close to each pup and press **Dock** when you have all three. Meow near shy pups to invite them aboard. Jumping rocks the boat and calls them closer. Return the rubber duck to the jetty to make calls reach farther and last longer.
-8. Once you have five lights, go to Lantern square. Use the paw at the big lantern, then accompany Kaya through the five pools of light. Return the paper fan to the big lantern for a tailwind.
+8. After the fifth light, look for the three stalls on your map. Call and answer along the tin line, roll fruit from behind, kick when the hoop turns gold, let each moth settle in the matching circle or tug when the float lights up. Only three of these games appear per evening.
+9. With all three stamps, go to Lantern square. Use the paw at the big lantern, then accompany Kaya through the five pools of light. Return the paper fan to the big lantern for a tailwind.
 
 </details>
 
@@ -83,11 +102,13 @@ Two cats can operate different garden wheels together. If two cats play the same
 
 The [rules](../../games/party/void-deck-cats/rules.mjs) run in the shared Party room or the [solo entry point](../../games/party/void-deck-cats/solo.mjs). The host resolves steering, routes, jumps, item ownership, posture, residents and moving toys in 50 ms steps. An unattended cat releases its cargo after 24 seconds. A departing pilot leaves the boat at the jetty with rescued pups aboard. Party checkpoints include game state. The host has a three-hour round limit.
 
-The [estate plan](../../ui/party/games/void-deck-cats/plan.mjs) maps permanent neighbourhood IDs to physical locations. The host derives the layout, errand variations and lost objects from the round seed. There are 24 street layouts and 16 combinations of errand rules. The same plan drives navigation, collisions, the pocket map, both renderers and late joins. Older saves keep the original layout and rules.
+The [estate plan](../../ui/party/games/void-deck-cats/plan.mjs) maps permanent neighbourhood IDs to physical locations. The host derives the layout, errand variations and lost objects from the round seed. There are 24 street layouts and 16 combinations of errand rules. The same plan drives navigation, collisions, the pocket map, both renderers and late joins. The [festival](../../games/party/void-deck-cats/festival.mjs) selects three of five games and keeps its own timing and scores. Only a list of three district IDs carries into a rematch. Older saves keep their original route to the parade. The stamp album uses five bits of local storage and never affects room rules.
 
 Each phone receives a projection capped at 8,192 bytes every 50 ms. Distant cats keep their positions, badge IDs and two-to-four-digit [wardrobe codes](../../ui/party/games/void-deck-cats/wardrobe.mjs) for the map. Older saves keep their original coats. The [Three.js renderer](../../ui/party/games/void-deck-cats/diorama.mjs) builds the scene from meshes, with a shared ground texture, directional shadows, jointed actors and cutaways through foreground cover. Phones and the TV use the same world geometry. The illustrated renderer handles the map and can continue a game after WebGL context loss.
 
-The music moves from *The first cup* in the lobby to *Under Block 328*, *Still raining, ah?* and *One more lantern*. The [score and effects](../../ui/party/games/void-deck-cats/music.mjs) mix the recorded street theme and meows with the arcade ensemble and synthesized effects. Music and effects have separate switches.
+*Two Cups of Kopi* plays in the lobby. It shares F major and a straight 100 BPM pulse with *Under Block 328*. The rain pares the band back to 86 BPM. *Last Bus to Angsana* at 108 BPM accompanies the night stalls and *One more lantern* at 116 BPM leads the procession. The [score and effects](../../ui/party/games/void-deck-cats/music.mjs) mix recorded sounds with the arcade ensemble and synthesis. Music and effects have separate switches.
+
+The collector’s voice comes from original Sound takes. A synthesized reed horn, wheel and reflected calls follow his trolley. Singapore field recordings by [Kelly Chen](https://soundcloud.com/kelly-kc-2/singaporekaranggunionwindyday-17seconds) and [The Unlimited Collection](https://soundcloud.com/the-unlimited-collection/karang-guni-8) informed the pacing and pitch by ear. Neither recording is bundled.
 
 The [street sounds](../../ui/party/games/void-deck-cats/ambience.mjs) use a single 92-second mono reel assembled from original Sound generations. Its cuts include the uncle’s calls, trolley, birds, cups, water, rain, schoolyard, drums and gong. Each activity plays once on the TV. Its volume follows the nearest cat, while its stereo position follows the picture. Busy streets share the available volume and recede for rehearsal. The [Web Audio helpers](../../ui/party/kit/spatial.mjs) also position sounds in the two escape rooms. A mono fallback keeps the same volume and mute controls. The collector’s movements follow the round clock on every screen, including a phone joining halfway through a call.
 
@@ -101,4 +122,4 @@ npm run test:exhaustive -- void-deck-cats
 npm run build:cats
 ```
 
-The exhaustive test plays the five favours, all three returns and the lantern walk with one cat for every layout and errand combination. Each run samples one seed. The integration tests cover groups of 1, 2, 8 and 16 phones. The browser tests check simultaneous touches, rotation lock, native landscape, safe areas, tapping the three drum layouts, a TV reconnect with the map open, offline audio decoding, direction, mono playback and cancelling the phone reply on mute.
+The exhaustive test plays the five favours, all three returns, three night games and the lantern walk with one cat for every layout and errand combination. Each run samples one seed. The integration tests cover groups of 1, 2, 8 and 16 phones. The browser tests check simultaneous touches, rotation lock, native landscape, safe areas, tapping the three drum layouts, a TV reconnect with the map open, offline audio decoding, direction, mono playback and cancelling the phone reply on mute.

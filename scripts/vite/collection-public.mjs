@@ -29,7 +29,8 @@ export async function stagePublicDelivery(root) {
     return { relative: relative.slice('public/'.length), filename: await checkedRuntimePath(base, relative) };
   }));
   const archive = inputs.find(input => input.relative === archiveName);
-  const parts = archiveParts(await readFile(archive.filename));
+  const zip = await readFile(archive.filename);
+  const parts = archiveParts(zip);
   const parent = path.join(base, '.sites-runtime');
   await mkdir(parent, { recursive: true });
   if (await realpath(parent) !== parent) throw new Error('Public delivery staging must remain inside the checkout.');
@@ -43,5 +44,12 @@ export async function stagePublicDelivery(root) {
       for (const { name, data } of parts) await writeFile(path.join(destination, name), data);
     } else await copyFile(filename, output);
   }
-  return { directory: destination, parts: parts.map(({ name, data }) => ({ name, size: data.length })) };
+  // The worker sets the same download headers for one static file as for
+  // a split archive. Its ASSETS binding can omit the size even on HEAD.
+  return {
+    directory: destination,
+    parts: parts.length
+      ? parts.map(({ name, data }) => ({ name, size: data.length }))
+      : [{ name: archiveName, size: zip.length }],
+  };
 }

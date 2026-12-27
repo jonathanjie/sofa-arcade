@@ -1,226 +1,112 @@
 {
-  "schemaVersion": 1,
-  "title": "Room for One More",
-  "key": "G major",
   "bpm": 96,
-  "beatsPerBar": 2,
-  "scoreSeconds": 60,
-  "releaseTailSeconds": 0.6,
+  "beatsPerBar": 4,
+  "key": "G major",
+  "title": "The Good Seats",
+  "eventCount": 649,
+  "duration": 80,
   "sampleRate": 32000,
-  "channels": 1,
-  "pcmBits": 16,
-  "previewVolume": 1,
-  "defaultSharedVolume": 0.45,
-  "musicBusGain": 0.7,
-  "effectsBusGain": 0.75,
-  "methodology": "Deterministic oscillator, envelope, lowpass and room-reflection approximation of ui/audio.js. Unity-volume previews include the shared bus gain. The music file contains the second lap of a continuous render to keep the previous release tail at the repeat. The first 75 ms are compared with the following lap. Gapless MP3 decoding verifies sample count and the step between the last and first samples.",
+  "channels": 2,
   "sourceSha256": {
-    "score.mjs": "f39da684649ed4bb2b6a99f7b808dd6ef37de4ba46fc92e246771bb1637333a1",
-    "effects.mjs": "54e7c91d6e7ee51868309ec8d3fca1e10380eedb1cd16422d32acae2942fc579",
-    "offline-render.mjs": "9602e7ba297ad9333185e351734629a66a3859ad893a698de924629a8cfd479e",
-    "audio-preview.mjs": "813a64775ff8136bc65313c08bcfbb28b4cdad0783490ecd47e2fa13f0558b68"
+    "audio.js": "1ed8aacf0e9f9c716872b8fd386a9c5ecdb2b9d04dd6c954d7a05dc583ad1862",
+    "score.mjs": "1323e1867e136e09805a89948227d1b28343542334bde765ffb153fe0468b5b6",
+    "ensemble.mjs": "307ed35e10b5ee6aee20946b0ae1374b98fc201f49b5b18a15379cb74ad927d1",
+    "media/sofa-menu/score.mjs": "5fd7b95329818840ba21d228742f6ea74cfe288a6937c645e5479477c51353f6",
+    "media/sofa-menu/effects.mjs": "54e7c91d6e7ee51868309ec8d3fca1e10380eedb1cd16422d32acae2942fc579",
+    "media/ensemble/reed.mp3": "8f6c05ffcb0a1ea00539fab8920a9637a28b3501de3e0442f5a7f7d00ba4059c",
+    "media/ensemble/felt.mp3": "6df0415c9abb30756ea8ce926bd4d76224878bbfe366a4ac40264163590c82da",
+    "media/ensemble/pluck.mp3": "dbae0b750b4a44941f7b0a37cb8c41a953d151af02759d7cd3927de905b46e3c",
+    "media/ensemble/low.mp3": "df29bac10d4875d117c6ffdff30cb0a86b4ddee01b4bbb25946b543fb03e6895",
+    "media/ensemble/porch.mp3": "8c64bd388dc3851819f101fd070bb08293b823b64ff5f716f87c97f304c85150",
+    "media/sofa-menu/audio-preview.mjs": "28540bafed7f170596ec0487d41da816704d5eac1e5575bbf243d5d2c4677dc6",
+    "media/sofa-menu/offline-render.mjs": "387d9c31e3c4484b6a6c2fa23f1836bae03a19d7f2de6b0835c99009641126ec"
   },
-  "music": {
-    "eventCount": 275,
-    "verifiedModeAliases": [
-      "play",
-      "menu",
-      "lobby",
-      "unknown"
-    ],
-    "loop": {
-      "frames": 1920000,
-      "boundaryStep": 0.000004147799394011733,
-      "maxOpeningError": 0
-    },
-    "sourceMix": {
-      "peak": 0.19097838,
-      "peakDbFS": -14.38031608,
-      "rms": 0.06668627,
-      "rmsDbFS": -23.51927127,
-      "dcOffset": -0.0000012,
-      "clippedSamples": 0,
-      "nonFiniteSamples": 0
-    },
-    "volume100": {
-      "peak": 0.13368486,
-      "peakDbFS": -17.47835528,
-      "rms": 0.04668039,
-      "rmsDbFS": -26.61731047,
-      "dcOffset": -8.4e-7,
-      "clippedSamples": 0,
-      "nonFiniteSamples": 0
-    },
-    "defaultVolume45": {
-      "peak": 0.06015819,
-      "peakDbFS": -24.414105,
-      "rms": 0.02100618,
-      "rmsDbFS": -33.55306019,
-      "dcOffset": -3.8e-7,
-      "clippedSamples": 0,
-      "nonFiniteSamples": 0
-    }
-  },
+  "browser": "156.0.8078.79",
+  "method": "Chromium Web Audio with the live scheduler, compressor and local instruments at full volume. Capture the second complete lap and decode the gapless stereo MP3. Each navigation cue plays in isolation on its usual effects bus.",
   "effects": {
     "menu-select": {
-      "atSecondsInPreview": 0.5,
-      "eventCount": 2,
-      "sourceMix": {
-        "peak": 0.04062304,
-        "peakDbFS": -27.82455211,
-        "rms": 0.00398519,
-        "rmsDbFS": -47.99101974,
-        "dcOffset": -1.3e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      },
-      "volume100": {
-        "peak": 0.03046728,
-        "peakDbFS": -30.32332684,
-        "rms": 0.00298889,
-        "rmsDbFS": -50.48979447,
-        "dcOffset": -1e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      },
-      "defaultVolume45": {
-        "peak": 0.01371028,
-        "peakDbFS": -37.25907656,
-        "rms": 0.001345,
-        "rmsDbFS": -57.42554419,
-        "dcOffset": -4e-8,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      }
+      "at": 0.25,
+      "count": 2,
+      "frames": 56000,
+      "peak": 0.0505727119743824,
+      "rms": 0.003465608366230125,
+      "dc": -3.633001792338707e-7,
+      "clipped": 0,
+      "boundaryStep": 0
     },
     "menu-back": {
-      "atSecondsInPreview": 1.8687500000000001,
-      "eventCount": 2,
-      "sourceMix": {
-        "peak": 0.04286364,
-        "peakDbFS": -27.35821912,
-        "rms": 0.00477578,
-        "rmsDbFS": -46.41911273,
-        "dcOffset": -6.4e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      },
-      "volume100": {
-        "peak": 0.03214773,
-        "peakDbFS": -29.85699385,
-        "rms": 0.00358184,
-        "rmsDbFS": -48.91788747,
-        "dcOffset": -4.8e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      },
-      "defaultVolume45": {
-        "peak": 0.01446648,
-        "peakDbFS": -36.79274357,
-        "rms": 0.00161183,
-        "rmsDbFS": -55.85363719,
-        "dcOffset": -2.1e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      }
+      "at": 2,
+      "count": 2,
+      "frames": 56000,
+      "peak": 0.0538363978266716,
+      "rms": 0.004620827406076093,
+      "dc": -0.0000020198152589005284,
+      "clipped": 0,
+      "boundaryStep": 0
     },
     "menu-confirm": {
-      "atSecondsInPreview": 3.4375,
-      "eventCount": 4,
-      "sourceMix": {
-        "peak": 0.07266306,
-        "peakDbFS": -22.77372585,
-        "rms": 0.02452132,
-        "rmsDbFS": -32.20912418,
-        "dcOffset": -0.00000213,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      },
-      "volume100": {
-        "peak": 0.0544973,
-        "peakDbFS": -25.27250058,
-        "rms": 0.01839099,
-        "rmsDbFS": -34.70789891,
-        "dcOffset": -0.0000016,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      },
-      "defaultVolume45": {
-        "peak": 0.02452378,
-        "peakDbFS": -32.20825031,
-        "rms": 0.00827594,
-        "rmsDbFS": -41.64364864,
-        "dcOffset": -7.2e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
-      }
-    }
-  },
-  "auditoryEvaluation": "No human audition performed. Numeric signal checks, encoded-file decoding and browser playback tests do not establish listening quality on physical speakers.",
-  "effectsPreview": {
-    "durationSeconds": 6.075,
-    "sourceMix": {
-      "peak": 0.07266306,
-      "peakDbFS": -22.77372585,
-      "rms": 0.01258822,
-      "rmsDbFS": -38.00071355,
-      "dcOffset": -6.7e-7,
-      "clippedSamples": 0,
-      "nonFiniteSamples": 0
-    },
-    "volume100": {
-      "peak": 0.0544973,
-      "peakDbFS": -25.27250058,
-      "rms": 0.00944116,
-      "rmsDbFS": -40.49948828,
-      "dcOffset": -5e-7,
-      "clippedSamples": 0,
-      "nonFiniteSamples": 0
-    },
-    "defaultVolume45": {
-      "peak": 0.02452378,
-      "peakDbFS": -32.20825031,
-      "rms": 0.00424852,
-      "rmsDbFS": -47.435238,
-      "dcOffset": -2.3e-7,
-      "clippedSamples": 0,
-      "nonFiniteSamples": 0
+      "at": 3.75,
+      "count": 4,
+      "frames": 56000,
+      "peak": 0.09845808148384094,
+      "rms": 0.028460728830193394,
+      "dc": 7.700765342543776e-7,
+      "clipped": 0,
+      "boundaryStep": 0
     }
   },
   "previews": {
-    "room-for-one-more": {
-      "pcmWavSha256": "3256c5a2fed34c8b099e8538082876bf773d3476aa0afa3d7d0ed75ecd9d90d3",
-      "decodedSeconds": 60,
-      "file": "room-for-one-more.mp3",
-      "bytes": 600884,
-      "sha256": "e486bdc080d43bf193fe7758552ae7e8db500cf6670ecbf952ae8a1e3253fc8a",
-      "decodedMeasurements": {
-        "peak": 0.12696993,
-        "peakDbFS": -17.92598216,
-        "rms": 0.04434564,
-        "rmsDbFS": -27.06298122,
-        "dcOffset": -6.8e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
+    "music": {
+      "source": {
+        "frames": 2560000,
+        "peak": 0.3827868103981018,
+        "rms": 0.04433776032084407,
+        "dc": 0.000037712419486704956,
+        "clipped": 0,
+        "boundaryStep": 0.0016418368322774768
       },
-      "decodedBoundaryStep": 0.000014472680049948394
+      "decoded": [
+        "media/ensemble/felt.mp3",
+        "media/ensemble/low.mp3",
+        "media/ensemble/pluck.mp3",
+        "media/ensemble/porch.mp3",
+        "media/ensemble/reed.mp3"
+      ],
+      "pickupFrames": 478,
+      "file": "the-good-seats.mp3",
+      "bytes": 1330532,
+      "sha256": "543f93e6fb2e188f75ed1a73fca0b4221f4390ea3e78519c6fafc4240b091632",
+      "compressed": {
+        "frames": 2560000,
+        "peak": 0.38227006793022156,
+        "rms": 0.04433693497792526,
+        "dc": 0.000038263712701847235,
+        "clipped": 0,
+        "boundaryStep": 0.0017006568377837539
+      }
     },
-    "menu-effects": {
-      "pcmWavSha256": "caa799aac96e0d55fbe95c6502ebee2ae9b8bb75b914b1c914f83b03dc2d45ee",
-      "decodedSeconds": 6.075,
+    "cues": {
+      "source": {
+        "frames": 184000,
+        "peak": 0.09845808148384094,
+        "rms": 0.01602122099466077,
+        "dc": -4.909248837895724e-7,
+        "clipped": 0,
+        "boundaryStep": 0
+      },
+      "decoded": [],
+      "pickupFrames": 0,
       "file": "menu-effects.mp3",
-      "bytes": 61604,
-      "sha256": "54b83d1bf47c26597c058a315b872f63ec03f27794b8685c44584ea33ad9e644",
-      "decodedMeasurements": {
-        "peak": 0.05172389,
-        "peakDbFS": -25.72617578,
-        "rms": 0.00896928,
-        "rmsDbFS": -40.94484394,
-        "dcOffset": -4.5e-7,
-        "clippedSamples": 0,
-        "nonFiniteSamples": 0
+      "bytes": 28268,
+      "sha256": "3544dd31e0301f6a7f7e52e9f637bef1ffba309da6fbd6d820c2639670ab73f0",
+      "compressed": {
+        "frames": 184000,
+        "peak": 0.09848131984472275,
+        "rms": 0.01602530322741013,
+        "dc": -3.8566241064339165e-7,
+        "clipped": 0,
+        "boundaryStep": 0
       }
     }
-  },
-  "encoder": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers"
+  }
 }

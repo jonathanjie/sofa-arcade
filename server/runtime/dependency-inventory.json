@@ -3,8 +3,8 @@
   "builder": "esbuild@0.28.0",
   "output": {
     "path": "server/runtime/gravity-orchard-dependencies.mjs",
-    "bytes": 705552,
-    "sha256": "33822f2a98aca39359f97d6e5fb7ee56fb841e4bc7309f8226c90b225fa4599c"
+    "bytes": 705614,
+    "sha256": "2438a1bc6e16ba9da2626da7ba4cdea543cb0d192edb7b7448673a0a5cd88776"
   },
   "optionalUnbundledAccelerators": [
     "bufferutil",
@@ -1282,8 +1282,8 @@
     },
     {
       "path": "scripts/runtime-dependencies-entry.mjs",
-      "bytes": 721,
-      "sha256": "53003ceb337046957714ca816da188170d1b35b986ebae21863b39725fdf2920"
+      "bytes": 739,
+      "sha256": "ebf88303a19bc96d2ce02bc42d464a1587ba98dec9147d159e90cc05dd6b6192"
     },
     {
       "path": "server/realtime/gravity-orchard/index.mjs",
@@ -1342,8 +1342,8 @@
     },
     {
       "path": "server/secure-lan/index.mjs",
-      "bytes": 12078,
-      "sha256": "f73e1de881cd3c1b76cb5fbfd6c21cf71e6683fa3e1d866806fe24f9a906b129"
+      "bytes": 12359,
+      "sha256": "84be0b540ccdb46475563ea1757b036aa0482da73535cae3a229a687bc23447f"
     },
     {
       "path": "server/secure-lan/request-policy.mjs",

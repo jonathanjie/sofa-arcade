@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cries, panOf, streetMix } from './ambience.mjs';
 import { BELL, NEST } from './block.mjs';
-import { karungGuni, collectorPose, collectorCry, hornTimes, secondHonk, callDelay } from './karung-guni.mjs';
+import { karungGuni, collectorPose, collectorCry, hornTimes, squeezes, callDelay } from './karung-guni.mjs';
 import { LAYOUTS, plan } from './plan.mjs';
 
 const state = (cats, layout = 0, t = 0) => ({
@@ -54,7 +54,7 @@ test('cart keeps its place and its phrasing on an irregular host clock', () => {
   }
   assert.deepEqual(
     heard,
-    [0, 1, 2].flatMap((pass) => hornTimes.flatMap((_, i) => ['horn', 'honk', collectorCry(pass, i)])),
+    [0, 1, 2].flatMap((pass) => hornTimes.flatMap((_, i) => ['horn', 'honk', 'horn', 'honk', collectorCry(pass, i)])),
   );
   assert.equal(new Set(heard).size, 5);
   const first = karungGuni(state([NEST], 0, 2400 + hornTimes[0] + callDelay));
@@ -63,7 +63,13 @@ test('cart keeps its place and its phrasing on an irregular host clock', () => {
   assert.deepEqual(cries(first, 50), ['shout']);
   assert.equal(karungGuni({ t: 12600, won: true }), null);
   const gesture = (delta) => collectorPose(karungGuni({ t: 2400 + hornTimes[0] + delta }));
-  assert.ok(gesture(100).honk > 0.5 && gesture(secondHonk + 100).honk > 0.5);
+  for (const ms of squeezes) {
+    assert.ok(gesture(ms + 100).honk > 0.5);
+    assert.equal(gesture(ms + 220).honk, 0);
+  }
+  // A stalled frame must never play two squeezes on the same tick.
+  const late = karungGuni({ t: 2400 + hornTimes[0] + squeezes[1] + 30 });
+  assert.deepEqual(cries(late, 310), ['honk']);
   assert.ok(gesture(callDelay + 250).mouth > 0.5);
   assert.equal(collectorPose(first, true).mouth, 0);
   const tip = karungGuni({ t: 8250, cats: [{ ...karungGuni({ t: 8250 }), meow: 325 }] });

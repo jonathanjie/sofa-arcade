@@ -59,7 +59,16 @@ test('pinned bundled Node executes ESM and built-in SQLite with an empty executa
   const provenance = JSON.parse(await readFile(path.join(desktopRoot, 'stage/licenses/NODE-PROVENANCE.json'), 'utf8'));
   const capabilities = await verifyNode(binary, { version: pin.version, ...pin.targets[target] });
   assert.equal(capabilities.version, '24.22.3');
-  assert.equal(provenance.binarySha256, sha256(await readFile(binary)));
+  const staged = await readFile(binary);
+  assert.equal(provenance.binarySha256, sha256(staged));
+  assert.equal(provenance.binaryBytes, staged.length);
+  assert.deepEqual(provenance.capabilities, capabilities);
+  if (process.platform === 'darwin') {
+    assert.ok(provenance.binaryBytes < provenance.originalBinaryBytes, 'the staged host should omit local symbols');
+    assert.notEqual(provenance.binarySha256, provenance.originalBinarySha256);
+  } else {
+    assert.equal(provenance.binarySha256, provenance.originalBinarySha256);
+  }
   assert.equal(provenance.archiveSha256, pin.targets[target].sha256);
   assert.match(await readFile(path.join(desktopRoot, 'stage/licenses/NODE-LICENSE.txt'), 'utf8'), /Permission is hereby granted/);
 });

@@ -1,4 +1,5 @@
 import { plan } from './plan.mjs';
+import { albumStreets, collectStamps, festival, keepsakes, openStall, stalls, stallTarget } from './festival.mjs';
 import { NAMES, NEEDS, SIDE, SLOPE, TRICKS, WISHES, clamp, nearestWish, destination, zone } from './block.mjs';
 import {
   COLOURS,
@@ -32,6 +33,7 @@ import {
   shortPlaces,
   taskPictures,
   progress,
+  sealKey,
   trickPictures,
 } from './pictures.mjs';
 import { controls, blend, picture, localPoint } from './walk.mjs';
@@ -79,9 +81,16 @@ function prompt(s, me) {
     return NAMES[me.item] + ' in your teeth';
   }
   if (me.hide) return 'Shhh…';
+  if (s.parade) return 'Lantern walk · ' + clamp(s.parade - 1, 0, 5) + '/5';
+  if (festival(s)) {
+    const i = plan(s).district(me).index;
+    return openStall(s, i)
+      ? stalls[i].title + ' · ' + s.night.games[i].score + '/3'
+      : 'Kaya’s stamps · ' + s.night.stamps.length + '/3';
+  }
+  if (s.night?.at && me.on === 'boat') return 'Dock for the lantern walk';
   if (me.on === 'boat') return s.boat.aboard === 7 ? 'Home to the jetty' : count(s.boat.aboard) + ' of 3 pups aboard';
   const area = plan(s).district(me);
-  if (s.parade) return 'Lantern walk · ' + clamp(s.parade - 1, 0, 5) + '/5';
   if (s.lights === LIT) return 'Meet in Lantern square';
   if (area.index === 0 && s.rain) return s.kaya.leader ? 'Lead Kaya to the lift' : 'Meow to call Kaya';
   if (lit(s, area.index)) return 'One more light · ' + count(s.lights) + '/5';
@@ -192,11 +201,26 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       <section class="vdc-paper" aria-labelledby="vdc-heading" role="dialog" aria-modal="true">
         <div class="vdc-heading"><h2 id="vdc-heading"></h2><button type="button" data-rally hidden>${stamp('call')}<span>Call</span></button><button type="button" data-close aria-label="Back to play">${icon('close')}</button></div>
         <section data-page="job" hidden>
+          <div class="vdc-stampbook" hidden>
+            <div data-stamps>${[0, 1, 2]
+              .map(
+                (n) =>
+                  '<button type="button" data-stall="' +
+                  n +
+                  '"><canvas aria-hidden="true"></canvas><span></span></button>',
+              )
+              .join('')}</div>
+            <div data-favour><b></b><span></span></div>
+          </div>
           <div data-body role="img"></div>
           <div data-pictures>${WISHES.map((w) => '<button type="button" data-pick="' + w.key + '">' + stamp(w.key) + '</button>').join('')}</div>
           <div data-lead></div><div data-guide role="img"></div>
           <div class="vdc-help" hidden><span data-tip></span><button type="button" data-seek>${stamp('walk')}<span>Go</span></button></div>
-          <div class="vdc-row"><button type="button" data-hint aria-expanded="false">${icon('help')}<span>Hint</span></button><button type="button" data-open="tricks">${stamp('tricks')}Mischief</button></div>
+          <div class="vdc-row">
+            <button type="button" data-hint aria-expanded="false">${icon('help')}<span>Hint</span></button>
+            <button type="button" data-visit hidden>${stamp('walk')}<span>Go</span></button>
+            <button type="button" data-open="tricks">${stamp('tricks')}<span>Mischief</span></button>
+          </div>
         </section>
         <section data-page="tricks" hidden><ul>${TRICKS.map(
           ([key, words]) =>
@@ -209,7 +233,9 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
             '">' +
             strip(trickPictures[key]) +
             '</button></li>',
-        ).join('')}</ul>
+        ).join('')}${albumStreets.map((i) =>
+          '<li data-keepsake="' + i + '" hidden><button type="button" data-trick-key="album"><canvas aria-hidden="true"></canvas></button></li>',
+        ).join('')}<li data-album-kaya hidden><button type="button" data-trick-key="album"><canvas aria-hidden="true"></canvas></button></li></ul>
           <p data-trick-name aria-live="polite"></p>
           <div class="vdc-row"><button type="button" data-back aria-label="Notebook" title="Notebook">${stamp('book')}</button><span data-leaf></span><button type="button" data-turn aria-label="Next page">${icon('next')}</button></div>
         </section>
@@ -240,6 +266,8 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   face.width = face.height = 112;
   const actionButton = $('[data-act=paw]');
   const actionDrawing = $('[data-motion=paw]');
+  const jumpButton = $('[data-act=jump]');
+  const jumpDrawing = $('[data-motion=jump]');
   const locationBadge = $('[data-open=job]');
   const callBadge = $('[data-caller]');
   const trickName = $('[data-trick-name]');
@@ -254,7 +282,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     if (failed) message('Picture book view · 3D unavailable', 3300);
   };
   const view = picture(land, { compact, onSwitch: cStyle, prefer: initialStyle });
-  const gameButtons = $$('[data-act], [data-stop], [data-seek], [data-rally]');
+  const gameButtons = $$('[data-act], [data-stop], [data-seek], [data-rally], [data-visit]');
   const paw = $('[data-act=paw] strong');
   const label = $('[data-aim]'),
     areaName = $('[data-area]'),
@@ -284,10 +312,14 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     arrived = '';
   let origin,
     selected = '',
+    visiting,
     leaf = 0,
     memo = '';
   const hint = $('[data-hint]'),
     seek = $('[data-seek]'),
+    visit = $('[data-visit]'),
+    stampbook = $('.vdc-stampbook'),
+    favour = $('[data-favour]'),
     lead = $('[data-lead]'),
     tip = $('[data-tip]');
   const canAct = () => enabled && !paused && s && !s.won && !root.hidden && !doc.hidden;
@@ -360,10 +392,73 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     news.hidden = false;
     until = win.performance.now() + ms;
   }
+  function hintState(expanded) {
+    clue.hidden = !expanded;
+    hint.setAttribute('aria-expanded', String(expanded));
+    set(hint.querySelector('span'), expanded ? 'Hide' : 'Hint');
+  }
+  function stallLabel(i) {
+    const { stamps, games } = s.night;
+    const status = stamps.includes(i) ? 'stamped' : games[i].score + ' of 3';
+    return STREETS[i].name + ', ' + stalls[i].title + ', ' + status;
+  }
+  function nightBook(here) {
+    const { order, stamps, games } = s.night;
+    const ready = !festival(s);
+    if (!order.includes(visiting)) visiting = openStall(s, here) ? here : order.find((i) => openStall(s, i));
+    const i = ready ? 4 : visiting;
+    const task = stalls[i];
+    const open = openStall(s, i);
+    const next = !open && !ready;
+    const dock = !next && me.on === 'boat' && i !== 5;
+    const story = ready ? 'Kaya can lead the lantern walk.' : open ? task.story : task.win;
+    const advice = open ? task.hint(s, games[i], me) : '';
+    const key = 'night-' + i + '|';
+    const mark = key + [advice, me.on, look, style, ...order.map((j) => sealKey(s, j))].join('|');
+    if (memo === mark) return;
+    if (!memo.startsWith(key) || !open) hintState(false);
+    memo = mark;
+    set(pageTitle, 'Kaya’s stamps · ' + stamps.length + '/3');
+    $('[data-pictures]').hidden = lead.hidden = seek.hidden = true;
+    for (const b of $$('[data-stall]')) {
+      const j = order[Number(b.dataset.stall)];
+      b.hidden = j === undefined;
+      if (b.hidden) continue;
+      b.disabled = ready;
+      b.setAttribute('aria-pressed', String(i === j));
+      b.setAttribute('aria-label', stallLabel(j));
+      b.toggleAttribute('data-stamped', stamps.includes(j));
+      sketch(b.querySelector('canvas'), sealKey(s, j));
+      set(b.querySelector('span'), shortPlaces[j]);
+    }
+    set(favour.querySelector('b'), ready ? 'Lantern square' : task.title);
+    set(favour.querySelector('span'), story);
+    set(tip, advice);
+    hint.hidden = !open;
+    visit.hidden = false;
+    set(visit.querySelector('span'), next ? 'Next' : dock ? 'Dock' : 'Go');
+    sketch(visit.querySelector('canvas'), next ? 'arrow' : dock ? 'jetty' : 'walk', look, style);
+    visit.setAttribute('aria-label', next ? 'Next stamp' : dock ? 'Dock the boat' : 'Go to ' + STREETS[i].name);
+    book.hidden = false;
+    illustrate(
+      book,
+      next ? [stalls[i].icon, 'arrow', sealKey(s, i)] : taskPictures(s, i, me),
+      advice || story,
+      look,
+      style,
+    );
+  }
   // Other phones can deliver a gift, start the parade or move a target
   // while this booklet is open. Reflect that without a jump in focus.
   function notebook() {
+    const switcher = $('[data-open=tricks]');
+    const tonight = album && s.night?.stamps.length;
+    set(switcher.querySelector('span'), tonight ? 'Album' : 'Mischief');
+    sketch(switcher.querySelector('canvas'), tonight ? 'seal-' + s.night.stamps.at(-1) + '-3' : 'tricks');
     const d = plan(s).district(me);
+    stampbook.hidden = !s.night?.at || !!s.parade;
+    if (!stampbook.hidden) return nightBook(d.index);
+    visit.hidden = true;
     const home = d.index === 0 && s.done !== NEEDS;
     const active = home && WISHES.filter((w) => !(s.done & w.bit));
     const chosen =
@@ -375,7 +470,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     const story = localTask(s, d.index);
     const mark = [d.id, s.done, story, key, carried, mine, item?.where, s.kaya.leader].join('|');
     if (mark === memo) return;
-    if (memo) clue.hidden = true;
+    if (memo) hintState(false);
     memo = mark;
     selected = key ?? '';
     set(pageTitle, home ? 'Kaya' : d.name);
@@ -414,8 +509,6 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       );
     }
     hint.hidden = lit(s, d.index) || (carried && !mine);
-    hint.setAttribute('aria-expanded', String(!clue.hidden));
-    set(hint.querySelector('span'), clue.hidden ? 'Hint' : 'Hide');
     set(
       tip,
       mine
@@ -431,16 +524,36 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     seek.hidden = d.index !== 0 || hint.hidden;
     seek.setAttribute('aria-label', mine ? 'Back to Kaya' : 'Walk over');
   }
-  const leaves = Math.ceil(TRICKS.length / 6);
+  const trickLeaves = Math.ceil(TRICKS.length / 6);
+  let album = collectStamps();
+  const leaves = () => trickLeaves + Number(!!album);
   function mischief() {
     let i = 0;
     for (const li of $$('[data-trick]')) {
       li.hidden = Math.floor(i++ / 6) !== leaf;
       li.dataset.done = Boolean(s.tricks & SIDE[li.dataset.trick]);
     }
-    set(pageTitle, 'Mischief · ' + count(s.tricks) + '/' + TRICKS.length);
-    set($('[data-leaf]'), leaf + 1 + ' / ' + leaves);
-    $('[data-turn]').setAttribute('aria-label', leaf === leaves - 1 ? 'First page' : 'Next page');
+    const showing = leaf === trickLeaves;
+    const seals = keepsakes(album);
+    for (const [n, li] of $$('[data-keepsake]').entries()) {
+      li.hidden = !showing;
+      if (!showing) continue;
+      const j = Number(li.dataset.keepsake);
+      const got = Boolean(album & (1 << j));
+      li.toggleAttribute('data-empty', !got);
+      li.querySelector('button').setAttribute('aria-label', stalls[j].title + (got ? ' ✓' : ' · ' + shortPlaces[j]));
+      sketch(li.querySelector('canvas'), seals[n]);
+    }
+    const kaya = $('[data-album-kaya]');
+    kaya.hidden = !showing;
+    const full = count(album) === seals.length;
+    kaya.toggleAttribute('data-empty', !full);
+    kaya.querySelector('button').setAttribute('aria-label', full ? 'All five! A kiss from Kaya.' : 'More stalls next afternoon');
+    sketch(kaya.querySelector('canvas'), full ? 'hi' : 'again');
+    set(pageTitle, showing ? 'Night stamps · ' + count(album) + '/' + seals.length
+      : 'Mischief · ' + count(s.tricks) + '/' + TRICKS.length);
+    set($('[data-leaf]'), leaf + 1 + ' / ' + leaves());
+    $('[data-turn]').setAttribute('aria-label', leaf === leaves() - 1 ? 'First page' : 'Next page');
   }
   function show(next, source) {
     if (!s || !me || (s.won && next)) return;
@@ -467,14 +580,15 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       map: mapTitle(),
     };
     set(pageTitle, title[mode]);
-    clue.hidden = true;
+    hintState(false);
     if (mode === 'job') {
       memo = '';
+      visiting = undefined;
       notebook();
     }
     if (mode === 'tricks') {
       set(trickName, '');
-      leaf = 0;
+      leaf = album && s.night?.stamps.length ? trickLeaves : 0;
       mischief();
     }
     if (mode === 'map') {
@@ -493,10 +607,15 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     paper.scrollTop = 0;
     $('[data-close]').focus({ preventScroll: true });
   }
-  const mapTitle = () => (paused ? 'Waiting…' : enabled ? 'Angsana' : 'Get ready…');
+  function mapTitle() {
+    if (paused) return 'Waiting…';
+    if (!enabled) return 'Get ready…';
+    return s?.night?.at && !s.parade ? 'Stamps · ' + s.night.stamps.length + '/3' : 'Angsana';
+  }
   const inviteButton = $('[data-rally]');
   const mapButton = $('[data-open=map]');
   function drawMap() {
+    set(pageTitle, mapTitle());
     const available = s.cats.length > 1 && !s.won;
     const myCall = s.invites?.find((p) => p.id === s.me);
     // While a nearby call exists its portrait is the only invitation.
@@ -509,27 +628,46 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     set(inviteButton.querySelector('span'), myCall ? 'Cancel' : 'Call');
     sketch(inviteButton.querySelector('canvas'), myCall ? 'pin' : 'call', look, style);
     map.render(s, { time: s.t, track: s.me, still: motion.checked });
+    const fair = !!s.night?.at && !s.parade;
+    const ready = fair && !festival(s);
     for (const b of $$('[data-stop]')) {
       const i = Number(b.dataset.stop);
-
       const returning = LOST[me.item]?.to === i;
       b.classList.toggle('vdc-here', plan(s).district(me).index === i);
-      b.classList.toggle('vdc-lit', lit(s, i));
+      const stall = fair && s.night.order.includes(i);
+      const gather = ready && i === 4;
+      const done = fair ? s.night.stamps.includes(i) : lit(s, i);
+      b.classList.toggle('vdc-lit', done);
+      b.toggleAttribute('data-stamp', stall || gather);
+      b.toggleAttribute('data-quiet', fair && !stall && !gather && !returning);
       const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
       b.toggleAttribute('data-called', Boolean(call));
       const name = call ? 'Join ' + call.name : '';
-      const done = lit(s, i);
       if (call) b.style.setProperty('--caller', LOOKS[call.look].colour);
       const line = b.querySelector('small');
-      line.hidden = !call;
-      set(line, name);
-      sketch(
-        b.querySelector('canvas'),
-        call ? 'cat-' + call.look : returning ? me.item : done ? 'lantern' : symbols[i],
-        call?.look, call && s.cats.find((cat) => cat.id === call.id)?.style,
-      );
-      const detail = returning ? prompt(s, me) : STREETS[i].name + ', ' + localTask(s, i);
-      b.setAttribute('aria-label', name ? name + ' at ' + STREETS[i].name : detail);
+      let label = '';
+      let art = done ? 'lantern' : symbols[i];
+      let detail = STREETS[i].name + ', ' + (fair ? 'Walk here' : localTask(s, i));
+      if (call) {
+        label = name;
+        art = 'cat-' + call.look;
+        detail = name + ' at ' + STREETS[i].name;
+      } else if (returning) {
+        art = me.item;
+        detail = prompt(s, me);
+      } else if (gather) {
+        label = 'Meet Kaya';
+        art = 'kaya';
+        detail = STREETS[i].name + ', ' + label;
+      } else if (stall) {
+        label = i === 0 ? 'Tin phone' : stalls[i].title;
+        art = sealKey(s, i);
+        detail = stallLabel(i);
+      }
+      line.hidden = !label;
+      set(line, label);
+      sketch(b.querySelector('canvas'), art, call?.look, call && s.cats.find((cat) => cat.id === call.id)?.style);
+      b.setAttribute('aria-label', detail);
       b.title = name || detail;
     }
   }
@@ -560,7 +698,11 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     const target = map.point(x, y);
     const gap = (pin) => Math.hypot(target.x - pin.x, (target.z - pin.z) * SLOPE) * map.coords().k;
     const nearby = (s.invites ?? []).filter((pin) => pin.id !== s.me && gap(pin) < 21).sort((a, b) => gap(a) - gap(b));
-    walkTo(nearby[0] ?? target);
+    const i = plan(s).district(target).index;
+    const meet = i === 4 && s.night?.at && !s.parade && !festival(s);
+    const deliver = openStall(s, i) && LOST[me.item]?.to === i;
+    const stop = meet || deliver ? plan(s).STOPS[i] : stallTarget(s, i, me);
+    walkTo(nearby[0] ?? stop ?? target);
   });
   const mapSize = new win.ResizeObserver(() => {
     if (!map || mode !== 'map' || !s) return;
@@ -577,7 +719,8 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
       if (call) walkTo(call);
       else if (i === 4 && s.parade && !s.won) walkTo(PARADE[s.parade - 1]);
-      else walkTo(i === 0 && s.rain ? s.kaya : plan(s).STOPS[i]);
+      else if (LOST[me.item]?.to === i) walkTo(plan(s).STOPS[i]);
+      else walkTo(stallTarget(s, i, me) ?? (i === 0 && s.rain ? s.kaya : plan(s).STOPS[i]));
     });
   for (const b of $$('[data-open]')) b.addEventListener('click', () => show(b.dataset.open, b));
   $('[data-back]').addEventListener('click', () => show('job'));
@@ -604,14 +747,26 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     });
   $('[data-turn]').addEventListener('click', () => {
     set(trickName, '');
-    leaf = (leaf + 1) % leaves;
+    leaf = (leaf + 1) % leaves();
     mischief();
   });
   seek.addEventListener('click', () => walkTo(destination(s, me, selected)));
-  hint.addEventListener('click', () => {
-    clue.hidden = !clue.hidden;
-    hint.setAttribute('aria-expanded', String(!clue.hidden));
-    set(hint.querySelector('span'), clue.hidden ? 'Hint' : 'Hide');
+  hint.addEventListener('click', () => hintState(clue.hidden));
+  for (const b of $$('[data-stall]'))
+    b.addEventListener('click', () => {
+      visiting = s.night.order[Number(b.dataset.stall)];
+      notebook();
+    });
+  visit.addEventListener('click', () => {
+    const i = festival(s) ? visiting : 4;
+    if (i !== 4 && !openStall(s, i)) {
+      visiting = undefined;
+      notebook();
+      return;
+    }
+    if (me.on === 'boat' && i !== 5) return orderFromSheet({ kind: 'paw' });
+    const point = i === 4 ? plan(s).STOPS[4] : stallTarget(s, i, me);
+    if (point) walkTo(point);
   });
   shade.addEventListener('click', (e) => {
     if (e.target === shade) show('');
@@ -709,6 +864,10 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     s = state;
     me = s.cats.find((p) => p.id === s.me);
     if (!me) return;
+    if (s.night?.stamps.length && s.night.stamps.length !== prev?.night?.stamps.length) {
+      album = collectStamps(s.night);
+      if (mode === 'tricks') mischief();
+    }
     if (me.look !== look || me.style !== style) {
       look = me.look;
       style = me.style;
@@ -718,11 +877,14 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       collarBadge(badge, look, 28, 28, 56);
       locationBadge.setAttribute('aria-description', LOOKS[look].name + ' badge');
       drawStamps(panel, look, style);
-      for (const act of ['jump', 'meow']) sketch($('[data-motion=' + act + ']'), act, look, style);
+      sketch($('[data-motion=meow]'), 'meow', look, style);
       panel.style.setProperty('--coat', LOOKS[look].colour);
     }
     const area = plan(s).district(me);
-    set(areaName, area.name);
+    set(
+      areaName,
+      festival(s) && !me.item ? (openStall(s, area.index) ? stalls[area.index].title : 'Kaya’s stamps') : area.name,
+    );
     const goal = prompt(s, me);
     set(label, goal);
     const description = 'Kaya’s notebook. ' + area.name + '. ' + goal;
@@ -731,6 +893,13 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       locationBadge.setAttribute('aria-label', description);
     }
     const art = actionArt(s.prompt, me);
+    const splashing = me.on === 'boat' && openStall(s, 5);
+    const jumpName = splashing ? 'Splash' : 'Jump';
+    if (jumpButton.getAttribute('aria-label') !== jumpName) {
+      jumpButton.setAttribute('aria-label', jumpName);
+      jumpButton.title = jumpName + ' (Space)';
+    }
+    sketch(jumpDrawing, splashing ? 'splash' : 'jump', look, style);
     sketch(actionDrawing, art, look, style);
     set(paw, verb(s.prompt));
     if (actionButton.title !== s.prompt.label) {

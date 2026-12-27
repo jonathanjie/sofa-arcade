@@ -24,7 +24,7 @@
     "shortDescription": "Living-room games with two quiet phone controllers",
     "longDescription": "Sofa Arcade runs its game board and private local host on your Mac. Join from two browser phones on the same Wi-Fi.",
     "icon": [
-      "../icons/icon.png",
+      "../icons/256x256.png",
       "../icons/icon.icns"
     ],
     "externalBin": [

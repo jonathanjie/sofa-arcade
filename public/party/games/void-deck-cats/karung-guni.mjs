@@ -5,8 +5,9 @@ import { BLOCK_D, BLOCK_W } from './districts.mjs';
 import { INK, PAPER, alpha, group, oval, path, poly, rect, shadow, stroke } from './paint.mjs';
 
 export const hornTimes = [9000, 33000];
-export const secondHonk = 400;
-export const callDelay = 900;
+// Double squeezes, a breath, then the unamplified street cry.
+export const squeezes = [0, 240, 1100, 1340];
+export const callDelay = 2140;
 const stepLength = 46;
 const cries = ['shout', 'reply', 'last'];
 export const collectorCry = (pass, i) => cries[(pass * hornTimes.length + i) % cries.length];
@@ -27,7 +28,9 @@ function pause(t) {
     const f = fraction(u / ramp);
     return (u - ramp * 0.5 * f) * f;
   }
-  return (half(t + 800) - half(t - 3000)) * 0.79;
+  // Walk through the last vowel. Keep three seconds of lost travel so
+  // he still passes the same blocks at the same time on every client.
+  return (half(t + 800) - half(t - 4200)) * 0.6;
 }
 
 export function karungGuni(s, time = s.t) {
@@ -65,22 +68,22 @@ export function karungGuni(s, time = s.t) {
 // The long notes, breath and final vowels each land a little differently.
 const phrases = {
   shout: [
-    [105, 410],
-    [455, 867],
-    [1450, 220],
-    [1630, 562],
+    [82, 374],
+    [365, 488],
+    [953, 241],
+    [1098, 970],
   ],
   reply: [
-    [70, 330],
-    [325, 772],
-    [1210, 279],
-    [1420, 948],
+    [67, 410],
+    [345, 883],
+    [1280, 274],
+    [1486, 1352],
   ],
   last: [
-    [133, 405],
-    [481, 1110],
-    [1750, 264],
-    [1974, 673],
+    [93, 427],
+    [403, 1342],
+    [1764, 285],
+    [1930, 1050],
   ],
 };
 export function collectorPose(p, still) {
@@ -89,7 +92,7 @@ export function collectorPose(p, still) {
   const t = p.elapsed - hornTimes[i];
   const a = t - callDelay;
   const pulse = (age, duration) => (age > 0 && age < duration ? Math.sin(Math.PI * (age / duration)) : 0);
-  const honk = Math.max(pulse(t, 213), pulse(t - secondHonk, 323));
+  const honk = Math.max(...squeezes.map((when) => pulse(t - when, 185)));
   const syllables = phrases[collectorCry(p.pass, i)];
   const [start, length] = syllables.at(-1);
   const call = ease(fraction((a + 210) / 310)) * ease(fraction((start + length + 180 - a) / 394));

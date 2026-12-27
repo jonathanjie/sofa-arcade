@@ -1,6 +1,6 @@
 import { getGame } from '/games/catalog.mjs?v=6';
 import { createLookArt, LOOKS } from '../looks.mjs';
-import { loadGameStyles, partyGameView } from '../games/registry.mjs';
+import { loadGameStyles, loadPartyGame, partyGameView } from '../games/registry.mjs';
 import { cleanCode, inUse, lastParty, newRequestId, openParties, partyRequest, partySession } from '../client.mjs';
 
 const STATUS = {
@@ -175,6 +175,8 @@ export function mountPhoneJoin(root, initialCode, onJoin) {
     showError('');
     try {
       const room = await partyRequest('/' + requested);
+      await loadPartyGame(room.gameId);
+      if (!root.contains(codeForm)) return;
       code = requested;
       updateLooks(room.occupiedLooks);
       history.replaceState({}, '', `/?party=join&code=${code}`);

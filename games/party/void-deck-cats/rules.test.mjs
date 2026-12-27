@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { voidDeckCats as game, startAfternoon } from './rules.mjs';
 import { LAYOUTS, plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import { JOB, LOST } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { stalls } from '../../../ui/party/games/void-deck-cats/festival.mjs';
+import { schoolAligned } from '../../../ui/party/games/void-deck-cats/night-court.mjs';
+import { moonReel } from '../../../ui/party/games/void-deck-cats/night-canal.mjs';
 import { navigation } from './paths.mjs';
 import { groupLens } from '../../../ui/party/games/void-deck-cats/scene.mjs';
 import {
@@ -296,9 +299,44 @@ function lostAndFound(a) {
     assert.equal(a.phone().things.find((t) => t.key === key).where, 'gift');
   }
 }
+// Follow the available phone targets with actual commands. The tests
+// have no privileged access to the physics, answer windows or claims.
+function festival(a, i = 0) {
+  const order = a.phone(i).night.order;
+  assert.equal(order.length, 3);
+  assert.equal(new Set(order).size, 3);
+  for (const id of order) {
+    const approach = () => {
+      const s = a.phone(i);
+      const me = s.cats.find((p) => p.id === s.me);
+      a.go(stalls[id].target(s, s.night.games[id], me), i);
+    };
+    const game = () => a.phone(i).night.games[id];
+    for (let n = 0; n < 12 && game().score < 3; n++) {
+      approach();
+      const key = a.phone(i).prompt.key;
+      assert.equal(a.phone(i).prompt.act, 'festival', JSON.stringify([id, a.phone(i).prompt, game()]));
+      if (id === 2 || id === 5) {
+        const ready = (s, g) => id === 2 ? schoolAligned(s, g) : moonReel(s, g, +key.at(-1)).aligned;
+        const end = a.s.t + 8500;
+        while (!ready(a.phone(i), game()) && a.s.t < end) a.tick();
+      }
+      a.act('paw', i);
+      a.wait(id === 1 ? 1550 : 850);
+      if (id === 3) {
+        approach();
+        a.wait(2500);
+      }
+    }
+    assert.equal(game().score, 3, 'finish ' + stalls[id].title);
+    assert.ok(a.phone(i).night.stamps.includes(id));
+  }
+}
+
 function lanternWalk(a, i = 0) {
   assert.equal(a.s.lights, LIT);
   assert.equal(a.s.won, false);
+  festival(a, i);
   a.use(ARCH, 'lantern', i);
   a.wait(800);
   for (const [j, p] of PARADE.entries()) {
@@ -400,6 +438,7 @@ test('one cat can finish every trick and light every lantern on the same walk', 
   assert.equal(a.s.lights, LIT);
   lostAndFound(a);
   assert.equal(a.cat().pranks, 18);
+  festival(a);
   a.use(ARCH, 'lantern');
   a.wait(800);
   for (const p of PARADE) {
@@ -946,6 +985,7 @@ test('a second solo route can be completed with all four street surprises', () =
   rehearsal(a, 0);
   bringKayaHome(a);
   assert.equal(a.s.lights, LIT);
+  festival(a);
   a.use(ARCH, 'lantern');
   a.wait(800);
   for (const stop of PARADE) {

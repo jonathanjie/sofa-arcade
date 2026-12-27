@@ -39,3 +39,10 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std
 
 [build-dependencies]
 tauri-build = { version = "=2.7.6", optional = true , features = [] }
+
+# The native code is a small window and host supervisor. Keep symbols in
+# development builds and optimise the shipping shell for size.
+[profile.release]
+strip = "symbols"
+opt-level = "s"
+lto = "thin"

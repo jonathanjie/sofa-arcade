@@ -8,6 +8,7 @@ import { drawItem, basket, bicycle, carton, smallProp, pawprint, mynah, stamp as
 import { PLAYTHINGS, WISHES } from './block.mjs';
 import { COLOURS, LIT, LOST, JOB, lit, sleeping, sprinklers } from './districts.mjs';
 import { lantern } from './streets.mjs';
+import { festival, openStall, stalls } from './festival.mjs';
 
 const gold = '#ffb62f',
   red = '#ed5635',
@@ -91,11 +92,63 @@ function walkCat(c, look, jump = false, style) {
     jump ? -0.39 : 0,
   );
 }
+// Each programme uses its own three stamps. The dark outer rim and the
+// check are recognisable on a TV and on a 20-pixel notebook button.
+export function seal(c, i, score) {
+  const full = score === 3;
+  const ink = full ? '#16715b' : '#945137';
+  oval(c, 0, 0, 31, 31, full ? '#d2f4cd' : '#fff1d2', ink, full ? 4 : 2.5);
+  if (full) oval(c, 0, 0, 26, 26, null, ink, 1.6);
+  else {
+    c.save();
+    c.setLineDash([3, 4]);
+    oval(c, 0, 0, 27, 27, null, ink, 2);
+    c.restore();
+  }
+  at(c, 0, -2, 0.97, () => stalls[i].drawIcon(c));
+  if (score < 0) return;
+  if (full) at(c, 20, 19, 0.58, () => picture(c, 'done'));
+  else
+    for (const j of [0, 1, 2]) {
+      oval(c, 13 * (j - 1), j === 1 ? 27 : 24, 5, 5, j < score ? jade : PAPER, INK, 2);
+    }
+}
+export function sealKey(s, i) {
+  return 'seal-' + i + '-' + (s.night.stamps.includes(i) ? 3 : s.night.games[i].score);
+}
+export const stampRow = (s) => s.night.order.map((i) => sealKey(s, i));
+
 function picture(c, key, look = 0, style) {
+  if (key.startsWith('seal-')) {
+    const [, district, score] = key.split('-');
+    return seal(c, Number(district), score === 'blank' ? -1 : Number(score));
+  }
+  const stall = stalls.find((d) => d?.icon === key);
+  if (stall) return at(c, 0, 0, 1.36, () => stall.drawIcon(c));
   if (objects[key]) return drawItem(c, key, 0, 0, objects[key], key === 'slipper' ? 0.5 : 0);
   if (key.startsWith('drum')) return drum(c, COLOURS[Number(key.slice(-1))] || red);
   if (key.startsWith('cat-')) return at(c, 0, 0, 0.88, () => head(c, Number(key.slice(4)), 0, false, false, false, false, style));
   switch (key) {
+    case 'reel':
+      path(c, 'M-23 -6H22V23H-23Z', gold, INK, 3);
+      for (const y of [2, 8, 14]) stroke(c, '#a94926', 2, -20, y, 19, y);
+      for (const y of [-7, 22]) oval(c, 0, y, 28, 7, red, INK, 3);
+      stroke(c, INK, 5, 0, -8, 0, -20, -15, -20);
+      oval(c, -16, -23, 6, 8, gold, INK, 3);
+      break;
+    case 'hoop':
+      for (const f of [-1, 1]) stroke(c, INK, 3, 25 * f, -5, 20 * f, -27);
+      path(c, 'M-30 -4L-18 24L-7 8L0 25L12 6L19 23L29 -5', null, '#8e422e', 3);
+      oval(c, 0, -5, 29, 13, null, INK, 10);
+      oval(c, 0, -5, 29, 13, null, gold, 5);
+      break;
+    case 'creel':
+      path(c, 'M-31 -12L-21 20Q0 30 21 20L31 -12', '#ce7f39', INK, 3);
+      for (const y of [3, 10, 17]) path(c, 'M-23 ' + y + 'q23 11 46 0', null, gold, 2.5);
+      for (const x of [-17, -6, 6, 17]) stroke(c, '#773928', 2, x, 0, x * 0.8, 21);
+      oval(c, 0, -12, 31, 13, '#864726', INK, 3);
+      oval(c, 0, -12, 28, 10, null, gold, 3.5);
+      break;
     case 'kaya':
       return at(c, 0, 4, 0.88, () => head(c, 1, 0.1, false, false, false, true));
     case 'hi':
@@ -428,6 +481,19 @@ export function lampRow(s) {
 }
 export function taskPictures(s, i, me) {
   if (s.won) return ['hi', 'lantern', 'done'];
+  if (openStall(s, i)) {
+    const boat = me?.on === 'boat';
+    const steps = [
+      ['tinphone', 'meow', 'tinphone'],
+      ['durian', 'swat', 'creel'],
+      ['takraw', 'swat', 'hoop'],
+      ['moth', 'swat', 'lantern'],
+      null,
+      [boat ? 'boat' : 'reel', 'moon', boat ? 'splash' : 'swat'],
+    ][i];
+    return [steps[0], 'arrow', steps[1], 'arrow', steps[2]];
+  }
+  if (festival(s)) return stampRow(s);
   if (i === 4 || s.parade || s.lights === LIT) return s.lights === LIT ? ['kaya', 'walk', 'lantern'] : lampRow(s);
   if (lit(s, i)) return [symbols[i], 'arrow', 'lantern'];
   if (i === 0) {
@@ -456,6 +522,8 @@ export function progress(s, i, me) {
     if (me.item === 'shuttle') return [me.item, 'arrow', 'drum0'];
     return [me.item];
   }
+  if (openStall(s, i)) return [0, 1, 2].map((n) => (n < s.night.games[i].score ? 'done' : stalls[i].icon));
+  if (festival(s)) return stampRow(s);
   if (s.parade || s.lights === LIT) return ['kaya', 'walk', 'lantern'];
   if (lit(s, i) || i === 4) return lampRow(s);
   if (i === 0 && !s.rain) return WISHES.map((w) => (s.done & w.bit ? 'done' : w.key));
@@ -493,6 +561,14 @@ export const trickPictures = {
 };
 export const actionArt = (p, me) => {
   const { act, key } = p;
+  if (act === 'festival') {
+    if (key.startsWith('line-')) return 'tinphone';
+    if (key.startsWith('market')) return 'durian';
+    if (key === 'school-hold') return 'hoop';
+    if (key.startsWith('school')) return 'takraw';
+    if (key.startsWith('moth')) return 'moth';
+    return 'reel';
+  }
   if (act === 'take') return key || 'paw';
   if (act === 'drop' && p.label === 'Return it' && LOST[me.item]) return LOST[me.item].icon;
   if (act === 'drop') return p.label === 'Into tub' ? 'tub' : p.label === 'Give Kaya' ? 'kaya' : me.item || 'down';

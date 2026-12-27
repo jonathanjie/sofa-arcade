@@ -1,3 +1,4 @@
+import { brushKit, comboBar } from '../../../media/sofa-menu/score.mjs';
 import { rng } from './paint.mjs';
 import { catStyle } from './wardrobe.mjs';
 import { stereo } from '../../kit/spatial.mjs';
@@ -6,82 +7,160 @@ import { soundReel, soundscape, panOf } from './ambience.mjs';
 const streetTake = '/assets/party/void-deck-cats/kopi.mp3';
 const meows = '/assets/party/void-deck-cats/call.mp3';
 
-// Short pickup in the lobby while the host warms the acoustic performance.
-// A slower, sparse answer leaves space for the last meow in the rain.
-const changes = [
-  [43, 55, 59, 62, 69],
-  [40, 55, 59, 62, 66],
-  [45, 55, 60, 64, 71],
-  [38, 54, 60, 64, 69],
-  [43, 54, 59, 62, 67],
-  [47, 54, 57, 62, 69],
-  [48, 55, 59, 64, 71],
-  [38, 54, 57, 60, 62],
+// Angsana's piano and guitar play straight eighths. The sung-out D–C
+// answer belongs to the lobby. Listen for it again on the night walk.
+// All five movements share F with the recorded street band.
+const C = 60, D = 62, E = 64, F = 65, G = 67, A = 69, Bb = 70, B = 71;
+const c = 72, d = 74, e = 76, f = 77, g = 79;
+const H = '-', R = '.';
+const f6 = [41,48,53,57,62], dm = [38,45,53,57,60], gm = [43,50,53,58,62];
+const c9 = [36,43,52,58,62,40], am = [45,52,55,60,64], d7 = [38,45,54,60,62,42];
+const bb = [46,41,53,57,62], fm = [45,48,53,57,60];
+const first = [
+  ['F6',    f6, [R,F, A, G, A, H, c, R]],
+  ['Dm7',   dm, [d,H, c, H, H, R, A, F]],
+  ['Gm7',   gm, [G,H, R, Bb,A, G, F, H]],
+  ['C9',    c9, [E,H, H, R, D, C, R, E]],
+  ['Am7',   am, [R,G, c, B, c, H, e, R]],
+  ['D7',    d7, [d,H, A, H, H, R, 66,A]],
+  ['Gm7',   gm, [Bb,A,G, H, D, H, G, R]],
+  ['C9',    c9, [E,H, H, H, R, C, D, E]],
 ];
-function bars(length, mood) {
-  return Array.from({ length }, (_, i) => {
-    const [bass, a, b, c, d] = changes[i % changes.length],
-      answer = i % 4 === 3;
-    const rain = mood === 'rain',
-      party = mood === 'walk';
-    const notes = [];
-    const add = (instrument, pitch, beat, duration, level) => notes.push({ instrument, pitch, beat, duration, level });
-    add('bass', bass, 0, 1.33, 0.078);
-    if (!answer) add('bass', bass + 7, 2.13, 0.76, 0.052);
-    add('lute', b, 0.61, 0.97, 0.065);
-    add('lute', c, 0.645, 0.92, 0.05);
-    if (!answer) add('felt', a, 2.62, 1, 0.04);
-    if (rain) add('viol', c, 0.22, 3.48, 0.033);
-    const calls = [
-      [d, c + 2, b],
-      [a + 12, d, c],
-      [d, b, c],
-      [c, d, a + 12],
-    ][i % 4];
-    const phrase = Math.floor(i / 4) % 2;
-    if (!answer || party) {
-      add(phrase ? 'woodwind' : 'felt', calls[0], 0.08, 0.56, 0.043);
-      if (!rain) add('pizzicato', calls[1], 1.23, 0.43, 0.065);
-      add('lute', calls[2], 2.15, 1.23, 0.061);
-      if (i % 4 === 2) add('bell', d + 5, 3.42, 0.45, 0.033);
-    }
-    if (party) for (const beat of [0, 1.65, 2.15, 3.61]) add('frame', beat ? 54 : 39, beat, 0.34, 0.062);
-    return notes;
+const lane = [
+  ['Bbmaj7',bb, [F,H, H, A, Bb,c, d, H]],
+  ['Bbm6', [46,41,53,55,61], [73,H,H, R, F, H, G, H]],
+  ['F/A',   fm, [A,H, H, c, d, H, c, R]],
+  ['Dm7',   dm, [A,H, R, G, F, H, D, H]],
+  ['G9', [43,50,53,57,59], [R,G, B, d, H, H, A, H]],
+  ['Gm7',   gm, [Bb,H,d, f, H, H, d, Bb]],
+  ['C9',    c9, [c,H, H, Bb,G, H, E, H]],
+  ['F6',    f6, [F,H, H, H, H, R, R, R]],
+];
+const returnTrip = [
+  first[0], first[1],
+  ['Gm7',   gm, [G,H, R, Bb,d, H, f, H]],
+  ['C9',    c9, [e,H, H, H, d, c, R, G]],
+  ['F/A',   fm, [A,c, d, c, A, H, G, H]],
+  ['Gm7',   gm, [Bb,H,G, R, F, G, D, H]],
+  ['F6',    f6, [F,H, H, H, H, R, R, R]],
+  ['C9',    c9, [R,R, R, R, G, E, D, C]],
+];
+
+const supper = [
+  ['Dm7',   dm, [A,H, d, e, f, H, d, R]],
+  ['Am7',   am, [e,H, c, R, A, H, E, H]],
+  ['Bbmaj7',bb, [F,H, A, Bb,d, H, Bb,R]],
+  ['F/A',   fm, [c,H, H, A, G, F, R, C]],
+  ['Gm7',   gm, [Bb,H,Bb,A, G, H, d, R]],
+  ['D7',    d7, [A,H, 66,H, D, H, A, H]],
+  ['Gm7',   gm, [G,Bb,d, H, g, f, d, H]],
+  ['C9',    c9, [e,H, H, R, c, Bb,G, E]],
+];
+
+// Two-bar phrases lifted by the procession. The last move into the
+// square is the only point in the run where the whole band marches.
+const lanterns = [
+  ['F6',    f6, [F,A, c, H, c, R, A, F]],
+  ['Bbmaj7',bb, [Bb,H,d, H, f, H, d, Bb]],
+  ['F/A',   fm, [A,c, f, H, e, R, d, c]],
+  ['C9',    c9, [G,H, H, R, G, A, Bb,G]],
+  ['Dm7',   dm, [A,H, d, e, f, H, e, d]],
+  ['Gm7',   gm, [Bb,H,d, f, g, H, f, d]],
+  ['C9',    c9, [e,d, c, H, G, H, E, H]],
+  ['F6',    f6, [F,H, H, H, R, C, D, E]],
+];
+
+// A quiet guitar response to the twenty recorded bars on the street.
+// The recording closes on F. Delay the first melody entrance a beat.
+const porch = [
+  ['F6',    f6, [R,R, A, H, c, H, d, c]],
+  ['Dm7',   dm, [A,H, H, H, R, F, E, D]],
+  ['Gm7',   gm, [G,H, H, R, D, H, F, G]],
+  ['C9',    c9, [E,H, H, H, R, R, R, G]],
+  ['F/A',   fm, [A,H, c, d, c, H, A, F]],
+  ['Dm7',   dm, [D,H, H, R, F, H, E, D]],
+  ['Gm7',   gm, [G,H, Bb,A, G, H, D, H]],
+  ['C9',    c9, [E,H, H, H, H, R, R, R]],
+];
+
+function combo(rows, part, volume) {
+  return rows.map((row, i) => {
+    const bar = comboBar(row, part, i, true);
+    return bar.events.map((note) => ({ ...note, level: note.level * volume }));
   });
 }
-function score(title, name, bpm, length) {
-  const music = bars(length, name);
+
+// Keep the rain on the bass notes. Leave room for a kitten's call and
+// the player's reply instead of trying to play over the shower.
+const rain = lane.map(([, [bass, , low, mid, top], melody]) => {
+  const notes = [{ instrument: 'bass', pitch: bass, beat: 0, duration: 2.9, level: .072 }];
+  for (const [i, pitch] of [low, mid, top].entries()) {
+    notes.push({ instrument: 'lute', pitch, beat: 1 + i * .5, duration: 1.5, level: .047 });
+  }
+  const reply = melody.filter(Number.isFinite);
+  notes.push({ instrument: 'felt', pitch: reply[0], beat: 0, duration: 1.6, level: .076 });
+  notes.push({ instrument: 'felt', pitch: reply.at(-1), beat: 2.5, duration: 1.35, level: .057 });
+  return notes;
+});
+
+function score(title, bpm, bars, opening = false) {
   return {
     SCORE: {
       title,
       bpm,
-      bars: music,
+      bars,
       beatsPerBar: 4,
+      key: 'F major',
       suite: 'Angsana Close',
-      preload: [streetTake],
-      ...(name === 'street' ? { opening: { url: streetTake, bars: 20, level: 0.36 } } : {}),
+      preload: [brushKit, streetTake],
+      kit: brushKit,
+      ...(opening ? { opening: { url: streetTake, bars: 20, level: .45 } } : {}),
     },
-    eventsForBar: (i) => music[i % length],
+    eventsForBar: (i) => bars[i % bars.length],
     eventsForEffect(name) {
-      const chime = { join: [60, 67], count: [67], go: [67, 72, 76], win: [62, 67, 71, 74], move: [55] };
+      const chime = { join: [60, 65], count: [72], go: [65, 69, 72], win: [65, 69, 72, 77], move: [53] };
       if (!Object.hasOwn(chime, name)) return [];
       return chime[name].map((pitch, i) => ({
         pitch,
         instrument: 'pizzicato',
-        beat: i * 0.12,
-        duration: 0.47,
-        level: 0.072,
+        beat: i * .125,
+        duration: .47,
+        level: .072,
       }));
     },
   };
 }
+const open = combo(first, 'A', .82);
+const middle = combo(lane, 'B', .89);
+const home = combo(returnTrip, 'A′', .83);
+const night = combo(supper, 'A', .73);
+const answer = combo(porch, 'B', .79).map((bar, i) =>
+  bar.flatMap((note) => {
+    const { instrument, beat, level } = note;
+    if (instrument === 'felt') return [{ ...note, instrument: 'lute', level: level * 1.11 }];
+    if (instrument === 'woodwind' && i < 4) return [{ ...note, instrument: 'felt', level: level * 1.43 }];
+    if (instrument === 'kick' && beat !== 0) return [];
+    if (instrument === 'kick' || instrument === 'rim' || instrument === 'sweep') return [{ ...note, level: level * .32 }];
+    return [note];
+  })
+);
+const procession = combo(lanterns, 'B', .84);
+const refrain = combo(lanterns, 'A′', .83).map((bar) => {
+  // A small drum picks up the half-beats behind the piano on the repeat.
+  const drags = [1.5, 3.5].map((beat) => ({ instrument: 'rim', pitch: 60, beat, duration: .21, level: .04 }));
+  return [...bar, ...drags].sort((a, b) => a.beat - b.beat);
+});
 export const themes = {
-  lobby: score('The first cup', 'lobby', 100, 8),
-  street: score('Under Block 328', 'street', 100, 28),
-  rain: score('Still raining, ah?', 'rain', 86, 12),
-  walk: score('One more lantern', 'walk', 116, 16),
+  lobby: score('Two Cups of Kopi', 100, [...open, ...middle, ...home]),
+  // Twenty bars of the band, followed by eight bars on the porch.
+  // The written performance covers every bar if the recording is missing.
+  street: score('Under Block 328', 100, [...middle, ...open, ...home.slice(0, 4), ...answer], true),
+  rain: score('Still raining, ah?', 86, rain),
+  festival: score('Last Bus to Angsana', 108, [...night, ...combo(returnTrip, 'B', .73)]),
+  walk: score('One more lantern', 116, [...procession, ...refrain]),
 };
-export const cue = (s) => (s.parade ? 'walk' : s.rain ? 'rain' : 'street');
+export const cue = (s) => (s.parade ? 'walk' : s.rain ? 'rain' : s.night?.at ? 'festival' : 'street');
+
 
 function at(bus, delay, length, gain, pan = 0) {
   const ac = bus.context;
@@ -368,6 +447,19 @@ export function foley(sound, url = meows, streetUrl = soundReel) {
         if (s.rain && !estate) rain();
         else hush();
         estate?.update(s, camera);
+      }
+      // A quick rustle gives the same warning as a raised hand. A late
+      // snapshot, a pause or a redraw can't repeat the start of a reach.
+      for (const p of s.people ?? []) {
+        if (!(p.reach > 0)) continue;
+        const key = 'reach/' + p.id;
+        const until = s.t + p.reach;
+        if (throttle.get(key) === until) continue;
+        throttle.set(key, until);
+        if (!enabled || p.reach < 310) continue;
+        const side = panOf(p, s, camera);
+        rustle(side, 1920, .26, .112);
+        tone(master, side, 218, 546, .21, .046, .014, 'triangle');
       }
       for (const event of s.events) {
         if (event.n <= last) continue;

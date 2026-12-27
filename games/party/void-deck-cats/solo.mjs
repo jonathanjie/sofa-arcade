@@ -2,7 +2,8 @@ import { voidDeckCats as game } from './rules.mjs';
 import { mountPhone, icon } from '../../../ui/party/games/void-deck-cats/phone.mjs';
 import { audio } from '../../../ui/audio.js';
 import { cue, foley, themes } from '../../../ui/party/games/void-deck-cats/music.mjs';
-import { drawStamps } from '../../../ui/party/games/void-deck-cats/pictures.mjs';
+import { collectStamps, keepsakes } from '../../../ui/party/games/void-deck-cats/festival.mjs';
+import { drawStamps, illustrate } from '../../../ui/party/games/void-deck-cats/pictures.mjs';
 import { portrait } from '../../../ui/party/games/void-deck-cats/cat.mjs';
 import { count } from '../../../ui/party/games/void-deck-cats/districts.mjs';
 import { TRICKS } from '../../../ui/party/games/void-deck-cats/block.mjs';
@@ -77,7 +78,14 @@ function drawLook() {
   face.dataset.style = style;
   $('[data-dress]').title = label;
 }
+// A deliberate gesture on the title card can start the lobby band.
+function titleMusic() {
+  audio.setScore(game.id, themes.lobby);
+  audio.setContext({ role: 'host', partyGame: game.id, view: 'lobby' });
+  void audio.unlock();
+}
 function wardrobe(step) {
+  titleMusic();
   const { breed } = catStyle(look, style);
   style = withBreed(style, (breed + step + BREEDS.length) % BREEDS.length);
   rememberCat(style);
@@ -85,6 +93,7 @@ function wardrobe(step) {
 }
 $('[data-dress]').addEventListener('click', () => {
   if (maker) return;
+  titleMusic();
   maker = mountWardrobe(document.body, {
     self: { look, style },
     dress(choice) {
@@ -171,9 +180,13 @@ function finale() {
   sound = null;
   curtain.hidden = false;
   curtain.dataset.over = 'yes';
-  $('.solo-intro').hidden = true;
+  const album = collectStamps(state.night);
+  const ribbon = $('.solo-intro');
+  ribbon.hidden = !album;
+  if (album) illustrate(ribbon, keepsakes(album), count(album) + ' of 5 night stamps');
   $('h1').innerHTML = 'Kaya’s <em>parade</em>';
-  $('[data-line]').textContent = 'Kaya’s home! ' + count(state.tricks) + '/' + TRICKS.length + ' tricks.';
+  const reward = album ? count(album) + '/5 stamps · ' : 'Kaya’s home! ';
+  $('[data-line]').textContent = reward + count(state.tricks) + '/' + TRICKS.length + ' tricks';
   $('[data-play]').innerHTML = icon('play') + 'Another afternoon';
   $('[data-resume]').hidden = true;
   saved = null;
@@ -186,7 +199,12 @@ function start(resume = false) {
   queue = [];
   last = performance.now();
   session = -1;
-  state = resume && saved ? saved : game.createRound([{ id: who, name: 'Pip', look, style }], Date.now());
+  const previous = state ?? saved;
+  state = resume && saved
+    ? saved
+    : game.createRound([{ id: who, name: 'Pip', look, style }], Date.now(), previous ? 2 : 1, {
+        rematch: previous && game.rematch(previous),
+      });
   look = state.cats[0].look;
   style = state.cats[0].style ?? style;
   drawLook();
@@ -229,4 +247,9 @@ readSave();
 drawStamps(curtain);
 drawLook();
 $('[data-resume]').hidden = !saved;
-if (saved) $('[data-resume]').textContent = 'Continue · ' + count(saved.lights) + '/5 lanterns';
+if (saved) {
+  const progress = saved.parade ? 'Kaya’s parade'
+    : saved.night?.at ? saved.night.stamps.length + '/3 stamps'
+    : count(saved.lights) + '/5 lanterns';
+  $('[data-resume]').textContent = 'Continue · ' + progress;
+}

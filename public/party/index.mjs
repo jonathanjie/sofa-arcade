@@ -3,13 +3,52 @@ import { cleanCode, connectParty, inUse, keepParty, lastParty, newRequestId, par
 import { mountPartyTv } from './frame/tv.mjs';
 import { mountPartyPhone, mountPhoneJoin } from './frame/phone.mjs';
 import { LOOKS } from './looks.mjs';
+import { loadPartyGame, partyGameView } from './games/registry.mjs';
+
+// A returning phone can be several games behind the TV. Keep only the newest
+// snapshot while its game arrives, and discard it on a switch or disconnect.
+function roomScreen(presentation) {
+  let pending = null;
+  function update(view) {
+    if (partyGameView(view.gameId)) {
+      const switching = Boolean(pending);
+      pending = null;
+      presentation.update(view);
+      if (switching) presentation.status('connected');
+      return;
+    }
+    if (pending?.view.gameId === view.gameId) {
+      pending.view = view;
+      return;
+    }
+    const request = { view };
+    pending = request;
+    presentation.status('connecting');
+    loadPartyGame(view.gameId).then(() => {
+      if (pending !== request) return;
+      presentation.update(request.view);
+      pending = null;
+      presentation.status('connected');
+    }).catch(error => {
+      if (pending !== request) return;
+      console.error('Could not open the game.', error);
+      presentation.error('Could not open this game. Reload the page to try again.');
+    });
+  }
+  function status(value) {
+    if (value === 'connected' && pending) return;
+    pending = null;
+    presentation.status(value);
+  }
+  return { update, status, cancel() { pending = null; } };
+}
 
 export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, motionPreference }) {
   const role = params.get('party') === 'host' ? 'host' : 'player';
   const code = cleanCode(params.get('code') ?? '');
   document.title = role === 'host' ? 'Party TV — Sofa Arcade' : 'Party controller — Sofa Arcade';
-  sound.setScore('sofa-kingdoms');
-  sound.setContext({ role, view: role === 'host' ? 'lobby' : 'join' });
+  sound?.setScore('sofa-menu');
+  sound?.setContext({ role, view: role === 'host' ? 'lobby' : 'join' });
 
   // A page that was put away has let go of everything. If it is shown again, it starts again from the same private session.
   let away = false;
@@ -38,10 +77,12 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
         if (origin) presentation.setSecureJoinUrl(new URL(`/?party=join&code=${credential.code}`, origin).href);
       }).catch(() => {});
     }
+    const screen = roomScreen(presentation);
     const onStatus = value => {
       if (value === 'connected') seated = live = true;
       else if (value === 'reconnecting') live = false;
       if (value === 'seat-lost') {
+        screen.cancel();
         kept.forget();
         partySession(role, credential.code, null);
         // This phone came back too late for its old seat, so offer a new one.
@@ -49,7 +90,7 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
         // It slept past the time its seat is held, so sit down again as the same person. Someone the TV sent away was live.
         if (role === 'player' && !live) { void sitDownAgain(); return; }
       }
-      presentation.status(value);
+      screen.status(value);
     };
     async function sitDownAgain() {
       presentation.status('reconnecting');
@@ -78,10 +119,11 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
       }
       if (!gone) presentation.status('seat-lost');
     }
-    client = connectParty({ credential, onView: presentation.update, onStatus, onError: presentation.error });
+    client = connectParty({ credential, onView: screen.update, onStatus, onError: presentation.error });
     function leave() {
       gone = true;
       window.removeEventListener('pagehide', leave);
+      screen.cancel();
       kept.leave();
       client.dispose();
       presentation.dispose();
@@ -114,6 +156,7 @@ export function mountParty(root, { params, joinOrigin, getSecureOrigin, sound, m
     retry.hidden = true;
     error.hidden = true;
     try {
+      await loadPartyGame(game.id);
       const session = await partyRequest('', { gameId: game.id, requestId });
       partySession('host', session.code, session);
       history.replaceState({}, '', `/?party=host&code=${session.code}`);

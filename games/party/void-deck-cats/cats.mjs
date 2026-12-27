@@ -40,6 +40,7 @@ import {
 } from './street-life.mjs';
 import { FLAG, PARADE, LOST } from '../../../ui/party/games/void-deck-cats/districts.mjs';
 import { navigation } from './paths.mjs';
+import { festivalAction } from './festival.mjs';
 import { swat } from './physics.mjs';
 
 const JUMP_MS = 485;
@@ -119,6 +120,10 @@ export function actions(s, c) {
     return giftForKaya(c)
       ? { act: 'drop', label: 'Give Kaya', spot: NEST }
       : { act: 'drop', label: 'Drop', spot: null };
+  if (!c.leap && c.on !== 'boat') {
+    const festival = festivalAction(s, c, 'prompt');
+    if (festival) return festival;
+  }
   const picks = [];
   function offer(target, range, label, act, key = '', bias = 0) {
     const gap = distance(c, target);
@@ -405,6 +410,7 @@ function paw(s, c) {
   c.paw = s.t + 295;
   const { act, key, spot } = actions(s, c);
   if (spot) face(c, spot);
+  if (act === 'festival') return festivalAction(s, c, 'paw', key);
   if (streetPaw(s, c, act, key)) return;
   if (act === 'slide') {
     c.ride = { x: c.x, z: c.z, t: s.t };

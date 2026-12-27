@@ -67,6 +67,10 @@ jobs:
           node scripts/licenses.mjs --target '${{ matrix.target }}'
           npx tauri build --ci --target '${{ matrix.target }}' --bundles app,dmg \
             --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
+      - name: Compress and verify the disk image separately from the signed update
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: node scripts/compact-dmg.mjs '${{ matrix.target }}'
       - name: Collect release files
         run: |
           bundle='src-tauri/target/${{ matrix.target }}/release/bundle'

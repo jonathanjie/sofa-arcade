@@ -4,6 +4,7 @@
 import reed from '../../../ui/media/ensemble/reed.mp3';
 import felt from '../../../ui/media/ensemble/felt.mp3';
 import pluck from '../../../ui/media/ensemble/pluck.mp3';
+import porch from '../../../ui/media/ensemble/porch.mp3';
 import low from '../../../ui/media/ensemble/low.mp3';
 import track from '../../../ui/media/party/void-deck-cats/kopi.mp3';
 import call from '../../../ui/media/party/void-deck-cats/call.mp3';
@@ -14,6 +15,7 @@ const clips = new Map([
   ['/media/ensemble/felt.mp3', felt],
   ['/media/ensemble/pluck.mp3', pluck],
   ['/media/ensemble/low.mp3', low],
+  ['/media/ensemble/porch.mp3', porch],
   ['/assets/party/void-deck-cats/kopi.mp3', track],
   ['/assets/party/void-deck-cats/call.mp3', call],
   ['/assets/party/void-deck-cats/angsana.mp3', neighbourhood],

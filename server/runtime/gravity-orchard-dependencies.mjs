@@ -18428,6 +18428,7 @@ function createCertificateStore({ appDataDir, now = () => Date.now() }) {
 }
 
 // server/secure-lan/index.mjs
+var LAN_SOCKET_LIMIT = 128;
 var CLOSE_GRACE_MS = 250;
 var CLOSE_DEADLINE_MS = 1e3;
 var CODES = Object.freeze({
@@ -18598,7 +18599,7 @@ async function createSecureLanServer({ tlsMaterial, host = "0.0.0.0", port = 417
   server.headersTimeout = 15e3;
   server.keepAliveTimeout = 5e3;
   server.maxHeadersCount = 100;
-  server.maxConnections = 64;
+  server.maxConnections = LAN_SOCKET_LIMIT;
   function close() {
     if (closing) return closing;
     closed = true;
@@ -19104,6 +19105,7 @@ function createSecureLanHost({
 var export_WebSocketServer = import_websocket_server.default;
 export {
   ENDPOINT,
+  LAN_SOCKET_LIMIT,
   LIMITS,
   SecureLanCertificateError,
   SecureLanListenerError,

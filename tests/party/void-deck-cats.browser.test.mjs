@@ -7,8 +7,10 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
 import { launchPartyHarness } from './harness.mjs';
+import { readZip, extractZip } from '../integration/package/zip.mjs';
 import { voidDeckCats as game, startAfternoon } from '../../games/party/void-deck-cats/rules.mjs';
 import { SLOPE } from '../../ui/party/games/void-deck-cats/block.mjs';
+import { PARADE } from '../../ui/party/games/void-deck-cats/districts.mjs';
 import { plan } from '../../ui/party/games/void-deck-cats/plan.mjs';
 import { rehearsalLens } from '../../ui/party/games/void-deck-cats/scene.mjs';
 
@@ -84,9 +86,20 @@ test('the estate stays on TV while two touch players visit different streets', {
       }
     }),
   );
-  await tv.goto(origin + '/?party=host&game=' + gameId);
+  // Launch from the shelf, then leave the TV untouched while both phones
+  // join. The lobby needs the original host gesture to play its music.
+  await tv.goto(origin + '/#party');
+  await tv.locator('.game-card[data-game="' + gameId + '"]').click();
+  await tv.getByRole('link', { name: 'Host on the TV' }).click();
   await tv.locator('.vdc-wall').waitFor();
   const code = await tv.locator('[data-party-code]').textContent();
+  assert.equal(new URL(tv.url()).searchParams.get('code'), code);
+  await tv.waitForFunction(async () => {
+    const { audio } = await import('/audio.js?v=5');
+    const { themes } = await import('/party/games/void-deck-cats/music.mjs');
+    const settings = audio.getSettings();
+    return settings.unlocked && settings.canPlayMusic && settings.trackTitle === themes.lobby.SCORE.title;
+  });
   const phone = async (name, look, w, h) => {
     const p = await page(w, h, true);
     p.on('request', (r) => {
@@ -172,7 +185,14 @@ test('the standalone game works offline, resumes a walk and survives loss of Web
   t.after(() => rm(temp, { recursive: true, force: true }));
   const target = join(temp, 'cats.html');
   await promisify(execFile)(process.execPath, ['scripts/build-void-deck-cats.mjs', target]);
-  const html = await readFile(target, 'utf8');
+  const archive = await readFile(join(temp, 'cats.zip'));
+  const entries = readZip(archive);
+  assert.deepEqual([...entries.keys()], ['cats.html']);
+  const extracted = join(temp, 'unpacked');
+  await extractZip(entries, extracted);
+  const html = await readFile(join(extracted, 'cats.html'));
+  assert.ok(html.equals(await readFile(target)), 'The ZIP contains the exact standalone game');
+  assert.ok(archive.length < html.length, 'The downloadable archive saves space');
   const { page, issues } = await browserPages(t);
   const p = await page(900, 530);
   // The shared audio pipeline has a synthesizer fallback. Check that
@@ -207,7 +227,7 @@ test('the standalone game works offline, resumes a walk and survives loss of Web
   await p.locator('[data-world="3d"]').waitFor();
   await checkControls(p);
   await p.waitForFunction(() =>
-    [3.035, 48, 92.29].every((target) => window.clips.some((seconds) => Math.abs(seconds - target) < 0.12)),
+    [3.035, 48, 93.008].every((target) => window.clips.some((seconds) => Math.abs(seconds - target) < 0.12)),
   );
   await p.keyboard.press('m');
   await p.keyboard.press('Space');
@@ -236,6 +256,54 @@ test('the standalone game works offline, resumes a walk and survives loss of Web
   );
   await p.keyboard.press('h');
   await p.locator('[data-page=job] [data-hint]').waitFor();
+  assert.deepEqual(issues, []);
+});
+
+test('a downloaded game keeps the stamp album across afternoons and offers the other two stalls', { timeout: 95_000 }, async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'cats-album-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const target = join(folder, 'solo.html');
+  await promisify(execFile)(process.execPath, ['scripts/build-void-deck-cats.mjs', target]);
+  const { page, issues } = await browserPages(t);
+  const phone = await page(320, 568, true);
+  const site = 'http://offline.local/';
+  await phone.route('**/*', route => route.request().url() === site
+    ? route.fulfill({ contentType: 'text/html', path: target })
+    : route.abort());
+  const key = 'angsana-v' + game.resumeVersion;
+  const parade = order => {
+    const s = startAfternoon([{ id: 'solo', name: 'Pip', look: 0, style: '2367' }], 'home', { layout: 0, festival: order });
+    Object.assign(s, { lights: 31, done: 7, dusk: 920, t: 1800 });
+    const ready = game.step(s, []);
+    for (const i of order) ready.night.games[i].score = 3;
+    ready.night.stamps = [...order];
+    Object.assign(ready, { parade: PARADE.length, paradeAt: 1 });
+    Object.assign(ready.cats[0], PARADE.at(-1));
+    Object.assign(ready.kaya, PARADE.at(-1));
+    return ready;
+  };
+  const finish = async (order, total) => {
+    // A real checkpoint on the final lantern. Let the actual game end the round.
+    await phone.evaluate(([key, state]) => localStorage.setItem(key, JSON.stringify(state)), [key, parade(order)]);
+    await phone.reload();
+    await phone.tap('[data-resume]');
+    await phone.locator('.solo-curtain[data-over]').waitFor();
+    assert.ok((await phone.locator('[data-line]').textContent()).includes(total + '/5'));
+    assert.equal(await phone.locator('.solo-intro canvas').count(), 5);
+    assert.equal(await phone.evaluate(key => localStorage.getItem(key), key), null);
+    const play = await phone.locator('[data-play]').boundingBox();
+    assert.ok(play && play.x >= 0 && play.y >= 0 && play.x + play.width <= 320 && play.y + play.height <= 568);
+  };
+  await phone.goto(site);
+  const first = [0, 1, 2];
+  await finish(first, 3);
+  await phone.tap('[data-play]');
+  await phone.waitForFunction(key => !!localStorage.getItem(key), key);
+  const second = await phone.evaluate(key => JSON.parse(localStorage.getItem(key)).night.order, key);
+  assert.deepEqual(second.filter(i => !first.includes(i)).sort(), [3, 5]);
+  // Quit the second walk before substituting its final checkpoint.
+  await phone.reload();
+  await finish(second, 5);
   assert.deepEqual(issues, []);
 });
 

@@ -76,11 +76,32 @@ then build `.app` and `.dmg` artifacts. Tauri receives Cargo's `--locked` option
 Build outputs are under `desktop/src-tauri/target/<target>/release/bundle/` and
 are deliberately ignored by Git.
 
+For ad-hoc builds the packaging script asks macOS to convert the disk
+image to ULMO (LZMA). Before replacing the original it verifies the new
+image, mounts it read-only and checks the app signature and file contents
+against the original bundle. Only a smaller verified image replaces the
+original. This leaves the installed app and the updater's signed `.tar.gz`
+unchanged. Builds using a distribution identity keep Tauri’s disk image.
+
+In `Resources/licenses/RUST-THIRD-PARTY-NOTICES.txt` each package lists
+its authors, license expression, source and individual notice files. Follow
+the number beside a file to its full text in the same document. Only
+byte-for-byte identical texts share a number.
+
 The Node pin is `node-runtime.json`. Staging validates the archive against the
 pinned official SHA-256 and pinned official checksum documents, executes ESM
 and `node:sqlite` with no Node on `PATH`, and preserves Node's license and
-provenance. The signed checksum document is retained for independent OpenPGP
-verification; the script does not claim to verify that signature itself.
+provenance. The build retains the signed checksum document for independent
+OpenPGP verification. The staging script verifies the pinned digests.
+
+On macOS the build uses Xcode’s `strip -x` on a staging copy to omit local
+debug symbols while keeping exported Node and V8 symbols. It signs and
+verifies that copy, then repeats the ESM and SQLite checks before packaging.
+`NODE-PROVENANCE.json` records original and staged byte counts and digests.
+Tauri signs the final executable during bundling. Its final digest can
+therefore differ from the staged digest. Linux staging keeps the original
+binary. Cargo optimizes the release shell for size and removes native symbols.
+Use a development build when debugging a native stack trace.
 
 The example uses local ad-hoc signing, as CI does. Hardened runtime remains
 enabled; the sole entitlement permits Node/V8's JIT. Native acceptance verifies
@@ -135,10 +156,10 @@ builds omit the driver, its endpoints, and any native shell/file capabilities.
 The native UI harness runs two app sessions to exercise real WKWebView storage
 and host-credential recovery.
 
-`.github/workflows/desktop.yml` builds and launches both architectures on
-matching macOS runners. Its artifacts identify the exact tested source commit,
-runner architecture, bundle hashes, production lifecycle results, native UI
-results, and screenshots. Read completed check results; a created bundle alone
+`.github/workflows/desktop.yml` builds and launches the Apple silicon app on
+macOS. Intel builds are available locally. The workflow artifacts identify
+the exact tested source commit, runner architecture, bundle hashes,
+production lifecycle results, native UI results, and screenshots. Read completed check results; a created bundle alone
 is not a passing native launch.
 
 ## Distribution status

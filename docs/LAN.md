@@ -53,7 +53,7 @@ See the [party contract](PARTY_CONTRACT.md) for limits, routes, and game authori
 
 Choose **Party → Void Deck Cats → Host on the TV**. Start with 1–16 phones. Hold the phone sideways to play. If rotation is locked, keep the top of the phone to the left or tap the rotate icon for portrait. Each cat gets a close view. The TV follows the group, with a **Full map** button for the whole estate. New players can join during play. Use **Call** on the phone map to invite friends to a spot. Your friends can tap the pin to walk there. Tap your portrait for the notebook and optional hints.
 
-Tap the ground to walk or drag the stick to steer. Use the paw to interact, jump to reach a perch and meow to catch someone's attention. Light the five lanterns in any order, then meet at the arch in Lantern square. With a keyboard, use WASD, E, Space and M. Open the map with Tab or the notebook with H.
+Tap the ground to walk or drag the stick to steer. Use the paw to interact, jump to reach a perch and meow to catch someone's attention. Light the five lanterns in any order. At dusk, choose a stamp on the map to find a night stall. Earn three stamps together, then meet at the arch in Lantern square. With a keyboard, use WASD, E, Space and M. Open the map with Tab or the notebook with H.
 
 ## Nobody Got Past Us
 
@@ -67,9 +67,13 @@ This is a party game, so it uses the setup and reconnect rules above. Hold each 
 
 `server/lan.mjs` serves the authored UI and local assets, adapts Node's built-in SQLite to the existing `server/rooms.mjs` API, applies checked-in SQL migrations, and streams authenticated room updates at `/api/rooms/CODE/events`. For authenticated HTTP and SSE, credentials use the Authorization header and never appear in URLs or QR codes. Streams recheck credentials and maintain presence. Cross-origin requests, unknown Host headers, and access outside the intended static files are rejected.
 
+Scanning a party QR code opens the small controller page at `/?party=join`. It loads the room’s game when the player enters the code. Switching games keeps the same seat and waits for the new controls. When several updates arrive during loading, the phone displays the latest one. TV audio, the shelf and QR generation stay off the phone’s startup path.
+
+For public static files only, the host negotiates gzip and sends an ETag derived from each file. A browser checks that tag before reusing a saved copy, so a new build at the same address can replace changed files. Room pages, API data, event streams and live game messages stay outside this cache.
+
 Room API writes require one exact same-origin `Origin` header and one `Content-Type: application/json` header. Send a JSON object when the command has a body. This applies to the HTTP host and to the Mac app's HTTPS controller listener. Browsers add the Origin header to same-origin writes. Command-line clients and test harnesses must supply it explicitly. Use the same scheme, host and port as the request URL. The game page's content security policy blocks framing and allows local assets and the host's own WebSocket.
 
-The default host permits 64 unexpired rooms. Each peer outside loopback can attempt six room creations per minute. A rate limit returns HTTP 429 and a full room store returns HTTP 503. The HTTP listener accepts 64 sockets, with eight reserved for local loopback connections. The HTTPS listener has its own 64-socket limit. The host accepts 24 live event streams across both listeners and up to two per seat in each room to allow reloads. Extra streams return HTTP 429. Gravity Orchard can keep up to 32 active coordinators and reclaims expired rooms when it needs a slot.
+The default host permits 64 unexpired rooms. Each peer outside loopback can attempt six room creations per minute. A rate limit returns HTTP 429 and a full room store returns HTTP 503. The HTTP and HTTPS listeners each accept up to 128 sockets. Each of 16 phones can open six browser connections and a game socket. HTTP reserves eight slots for local loopback connections. The host accepts 24 live event streams across both listeners and up to two per seat in each room to allow reloads. Extra streams return HTTP 429. Gravity Orchard can keep up to 32 active coordinators and reclaims expired rooms when it needs a slot.
 
 `ui/transport.mjs` reads local-host metadata and manages fetch/SSE reconnects. The published Site keeps its cloud transport. The local server does not change the public Site's hosting or database.
 

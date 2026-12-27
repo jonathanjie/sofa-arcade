@@ -20,7 +20,7 @@ export const BROWSER_FILES = Object.freeze([
   { url: '/media/shelf/nunito-sans.woff2', source: 'ui/media/shelf/nunito-sans.woff2' },
   { url: '/styles.css', source: 'ui/styles.css' },
   { url: '/ensemble.mjs', source: 'ui/ensemble.mjs' },
-  ...['reed','felt','pluck','low'].map(name => ({ url: `/media/ensemble/${name}.mp3`, source: `ui/media/ensemble/${name}.mp3` })),
+  ...['reed','felt','pluck','low','porch'].map(name => ({ url: `/media/ensemble/${name}.mp3`, source: `ui/media/ensemble/${name}.mp3` })),
   { url: '/audio.js', source: 'ui/audio.js' },
   { url: '/score.mjs', source: 'ui/score.mjs' },
   { url: '/motion.js', source: 'ui/motion.js' },
@@ -66,11 +66,10 @@ export const SERVER_FILES = Object.freeze([
 
 export const ASSET_FILES = Object.freeze([
   ...GRAVITY_ASSET_FILES,
-  'public/assets/sofa-room.png',
   'public/assets/odd-laws-cover.webp',
-  'public/assets/characters.png',
   'public/assets/qrcode.js',
   'public/assets/qrcode-LICENSE.txt',
+  // The full-size PNGs are retained as art references in the checkout.
   'public/assets/characters-1536.webp',
   'public/assets/characters.webp',
   'public/assets/odd-laws-cover-560.webp',
@@ -173,7 +172,7 @@ export const ASSET_FILES = Object.freeze([
 /** No directory walk: adding a source/test beside a runtime file never ships it. */
 export async function runtimeFiles(root) {
   const files = [...new Set([
-    'start-sofa.command', 'scripts/lan-server.mjs', 'ui/index.html', 'docs/LAN.md', 'docs/PARTY_CONTRACT.md', 'docs/third-party/goofyfish-LICENSE.txt', 'docs/third-party/three-LICENSE.txt',
+    'start-sofa.command', 'scripts/lan-server.mjs', 'ui/index.html', 'ui/party/join.html', 'docs/LAN.md', 'docs/PARTY_CONTRACT.md', 'docs/third-party/goofyfish-LICENSE.txt', 'docs/third-party/three-LICENSE.txt',
     ...SERVER_FILES, ...BROWSER_FILES.map(entry => entry.source), ...ASSET_FILES,
   ])].sort();
   for (const file of files) await checkedRuntimePath(root, file);

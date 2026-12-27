@@ -26,7 +26,9 @@ test('portable packager is reproducible and ignores adjacent private/development
   const temp = await mkdtemp(path.join(tmpdir(), 'sofa-package-determinism-'));
   let server;
   try {
-    const files = [...new Set([...(await runtimeFiles(root)), 'scripts/package-lan.mjs', 'scripts/runtime-files.mjs'])];
+    const files = [...new Set([
+      ...(await runtimeFiles(root)), 'scripts/package-lan.mjs', 'scripts/runtime-files.mjs', 'scripts/zip.mjs',
+    ])];
     for (const name of files) {
       await mkdir(path.dirname(path.join(temp, name)), { recursive: true });
       await copyFile(path.join(root, name), path.join(temp, name));

@@ -105,7 +105,12 @@ function notice(s, p, target, kind, word = '') {
   p.sit = false;
   p.path = [];
   p.watch = s.t + 520;
-  p.deadline = s.t + 5400;
+  p.reach = 0;
+  if (kind === 'pursuit') {
+    p.watch = s.t + 200;
+    p.readyAt = s.t + (p.id === 'lim' ? 1100 : 1600);
+    p.deadline = s.t + 8400;
+  }
   if (target) p.target = { x: target.x, z: target.z };
   if (word) say(s, p, word);
 }
@@ -131,11 +136,16 @@ export function call(s, cat, radius = 343) {
       p.id === 'teh'
     )
       continue;
-    const distracted = p.mode === 'pursuit' && cat.item !== p.wants;
-    if (p.mode === 'pursuit' && !distracted) continue;
+    if (p.mode === 'pursuit') {
+      if (cat.item === p.wants) continue;
+      if (catOf(s, p.wants)) cat.help++;
+    }
     const words = p.id === 'lim' ? 'Eh, who’s there?' : p.id === 'ravi' ? 'Here, kitty!' : 'Hungry again?';
     p.heard = s.t + 5150;
     p.attention = s.t + 3850;
+    // Calling from under the chair gets Lim up, but now he's watching
+    // this cat. Call from across the tiles, or let a friend do the taking.
+    p.watching = close(p, cat, 145) ? cat.id : '';
     notice(s, p, cat, 'visit', words);
   }
 }
@@ -173,14 +183,11 @@ export function laundry(s, cat) {
 
 export function alarm(s, c, key) {
   const p = s.people[key === 'tiger' || key === 'sock' ? 1 : 0];
-  if (
-    p.carry ||
-    p.mode === 'tidy' ||
-    p.mode === 'visit' ||
-    (p.mode === 'pursuit' && p.wants !== key) ||
-    !close(p, c, 405)
-  )
-    return;
+  // A handoff buys a fresh warning for the new runner, but repeatedly
+  // dropping and picking up the same thing can't reset the chase.
+  if (p.mode === 'pursuit') return;
+  const watching = p.mode === 'visit' && p.watching === c.id;
+  if (p.carry || p.mode === 'tidy' || (p.mode === 'visit' && !watching) || !close(p, c, 405)) return;
   p.wants = key;
   notice(
     s,
@@ -195,6 +202,10 @@ export function alarm(s, c, key) {
           ? 'That’s a pair!'
           : 'Oi, that’s mine!',
   );
+  if (watching) {
+    p.watch = s.t;
+    p.readyAt = s.t + 450;
+  }
 }
 
 function reclaim(s, p, it) {
@@ -202,51 +213,94 @@ function reclaim(s, p, it) {
   removeItem(s, it, p, 'hand');
   p.carry = it.key;
   p.mode = 'return';
+  p.reach = 0;
   // Lim pauses to put the slipper back on. This gives a single cat a
   // readable window to double back for the cushion on a touch screen.
   p.watch = s.t + (it.key === 'slipper' ? 3350 : 385);
   p.path = [];
   say(s, p, it.key === 'slipper' ? 'Found you.' : 'Back you go.');
-  if (caught) noise(s, p, 'caught', '', 1050, caught);
+  if (caught) noise(s, p, 'caught', '', 1450, caught);
   else noise(s, p, 'drop');
 }
+
+// Eleven host steps. The landing point is fixed before the warning goes
+// out. A turn, a leap or a teammate's call can foil the reaching hand.
+const REACH_MS = 550;
+const ARM = 50;
+const ahead = (cat, seconds) => ({ x: cat.x + cat.vx * seconds, z: cat.z + cat.vz * seconds });
+const inReach = (p, cat, range, clear) =>
+  !cat.leap &&
+  cat.h <= 32 &&
+  close(p, cat, range) &&
+  // Lim can reach over his own stool if the caller is right beside it.
+  (clear(p, cat, 1) || (p.id === 'lim' && close(p, SEAT, 35) && close(cat, SEAT, 75)));
 
 function pursue(s, p, dt) {
   const { clear, walk } = navigation(s);
   const it = thing(s, p.wants);
-  if (!it || ['nest', 'off', 'hand'].includes(it.where)) {
-    p.mode = 'return';
-    return;
-  }
-  if (s.t < p.watch) return;
-  const prey = objectAt(s, p.wants);
-  if (!prey) {
-    p.mode = 'return';
-    return;
-  }
+  const prey = it && objectAt(s, p.wants);
   // Reaching the kitten's mat earns the handoff. Keep the Give button
-  // stable while a player lines up the last tap.
-  if (it.by && giftForKaya(prey)) {
+  // stable while a player lines up the last tap, even mid-swipe.
+  if (!prey || it.where === 'nest' || it.where === 'hand' || (it.by && giftForKaya(prey))) {
     p.mode = 'return';
     p.path = [];
     p.wants = '';
+    if (p.reach) p.until = 0;
+    p.reach = 0;
     return;
   }
-  const hidden = prey.hide || prey.h > 32;
   const gap = distance(p, prey);
-  if ((it.by && (s.t > p.deadline || gap > 715)) || prey.hide) {
+  if (it.by && (prey.hide || (!p.reach && (s.t > p.deadline || gap > 715)))) {
     notice(s, p, prey, 'look', prey.hide ? 'Where’d you go?' : 'Never mind, lah.');
-    p.watch = s.t + 1280;
+    if (!prey.hide) p.wants = '';
+    p.watch = s.t + (prey.hide ? 1800 : 1000);
     return;
   }
-  // A player needs time to recognise the changed button and choose a
-  // direction on a phone. Lim still gets moving straight away.
-  const reacting = it.by && s.t - it.at < 2100;
-  if (!reacting && !hidden && gap < 57 && (clear(p, prey, 1) || !it.by)) {
-    reclaim(s, p, it);
+  if (s.t < p.watch) return;
+  if (p.reach && (!it.by || it.at > p.reach - REACH_MS)) {
+    // A drop or pass cancels a swipe already aimed at the first cat,
+    // even if a partner picked the object up on the very same frame.
+    p.reach = 0;
+    p.until = 0;
+  }
+  if (!it.by) {
+    if (gap < 57 && clear(p, prey, 1)) reclaim(s, p, it);
+    else walk(p, prey, 152, dt, 34);
     return;
   }
-  walk(p, prey, it.by ? 152 : 114, dt, 34);
+  if (!p.reach && s.t >= (p.readyAt ?? it.at + 1100) && inReach(p, prey, 87, clear)) {
+    p.target = ahead(prey, REACH_MS / 1000);
+    p.reach = s.t + REACH_MS;
+    p.yaw = Math.atan2(p.target.x - p.x, p.target.z - p.z);
+    if (Math.abs(p.target.x - p.x) > 1) p.face = Math.sign(p.target.x - p.x);
+    p.path = [];
+    say(s, p, '!', REACH_MS);
+    return;
+  }
+  if (p.reach) {
+    // Match the last few steps to the wind-up. Stop at arm's length,
+    // so the running animation doesn't pass through the cat.
+    const seconds = dt + Math.max(0, p.reach - s.t) / 1000;
+    const pace = (distance(p, p.target) - ARM) / seconds;
+    walk(p, p.target, Math.min(348, pace), dt, ARM);
+    if (Math.abs(Math.sin(p.yaw)) > 0.01) p.face = Math.sign(Math.sin(p.yaw));
+    if (s.t < p.reach) return;
+    p.reach = 0;
+    if (inReach(p, prey, 59, clear) && close(p.target, prey, 56)) {
+      reclaim(s, p, it);
+    } else {
+      p.watch = s.t + 1750;
+      say(s, p, 'Aiyah!', 1100);
+    }
+    return;
+  }
+  // Lim sprints straight after the slipper. Salmah cuts across the
+  // runner's path, but only if she can see a clear way to that spot.
+  const lim = p.id === 'lim';
+  const lead = !lim && gap > 116 && ahead(prey, 0.65);
+  const target = lead && clear(p, lead) ? lead : prey;
+  const pace = Math.min(lim ? 302 : 322, (distance(p, target) - ARM) / dt);
+  walk(p, target, pace, dt, ARM);
 }
 
 function visit(s, p, dt) {
@@ -280,7 +334,17 @@ function neighbour(s, p, dt) {
   if (p.mode === 'visit') return visit(s, p, dt);
   if (p.mode === 'pursuit') return pursue(s, p, dt);
   if (p.mode === 'look') {
-    if (s.t > p.watch) p.mode = 'return';
+    // Check the last place the cat was visible. Jump out too quickly
+    // and the neighbour can still see you. Waiting costs no items.
+    if (s.t >= p.watch) p.mode = 'return';
+    else if (p.wants) {
+      const prey = catOf(s, p.wants);
+      if (prey && !prey.hide && close(p, prey, 300) && navigation(s).clear(p, prey, 1)) {
+        p.mode = 'pursuit';
+        p.watch = s.t;
+        say(s, p, 'There!');
+      } else walk(p, p.target, 162, dt, 96);
+    }
     return;
   }
   if (p.mode === 'tidy') {

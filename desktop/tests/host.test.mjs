@@ -27,6 +27,7 @@ test('staged bundled runtime starts with no Node on PATH, serves all collection 
     let route;
     if (entry.path.startsWith('ui/')) route = '/' + entry.path.slice(3);
     if (entry.path === 'ui/index.html') route = '/';
+    if (entry.path === 'ui/party/join.html') route = '/?party=join';
     if (entry.path.startsWith('public/')) route = '/' + entry.path.slice(7);
     if (entry.path === 'game/engine.mjs') route = '/engine.mjs';
     if (entry.path === 'games/catalog.mjs') route = '/games/catalog.mjs';
