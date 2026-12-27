@@ -6,6 +6,24 @@ A blue fish crate bobs up beside Din’s jetty. It still has Hock’s hand-paint
 
 That is the connection players should discover. No one needs to read a quest list or deliver a parcel to make the afternoon work.
 
+## Future work
+
+Aim for a **cosy cooperative roguelite where every afternoon tells a different story**. No permadeath. Getting caught might send a fish skidding down the aisle. Another cat can grab it, or a lone cat can circle back. Everyone keeps playing.
+
+These are the preferred versions of the five wet market stories. Keep the [earlier market sketches](#wet-market) as alternatives.
+
+| Story | What the cats get up to |
+| --- | --- |
+| Fish Heist | One cat distracts the fishmonger while another steals a fish. A lone cat can set a noisy tin rolling to buy a few seconds. |
+| The Durian Incident | Send durians rolling through the market. One cat starts the roll and another turns it down a different aisle. The [night festival](void-deck-cats.md#the-night-stalls) already has a smaller version, Durian Run. |
+| Mynah Mafia | Follow the birds out of the market and retrieve stolen food from their nests in another neighbourhood. |
+| Closing Time | Sneak into stalls as the shutters come down. A friend can scout the next opening. A cat that misses it can look for another way in. |
+| The Great Crab Escape | Herd runaway crabs back into their tubs. The [daytime favour](void-deck-cats.md#around-the-estate) already lets cats herd or carry three crabs back to Hock’s blue tub. |
+
+Let **random events** and **different NPC personalities** change how these stories unfold. A sudden shower might drive the mynahs under the school roof. A curious fishmonger might chase a clattering tin while a watchful one stays by the fish. Let cats **unlock new abilities** such as a bird call, with a way through every story for a first-time player.
+
+Make **consequences travel across neighbourhoods**. For example, a mynah might snatch the fish during the getaway. A cat at the school sees it land on the roof with supper in its beak. Now Fish Heist has turned into Mynah Mafia, and the cat who was already at school gets the next move.
+
 ## What travels
 
 Start anywhere. The first useful bit of work in each place sends help to one other place. A cat can finish every job without it. The sender keeps working while the recipient experiments with the new toy.
