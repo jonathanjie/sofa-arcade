@@ -10,6 +10,11 @@ import os from 'node:os';
 import { rejectUpgrade } from '../reject-upgrade.mjs';
 import { validateTlsMaterial, normalizeIdentities } from './certificates/index.mjs';
 
+// HTTP and HTTPS both serve the controllers. Six parallel file requests and
+// one game socket per phone take 112 connections at a full table. Keep the
+// rest for the TV, local host and reconnects. Upgrades have their own cap.
+export const LAN_SOCKET_LIMIT = 128;
+
 const CLOSE_GRACE_MS = 250;
 const CLOSE_DEADLINE_MS = 1000;
 const CODES = Object.freeze({
@@ -165,7 +170,7 @@ export async function createSecureLanServer({ tlsMaterial, host = '0.0.0.0', por
   server.headersTimeout = 15_000;
   server.keepAliveTimeout = 5000;
   server.maxHeadersCount = 100;
-  server.maxConnections = 64;
+  server.maxConnections = LAN_SOCKET_LIMIT;
 
   function close() {
     if (closing) return closing;

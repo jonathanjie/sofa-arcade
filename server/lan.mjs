@@ -13,7 +13,7 @@ import { MAX_BODY_BYTES } from './rooms.mjs';
 import { getGame } from '../games/catalog.mjs';
 import { createGravityOrchardHost } from './gravity-orchard-host.mjs';
 import { GRAVITY_BROWSER_FILES, GRAVITY_ASSET_FILES } from './gravity-orchard-delivery.mjs';
-import { createRequestPolicy } from './runtime/gravity-orchard-dependencies.mjs';
+import { createRequestPolicy, LAN_SOCKET_LIMIT } from './runtime/gravity-orchard-dependencies.mjs';
 import { PARTY_BROWSER_FILES } from './party-delivery.mjs';
 import { PARTY_ROOMS_PATH, handlePartyRequest } from './party/http.mjs';
 import { PARTY_ROOM_LIMITS } from './party/rooms.mjs';
@@ -28,8 +28,7 @@ const ROOM_CREATE_BUDGET = 6;
 const ROOM_CREATE_WINDOW_MS = 60_000;
 // Bound memory even if many distinct addresses reach the host within a window.
 const ROOM_CREATE_PEER_LIMIT = 1024;
-// Allow parallel asset loads and controller reconnects, with TV capacity held back.
-const HTTP_SOCKET_LIMIT = 64;
+// Keep the TV and host responsive while the phones open their controllers.
 const LOOPBACK_SOCKET_RESERVE = 8;
 // A seat may briefly have two connections while a phone or TV reloads.
 const SEAT_STREAM_LIMIT = 2;
@@ -446,7 +445,7 @@ export async function startLanServer({
   roomCreateBudget = ROOM_CREATE_BUDGET,
   roomCreateWindowMs = ROOM_CREATE_WINDOW_MS,
   orchardRoomLimit,
-  httpSocketLimit = HTTP_SOCKET_LIMIT,
+  httpSocketLimit = LAN_SOCKET_LIMIT,
   loopbackSocketReserve = LOOPBACK_SOCKET_RESERVE,
   seatStreamLimit = SEAT_STREAM_LIMIT,
   totalStreamLimit = TOTAL_STREAM_LIMIT,
@@ -686,12 +685,6 @@ export async function startLanServer({
     void push(client);
   }
 
-  // A simultaneous QR scan can make 16 browsers open six connections each
-  // before the first module finishes. Admit four join pages immediately,
-  // then spread further batches over the next second. Other pages, player
-  // actions and active streams never wait behind this startup traffic.
-  const nextJoinPage = [0, 0, 0, 0];
-
   // One entry per allowlisted source. Concurrent phones share one async
   // compression job. Read and validate the file again even on a cache hit.
   const compressedFiles = new Map();
@@ -700,19 +693,6 @@ export async function startLanServer({
     let filename;
     if (url.pathname === '/') {
       const phone = url.searchParams.get('party') === 'join';
-      if (request.method === 'GET' && phone) {
-        const now = performance.now();
-        const start = Math.min(now + 1000, Math.max(now, nextJoinPage.shift()));
-        nextJoinPage.push(start + 250);
-        if (start > now) {
-          await new Promise(resolve => {
-            const timer = setTimeout(resolve, start - now);
-            timer.unref();
-            response.once('close', () => { clearTimeout(timer); resolve(); });
-          });
-          if (response.destroyed || closed) return response.end();
-        }
-      }
       const currentHost = url.hostname;
       const joinHost = ['localhost', '127.0.0.1', '[::1]'].includes(currentHost) ? (addresses[0] || currentHost) : currentHost;
       const joinOrigin = url.protocol === 'https:' ? url.origin : `http://${joinHost}:${actualPort}`;

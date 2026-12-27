@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { startLanServer } from '../../../server/lan.mjs';
+import { MAX_PLAYERS } from '../../../server/realtime/party/protocol.mjs';
 import { createCertificateStore, createSecureLanServer } from '../../../server/runtime/gravity-orchard-dependencies.mjs';
 import { WebSocket } from 'ws';
 
@@ -57,7 +59,7 @@ test('party LAN routes share the same-origin JSON and upgrade rules', { timeout:
   assert.equal(await socketCloseCode(' '.repeat(513)), 1009);
 });
 
-test('party join and WSS share the LAN authority and exact HTTPS origin', { timeout: 30_000 }, async t => {
+async function secureHost(t) {
   const directory = await mkdtemp(path.join(await realpath(tmpdir()), 'sofa-party-tls-'));
   const host = await startLanServer({ host: '127.0.0.1', port: 0, databasePath: ':memory:' });
   t.after(() => host.close());
@@ -71,15 +73,51 @@ test('party join and WSS share the LAN authority and exact HTTPS origin', { time
   });
   t.after(() => secure.close());
   host.setSecureControllerStatus(secure.status);
+  const origin = `https://127.0.0.1:${secure.port}`;
+  const tls = { ca: tlsMaterial.ca, servername: 'localhost' };
+  return { host, origin, tls };
+}
 
+test('a full table can load six controller assets per phone in parallel on HTTP and HTTPS', { timeout: 30_000 }, async t => {
+  const { host, origin, tls } = await secureHost(t);
+  const assets = ['join.mjs', 'index.mjs', 'client.mjs', 'frame/phone.mjs', 'games/registry.mjs', 'looks.mjs'];
+  for (const [base, request, options] of [[host.origin, httpRequest, {}], [origin, httpsRequest, tls]]) {
+    // Hold each request until all the independent browser connections are open.
+    // On a fast loopback a response could otherwise finish before the next one starts.
+    const pending = new Set();
+    const connected = request === httpsRequest ? 'secureConnect' : 'connect';
+    const simultaneous = MAX_PLAYERS * assets.length;
+    const load = file => new Promise((resolve, reject) => {
+      const req = request(base + '/party/' + file, {
+        ...options, agent: false, headers: { 'Accept-Encoding': 'gzip' },
+      }, response => {
+        let size = 0;
+        response.on('data', chunk => { size += chunk.length; });
+        response.once('error', reject);
+        response.once('end', () => resolve({ status: response.statusCode, size }));
+      });
+      req.once('error', reject);
+      req.once('socket', socket => socket.once(connected, () => {
+        pending.add(req);
+        if (pending.size === simultaneous) for (const request of pending) request.end();
+      }));
+    });
+    const downloads = Array.from({ length: MAX_PLAYERS }, () => assets.map(load)).flat();
+    for (const { status, size } of await Promise.all(downloads)) {
+      assert.equal(status, 200);
+      assert.ok(size > 0);
+    }
+  }
+});
+
+test('party join and WSS share the LAN authority and exact HTTPS origin', { timeout: 30_000 }, async t => {
+  const { host, origin, tls } = await secureHost(t);
   const response = await fetch(host.origin + '/api/party/rooms', {
     method: 'POST', headers: { Origin: host.origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ gameId: 'tap-race', requestId: 'h'.repeat(32) }),
   });
   assert.equal(response.status, 201);
   const { code } = await response.json();
-  const origin = `https://127.0.0.1:${secure.port}`;
-  const tls = { ca: tlsMaterial.ca, servername: 'localhost' };
   function join(requestOrigin, contentType = 'application/json') {
     return new Promise((resolve, reject) => {
       const request = httpsRequest(`${origin}/api/party/rooms/${code}/join`, {

@@ -71,7 +71,7 @@ Close code 4403 means the credential or seat is gone. Close code 4409 means a ne
 | --- | --- |
 | Seats and storage | 16 seats per room, 8 party rooms per process. Rooms with no connections are reclaimed after 12 hours, or sooner when a new room needs the space. 256 seat assignments per room bound revoked retry records. |
 | Create attempts | Uses the LAN six-per-peer limit per 60-second window, with its own budget and up to 1,024 tracked peers. Loopback is exempt. |
-| Transport admission | Uses the existing HTTP cap of 64 sockets with 8 reserved for loopback. The HTTPS listener has a 64-socket cap. A second shared admission gate allows 40 party upgrades across HTTP and HTTPS, with 4 reserved for loopback. It covers 17 active connections, 17 replacements, and 6 spare slots. There is one current connection per credential. |
+| Transport admission | HTTP and HTTPS each allow 128 sockets so 16 phones can fetch six files each and open their game connections together. HTTP reserves 8 slots for loopback. A second shared admission gate allows 40 party upgrades across HTTP and HTTPS, with 4 reserved for loopback. It covers 17 active connections, 17 replacements, and 6 spare slots. There is one current connection per credential. |
 | HTTP writes | 1,024 bytes for create and join. No game inputs over HTTP. |
 | Socket messages | 512 bytes per incoming message, at most 8 fragments and 16 buffered chunks. No compression. Authentication must arrive within 5 seconds. |
 | Rate | Each credential gets 30 messages/s with a burst of 12, including authentication and malformed application messages. A phone gets at most 20 input frames/s with a burst of 8. Budgets survive replacement. Command errors are limited to one reply per credential per second. |
