@@ -250,8 +250,14 @@ try {
   await lydia.locator(`.game-card[data-game="${planned.id}"]`).click();
   assert.equal((await snapshot(lydia)).native.noteCount, joinedIntent.native.noteCount);
   await exitToMenu(lydia);
-  await lydia.getByRole('button', { name: 'Show Sofa Kingdoms', exact: true }).click();
-  await lydia.locator('.featured-game[aria-hidden="false"] [data-action="tutorial"]').click();
+  // The phone shelf shows arrows in place of the TV's individual slide dots.
+  const tutorial = lydia.locator('.featured-game[aria-hidden="false"] [data-action="tutorial"]');
+  const games = await lydia.locator('.featured-game').count();
+  for (let i = 0; i < games && !(await tutorial.isVisible()); i++) {
+    await lydia.getByRole('button', { name: 'Next game', exact: true }).tap();
+  }
+  assert.ok(await tutorial.isVisible(), 'Sofa Kingdoms tutorial is reachable from the phone shelf');
+  await tutorial.tap();
   await lydia.locator('.tutorial-layout').waitFor();
   const quietTutorial = await record(lydia, 'quiet-menu-tutorial');
   assert.equal(quietTutorial.settings.canPlayMusic, false, 'tutorial host role preserves the originating quiet phone intent');
