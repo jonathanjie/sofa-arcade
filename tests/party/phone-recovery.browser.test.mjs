@@ -87,7 +87,8 @@ async function start(tv, reach) {
 async function walks(phone, reach, meanwhile) {
   await phone.locator('.nc-cover').waitFor({ state: 'hidden' });
   const jon = state => state.players.find(({ name }) => name === 'Jon');
-  const from = jon(reach.state).x;
+  const { x: from, z: depth } = jon(reach.state);
+  const restore = next => Object.assign(jon(next), { x: from, z: depth });
   const pad = await phone.locator('.nc-stick').boundingBox();
   const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
   await phone.mouse.move(x, y);
@@ -96,12 +97,15 @@ async function walks(phone, reach, meanwhile) {
   await until(() => Math.abs(jon(reach.state).x - from) > 0.3, 'the clerk to walk');
   if (meanwhile) {
     await meanwhile();
-    reach.change(next => { jon(next).x = from; });
-    await until(() => Math.abs(jon(reach.state).x - from) < 0.2, 'the clerk to be put back');
+    // The stick is still down. Two ticks can run between polls, so
+    // observe the reset itself before checking for fresh movement.
+    let restored = false;
+    reach.change(next => { restore(next); restored = true; });
+    await until(() => restored, 'the clerk to be put back');
     await until(() => Math.abs(jon(reach.state).x - from) > 0.3, 'the clerk to walk on');
   }
   await phone.mouse.up();
-  reach.change(next => { jon(next).x = from; });
+  reach.change(restore);
 }
 
 test('the wardrobe opens again and again, survives losing its 3D, and works without any', { timeout: 118_000 }, async t => {

@@ -31,7 +31,7 @@ async function launch(t) {
   return { fixture, page, issues, packets };
 }
 
-test('a TV and two phones start the night, walk sideways or upright, and open an activity', { timeout: 170_000 }, async t => {
+test('a TV and two phones start the night, walk sideways or upright, and open an activity', { timeout: 240_000 }, async t => {
   const { fixture, page, issues, packets } = await launch(t);
   const tv = await page({ viewport: { width: 640, height: 360 } }, 'TV');
   await tv.goto(`${fixture.origin}/?party=host&game=bethlehem-dossier`);
@@ -97,12 +97,21 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   await tv.keyboard.press('ArrowRight');
   await tv.keyboard.press('ArrowRight');
   assert.equal(await skip.evaluate(node => node === document.activeElement), true);
+  // All three WebGL views start drawing at once. On a software GPU the
+  // last phone can take over 40 seconds to render its first playable frame.
+  const firstFrame = 60_000;
   await tv.keyboard.down(' ');
-  await skip.waitFor({ state: 'hidden' });
-  await tv.keyboard.up(' ');
-  await tv.getByRole('heading', { name: 'Finish Herod’s report' }).waitFor();
-  assert.equal(await phones[0].locator('.nc-phone').getAttribute('data-turned'), null);
-  assert.equal(await phones[1].locator('.nc-phone').getAttribute('data-turned'), '');
+  try {
+    await skip.waitFor({ state: 'hidden', timeout: firstFrame });
+  } finally {
+    await tv.keyboard.up(' ');
+  }
+  const [, landscape, portrait] = await Promise.all([
+    tv.getByRole('heading', { name: 'Finish Herod’s report' }).waitFor({ timeout: firstFrame }),
+    ...phones.map(phone => phone.locator('.nc-phone[data-stage=play]').getAttribute('data-turned', { timeout: firstFrame })),
+  ]);
+  assert.equal(landscape, null);
+  assert.equal(portrait, '');
 
   // Walk the upright phone's clerk up and left to the star dial. Its page lies on its side, so "up" is to the glass's right.
   const pad = await phones[1].locator('.nc-stick').boundingBox();
@@ -134,7 +143,8 @@ test('a TV and two phones start the night, walk sideways or upright, and open an
   assert.deepEqual(issues, []);
 });
 
-test('the press prints the order, nobody can stop it, and the clerks reach Bethlehem', { timeout: 170_000 }, async t => {
+const storyTimeout = 170_000;
+test('the press prints the order, nobody can stop it, and the clerks reach Bethlehem', { timeout: storyTimeout }, async t => {
   // The night is long, so the host skips to the moments that matter.
   const { step } = game;
   let state;
@@ -181,7 +191,15 @@ test('the press prints the order, nobody can stop it, and the clerks reach Bethl
   await tv.getByText('Matthew 2:11').waitFor();
 
   // Out of the palace. Both screens show the order again, and the TV turns the page.
-  changes.push(next => { Object.assign(next, { stage: 'play', page: null, pages: [], print: null }); startPart(next, 2); finishPart(next); });
+  changes.push(next => {
+    Object.assign(next, { stage: 'play', page: null, pages: [], print: null });
+    startPart(next, 2);
+    finishPart(next);
+    // Keep Lydia's arrival protection while checking the journal, hint and
+    // delivery marker. The bell draws a patrol that can take her lamb
+    // between the phone and TV frames on a slow renderer.
+    next.players[0].freeMs = storyTimeout;
+  });
   await tv.getByText('Get to Bethlehem first.').waitFor();
   await phone.getByText('You told him this.').waitFor();
   await tv.getByRole('img', { name: /Handprints from the press. Lydia/ }).waitFor();
