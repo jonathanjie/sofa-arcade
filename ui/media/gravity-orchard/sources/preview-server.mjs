@@ -17,7 +17,12 @@ export async function startPreview({port=0}={}){
     'sources/audio/previews/over-the-little-bridge-stage1.mp3',
     'sources/audio/previews/over-the-little-bridge-stage3.mp3','sources/audio/previews/orchard-cues.mp3'])
     routes.set(base+file,new URL(`ui/media/gravity-orchard/${file}`,repo));
-  for(const file of ['ui/audio.js','ui/score.mjs','ui/media/sofa-menu/score.mjs','ui/media/sofa-menu/effects.mjs'])routes.set('/'+file,new URL(file,repo));
+  for(const file of ['ui/audio.js','ui/ensemble.mjs','ui/score.mjs','ui/media/sofa-menu/score.mjs','ui/media/sofa-menu/effects.mjs'])routes.set('/'+file,new URL(file,repo));
+  // Shared audio imports the ensemble relative to /ui/ and loads samples from the host root.
+  for(const name of ['reed','pluck','felt','low']){
+    const path=`/media/ensemble/${name}.mp3`;
+    routes.set(path,new URL('ui'+path,repo));
+  }
   const server=createServer(async(req,res)=>{
     try{
       if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'});res.end();return;}

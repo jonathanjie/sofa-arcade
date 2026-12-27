@@ -24,6 +24,7 @@ try{
   page.on('pageerror',error=>failures.push(error.message));
   page.on('response',response=>{if(response.status()>=400)failures.push(`${response.status()} ${response.url()}`);});
   async function ready(){
+    assert.deepEqual(failures,[],'Gallery dependencies must load before rendering');
     await page.waitForFunction(()=>document.documentElement.dataset.ready==='true');
     await page.evaluate(()=>Promise.all([...document.images].map(image=>image.decode())));
     assert.deepEqual(await page.evaluate(()=>window.goMediaReview.decodeFailures),[],'Every required final asset must decode');
@@ -77,7 +78,11 @@ try{
   }
   await capture('audio-preview-1280','sound',1280,900,true);
   assert.equal(await page.evaluate(()=>window.goMediaReview.audio.getState().playing),false,'Live music does not autoplay');
+  const instruments=['reed','pluck','felt','low'].map(name=>
+    page.waitForResponse(`${server.origin}/media/ensemble/${name}.mp3`));
   await page.locator('[data-audio-play]').click();
+  for(const response of await Promise.all(instruments))
+    assert.equal(response.status(),200,`Shared instrument ${response.url()}`);
   await page.waitForFunction(()=>window.goMediaReview.audio.getState().playing===true);
   await page.waitForFunction(async()=>{const {audio}=await import('/ui/audio.js');const s=audio.getSettings();return s.unlocked&&s.canPlayMusic;});
   for(const scene of ['menu','practice','stage1','stage2','stage3','paused','celebrate'])await page.locator('[data-audio-scene]').selectOption(scene);
