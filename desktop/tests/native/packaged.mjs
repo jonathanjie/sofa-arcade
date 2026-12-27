@@ -133,6 +133,10 @@ try {
   }
   const plist = JSON.parse((await runFile('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Contents', 'Info.plist')])).stdout);
   assert.equal(plist.CFBundleIdentifier, identifier);
+  // The small RGBA window icon must not displace the full resolution Dock icon.
+  const appIcon = await readFile(path.join(app, 'Contents', 'Resources', plist.CFBundleIconFile));
+  assert.ok(appIcon.equals(await readFile(path.join(desktopDir, 'icons', 'icon.icns'))),
+    'macOS must use the original multi-resolution application icon');
   summary.architecture = { platform: process.platform, runner: nativeArch, node: process.arch,
     target: process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin' };
   summary.bundleExecutableSha256 = createHash('sha256').update(await readFile(binary)).digest('hex');

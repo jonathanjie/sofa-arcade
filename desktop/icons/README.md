@@ -5,6 +5,11 @@ commit. It retains the existing illustrated Lala mark; no external artwork or
 font is required. `icon.png`, the three PNG sizes, and `icon.icns` are derived
 application assets, rather than a new game-art source.
 
+Tauri embeds the first PNG from `bundle.icon` as uncompressed RGBA in the
+window executable. Use the 256 px copy there (256 KiB). The 1024 px master
+would occupy 4 MiB. The Mac bundle uses the full multi-resolution
+`icon.icns` for Finder and the Dock, including its 1024 px image.
+
 To reproduce with Inkscape and Pillow available:
 
 ```sh
