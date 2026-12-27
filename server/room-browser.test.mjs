@@ -264,16 +264,26 @@ test('an unavailable room returns to code entry and room history restores the co
   await page.locator('[data-action="create"]').click();
   await page.locator('.room-code').waitFor();
   const roomUrl = page.url();
+  const roomCode = await page.locator('.room-code').innerText();
+  const roomTitle = await page.title();
   await page.locator('.brand').click();
   await page.locator('[data-action="leave"]').click();
   await page.locator('.arcade-home').waitFor();
+  const shelfUrl = page.url();
+  const shelfTitle = await page.title();
+  // Browser history must distinguish these screens even when their wording changes.
+  assert.ok(roomTitle.trim() && shelfTitle.trim(), 'Both screens have a page title');
+  assert.notEqual(roomTitle, shelfTitle, 'The room and the collection have distinct titles');
+
   await page.goBack();
   await page.locator('.room-code').waitFor();
   assert.equal(page.url(), roomUrl);
-  assert.match(await page.title(), /Lobby/);
+  assert.equal(await page.locator('.room-code').innerText(), roomCode);
+  assert.equal(await page.title(), roomTitle);
   await page.goForward();
   await page.locator('.arcade-home').waitFor();
-  assert.equal(await page.title(), 'Sofa Arcade — Games for two');
+  assert.equal(page.url(), shelfUrl);
+  assert.equal(await page.title(), shelfTitle);
 });
 
 async function openShelf(t, options = {}) {
