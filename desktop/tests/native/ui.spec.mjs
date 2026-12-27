@@ -87,10 +87,10 @@ describe(`Sofa Arcade actual native macOS window (${phase})`, () => {
       return;
     }
 
-    await waitRendered('.arcade-home');
-    assert.match(await $('h1').getText(), /starts on the sofa/i);
+    await waitRendered('.arcade-home h1');
+    assert.equal((await $('.arcade-home h1').getText()).trim(), 'Sofa Arcade');
     await browser.waitUntil(() => browser.execute(() => {
-      const image = document.querySelector('.featured-image img');
+      const image = document.querySelector('.featured-game[aria-hidden="false"] .featured-image img');
       return image?.complete && image.naturalWidth > 0;
     }), { timeoutMsg: 'Original illustration failed to load in WKWebView' });
     await screenshot('native-collection.png');
