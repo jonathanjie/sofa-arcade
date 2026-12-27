@@ -1,138 +1,159 @@
-/**
- * Development-only parameterized offline renderer, adapted from this repository's
- * Odd Laws preview math and inspected ui/audio.js timbres. No device, scheduler,
- * AudioContext, I/O, network or third-party sample. Only the score/effects modules
- * belong in the shipped runtime. This is an approximation, not a Web Audio capture.
- */
-export function createOfflineRenderer({ bpm, sampleRate = 32000, tailSeconds = .6 }) {
-  if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isInteger(sampleRate) || sampleRate < 16000 || sampleRate > 192000 || !Number.isFinite(tailSeconds) || tailSeconds < 0) throw new RangeError('Invalid render tempo, rate or tail.');
-  const SAMPLE_RATE = sampleRate;
-  const BEAT_SECONDS = 60 / bpm;
-  const TAIL_SECONDS = tailSeconds;
-  const waveLength = 8192;
-  const reedWave = new Float64Array(waveLength);
-  const harmonicWeights = [0, 1, .14, .19, .045, .035, .01, .015];
-  let wavePeak = 0;
-  for (let i = 0; i < waveLength; i++) {
-    for (let harmonic = 1; harmonic < harmonicWeights.length; harmonic++) {
-      reedWave[i] += harmonicWeights[harmonic] * Math.sin(i * 2 * Math.PI * harmonic / waveLength);
-    }
-    wavePeak = Math.max(wavePeak, Math.abs(reedWave[i]));
-  }
-  for (let i = 0; i < waveLength; i++) reedWave[i] /= wavePeak;
+/** Authoring helper only. Run the live music graph against a virtual clock
+ * and render the output of the actual compressor to interleaved stereo. */
+import { readFile } from 'node:fs/promises';
 
-  function lowpass(cutoff, q = 1) {
-    const omega = 2 * Math.PI * cutoff / SAMPLE_RATE;
-    const alpha = Math.sin(omega) / (2 * q);
-    const cosine = Math.cos(omega);
-    const a0 = 1 + alpha;
-    const b0 = (1 - cosine) / 2 / a0;
-    const b1 = (1 - cosine) / a0;
-    const b2 = b0;
-    const a1 = -2 * cosine / a0;
-    const a2 = (1 - alpha) / a0;
-    let x1 = 0; let x2 = 0; let y1 = 0; let y2 = 0;
-    return input => {
-      const output = b0 * input + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-      x2 = x1; x1 = input; y2 = y1; y1 = output;
-      return output;
-    };
-  }
-  const expRamp = (a, b, time, length) => a * (b / a) ** Math.min(1, Math.max(0, time / length));
-  function envelope(time, duration, level, lead) {
-    const attack = lead ? Math.min(.045, duration * .18) : .014;
-    if (time <= attack) return expRamp(.0001, Math.max(.0002, level), time, attack);
-    if (!lead) return expRamp(level, .0001, time - attack, duration - attack);
-    const bodyAt = Math.min(duration * .4, .15);
-    const releaseAt = Math.max(bodyAt + .01, duration - .085);
-    if (time < bodyAt) return expRamp(level, level * .88, time - attack, bodyAt - attack);
-    if (time < releaseAt) return level * .88;
-    return expRamp(level * .88, .0001, time - releaseAt, duration + .015 - releaseAt);
-  }
-  function oscillator(phase, instrument) {
-    const cycle = phase - Math.floor(phase);
-    if (instrument === 'woodwind') {
-      const at = cycle * waveLength;
-      const integer = Math.floor(at);
-      const fraction = at - integer;
-      return reedWave[integer] * (1 - fraction) + reedWave[(integer + 1) % waveLength] * fraction;
-    }
-    if (instrument === 'bell') return Math.sin(2 * Math.PI * cycle);
-    return cycle < .25 ? 4 * cycle : cycle < .75 ? 2 - 4 * cycle : 4 * cycle - 4;
-  }
-  function addVoice(mix, leadSend, event, atSeconds, kind = 'music') {
-    const start = Math.round(atSeconds * SAMPLE_RATE);
-    const duration = event.duration * BEAT_SECONDS;
-    const count = Math.ceil((duration + .035) * SAMPLE_RATE);
-    const frequency = 440 * 2 ** ((event.pitch - 69) / 12);
-    const lead = event.instrument === 'woodwind';
-    const cutoff = event.instrument === 'bass' ? 1200 : lead ? 3100 : event.instrument === 'pizzicato' ? 1900 : 4200;
-    const filter = lowpass(cutoff);
-    for (let sample = 0; sample < count && start + sample < mix.length; sample++) {
-      const time = sample / SAMPLE_RATE;
-      const value = filter(oscillator(time * frequency, event.instrument)) * envelope(time, duration, event.level, lead);
-      mix[start + sample] += value;
-      if (lead && kind === 'music') leadSend[start + sample] += value * .07;
-    }
-    if (event.instrument === 'bell') {
-      const count = Math.ceil((Math.min(duration, .2) + .02) * SAMPLE_RATE);
-      for (let sample = 0; sample < count && start + sample < mix.length; sample++) {
-        const time = sample / SAMPLE_RATE;
-        const gain = time <= .01
-          ? expRamp(.0001, event.level * .18, time, .01)
-          : expRamp(event.level * .18, .0001, time - .01, Math.min(duration, .18) - .01);
-        mix[start + sample] += Math.sin(2 * Math.PI * frequency * 2 * time) * gain;
+export const sampleRate = 32000;
+export const instruments = ['reed', 'felt', 'pluck', 'low', 'porch'].map(name => 'media/ensemble/' + name + '.mp3');
+export const sources = ['audio.js', 'score.mjs', 'ensemble.mjs', 'media/sofa-menu/score.mjs',
+  'media/sofa-menu/effects.mjs', ...instruments];
+const ui = new URL('../../', import.meta.url);
+
+export async function render(browser, cues = []) {
+  const page = await browser.newPage();
+  const chunks = [];
+  const faults = [];
+  try {
+    // Serve a closed inventory to Playwright. No server or network access.
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      const file = url.pathname.slice(1);
+      if (url.origin !== 'http://menu.test' || (file && !sources.includes(file))) {
+        faults.push(file);
+        return route.abort();
       }
-    }
+      if (!file) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Menu mix</title>' });
+      return route.fulfill({
+        contentType: file.endsWith('.mp3') ? 'audio/mpeg' : 'text/javascript',
+        body: await readFile(new URL(file, ui)),
+      });
+    });
+    await page.goto('http://menu.test/');
+    await page.exposeFunction('writeFrames', bytes => chunks.push(Buffer.from(bytes, 'base64')));
+    const metadata = await page.evaluate(async ({ cues, rate, instruments }) => {
+      const { SCORE } = await import('/media/sofa-menu/score.mjs');
+      const bar = SCORE.beatsPerBar * 60 / SCORE.bpm;
+      const loop = Math.round(rate * bar * SCORE.bars.length);
+      const first = Math.round(rate * .051); // 45 ms scheduling lead + compressor lookahead.
+      const effects = cues.length > 0;
+      const length = effects ? Math.round(rate * (cues.length * 1.75 + .5)) : loop;
+      let offset = effects ? 0 : loop + first;
+      const graph = new OfflineAudioContext(2, offset + length + rate, rate);
+      let now = 0, tick;
+      const decoded = new Set();
+      const nativeFetch = window.fetch.bind(window);
+      let ready;
+      // Track each decoded buffer so a cold or missing sample never
+      // silently turns the evidence into a recording of the fallback voices.
+      const loaded = new Promise(resolve => { ready = resolve; });
+      const assets = new WeakMap();
+      window.fetch = async url => {
+        const response = await nativeFetch(url);
+        const bytes = await response.arrayBuffer();
+        assets.set(bytes, url.slice(1));
+        return { ok: response.ok, arrayBuffer: async () => bytes };
+      };
+      window.AudioContext = class {
+        constructor() {
+          return new Proxy({}, {
+            get(_, key) {
+              if (key === 'state') return 'running';
+              if (key === 'currentTime') return now;
+              if (key === 'onstatechange') return null;
+              if (['resume', 'suspend', 'close'].includes(key)) return () => Promise.resolve();
+              if (key === 'decodeAudioData') return async bytes => {
+                const buffer = await graph.decodeAudioData(bytes);
+                decoded.add(assets.get(bytes));
+                if (instruments.every(file => decoded.has(file))) ready();
+                return buffer;
+              };
+              const value = graph[key];
+              return typeof value === 'function' ? value.bind(graph) : value;
+            },
+            set() { return true; },
+          });
+        }
+      };
+      window.setInterval = callback => {
+        if (tick) throw new Error('Multiple music clocks');
+        tick = callback;
+        return 1;
+      };
+      window.clearInterval = () => { tick = null; };
+      const { audio } = await import('/audio.js');
+      audio.setScore('sofa-menu');
+      audio.setContext({ role: null, view: 'collection' });
+      audio.setVolume(1);
+      audio.setMusic(!effects);
+      await audio.unlock();
+      if (effects) {
+        cues.forEach((name, i) => {
+          now = .25 + i * 1.75;
+          audio.effect(name);
+        });
+      } else {
+        const timeout = new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Missing instrument in offline mix')), 10000);
+        });
+        await Promise.race([loaded, timeout]);
+        // Queue bar 1 only after the instrument bank has finished loading.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        for (let i = 1; i <= SCORE.bars.length * 2; i++) {
+          now = .045 + i * bar - .15;
+          tick();
+        }
+      }
+      const mix = await graph.startRendering();
+      const left = mix.getChannelData(0), right = mix.getChannelData(1);
+      // Include up to 25 ms of pickup. Choose a quiet crossing in both
+      // speakers so MP3 priming ends cleanly, keeping every frame of a lap.
+      let pickup = 0;
+      if (!effects) {
+        let best = Infinity;
+        for (let j = 0; j < rate * .025; j++) {
+          let cost = 0;
+          for (const channel of [left, right]) {
+            const a = channel[offset - j], b = channel[offset + length - 1 - j];
+            cost += a * a + b * b + 2 * (a - b) ** 2;
+          }
+          if (cost < best) {
+            best = cost;
+            pickup = j;
+          }
+        }
+        offset -= pickup;
+      }
+      for (let i = 0; i < length; i += 32768) {
+        const n = Math.min(32768, length - i);
+        const block = new Float32Array(n * 2);
+        for (let j = 0; j < n; j++) {
+          block[2 * j] = left[offset + i + j];
+          block[2 * j + 1] = right[offset + i + j];
+        }
+        const bytes = new Uint8Array(block.buffer);
+        let binary = '';
+        for (let j = 0; j < bytes.length; j += 4096) binary += String.fromCharCode(...bytes.subarray(j, j + 4096));
+        await window.writeFrames(btoa(binary));
+      }
+      return { decoded: [...decoded].sort(), frames: length, pickup };
+    }, { cues, rate: sampleRate, instruments });
+    if (faults.length) throw new Error('Unexpected audio requests ' + faults.join(', '));
+    return { ...metadata, pcm: Buffer.concat(chunks) };
+  } finally {
+    await page.close();
   }
-  function reflect(mix, leadSend) {
-    const delaySamples = Math.round(.075 * SAMPLE_RATE);
-    const delayed = new Float64Array(mix.length);
-    const filter = lowpass(2400);
-    for (let sample = delaySamples; sample < mix.length; sample++) {
-      const value = filter(leadSend[sample - delaySamples] + delayed[sample - delaySamples] * .1);
-      delayed[sample] = value;
-      mix[sample] += value;
-    }
+}
+
+export function measurements(pcm) {
+  if (!pcm.byteLength || pcm.byteLength % 8) throw new Error('Expected whole stereo frames');
+  const data = new Float32Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 4);
+  let peak = 0, sum = 0, dc = 0, clipped = 0;
+  for (const x of data) {
+    if (!Number.isFinite(x)) throw new Error('Non-finite sample');
+    if (Math.abs(x) >= 1) clipped++;
+    sum += x * x;
+    dc += x;
+    peak = Math.max(peak, Math.abs(x));
   }
-  function measurements(samples, gain = 1) {
-    let peak = 0; let sum = 0; let squares = 0; let clipped = 0; let nonFinite = 0;
-    for (const sample of samples) {
-      const value = sample * gain;
-      if (!Number.isFinite(value)) nonFinite++;
-      peak = Math.max(peak, Math.abs(value));
-      sum += value;
-      squares += value * value;
-      if (Math.abs(value) >= 1) clipped++;
-    }
-    const rms = Math.sqrt(squares / samples.length);
-    const rounded = value => Number(value.toFixed(8));
-    return {
-      peak: rounded(peak), peakDbFS: rounded(20 * Math.log10(peak)),
-      rms: rounded(rms), rmsDbFS: rounded(20 * Math.log10(rms)),
-      dcOffset: rounded(sum / samples.length), clippedSamples: clipped, nonFiniteSamples: nonFinite,
-    };
-  }
-  function pcmWav(samples, gain) {
-    const buffer = Buffer.alloc(44 + samples.length * 2);
-    buffer.write('RIFF', 0); buffer.writeUInt32LE(buffer.length - 8, 4); buffer.write('WAVEfmt ', 8);
-    buffer.writeUInt32LE(16, 16); buffer.writeUInt16LE(1, 20); buffer.writeUInt16LE(1, 22);
-    buffer.writeUInt32LE(SAMPLE_RATE, 24); buffer.writeUInt32LE(SAMPLE_RATE * 2, 28);
-    buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34); buffer.write('data', 36);
-    buffer.writeUInt32LE(samples.length * 2, 40);
-    for (let i = 0; i < samples.length; i++) buffer.writeInt16LE(Math.round(Math.min(1, Math.max(-1, samples[i] * gain)) * 32767), 44 + i * 2);
-    return buffer;
-  }
-  function render(events, durationSeconds, kind = 'music') {
-    if (!Number.isFinite(durationSeconds) || durationSeconds < 0) throw new RangeError('Expected a nonnegative duration.');
-    for (const event of events) {
-      if (![event.pitch, event.atSeconds, event.duration, event.level].every(Number.isFinite) || event.atSeconds < 0 || event.duration <= 0 || event.level <= 0) throw new RangeError('Expected a finite, audible event.');
-    }
-    const samples = new Float64Array(Math.ceil((durationSeconds + TAIL_SECONDS) * SAMPLE_RATE));
-    const leadSend = new Float64Array(samples.length);
-    for (const event of events) addVoice(samples, leadSend, event, event.atSeconds, kind);
-    if (kind === 'music') reflect(samples, leadSend);
-    return samples;
-  }
-  return Object.freeze({ render, measurements, pcmWav, sampleRate, beatSeconds: BEAT_SECONDS, tailSeconds });
+  const boundaryStep = Math.max(Math.abs(data[0] - data.at(-2)), Math.abs(data[1] - data.at(-1)));
+  return { frames: data.length / 2, peak, rms: Math.sqrt(sum / data.length), dc: dc / data.length, clipped, boundaryStep };
 }

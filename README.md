@@ -47,11 +47,11 @@ Choose **Nobody Got Past Us** on the Party shelf in the [portable build](public/
 
 ### Void Deck Cats
 
-Pick a cat and explore Angsana Close with 1–16 phones. The streets and errands shuffle each afternoon. The TV pulls back when you split up. Each phone stays close to its cat. Bring Kaya out of the rain, help the neighbours light five lanterns and meet in the square for the parade. See the [game guide](docs/games/void-deck-cats.md) for controls, the optional walkthrough and how to build a single offline file for solo play.
+Pick a cat and explore Angsana Close with 1–16 phones. The streets and errands shuffle each afternoon. The TV pulls back when you split up. Each phone stays close to its cat. Bring Kaya out of the rain and help the neighbours light five lanterns. At dusk, collect three stamps at the night stalls and walk Kaya through the square. Replay to find the other two stalls. See the [game guide](docs/games/void-deck-cats.md) for controls, the optional walkthrough and how to build a single offline file for solo play.
 
 ## Sound and motion
 
-The collection menu welcomes you with **Make Yourself at Home**, an original 32-bar G-major waltz at 92 BPM. A recurring woodwind invitation returns around a contrasting E-minor middle section, with gentle plucked accompaniment and written breaths. Selecting a game and returning to the shelf have brief matching sound cues. The pure score and cue data are in `ui/media/sofa-menu/`.
+The shelf plays [**The Good Seats**](ui/media/sofa-menu/COMPOSITION.md), a 32-bar swing tune in G major, 4/4 at 96 BPM. The piano and reed trade phrases over a steady bass and brushed backbeat. The Cats lobby plays **Two Cups of Kopi** in F at 100 BPM, sharing a pulse with the street band.
 
 Sofa Kingdoms has **Lala’s Little Waltz**, an original 32-bar composition in G major and 3/4 time at 104 BPM. A rounded woodwind melody repeats in an AABA form over a gentle bass-and-pizzicato accompaniment, with a contrasting middle section, held phrase endings, and written breaths. Its game detail screen retains the melody with a quieter accompaniment. The score is in `ui/score.mjs`; Web Audio synthesizes it locally without external audio services.
 

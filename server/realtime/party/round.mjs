@@ -31,6 +31,9 @@ export function startRound(room, now, seed) {
     startsAt,
     previousResults: room.previousResults.map(result => ({ ...result })),
   };
+  // Carry only the game's chosen rematch data across a replay. The
+  // previous scene stays private to the host and the new round starts fresh.
+  if (room.activeRound && room.game.rematch) match.rematch = room.game.rematch(room.activeRound.state);
   room.activeRound = {
     roster,
     players: new Set(roster.map(({ id }) => id)),

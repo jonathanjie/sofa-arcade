@@ -76,6 +76,11 @@ then build `.app` and `.dmg` artifacts. Tauri receives Cargo's `--locked` option
 Build outputs are under `desktop/src-tauri/target/<target>/release/bundle/` and
 are deliberately ignored by Git.
 
+In `Resources/licenses/RUST-THIRD-PARTY-NOTICES.txt` each package lists
+its authors, license expression, source and individual notice files. Follow
+the number beside a file to its full text in the same document. Only
+byte-for-byte identical texts share a number.
+
 The Node pin is `node-runtime.json`. Staging validates the archive against the
 pinned official SHA-256 and pinned official checksum documents, executes ESM
 and `node:sqlite` with no Node on `PATH`, and preserves Node's license and

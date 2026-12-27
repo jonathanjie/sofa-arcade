@@ -160,7 +160,7 @@ casting or human-input latency.
 
 Update `scripts/runtime-files.mjs`, the LAN mappings and the desktop manifest when their delivered files change. Gravity’s browser, asset and host entries are shared in `server/gravity-orchard-delivery.mjs`. Framework preparation and portable packaging consume the shared inventory. The framework stages only declared public files and the portable ZIP.
 
-Cloudflare limits each static asset to 25 MiB. For larger portable builds, `scripts/vite/portable.mjs` splits the staged copy into versioned parts. The Worker streams them through its `ASSETS` binding as a single file at `/downloads/sofa-arcade-local.zip`. The local ZIP stays intact. Run `npm run test:cloud` after `npm run build` to check the download against the original archive.
+Cloudflare limits each static asset to 25 MiB. A smaller ZIP stays in one file. For larger portable builds, `scripts/vite/portable.mjs` splits the staged copy into versioned parts. Both use the same Worker route at `/downloads/sofa-arcade-local.zip` so that GET and HEAD return the complete download size. The Worker reads from its `ASSETS` binding and streams one part at a time. The local ZIP stays intact. Run `npm run test:cloud` after `npm run build` to check the download against the original archive.
 
 Odd Laws exposes public catalog/preview helpers and the authenticated viewer’s projection. Keep private engine modules and the Gravity dependency bundle on the host. Exclude credentials, runtime databases, checkout metadata, installed development dependencies, fixtures, evidence and authoring sources from release packages. Retain runtime artwork and license notices.
 

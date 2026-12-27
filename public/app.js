@@ -517,7 +517,7 @@ function forecastCard(g) {
 }
 function isLocal(){return state.mode==='practice'||state.mode==='tutorial';}
 function isPhoneAudio(){const origin=tutorialReturn?.context;return state.role==='player'||(!state.role&&state.quietMenu)||(state.mode==='tutorial'&&(origin?.role==='player'||(!origin?.role&&origin?.quietMenu)));}
-function usesMenuScore(){return state.view==='collection'||(state.view==='detail'&&!canPlayGame(gameById(state.gameId)));}
+function usesMenuScore(){return shelfPage()||(state.view==='detail'&&!canPlayGame(gameById(state.gameId)));}
 function playMenuEffect(name){const epoch=roomEpoch;void audio.unlock().then(ready=>{if(ready&&epoch===roomEpoch)audio.effect(name);});}
 function legal(g, id) {try{const commands=engine?.legalActions(g,id)||[];if(state.mode!=='tutorial')return commands;const expected=TUTORIAL_STEPS[state.tutorial?.step]?.action;if(!expected)return [];return commands.filter(c=>c.type===expected.type&&(!expected.direction||c.direction===expected.direction)&&(expected.index===undefined||c.index===expected.index)&&(c.type!=='lure'||((!c.axis||c.axis===g.forecast.axis)&&(!c.direction||c.direction===g.forecast.direction))));}catch{return [];}}
 function controllerControls(g, id, practice=false) {

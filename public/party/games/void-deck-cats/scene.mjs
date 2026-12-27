@@ -1,3 +1,6 @@
+import { courtLens, courtSightlines } from './night-court.mjs';
+import { drawStalls, stalls, festival, openStall, stallTarget } from './festival.mjs';
+import { seal } from './pictures.mjs';
 import { plan } from './plan.mjs';
 import { BOX, DEPTH, MAT, NEEDS, NEST, PAYPHONE, PLAYTHINGS, SLOPE, WIDTH, WISHES, clamp, distance } from './block.mjs';
 import {
@@ -234,6 +237,37 @@ function whiskers(c, colour) {
   }
 }
 
+function markReach(c, s, cam, point, labels, me, factor, still) {
+  const { w, h, k } = cam;
+  const scale = Math.max(0.52, k);
+  // A single mark over the reaching hand. The rim empties before the grab.
+  // Reserve the space under it too, so a name or a wish can't hide the pose.
+  const reaching = s.people.filter((p) => p.reach && (!me || distance(p, me) < 550));
+  for (const p of reaching) {
+    const [a, b] = point(p, 163);
+    const r = 16 * factor;
+    if (a < -r || a > w + r || b < -50 || b > h + r) continue;
+    const u = clamp(a, r + 6, w - r - 6);
+    const v = clamp(b, r + 8, h - r - 8);
+    labels.push({ x: u, y: v, w: r + 6, h: r + 7 });
+    const [headX, headY] = point(p, 107);
+    labels.push({ x: headX, y: headY, w: 42 * scale, h: 45 * scale });
+    group(c, u, v, () => {
+      oval(c, 0, 0, 16, 16, '#b32f29', INK, 2.4);
+      path(c, 'M-3 -9 Q0 -11 3 -9 L2 2 H-2 Z', PAPER);
+      oval(c, 0, 6.5, 2.5, 2.5, PAPER);
+      if (!still) {
+        c.lineWidth = 3;
+        c.strokeStyle = '#ffe480';
+        c.beginPath();
+        c.arc(0, 0, 14, -TAU / 4, TAU * (p.reach / 550 - 0.25));
+        c.stroke();
+      }
+    }, factor);
+  }
+  return reaching;
+}
+
 export function labels(c, s, cam, options, t, still) {
   const { x, y, k, w, h } = cam;
   const compact = options.compact;
@@ -269,8 +303,9 @@ export function labels(c, s, cam, options, t, still) {
     labels.push(box);
   };
 
+  const reaching = markReach(c, s, cam, point, labels, me, factor, still);
   for (const p of s.people) {
-    if (p.say && (!me || distance(p, me) < 550)) ping(p, p.say, p.id === 'teh' ? 163 : 182, INK, PAPER, 1, true);
+    if (p.say && !p.reach && (!me || distance(p, me) < 550)) ping(p, p.say, p.id === 'teh' ? 163 : 182, INK, PAPER, 1, true);
   }
   // A little glint belongs to a misplaced object, not to its map pin.
   // If a cat is covering it, lift the object into a small thought bubble.
@@ -318,6 +353,7 @@ export function labels(c, s, cam, options, t, still) {
   if (s.kaya.say) ping(s.kaya, s.kaya.say, 108, INK, PAPER, 1, true);
   if (
     !s.kaya.say &&
+    !reaching.some((p) => distance(p, NEST) < 330) &&
     s.done !== NEEDS &&
     (s.t < 9300 || (me && distance(me, NEST) < 193) || Math.floor(s.t / 5100) % 3 === 2)
   ) {
@@ -364,6 +400,7 @@ export function labels(c, s, cam, options, t, still) {
   for (const p of s.cats) {
     if (p.far) continue;
     const [px, py] = point(p, 105 + p.h * 0.82);
+    if (reaching.some((person) => distance(person, p) < 153)) continue;
     const coat = LOOKS[p.look].colour;
     const isMe = me === p;
     const event = [...s.events]
@@ -530,6 +567,7 @@ function compose(c, scene, camera, options, t, still, cache) {
   };
   waterways(c, scene, t);
   riverCast(c, scene, t, place);
+  drawStalls(c, scene, t, still, place);
   const uncle = karungGuni(scene, still ? scene.t : t);
   if (uncle) place(uncle, 0, () =>
     alpha(c, behind(uncle, 177, 142) ? 0.52 : 1, () => drawKarungGuni(c, uncle, still)),
@@ -616,10 +654,11 @@ function compose(c, scene, camera, options, t, still, cache) {
       },
     ]);
   }
-  const drums = ['show', 'echo', 'again'].includes(scene.band.phase) ? cache.world.DRUMS : [];
+  const rehearsal = ['show', 'echo', 'again'].includes(scene.band.phase);
+  const focus = openStall(scene, 2) ? courtSightlines(scene) : rehearsal ? cache.world.DRUMS : [];
   for (const [i, tree] of cache.trees.entries()) {
     const dim =
-      drums.some((p) => Math.abs(tree.x - p.x) < 328 && tree.z - p.z < 536 && p.z < tree.z - 40) ||
+      focus.some((p) => Math.abs(tree.x - p.x) < 328 && tree.z - p.z < 536 && p.z < tree.z - 40) ||
       scene.cats.some((p) => Math.abs(tree.x - p.x) < 328 && tree.z - p.z < 536 && p.z < tree.z - 40) ||
       distance(scene.kaya, tree) < 280;
     place(tree, 190, () => {
@@ -692,6 +731,11 @@ function compose(c, scene, camera, options, t, still, cache) {
 // especially on a narrow phone. The whole court fits while Mei is playing,
 // and stays put for the reply. Keep ordinary walks elsewhere independent.
 export function rehearsalLens(s, me, w, h, compact) {
+  if (me && !s.parade && s.night?.at) {
+    const i = plan(s).district(me).index;
+    const frame = s.night.games[i] && stalls[i].lens?.(s, me, w, h, compact);
+    return frame || courtLens(s, me, w, h, compact);
+  }
   if (!me || s.won || !['show', 'echo', 'again'].includes(s.band?.phase)) return null;
   const { GONG, district } = plan(s);
   const z = GONG.z + 350;
@@ -897,15 +941,50 @@ function streets(c, s, cam, { track, roster, compact, project, still }, t) {
   const scale = compact ? clamp(w / 850, 0.55, 0.94) : clamp(w / 1320, 0.67, 1.58);
   const tiny = compact && w < 630;
   const r = scale * (s.cats.length > 9 ? 11.2 : 13.1);
+  const boxes = scoreSpace(s, source, clamp(k, compact ? 0.65 : 0.55, 1.44));
+  const me = s.cats.find((p) => p.id === track);
+  markReach(c, s, cam, source, boxes, me, Math.max(.68, scale), still);
+  const fair = s.night?.at && !s.parade;
+  const gathering = fair && !festival(s);
+  // Give the wide TV the same stamps as the phones. Use a fixed point
+  // above the stall, away from the ball or the nearest player's paws.
+  if (project && fair && !gathering) {
+    for (const i of s.night.order) {
+      const game = s.night.games[i];
+      if (game.score === 3) continue;
+      const stop = me ? stallTarget(s, i, me) : plan(s).STOPS[i];
+      if (!stop) continue;
+      const [anchor, v] = source(stop, 260);
+      const size = 19 * scale;
+      if (v < size || v > cam.h - size) continue;
+      // Reserve the space above each head for its pin and leader.
+      // At TV scale the sign can sit on either side of a busy stall.
+      for (const offset of me ? [0] : [0, -3, 3]) {
+        const u = anchor + offset * size;
+        if (u < size || u > w - size) continue;
+        if (boxes.some((b) => Math.abs(b.x - u) < b.w + size && Math.abs(b.y - v) < b.h + size)) continue;
+        if (s.cats.some((cat) => {
+          const head = point(cat);
+          return Math.abs(head.x - u) < size * 1.8 && v >= head.y - size * 5 && v < head.y + size * 1.5;
+        })) continue;
+        boxes.push({ x: u, y: v, w: size, h: size });
+        group(c, u, v, () => seal(c, i, game.score), size / 31);
+        break;
+      }
+    }
+  }
   for (const street of project ? [] : STREETS) {
     const close = k > 1.5 * Math.min(w / (WIDTH + 312), cam.h / (groundY(DEPTH) + 575));
     if (!compact && close && !s.cats.some((p) => district(p).index === street.index)) continue;
-    const done = lit(s, street.index);
+    const game = fair && s.night.games[street.index];
+    const meet = gathering && street.index === 4;
+    const done = fair ? game?.score === 3 : lit(s, street.index);
     const { x: u, y: v } = point(street);
     const cy = Math.max(compact ? 13 : 0, v + (street.z ? -27 : -353) * k);
-    const title = tiny ? ['328', 'Market', 'School', 'Garden', 'Parade', 'Canal'][street.index] : street.name;
-    const ink = done ? '#795039' : '#fff7df';
-    const bg = done ? '#ffd484' : street.colour;
+    const title = meet ? 'Kaya' : tiny ? ['328', 'Market', 'School', 'Garden', 'Square', 'Canal'][street.index] : street.name;
+    const quiet = fair && !game && !meet;
+    const ink = quiet ? '#f4e1cc' : done ? '#795039' : '#fff7df';
+    const bg = quiet ? '#49343bcd' : done ? '#ffd484' : street.colour;
     const font = scale * (tiny ? 18.4 : 19.5);
     const hx = u + block * 0.5;
     if (!compact && (hx < font * 5.4 || hx > w - font * 5.4 || cy < font || cy > cam.h - font * 2.2)) continue;
@@ -914,13 +993,16 @@ function streets(c, s, cam, { track, roster, compact, project, still }, t) {
       s.cats.some((p) => Math.abs(point(p).x - hx) < font * 5.4 && Math.abs(point(p).y - cy) < font * 3.2)
     )
       continue;
-    const length = chip(c, u + block * 0.5, cy, title, font, ink, bg, done ? '#af492a' : PAPER, false);
+    const length = chip(c, hx, cy, title, font, ink, bg, quiet ? null : done ? '#af492a' : PAPER, false);
+    boxes.push({ x: hx, y: cy, w: length * .5 + (quiet ? 0 : 23 * scale), h: font });
+    if (quiet) continue;
     group(
       c,
       u + block * 0.5 - length * 0.5 - 7 * scale,
       cy,
       () => {
-        lantern(c, 0, 0, done, 0.64);
+        if (game) return group(c, 0, 0, () => seal(c, street.index, game.score), .65);
+        lantern(c, 0, 0, meet || done, 0.64);
         if (done) stroke(c, PAPER, 3, -6, 1, -1, 6, 8, -6);
       },
       scale,
@@ -939,7 +1021,6 @@ function streets(c, s, cam, { track, roster, compact, project, still }, t) {
   const points = [];
   const showNames = roster && (!compact || w > 650);
   const children = s.cats.map((p) => ({ ...point(p), p }));
-  const boxes = scoreSpace(s, source, clamp(k, compact ? 0.65 : 0.55, 1.44));
   // Use a stable priority even while players cross paths.
   const ordered = children.sort((a, b) => a.p.look - b.p.look);
   for (const marker of ordered) {

@@ -138,6 +138,43 @@ test('local streams require credentials and reject another origin; rotated crede
   assert.equal(ended.code, 'invalid_token');
 });
 
+test('a phone can reuse static data across visits and negotiate smaller downloads', async t => {
+  const host = await startLanServer({ port: 0, host: '127.0.0.1', databasePath: ':memory:' });
+  t.after(() => host.close());
+  const asset = (encoding, options = {}) => fetch(host.origin + '/app.js', {
+    ...options, headers: { 'Accept-Encoding': encoding, ...options.headers },
+  });
+  const full = await asset('identity');
+  const smaller = await asset('br, gzip');
+  assert.equal(smaller.headers.get('content-encoding'), 'gzip');
+  assert.equal(smaller.headers.get('vary'), 'Accept-Encoding');
+  assert.equal(smaller.headers.get('cache-control'), 'no-cache');
+  assert.ok(Number(smaller.headers.get('content-length')) < Number(full.headers.get('content-length')));
+  assert.equal(await smaller.text(), await full.text());
+  const tag = full.headers.get('etag');
+  assert.ok(tag);
+  assert.equal(smaller.headers.get('etag'), tag);
+  const valid = await asset('gzip', { headers: { 'If-None-Match': '"other", ' + tag } });
+  assert.equal(valid.status, 304);
+  assert.equal(await valid.text(), '');
+  for (const [encoding, expected] of [['gzip;q=0', full], ['GZip; q=0.5', smaller]]) {
+    const head = await asset(encoding, { method: 'HEAD' });
+    assert.equal(head.headers.get('content-length'), expected.headers.get('content-length'));
+    assert.equal(head.headers.get('content-encoding'), expected.headers.get('content-encoding'));
+    assert.equal(await head.text(), '');
+  }
+  const sound = await fetch(host.origin + '/media/ensemble/porch.mp3', { method: 'HEAD' });
+  assert.equal(sound.status, 200);
+  assert.equal(sound.headers.get('content-encoding'), null);
+  for (const route of ['/?party=join', '/api/party/rooms']) {
+    const page = await fetch(host.origin + route);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('etag'), null);
+    assert.equal(page.headers.get('content-encoding'), null);
+    await page.body.cancel();
+  }
+});
+
 test('local assets expose the game and LAN metadata without exposing source documents or arbitrary files', async t => {
   const host = await startLanServer({ port: 0, host: '127.0.0.1', databasePath: ':memory:' });
   t.after(() => host.close());
@@ -145,12 +182,20 @@ test('local assets expose the game and LAN metadata without exposing source docu
   const html = await page.text();
   assert.match(html, /name="sofa-transport" content="lan"/);
   assert.match(html, new RegExp(`name="sofa-join-origin" content="http://[^\"]+:${host.port}"`));
-  for (const filename of ['/app.js', '/engine.mjs', '/transport.mjs', '/room-client.mjs', '/assets/qrcode.js', '/assets/characters.png']) {
+  for (const filename of ['/app.js', '/engine.mjs', '/transport.mjs', '/room-client.mjs', '/assets/qrcode.js']) {
     const asset = await fetch(host.origin + filename, { method: 'HEAD' });
     assert.equal(asset.status, 200, filename);
     assert.equal(await asset.text(), '');
   }
-  for (const route of ['/AGENTS.md', '/server/rooms.mjs', '/.sofa-lan/rooms.sqlite', '/assets/%2e%2e%2f%2e%2e%2fAGENTS.md', '/assets/%ZZ']) {
+  for (const name of ['characters', 'characters-1536', 'sofa-room-640', 'sofa-room-1200', 'sofa-room-1536']) {
+    const art = await fetch(host.origin + '/assets/' + name + '.webp', { method: 'HEAD' });
+    assert.equal(art.status, 200, name);
+    assert.equal(art.headers.get('content-type'), 'image/webp');
+  }
+  for (const route of [
+    '/assets/characters.png', '/assets/sofa-room.png',
+    '/AGENTS.md', '/server/rooms.mjs', '/.sofa-lan/rooms.sqlite', '/assets/%2e%2e%2f%2e%2e%2fAGENTS.md', '/assets/%ZZ',
+  ]) {
     assert.equal((await fetch(host.origin + route)).status, 404, route);
   }
   const badHostStatus = await new Promise((resolve, reject) => {
@@ -299,6 +344,20 @@ test('explicit browser module entries serve only named public helpers/UI files a
     await assert.rejects(startLanServer({ root, databasePath: ':memory:', host: '127.0.0.1', port: 0, browserModules: [entry] }), TypeError);
   }
   await assert.rejects(startLanServer({ root, databasePath: ':memory:', port: 0, browserModules: [entries[0], entries[0]] }), TypeError);
+  // Rebuilt files at the same path must replace both the validator and gzip body.
+  const source = path.join(root, sources[0]);
+  const url = host.origin + entries[0].url;
+  let tag;
+  for (const letter of ['a', 'b']) {
+    const bytes = '//' + letter.repeat(4096);
+    await writeFile(source, bytes);
+    const response = await fetch(url, { headers: { 'Accept-Encoding': 'gzip', 'If-None-Match': tag ?? '"unseen"' } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-encoding'), 'gzip');
+    assert.notEqual(response.headers.get('etag'), tag);
+    tag = response.headers.get('etag');
+    assert.equal(await response.text(), bytes);
+  }
   // Changing the source into an alias after startup still fails closed.
   await rm(path.join(root, sources[0]));
   await symlink(path.join(root, 'server/private.mjs'), path.join(root, sources[0]));

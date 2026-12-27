@@ -22,7 +22,77 @@ const proportions = [
 ];
 const original = { size: 1.13, build: 1.15, head: 1 };
 
-function torso(m, bulk, fur, cream, mark, coat, breed) {
+// A ginger saddle over the right haunch and an ink mantle over the left
+// shoulder. Work around the spine, so a patch can curl down either flank.
+function saddle(mark, second) {
+  return [
+    [
+      mark,
+      (x, y, z) => {
+        const a = Math.atan2(x, y - 1);
+        const u = (a - 0.34) / 1.6;
+        const v = (z + 21.7 - 2.2 * Math.sin(3 * a)) / 13.5;
+        return 1 - u * u - v * v + 0.12 * Math.sin(5 * a + z * 0.13);
+      },
+    ],
+    [
+      second,
+      (x, y, z) => {
+        const a = Math.atan2(x, y - 1);
+        const u = (a + 0.42) / 1.58;
+        const v = (z - 7.2 - 2.3 * Math.sin(2.6 * a)) / 11.8;
+        return 1 - u * u - v * v + 0.15 * Math.sin(a * 4 - z * 0.25);
+      },
+    ],
+  ];
+}
+
+function mask(kind, mark, cream, second) {
+  if (kind === 'calico') {
+    return [
+      [
+        mark,
+        (x, y, z) =>
+          Math.min(
+            -x - 4 + 1.1 * Math.sin(z * 0.22) - 0.033 * (14 - y) ** 2,
+            y - 2.6 + 0.17 * z - 1.9 * Math.sin(0.25 * x + 0.12 * z),
+          ),
+      ],
+      [
+        second,
+        (x, y, z) =>
+          Math.min(
+            x - 3.6 + 1.5 * Math.cos(z * 0.21) - 0.047 * (14 - y) ** 2,
+            y - 7.7 + 0.11 * z + 2.6 * Math.cos(0.26 * x + 0.21 * z),
+          ),
+      ],
+    ];
+  }
+  if (kind === 'point') {
+    return [[mark, (x, y, z) => z - 6.1 - 0.081 * (y - 2.4) ** 2 - 0.055 * (Math.abs(x) - 8) ** 2]];
+  }
+  if (kind === 'tux') {
+    return [[cream, (x, y, z) => Math.min(z - 8, 2.5 + 0.037 * (10 - y) ** 2 - Math.abs(x), y + 7.4, 12.4 - y)]];
+  }
+  if (kind === 'tabby') {
+    return [
+      [
+        mark,
+        (x, y, z) => {
+          const a = Math.atan2(Math.abs(x), y + 0.22 * z);
+          const brow = 0.145 - Math.min(a, Math.abs(a - 0.46)) - 0.003 * z;
+          const cheek = 0.114 - Math.abs(Math.abs(Math.atan2(y + 0.16 * z - 0.6, Math.abs(x))) - 0.19);
+          return Math.max(
+            Math.min(brow, (z + 6.5) / 25, (13 - z) / 28),
+            Math.min(cheek, (z + 2.5) / 20, (10.5 - z) / 20),
+          );
+        },
+      ],
+    ];
+  }
+}
+
+function torso(m, bulk, fur, cream, mark, coat, breed, second) {
   // Tapering through the waist is important at phone size. Stripes follow
   // the surface of each section instead of passing through the abdomen.
   const sections = [
@@ -41,7 +111,7 @@ function torso(m, bulk, fur, cream, mark, coat, breed) {
     [39, 10, 0.12, 0.12],
   ];
   const rings = sections.map(([z, h, w, d]) => [z, h, w * bulk, d * bulk]);
-  m.solid(fur, rings, 24);
+  m.solid(fur, rings, 24, coat === 'calico' ? saddle(mark, second) : undefined);
   if (coat !== 'void') {
     m.solid(
       cream,
@@ -78,19 +148,16 @@ function torso(m, bulk, fur, cream, mark, coat, breed) {
       }
       m.patch(mark, rows);
     }
-  } else if (coat === 'calico') {
-    m.oval(mark, 6, 7, -18, 11, 13, 13);
-    m.oval(ink, -8, 6, 9, 10, 12, 13);
   }
 }
 
-function ears(m, fur, mark, kind, breed) {
+function ears(m, fur, mark, kind, breed, second) {
   for (const side of [-1, 1]) {
     const x = side * 11.6;
     const tall = breed === 1 || breed === 4 || breed === 6;
     const height = tall ? 5 : breed === 3 || breed === 7 ? -4 : 0;
     const tip = x + side * (breed === 4 ? 6 : breed === 1 ? 3 : 0.7);
-    const outer = kind === 'point' ? mark : breed === 2 ? (side < 0 ? mark : ink) : fur;
+    const outer = kind === 'point' ? mark : kind === 'calico' ? (side < 0 ? mark : second) : fur;
     m.solid(
       outer,
       [
@@ -112,7 +179,7 @@ function ears(m, fur, mark, kind, breed) {
   }
 }
 
-function face(m, coat, narrow, breed) {
+function face(m, coat, narrow, breed, second) {
   const [fur, mark, cream, kind] = coat;
   const pale = !['tux', 'void', 'point'].includes(kind);
   const edge = narrow ? 19 : breed === 3 ? 22.4 : 21;
@@ -129,42 +196,20 @@ function face(m, coat, narrow, breed) {
       [18, -3, 8, 6],
       [20, -3, 0.1, 0.1],
     ],
-    18,
+    kind === 'tabby' ? 40 : kind === 'tux' ? 20 : 18,
+    mask(kind, mark, cream, second),
   );
-  ears(m, fur, mark, kind, breed);
+  ears(m, fur, mark, kind, breed, second);
   if (breed === 3) {
     for (const f of [-1, 1]) m.oval(fur, f * 12.4, -5, 7, 10.2, 10.1, 8.5);
   }
-  if (breed === 2) m.oval(ink, 11.3, 8.4, 1, 9, 10.7, 10);
   if (breed === 5 || breed === 6) {
     for (const f of [-1, 1]) {
       m.tube(fur, [f * 14, -2, 2], [f * 26, -5, -4], 8, 0.6, 6);
       m.tube(fur, [f * 14, -6, 3], [f * 23, -13, -3], 7.5, 0.6, 6);
     }
   }
-  if (kind === 'tux') m.oval(cream, 0, 1, 14, 4, 13, 4);
-  if (kind === 'calico') m.oval(mark, -12, 4, 5, 8.6, 12.3, 9);
-  if (breed === 4) {
-    for (const f of [-1, 1]) m.oval(mark, f * 7.1, 2, 10.5, 10, 10.3, 5.4, [0, f * 0.34, f * 0.22]);
-    m.oval(mark, 0, 0, 14.6, 10.2, 8.8, 4.6);
-  } else if (kind === 'point') m.oval(mark, 0, 1, 12, 15, 11, 6);
-  if (kind === 'tabby') {
-    for (const s of [-1, 0, 1]) {
-      m.line(
-        mark,
-        [
-          [s * 6, 16.7, -4],
-          [s * 5.6, 16.6, 4],
-          [s * 4.7, 14.3, 8.3],
-          [s * 4, 11.7, 11.1],
-        ],
-        2.1,
-      );
-    }
-  }
   for (const s of [-1, 1]) {
-    if (kind === 'tabby')
-      for (const h of [-4, 2]) m.tube(mark, [s * (edge - 1), h + 2, 2], [s * 16.3, h, 10], 2.2, 0.64);
     if (breed === 4) m.oval(cream, s * 4, -4, 17.2, 5.4, 4.4, 5);
     else m.oval(cream, s * 5, -4, 15.3, 7.2, 6, 6.5);
     for (let i = 0; i < 2; i++) {
@@ -299,6 +344,7 @@ export function catRig(kit, scene, look, small = false, style) {
   const breed = cut.custom ? cut.breed : -1;
   const coat = cut.custom ? breedCoats[breed] : coats[look];
   const [fur, mark, cream, kind] = coat;
+  const second = cut.coat === 12 ? '#dc702d' : ink;
   const slim = cut.custom ? [0, 1, 4, 7].includes(breed) : look === 0;
   const shape = proportions[breed] ?? (slim ? proportions[0] : original);
   const fluffy = breed === 5 || breed === 6;
@@ -310,7 +356,7 @@ export function catRig(kit, scene, look, small = false, style) {
   const chin = joint(neck, 0, -6, 17);
   const mouth = joint(neck, 0, -8, 19);
   const skin = kit.batch(back);
-  torso(skin, shape.build, fur, cream, mark, kind, breed);
+  torso(skin, shape.build, fur, cream, mark, kind, breed, second);
   skin.tube(fur, [0, 5, 23], [0, 21, 32], 13.5, 12);
   if (fluffy) {
     for (const f of [-1, 1]) {
@@ -329,7 +375,7 @@ export function catRig(kit, scene, look, small = false, style) {
   }
   skin.mesh();
   const m = kit.batch(neck);
-  face(m, coat, slim, breed);
+  face(m, coat, slim, breed, second);
   headwear(m, cut);
   m.mesh();
   const eye = kit.batch(eyes);
@@ -377,8 +423,9 @@ export function catRig(kit, scene, look, small = false, style) {
   for (let i = 0; i < segments; i++) {
     const b = kit.batch(end);
     if (breed === 2) {
-      b.oval(ink, 0, 1, -12, 10, 10, 10.8);
-      b.oval(cream, -3, 5, -18.1, 6.8, 5.7, 5);
+      b.oval(ink, 0, 1, -12, 10, 10, 10.8, undefined, [
+        [cream, (x, y, z) => y - 5 - 0.34 * x - 0.8 * (z + 18) + 1.9 * Math.sin(0.6 * x)],
+      ]);
     } else {
       const color = i === 8 ? tip : (striped && i % 2) || kind === 'point' ? mark : fur;
       const r = fluffy ? 6.4 + 4.7 * Math.sin((i + 1) * 0.31) : (slim ? 4.55 : 5.6) - i * 0.105;

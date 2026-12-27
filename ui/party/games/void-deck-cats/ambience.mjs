@@ -1,7 +1,7 @@
 import { followPan, screenPan, stereo } from '../../kit/spatial.mjs';
 import { BELL, NEST, SEAT, clamp, distance } from './block.mjs';
 import { FLAG } from './districts.mjs';
-import { karungGuni, callDelay, collectorCry, hornTimes, secondHonk } from './karung-guni.mjs';
+import { karungGuni, callDelay, collectorCry, hornTimes, squeezes } from './karung-guni.mjs';
 import { plan } from './plan.mjs';
 
 // One MP3, one decode. The beds were crossfaded at the sample boundary
@@ -15,17 +15,17 @@ const cuts = {
   tree: [48.41, 5.87],
   rain: [54.48, 6.75],
   wheel: [61.43, 7.54],
-  horn: [69.17, 0.26],
-  honk: [69.63, 0.55],
-  shout: [70.38, 2.44],
-  reply: [73.02, 2.6],
-  last: [75.82, 2.8],
-  school: [78.82, 7.54],
-  skin: [86.56, 0.968],
-  rim: [87.728, 0.593],
-  wood: [88.521, 0.355],
-  brass: [89.076, 2.196],
-  plop: [91.472, 0.618],
+  horn: [69.17, 0.185],
+  honk: [69.555, 0.213],
+  shout: [69.968, 2.34],
+  reply: [72.508, 3.1],
+  last: [75.808, 3.53],
+  school: [79.538, 7.54],
+  skin: [87.278, 0.968],
+  rim: [88.446, 0.593],
+  wood: [89.239, 0.355],
+  brass: [89.794, 2.196],
+  plop: [92.19, 0.618],
 };
 
 export const soundReel = '/assets/party/void-deck-cats/angsana.mp3';
@@ -67,6 +67,11 @@ export function streetMix(s) {
   const practice = s.band.phase === 'show' || s.band.phase === 'echo';
   const uncle = karungGuni(s);
   const cart = uncle ? reach(cats, uncle, 1430) : 0;
+  // As the cart coasts to a crawl for a call, the bottles settle too.
+  const coasting = uncle && hornTimes.some((ms) => {
+    const age = uncle.elapsed - ms;
+    return age >= -440 && age < callDelay + 2880;
+  });
   const quieter = s.parade ? 0.48 : practice ? 0.56 : 1;
   const nearby = [
     ['kopi', BELL, 0.045 * reach(cats, BELL, 1210), 0.94],
@@ -82,7 +87,7 @@ export function streetMix(s) {
   nearby.push(
     ['street', null, 0.043 * quieter * (1 - dusk * 0.69) * (1 - rain * 0.58), 1 - dusk * 0.08],
     ['rain', NEST, 0.113 * rain * quieter, 1.01],
-    ['wheel', uncle, 0.088 * cart * quieter, 0.9 + 0.055 * Math.cos(s.t * 0.0016)],
+    ['wheel', uncle, (coasting ? .035 : .066) * cart * quieter, (coasting ? .82 : .92) + .055 * Math.cos(s.t * .0016)],
   );
   return { nearby, practice, square, cats };
 }
@@ -96,18 +101,17 @@ export function cries(uncle, delta) {
     const age = uncle.elapsed - t;
     const name = collectorCry(uncle.pass, i);
     for (const [when, key] of [
-      [0, 'horn'],
-      [secondHonk, 'honk'],
+      ...squeezes.map((ms, j) => [ms, j % 2 ? 'honk' : 'horn']),
       [callDelay, name],
     ]) {
-      if (age >= when && age - delta < when && age - when < 270) hits.push(key);
+      if (age >= when && age - delta < when && age - when < 225) hits.push(key);
     }
   }
   return hits;
 }
 
 /** Each channel connects only to the host effects fader. Reverb is a
- * short filtered pair of reflections off the pillars, reserved for the
+ * short series of filtered reflections off the pillars, reserved for the
  * collector's horn and unamplified street cry. */
 export function soundscape(master, reel, tone, rustle) {
   const ac = master.context;
@@ -119,10 +123,11 @@ export function soundscape(master, reel, tone, rustle) {
   function reflections() {
     if (returns.length || !ac.createDelay) return;
     for (const [seconds, pan, level] of [
-      [0.082, -0.41, 0.17],
-      [0.147, 0.39, 0.093],
+      [0.082, -0.41, 0.211],
+      [0.147, 0.39, 0.142],
+      [0.257, -0.15, 0.085],
     ]) {
-      const delay = ac.createDelay(0.2);
+      const delay = ac.createDelay(0.3);
       delay.delayTime.value = seconds;
       const wall = ac.createBiquadFilter();
       wall.type = 'lowpass';
@@ -272,8 +277,8 @@ export function soundscape(master, reel, tone, rustle) {
         const d = reach(s.cats, cart, 2240);
         if (d < 0.015) continue;
         const horn = name === 'horn' || name === 'honk';
-        const gain = (horn ? 0.135 : 0.238) * d * (s.band.phase === 'show' ? 0.33 : 1);
-        sample(name, pan(cart), horn ? 0.99 : 1, gain, false, true);
+        const gain = (horn ? 0.147 : 0.22) * d * (s.band.phase === 'show' ? 0.33 : 1);
+        sample(name, pan(cart), 1, gain, false, true);
       }
       if (tick != null && s.t - tick < 120) return;
       tick = s.t;

@@ -1,11 +1,11 @@
-import { portableDownload, splitArchive } from "./portable";
+import { portableDownload } from "./portable";
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    if (splitArchive && new URL(request.url).pathname === "/downloads/sofa-arcade-local.zip") {
+    if (new URL(request.url).pathname === "/downloads/sofa-arcade-local.zip") {
       return portableDownload(request, env.ASSETS);
     }
     let binding = ctx.props?.CONNECTORS;

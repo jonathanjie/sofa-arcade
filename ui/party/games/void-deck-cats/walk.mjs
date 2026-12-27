@@ -16,9 +16,10 @@ import {
   distance,
 } from './block.mjs';
 import { ARCH, LOST, BOARD, DRUMS, GONG, JETTY, PARADE, TAP, TUB, VALVES } from './districts.mjs';
+import { stallTarget, stalls } from './festival.mjs';
 import { stage, labels, falling, rehearsalLens } from './scene.mjs';
 import { diorama } from './diorama.mjs';
-import { INK, PAPER, TAU, alpha, brush, group, oval, path, poly, rect, stroke } from './paint.mjs';
+import { INK, PAPER, TAU, alpha, brush, group, oval, poly, rect, stroke } from './paint.mjs';
 import { LOOKS } from '../../looks.mjs';
 
 const keymap = {
@@ -208,6 +209,7 @@ function mixPoint(p, old, f) {
   if (!old || f >= 1 || distance(p, old) > 233) return p;
   const point = { ...p, x: old.x + (p.x - old.x) * f, z: old.z + (p.z - old.z) * f };
   if (Number.isFinite(p.h) && Number.isFinite(old.h)) point.h = old.h + (p.h - old.h) * f;
+  if (p.reach && old.reach > p.reach) point.reach = old.reach + (p.reach - old.reach) * f;
   return point;
 }
 /** Blend two authoritative snapshots. Never change an interaction target,
@@ -274,16 +276,20 @@ function targetAt(s, me, project, x, y, k) {
           ...anchors.map(([p, h, r]) => [world.shift(p), h, r]),
           ...(s.toys ?? []).map((p) => [p, p.h + 18, 35]),
         ];
+  const street = world.district(me).index;
+  const activity = stallTarget(s, street, me);
+  if (activity) targets.push([activity, 22, 57], ...(stalls[street].taps?.(s, me) ?? []));
+  if (s.prompt?.act === 'festival' && s.prompt.spot) targets.push([s.prompt.spot, 30, 56]);
   if (s.parade && !s.won) targets.push([PARADE[s.parade - 1], 85, 86]);
   let found,
     min = Infinity;
-  for (const [p, dy, r] of targets) {
+  for (const [p, dy, r, destination = p] of targets) {
     if (!p) continue;
     const [px, py] = project(p, dy);
     const d = Math.hypot(px - x, py - y);
     if (d < Math.max(22, k * r) && d < min) {
       min = d;
-      found = p;
+      found = destination;
     }
   }
   return found;
@@ -296,6 +302,8 @@ function waypoint(s, me) {
   if (LOST[me.item]) return plan(s).STOPS[LOST[me.item].to];
   if (me.item.startsWith('crab')) return TUB;
   if (['fish', 'tiger', 'cushion'].includes(me.item)) return NEST;
+  const activity = stallTarget(s, plan(s).district(me).index, me);
+  if (activity && !me.item) return activity;
   if (me.on === 'boat' && s.boat.aboard === 7) return BOARD;
   if (s.rain && plan(s).district(me).index === 0) return s.kaya.leader ? MAT : s.kaya;
   return null;
@@ -336,24 +344,6 @@ function overlay(c, s, art, me, time, still, compact, three) {
       const [x, y] = project(me, 0);
       oval(c, x, y, 36 * k, 17 * k, null, INK, 5);
       oval(c, x, y, 36 * k, 17 * k, null, LOOKS[me.look].colour, 3);
-    }
-    for (const p of s.people) {
-      if (!p.say || !['pursuit', 'look', 'tidy'].includes(p.mode)) continue;
-      const [x, y] = project(p, 141);
-      for (let j = 0; j < 3; j++) {
-        group(
-          c,
-          x + (j - 1) * 11,
-          y,
-          () => {
-            path(c, 'M-2 -6 L-3 -18 L3 -18 L2 -6Z', PAPER, INK, 1.5);
-            oval(c, 0, -1, 2, 2, PAPER, INK, 1.2);
-          },
-          1,
-          1,
-          (j - 1) * 0.5,
-        );
-      }
     }
     labels(c, s, art.coords(), { compact, track: s.me, project }, time, still);
     for (const ev of s.events) {

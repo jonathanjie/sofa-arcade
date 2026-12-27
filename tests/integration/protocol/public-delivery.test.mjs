@@ -82,7 +82,7 @@ test('only hosted delivery splits an oversized ZIP, without altering any bytes',
   zip.fill(0xda, limit / 2);
   await write(root, 'public/' + file, zip);
   const small = await stagePublicDelivery(root);
-  assert.deepEqual(small.parts, []);
+  assert.deepEqual(small.parts, [{ name: file, size: zip.length }]);
   assert.ok((await readFile(path.join(small.directory, file))).equals(zip));
 
   const large = Buffer.concat([zip, Buffer.from([0xfa])]);

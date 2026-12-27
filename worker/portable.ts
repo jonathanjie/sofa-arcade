@@ -41,5 +41,3 @@ export async function portableDownload(request: Request, assets: Fetcher) {
   void send().catch(() => writable.abort());
   return new Response(readable, { headers });
 }
-
-export const splitArchive = __SOFA_ARCHIVE_PARTS__.length > 0;

@@ -1,5 +1,8 @@
 /** Local, dependency-free host. The same authoritative room API runs on the Mac. */
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { networkInterfaces } from 'node:os';
 import { performance } from 'node:perf_hooks';
@@ -109,7 +112,7 @@ const SOURCES = new Map([
   ['/media/shelf/nunito-sans-LICENSE.txt', 'ui/media/shelf/nunito-sans-LICENSE.txt'],
   ['/media/shelf/nunito-sans.woff2', 'ui/media/shelf/nunito-sans.woff2'],
   ['/ensemble.mjs', 'ui/ensemble.mjs'],
-  ...['reed','felt','pluck','low'].map(name => [`/media/ensemble/${name}.mp3`, `ui/media/ensemble/${name}.mp3`]),
+  ...['reed','felt','pluck','low','porch'].map(name => [`/media/ensemble/${name}.mp3`, `ui/media/ensemble/${name}.mp3`]),
   ['/audio.js', 'ui/audio.js'], ['/score.mjs', 'ui/score.mjs'],
   ['/motion.js', 'ui/motion.js'], ['/motion.css', 'ui/motion.css'],
   ['/board-view.mjs', 'ui/board-view.mjs'], ['/board-view.css', 'ui/board-view.css'],
@@ -134,9 +137,7 @@ const SOURCES = new Map([
 // Only declared delivery assets are public; authoring sources remain in the checkout.
 const ASSETS = new Set([
   ...GRAVITY_ASSET_FILES.map(file => file.replace(/^public/, '')),
-  '/assets/sofa-room.png',
   '/assets/odd-laws-cover.webp',
-  '/assets/characters.png',
   '/assets/qrcode.js',
   '/assets/qrcode-LICENSE.txt',
   '/assets/characters-1536.webp',
@@ -244,6 +245,18 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json',
   '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
 };
+
+const compress = promisify(gzip);
+const compressible = new Set(['.js', '.mjs', '.css', '.txt', '.json', '.svg', '.webmanifest']);
+
+// Only negotiate gzip when the browser offers it. Some embedded browsers
+// send identity or explicitly opt out with q=0.
+function acceptsGzip(header = '') {
+  return header.split(',').some(part => {
+    const match = /^\s*gzip\s*(?:;\s*q\s*=\s*(1(?:\.0{0,3})?|0(?:\.\d{0,3})?)\s*)?$/i.exec(part);
+    return match && Number(match[1] ?? 1) > 0;
+  });
+}
 
 /** Explicit, trusted startup entries only; never supplied through an HTTP API. */
 async function browserSources(root, entries) {
@@ -678,11 +691,16 @@ export async function startLanServer({
   // then spread further batches over the next second. Other pages, player
   // actions and active streams never wait behind this startup traffic.
   const nextJoinPage = [0, 0, 0, 0];
+
+  // One entry per allowlisted source. Concurrent phones share one async
+  // compression job. Read and validate the file again even on a cache hit.
+  const compressedFiles = new Map();
   async function staticFile(request, response, url) {
     if (!['GET', 'HEAD'].includes(request.method)) return respondJson(response, 405, { error: 'Use GET to open the game.' });
     let filename;
     if (url.pathname === '/') {
-      if (request.method === 'GET' && url.searchParams.get('party') === 'join') {
+      const phone = url.searchParams.get('party') === 'join';
+      if (request.method === 'GET' && phone) {
         const now = performance.now();
         const start = Math.min(now + 1000, Math.max(now, nextJoinPage.shift()));
         nextJoinPage.push(start + 250);
@@ -700,7 +718,7 @@ export async function startLanServer({
       const joinOrigin = url.protocol === 'https:' ? url.origin : `http://${joinHost}:${actualPort}`;
       const meta = `<meta name="sofa-transport" content="lan"><meta name="sofa-party" content="enabled"><meta name="sofa-join-origin" content="${escapeAttribute(joinOrigin)}">`
         + (enableGravityOrchard ? '<meta name="sofa-gravity-orchard" content="candidate">' : '');
-      const shell = await readFile(path.join(root, 'ui/index.html'), 'utf8');
+      const shell = await readFile(path.join(root, phone ? 'ui/party/join.html' : 'ui/index.html'), 'utf8');
       const html = shell.replace('</head>', meta + '</head>');
       const webSocketOrigin = `${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}`;
       const csp = [
@@ -736,8 +754,37 @@ export async function startLanServer({
     } else return respondJson(response, 404, { error: 'File not found.' });
     try {
       const contents = await readFile(filename);
-      response.writeHead(200, { 'Content-Type': TYPES[path.extname(filename)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-      response.end(request.method === 'HEAD' ? undefined : contents);
+      const ext = path.extname(filename);
+      // The weak validator covers the same bytes after decoding. Only static
+      // public files reach here. HTML, room data and live frames stay separate.
+      const tag = 'W/"' + createHash('sha256').update(contents).digest('base64url') + '"';
+      const headers = { 'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+      if (request.headers['if-none-match']?.split(',').some(item => {
+        const match = item.trim();
+        return match === tag || match === tag.slice(2) || match === '*';
+      })) {
+        response.writeHead(304, headers);
+        return response.end();
+      }
+      let data = contents;
+      if (compressible.has(ext) && contents.length >= 1024 && acceptsGzip(request.headers['accept-encoding'])) {
+        let entry = compressedFiles.get(url.pathname);
+        if (entry?.tag !== tag) {
+          const encoded = compress(contents, { level: 4 }).catch(() => contents);
+          entry = { tag, encoded };
+          compressedFiles.set(url.pathname, entry);
+        }
+        const encoded = await entry.encoded;
+        if (encoded.length < contents.length) {
+          data = encoded;
+          headers['Content-Encoding'] = 'gzip';
+        }
+      }
+      response.writeHead(200, {
+        ...headers, 'Content-Length': data.length,
+        'Content-Type': TYPES[ext] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff',
+      });
+      response.end(request.method === 'HEAD' ? undefined : data);
     } catch (error) {
       if (['ENOENT', 'EISDIR', 'EACCES'].includes(error.code)) return respondJson(response, 404, { error: 'File not found.' });
       throw error;

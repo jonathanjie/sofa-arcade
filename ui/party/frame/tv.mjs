@@ -2,7 +2,7 @@ import { GAME_CATALOG, getGame } from '/games/catalog.mjs?v=6';
 import { createLookArt, LOOKS } from '../looks.mjs';
 import { contact, roundScore } from './scores.mjs';
 import { createSoundHooks } from '../kit/animation.mjs';
-import { loadGameStyles, partyGameView } from '../games/registry.mjs';
+import { hasPartyGame, loadGameStyles, partyGameView } from '../games/registry.mjs';
 
 const FINISH_DISPLAY_MS = 640;
 const OVERSCAN_FRACTION = 0.03;
@@ -318,7 +318,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     showJoinLink(showingSecureLink ? secureJoinUrl : joinUrl);
     setText(secureLink, showingSecureLink ? 'Show phone link for touch' : 'Show phone link with tilt');
   });
-  const games = GAME_CATALOG.filter(game => game.category === 'party' && partyGameView(game.id));
+  const games = GAME_CATALOG.filter(game => game.category === 'party' && hasPartyGame(game.id));
   for (const game of games) {
     const option = document.createElement('option');
     option.value = game.id;
@@ -398,7 +398,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
     // Go straight to the destination score. A final movement can continue into
     // results on the same clock, without a trip through the arcade theme.
     if (theme) sound.setScore(lobbyView.gameId, theme);
-    else sound.setScore('sofa-kingdoms');
+    else sound.setScore('sofa-menu');
     sound.setContext({ partyGame: null, view: 'lobby' });
     lobbyTheme = theme;
     if (!renderer) return;
@@ -558,6 +558,7 @@ export function mountPartyTv(root, { code, joinUrl, actions, sound, motionPrefer
       end.disabled = value !== 'connected';
       setText(statusLabel, STATUS[value] ?? '');
       if (previous) updateActions(previous);
+      else nextGame.disabled = modeSelect.disabled = start.disabled = true;
       if (value === 'seat-lost' || value === 'replaced') {
         clearTimeout(finishTimer);
         finishTimer = undefined;

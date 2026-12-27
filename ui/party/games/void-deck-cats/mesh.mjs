@@ -42,7 +42,7 @@ export function workshop({ wide = false } = {}) {
       direction = new T.Quaternion();
     // Shapes are baked in local coordinates. All transforms have positive
     // determinants, so face culling stays correct when a cat turns around.
-    function add(geometry, hex, a, b, d, sx = 1, sy = 1, sz = 1, rotation) {
+    function add(geometry, hex, a, b, d, sx = 1, sy = 1, sz = 1, rotation, markings) {
       const { position, normal: n } = geometry.attributes;
       const hue = new T.Color(hex);
       if (Array.isArray(rotation)) direction.setFromEuler(new T.Euler(...rotation));
@@ -51,6 +51,7 @@ export function workshop({ wide = false } = {}) {
       matrix.compose(v.set(a, b, d), direction, new T.Vector3(sx, sy, sz));
       normal.getNormalMatrix(matrix);
       const offset = pos.length / 3;
+      const first = index.length;
       for (let i = 0; i < position.count; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(matrix);
         pos.push(v.x, v.y, v.z);
@@ -60,6 +61,63 @@ export function workshop({ wide = false } = {}) {
       }
       if (geometry.index) for (const t of geometry.index.array) index.push(offset + t);
       else for (let i = 0; i < position.count; i++) index.push(offset + i);
+      if (markings) for (const [paint, field] of markings) mark(offset, first, paint, field);
+    }
+    // Cut the existing triangles where the colour changes. Both sides share
+    // a position and smooth normal, but keep separate colours at the seam.
+    // No second surface to flicker or cast a shadow as the cat turns.
+    function mark(offset, first, paint, field) {
+      const end = index.length;
+      const count = pos.length / 3;
+      const distances = new Float32Array(count - offset);
+      const hue = new T.Color(paint);
+      for (let i = offset; i < count; i++) {
+        const k = 3 * i;
+        const d = field(pos[k], pos[k + 1], pos[k + 2]);
+        distances[i - offset] = d;
+        if (d > 0) hue.toArray(colour, k);
+      }
+      const splits = new Map();
+      const other = new T.Vector3();
+      function edge(a, b) {
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        const key = lo * count + hi;
+        let cut = splits.get(key);
+        if (cut === undefined) {
+          cut = pos.length / 3;
+          splits.set(key, cut);
+          const start = distances[lo - offset];
+          // Keep a cut at an exact vertex from making zero-area triangles.
+          const t = T.MathUtils.clamp(start / (start - distances[hi - offset]), 0.001, 0.999);
+          v.fromArray(pos, lo * 3).lerp(other.fromArray(pos, hi * 3), t);
+          pos.push(v.x, v.y, v.z, v.x, v.y, v.z);
+          v.fromArray(normals, lo * 3)
+            .lerp(other.fromArray(normals, hi * 3), t)
+            .normalize();
+          normals.push(v.x, v.y, v.z, v.x, v.y, v.z);
+          for (const src of [lo, hi]) v.fromArray(colour, 3 * src).toArray(colour, colour.length);
+        }
+        return a < b ? [cut, cut + 1] : [cut + 1, cut];
+      }
+      for (let i = first; i < end; i += 3) {
+        let a = index[i],
+          b = index[i + 1],
+          c = index[i + 2];
+        // Rotate without changing the winding so a is the lone corner.
+        const sameAB = distances[a - offset] > 0 === distances[b - offset] > 0;
+        const sameAC = distances[a - offset] > 0 === distances[c - offset] > 0;
+        if (sameAB) {
+          if (sameAC) continue;
+          [a, b, c] = [c, a, b];
+        } else if (sameAC) [a, b, c] = [b, c, a];
+        const [ab, ba] = edge(a, b);
+        const [ac, ca] = edge(a, c);
+        index[i] = a;
+        index[i + 1] = ab;
+        index[i + 2] = ac;
+        index.push(ba, b, c, ba, c, ca);
+      }
     }
     const cube = shape('cube', () => new T.BoxGeometry());
     const ball = shape('ball', () => new T.SphereGeometry(1, wide ? 7 : 11, wide ? 5 : 8));
@@ -112,7 +170,7 @@ export function workshop({ wide = false } = {}) {
     }
     /** Skin of a continuous form along the local +Z direction. Ring entries
      * are longitudinal position, height, horizontal and vertical radii. */
-    function solid(hex, rings, sides = 14) {
+    function solid(hex, rings, sides = 14, markings) {
       if (wide) sides = Math.max(6, Math.round(sides * 0.69));
       const p = [],
         idx = [];
@@ -132,7 +190,7 @@ export function workshop({ wide = false } = {}) {
       g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
       g.setIndex(idx);
       g.computeVertexNormals();
-      add(g, hex, 0, 0, 0);
+      add(g, hex, 0, 0, 0, 1, 1, 1, undefined, markings);
       g.dispose();
     }
     function patch(hex, rows) {

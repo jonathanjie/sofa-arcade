@@ -1092,6 +1092,16 @@
 .vdc [data-page='tricks'] li canvas:only-child {
   width: 65%;
 }
+.vdc [data-page='tricks'] [data-empty] canvas,
+.vdc-crawl [data-art$='-blank'],
+.solo-intro [data-art$='-blank'] {
+  filter: sepia(.85) saturate(.55);
+  opacity: .48;
+}
+.vdc [data-page='tricks'] [data-album-kaya]:not([data-empty]) button {
+  background: #ffcf5d;
+  border-color: #b8532e;
+}
 .vdc [data-trick][data-done='true'] button {
   background: #d3e5ae;
   border-color: #3d824c;
@@ -1380,6 +1390,131 @@
     font-size: 11px;
   }
   .vdc [data-stop][data-called] span b {
+    display: none;
+  }
+}
+/* A strip of three folded tickets tucked inside Kaya’s notebook. */
+.vdc .vdc-stampbook {
+  display: contents;
+}
+.vdc [data-stamps] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 2px dashed #b57e4e;
+  background: #ffebbc;
+}
+.vdc [data-stall] {
+  position: relative;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font: 760 clamp(13px, 2.8vmin, 16px)/1.18 system-ui;
+}
+.vdc [data-stall] + [data-stall] {
+  border-left: 1.5px dashed #ae7652;
+}
+.vdc [data-stall] canvas {
+  width: min(88%, clamp(54px, 17vmin, 86px));
+}
+.vdc [data-stall]:nth-child(odd) canvas {
+  rotate: -7deg;
+}
+.vdc [data-stall][aria-pressed='true'] {
+  background: #ffcf66;
+  color: #54332d;
+  box-shadow: inset 0 -4px #983e28;
+}
+.vdc [data-stall][data-stamped] {
+  color: var(--leaf);
+  opacity: 1;
+}
+.vdc [data-favour] {
+  text-align: center;
+  color: #704027;
+  font: italic 600 clamp(15px, 2.5vmin, 19px)/1.2 Georgia, serif;
+}
+.vdc [data-favour] b {
+  display: block;
+  margin: 13px 0 5px;
+  font: bold clamp(20px, 3.3vmin, 25px)/1.06 Georgia, serif;
+  color: var(--leaf);
+}
+.vdc [data-page='job']:has(.vdc-help:not([hidden])) [data-favour] span {
+  display: none;
+}
+.vdc [data-visit] {
+  background: #ffcf66;
+}
+.vdc [data-stop][data-stamp]:not([data-called], .vdc-lit) {
+  background: #ffde87;
+  border-color: #9c3a23;
+}
+.vdc [data-stop][data-quiet]:not([data-called]) {
+  border-style: dashed;
+  border-color: #99724b;
+  box-shadow: none;
+}
+.vdc [data-stop][data-quiet]:not([data-called]) canvas {
+  opacity: 0.55;
+}
+.vdc [data-stop][data-stamp]:not([data-called]) canvas {
+  filter: none;
+}
+.vdc [data-stop][data-stamp] span {
+  overflow: hidden;
+}
+.party-tv .vdc-crawl[data-fair] strong {
+  background: #ffe5a2;
+  border-right: 2px dashed #a66241;
+  margin-right: 0.65em;
+  gap: 0.15em;
+}
+.party-tv .vdc-crawl[data-fair] strong canvas {
+  width: 1.95em;
+  height: 1.95em;
+}
+.party-tv .vdc-crawl[data-fair] strong canvas[data-current] {
+  background: #fff6c9;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.13em #9c3a23;
+}
+@container handset (max-height: 495px) {
+  .vdc [data-page='job']:has(.vdc-stampbook:not([hidden])) {
+    display: grid;
+    grid-template-columns: 0.93fr 1.07fr;
+    gap: 5px 18px;
+    align-items: center;
+  }
+  .vdc [data-stamps] {
+    grid-row: 1 / 3;
+  }
+  .vdc [data-stall] canvas {
+    width: min(83%, 19vmin);
+  }
+  .vdc [data-favour] b {
+    margin-top: 2px;
+  }
+  .vdc [data-page='job']:has(.vdc-stampbook:not([hidden])) .vdc-row {
+    grid-column: 1 / -1;
+  }
+  .vdc [data-page='job']:has(.vdc-stampbook:not([hidden])) [data-body] {
+    width: 100%;
+    grid-column: 2;
+  }
+  .vdc [data-page='job']:has(.vdc-stampbook:not([hidden])) [data-body] canvas {
+    width: min(12vmin, 60px);
+  }
+}
+@container handset (max-width: 420px) {
+  .vdc [data-page='job']:has(.vdc-stampbook:not([hidden])) .vdc-row button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  .vdc [data-visit] canvas {
     display: none;
   }
 }

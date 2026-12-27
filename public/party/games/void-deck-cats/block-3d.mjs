@@ -358,12 +358,12 @@ function stool(m) {
 }
 
 export function tree(m, rand, leafy, fixture) {
-  // At each street entrance the trees have been pruned away from the shops.
-  // Lean the trunk and its crown together, also when the market is mirrored.
+  // Prune away from the shops and keep the right-hand serve in sight.
+  // The trunk still starts at its original collision boundary.
   const u = fixture.x % W;
-  const lean = u < W * 0.16 ? -1 : u > W * 0.84 ? 1 : 0;
+  const lean = fixture.courtside ? 1 : u < W * 0.16 ? -1 : u > W * 0.84 ? 1 : 0;
   const spread = lean ? 0.58 : 1;
-  const centre = lean * (lean > 0 ? 91 : 71);
+  const centre = fixture.courtside ? 154 : lean * (lean > 0 ? 91 : 71);
   if (!leafy) {
     m.post('#e37853', 0, 7, 0, 62, 14, 63, 17);
     m.post('#965137', 0, 15, 0, 56, 3);

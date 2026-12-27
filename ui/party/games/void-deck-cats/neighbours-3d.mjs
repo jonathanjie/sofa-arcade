@@ -1,4 +1,4 @@
-import { wardrobe } from './neighbours.mjs';
+import { chasePose, wardrobe } from './neighbours.mjs';
 import { joint } from './mesh.mjs';
 
 const black = '#352733',
@@ -72,6 +72,28 @@ function coiffure(m, id) {
   }
 }
 
+// Plant the supporting foot through the crouch. The thighs and shins are
+// 24 and 23 units long; solve their bend from the desired heel position.
+function chaseLimb({ f, hip, knee, boot, shoulder, elbow }, pose, height) {
+  const { lean, brace, scoop, stride, step, lift } = pose;
+  const tuck = Math.max(0, f * lift);
+  const forward = step * f - tuck * 14;
+  const down = height - 6 - tuck * 14;
+  const bend = Math.acos(Math.min(1, (forward * forward + down * down - 24 ** 2 - 23 ** 2) / (2 * 24 * 23)));
+  hip.position.y = height;
+  hip.rotation.x = -Math.atan2(forward, down) - Math.atan2(23 * Math.sin(bend), 24 + 23 * Math.cos(bend));
+  knee.rotation.x = bend;
+  boot.rotation.x = -hip.rotation.x - bend + tuck * 0.46;
+
+  // Pump the arms opposite the feet. Open out at the shoulders, then
+  // bring the hands together in front of the runner as the elbows unbend.
+  const wind = brace - scoop;
+  shoulder.rotation.x = -lean + stride * f * 0.74 * (1 - brace) - wind * 0.64 - scoop * 0.49;
+  shoulder.rotation.z = f * (0.24 + 0.96 * wind - 0.18 * scoop);
+  elbow.rotation.x = -1.3 + wind * 0.35 + scoop * 1.05;
+  elbow.rotation.z = -f * (0.15 + scoop * 0.08);
+}
+
 export function resident(kit, scene, id) {
   const { shirt, skin, short, shoe, seam } = wardrobe[id];
   const dress = ['ahma', 'devi', 'salmah'].includes(id);
@@ -82,13 +104,18 @@ export function resident(kit, scene, id) {
   const head = joint(body, 0, 61, 3);
   const shh = joint(head, 0, -8, 17.75);
   const b = kit.batch(body);
-  b.post(short, 0, 2, 0, 18.6, 13, 17);
+  if (id === 'salmah') b.oval(shirt, 0, 5, 0, 20, 14, 20);
+  else b.post(short, 0, 2, 0, 18.6, 13, 17);
   b.post(shirt, 0, 24, 0, 20.3, 43, 19.6);
   b.oval(shirt, 0, 43, 0, 20, 8, 18);
   b.post(skin, 0, 46, 0, 8.9, 14);
+  // Keep Salmah's hem over her knees when she bends from the waist.
+  const skirt = id === 'salmah' ? joint(body) : null;
   if (dress) {
-    b.post(shirt, 0, 0, 0, 25, 36, 17.6);
-    b.post(seam, 0, -17, 0, 25.2, 3.1);
+    const hem = skirt ? kit.batch(skirt) : b;
+    hem.post(shirt, 0, 0, 0, 25, 36, 17.6);
+    hem.post(seam, 0, -17, 0, 25.2, 3.1);
+    if (skirt) hem.mesh();
   }
   if (id === 'lim') {
     b.oval(skin, 0, 44, 11, 10, 9, 8.7, [0, 0, 0]);
@@ -199,7 +226,8 @@ export function resident(kit, scene, id) {
   function update(p, time, dt, still) {
     const walk = !still && p.walk;
     const hunting = p.mode === 'pursuit';
-    const startled = hunting && !walk && p.say;
+    const chase = chasePose(p, time, !still);
+    const startled = hunting && !chase && !walk && p.say;
     const laugh = p.mode === 'laugh' && !still ? Math.abs(Math.sin(time * 0.013)) : 0;
     const looking = p.mode === 'tidy' || p.mode === 'look';
     const stride = time * (hunting ? 0.013 : 0.008);
@@ -208,20 +236,35 @@ export function resident(kit, scene, id) {
     const wave = still || !cheer ? 0 : Math.sin(time * 0.008 + p.x);
     const lean = p.sit ? 0.25 - laugh * 0.23 : startled ? 0.43 : hunting ? 0.18 : looking ? 0.58 : 0.01;
     const idle = still ? 0 : Math.sin(time * 0.0022 + p.x * 0.12);
-    const tilt =
-      prev && walk && Math.hypot(p.x - prev.x, p.z - prev.z) > 0.25
-        ? Math.atan2(p.x - prev.x, p.z - prev.z)
-        : !walk
-          ? (p.sit ? 1.33 : id === 'teh' ? 0.23 : 0.55) * p.face
-          : yaw;
-    if (prev && !still) yaw += Math.atan2(Math.sin(tilt - yaw), Math.cos(tilt - yaw)) * (1 - Math.exp(-dt / 98));
-    else yaw = tilt;
+    let tilt = yaw;
+    if (chase?.brace && Number.isFinite(p.yaw)) tilt = p.yaw;
+    else if (prev && walk && Math.hypot(p.x - prev.x, p.z - prev.z) > 0.25)
+      tilt = Math.atan2(p.x - prev.x, p.z - prev.z);
+    else if (!walk) tilt = (p.sit ? 1.33 : id === 'teh' ? 0.23 : 0.55) * p.face;
+    else if (chase && !prev) tilt = 1.03 * p.face;
+    if (prev && !still) {
+      const lag = chase?.brace ? 48 : 98;
+      yaw += Math.atan2(Math.sin(tilt - yaw), Math.cos(tilt - yaw)) * (1 - Math.exp(-dt / lag));
+    } else yaw = tilt;
     prev = p;
     root.position.set(p.x, 0, p.z);
     root.rotation.y = yaw;
-    body.position.y = 53 + Math.abs(swing) * 2;
-    body.rotation.x = lean;
+    body.position.y = chase ? 53 - chase.stride ** 2 * 5 - chase.brace * 5 : 53 + Math.abs(swing) * 2;
+    body.rotation.x = chase ? chase.lean : lean;
     body.rotation.z = wave * 0.07;
+    if (skirt) {
+      skirt.position.y = chase ? -5 : 0;
+      skirt.position.z = chase ? 5 : 0;
+      skirt.rotation.x = chase ? -chase.lean - 0.13 : 0;
+      skirt.scale.set(1, chase ? 0.8 : 1, chase ? 1.14 : 1);
+    }
+    if (chase) {
+      head.rotation.y = 0;
+      head.rotation.x = 0.05 - chase.scoop * 0.33;
+      shh.scale.y = chase.brace ? 1.25 : p.say ? 1 : 0.49;
+      for (const leg of limbs) chaseLimb(leg, chase, body.position.y);
+      return hand;
+    }
     head.rotation.y = p.sit ? -p.face * (p.mode === 'laugh' ? 0.69 : 0.14) : startled ? -p.face * 0.35 : idle * 0.163;
     head.rotation.x = p.sit ? 0.1 - laugh * 0.28 : startled ? -0.37 : hunting || p.say ? 0.24 : -0.08;
     shh.scale.y = startled ? 1.27 : p.say ? 0.8 + idle * 0.24 : 0.28 + laugh * 0.83;

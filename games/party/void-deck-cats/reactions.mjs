@@ -1,13 +1,14 @@
 // A chorus of cats mustn't interrupt the phone animation or drown out
-// Mei's latest beat between snapshots. Reserve at most two slots and keep
+// Mei's latest beat or the festival bell between snapshots. Keep
 // sequence order so the TV still plays each sound once.
 export function latest(events, limit) {
   if (events.length <= limit) return events;
   const receiver = events.find((e) => e.kind === 'receiver');
   const beat = events.findLast((e) => e.kind === 'gong' || e.kind.startsWith('drum'));
+  const bell = events.findLast((e) => e.kind === 'parade' || e.kind === 'light');
   let spare = events.length - limit;
   return events.filter((e) => {
-    if (!spare || e === receiver || e === beat) return true;
+    if (!spare || e === receiver || e === beat || (limit >= 3 && e === bell)) return true;
     spare--;
     return false;
   });

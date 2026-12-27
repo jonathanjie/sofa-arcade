@@ -154,21 +154,59 @@ function face(c, id, colors, startled, happy) {
   else stroke(c, '#703e38', 1.8, 5, 14, 13, 14);
 }
 
-function arm(c, p, id, lift, swing, front) {
+// The room sends the time left on a grab. Keep the wind-up in sync on
+// phones and TV, including a player who first sees it halfway through.
+export function chasePose(p, time, motion) {
+  if (p.mode !== 'pursuit' || p.carry || p.sit || (p.id !== 'lim' && p.id !== 'salmah')) return;
+  const grabbing = p.reach > 0;
+  if (!grabbing && !p.walk && p.say) return; // The initial double take.
+  const phase = time * 0.014 + (p.id === 'lim' ? 0 : 1.6);
+  const running = motion && p.walk;
+  const stride = running ? Math.sin(phase) : 0;
+  // Spread both elbows, hold the silhouette, then scoop low on the last
+  // four simulation steps. Reduced motion holds the widest pose throughout.
+  const left = motion ? p.reach : 300;
+  const brace = grabbing ? Math.min(1, 0.4 + (550 - left) / 180) : 0;
+  const t = grabbing ? Math.min(1, Math.max(0, (265 - left) / 185)) : 0;
+  const scoop = t * t * (3 - 2 * t);
+  return {
+    brace,
+    scoop,
+    lean: 0.29 + brace * 0.1 + scoop * 0.3,
+    stride,
+    step: running ? stride * 20 : brace * 15,
+    lift: running ? Math.cos(phase) : 0,
+  };
+}
+
+function arm(c, p, id, lift, swing, front, chase) {
   const { shirt, skin, seam } = wardrobe[id];
-  const start = front ? -13 : 14;
-  const elbow = start + swing + (lift ? 6 : -3);
-  const end = start + (lift ? 30 : swing * 1.5);
-  const hand = lift ? -23 : p.sit ? -3 : 1;
-  const ay = lift ? -7 : -9;
+  const start = front ? -13 + (chase ? chase.scoop * 7 : 0) : 14;
+  let elbow = start + swing + (lift ? 6 : -3);
+  let end = start + (lift ? 30 : swing * 1.5);
+  let hand = lift ? -23 : p.sit ? -3 : 1;
+  let ay = lift ? -7 : -9;
+  if (chase) {
+    const { lean, stride, brace, scoop } = chase;
+    const wind = brace - scoop;
+    const shoulder =
+      lean + (front ? -1 : 1) * (-stride * 0.76 * (1 - brace) + wind * 1.18) + scoop * (front ? 0.44 : 0.84);
+    const wrist = shoulder + 0.96 * (1 - brace) + (front ? 1.96 : 0.55) * wind + (front ? 0.27 : 0.12) * scoop;
+    elbow = start + Math.sin(shoulder) * 19;
+    ay = -24 + Math.cos(shoulder) * 19;
+    end = elbow + Math.sin(wrist) * 21;
+    hand = ay + Math.cos(wrist) * 21;
+  }
   stroke(c, '#663d35', 13.5, start, -24, elbow, ay, end, hand);
   stroke(c, skin, 10.3, start, -24, elbow, ay, end, hand);
   if (id !== 'lim') {
-    stroke(c, seam, 15.1, start, -24, elbow - 1, ay - 6);
-    stroke(c, shirt, 13, start, -24, elbow, ay - 6);
+    const sx = chase ? start + 0.62 * (elbow - start) : elbow;
+    const sy = chase ? -24 + 0.62 * (ay + 24) : ay - 6;
+    stroke(c, seam, 15.1, start, -24, sx - 1, sy);
+    stroke(c, shirt, 13, start, -24, sx, sy);
   }
   oval(c, end, hand, 6.1, 5.9, skin, '#8d5039', 1);
-  if (lift) oval(c, end - 2, hand - 4, 3.3, 3, skin);
+  if (lift || chase) oval(c, end - 2, hand - 4, 3.3, 3, skin);
   if (id === 'lim' && front) {
     const x = end - (end - elbow) * 0.43,
       y = hand - (hand - ay) * 0.43;
@@ -185,25 +223,27 @@ export function neighbour(c, p, time, motion = true) {
     cook = id === 'teh' || id === 'hock';
   const size = school ? 0.86 : lady ? 1.03 : 1;
   const rush = p.mode === 'pursuit';
+  const chase = chasePose(p, time, motion);
   const react = p.mode === 'cheer';
   const looking = p.mode === 'tidy' || p.mode === 'look';
   const idle = motion ? Math.cos(time * 0.0027 + id.length * 1.7) : 0;
   const phase = time * (rush ? 0.014 : 0.01);
   const swing = motion && p.walk ? Math.sin(phase) : 0;
   const kneel = p.sit || looking;
-  const hip = kneel ? -32 : -46 - Math.abs(swing) * 3;
-  const torso = (looking ? 13 : 0) + hip + idle * 1.15;
+  const hip = chase ? -46 + chase.stride ** 2 * 4 + chase.brace * 5 : kneel ? -32 : -46 - Math.abs(swing) * 3;
+  const torso = (looking ? 13 : 0) + hip + (chase ? 0 : idle * 1.15);
   group(
     c,
     0,
     0,
     () => {
       for (const n of [1, -1]) {
-        const step = swing * 14 * n;
+        const step = (chase ? chase.step : swing * 14) * n;
         const x = n * 8;
-        const foot = (kneel ? 21 : step) + x;
-        const y = -6 - (motion && p.walk ? 8 * Math.max(0, n * Math.cos(phase)) : 0);
-        const knee = kneel ? x + 24 : x + 4 + step * 0.63;
+        const lift = chase ? Math.max(0, n * chase.lift) : 0;
+        const foot = (kneel ? 21 : step) + x - lift * 13;
+        const y = -6 - (chase ? lift * 15 : motion && p.walk ? 8 * Math.max(0, n * Math.cos(phase)) : 0);
+        const knee = kneel ? x + 24 : x + 4 + step * 0.63 + lift * 4;
         const k = kneel ? hip + 6 : hip + 17;
         stroke(c, '#784136', 13.6, x, hip, knee, k, foot, y);
         stroke(c, lady || cook ? m.short : m.skin, 10.6, x, hip, knee, k, foot, y);
@@ -217,7 +257,7 @@ export function neighbour(c, p, time, motion = true) {
         looking ? 10 : 0,
         torso,
         () => {
-          arm(c, p, id, react || p.sit, -swing * 10, false);
+          arm(c, p, id, react || p.sit, -swing * 10, false, chase);
           const width = lady ? 1.1 : 1;
           group(
             c,
@@ -233,7 +273,19 @@ export function neighbour(c, p, time, motion = true) {
               );
               path(c, 'M-17 -29 L-10 -25 L-6 -3 L15 3 L-18 3Z', '#3a344827');
               if (lady) {
-                path(c, 'M-18 -3 Q2 2 20 -5 L26 18 Q8 24 -23 20Z', m.shirt, m.seam, 1.7);
+                if (chase)
+                  group(
+                    c,
+                    0,
+                    0,
+                    () => {
+                      path(c, 'M-18 -8 Q1 -2 20 -6 L29 17 Q8 26 -23 20Z', m.shirt, m.seam, 1.7);
+                    },
+                    1,
+                    1,
+                    -chase.lean * 0.7,
+                  );
+                else path(c, 'M-18 -3 Q2 2 20 -5 L26 18 Q8 24 -23 20Z', m.shirt, m.seam, 1.7);
                 for (let i = 0; i < 16; i++) {
                   const x = (i % 4) * 10 - 13,
                     y = Math.floor(i / 4) * 10 - 18 + (i % 2) * 5;
@@ -256,7 +308,7 @@ export function neighbour(c, p, time, motion = true) {
             width,
             1,
           );
-          arm(c, p, id, !!p.carry || p.sit || react || (cook && p.mode === 'order'), swing * 10, true);
+          if (!chase) arm(c, p, id, !!p.carry || p.sit || react || (cook && p.mode === 'order'), swing * 10, true);
           if (p.carry) drawItem(c, p.carry, 23, -20, 0.76, -0.25);
           group(
             c,
@@ -265,12 +317,13 @@ export function neighbour(c, p, time, motion = true) {
             () => face(c, id, m, rush || looking || (!!p.say && !react), react || cook || id === 'partner'),
             1.13,
             1.12,
-            looking ? 0.28 : rush ? -0.19 : -0.035,
+            chase ? -0.14 - chase.scoop * 0.39 : looking ? 0.28 : rush ? -0.19 : -0.035,
           );
+          if (chase) arm(c, p, id, false, 0, true, chase);
         },
         1,
         1,
-        looking ? 0.3 : rush ? 0.105 : 0,
+        chase ? chase.lean : looking ? 0.3 : rush ? 0.105 : 0,
       );
     },
     size * p.face,

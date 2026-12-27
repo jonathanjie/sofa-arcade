@@ -1,9 +1,10 @@
 /** Offline one-player edition with embedded audio, cover and the same game
  * code as the LAN edition. No server, external URLs or service worker. */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { zip } from './zip.mjs';
 import { strip } from '../ui/party/games/void-deck-cats/pictures.mjs';
 import { icon } from '../ui/party/games/void-deck-cats/phone.mjs';
 
@@ -63,5 +64,10 @@ ${license}
 <script>${code}</script>
 </body></html>`;
 await mkdir(dirname(out), { recursive: true });
-await writeFile(out, body);
-console.log('Wrote ' + out + ' (' + Math.round(Buffer.byteLength(body) / 1024) + ' KiB)');
+const dataFile = Buffer.from(body);
+const packed = out.replace(/\.html?$/i, '') + '.zip';
+const archive = zip([{ name: basename(out), data: dataFile, mode: 0o100644 }]);
+await writeFile(out, dataFile);
+await writeFile(packed, archive);
+console.log('Wrote ' + out + ' (' + Math.round(dataFile.length / 1024) + ' KiB)');
+console.log('Wrote ' + packed + ' (' + Math.round(archive.length / 1024) + ' KiB)');

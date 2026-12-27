@@ -141,14 +141,15 @@ function buildGraph() {
   }
 }
 
-function attach(source, envelope, extraNodes, kind, at, duration) {
+function attach(source, envelope, extraNodes, kind, at, duration, offset = 0) {
   const voice = { source, envelope, nodes: extraNodes, kind };
   voices.add(voice);
   source.onended = () => {
     voices.delete(voice);
     try { source.disconnect(); envelope.disconnect(); extraNodes.forEach(node => node.disconnect()); } catch {}
   };
-  source.start(at);
+  if (offset) source.start(at, offset);
+  else source.start(at);
   source.stop(at + duration);
   return voice;
 }
@@ -167,7 +168,7 @@ async function prepareRecording(url) {
   } catch { /* A portable host can still play the synthesized arrangement. */ }
 }
 
-function playRecording(url, at, level, length, rate = 1) {
+function playRecording(url, at, level, length, rate = 1, offset = 0, pan = 0) {
   const buffer = recordings.get(url);
   if (!buffer) return false;
   const source = context.createBufferSource();
@@ -178,8 +179,30 @@ function playRecording(url, at, level, length, rate = 1) {
   envelope.gain.setValueAtTime(level, at + Math.max(0, length - .15));
   envelope.gain.linearRampToValueAtTime(0, at + length);
   source.connect(envelope);
-  envelope.connect(musicBus);
-  return attach(source, envelope, [], 'music', at, length);
+  return mixRecording(source, envelope, at, length, offset, pan);
+}
+
+// Seat the piano and brushes on opposite sides of the stereo image.
+// Keep the bass and kick in the centre, even on a small pair of speakers.
+function mixRecording(source, envelope, at, length, offset, pan) {
+  const nodes = [];
+  let out = envelope;
+  if (pan && context.createStereoPanner) {
+    out = context.createStereoPanner();
+    out.pan.value = pan;
+    envelope.connect(out);
+    nodes.push(out);
+    const room = roomSend();
+    if (room) {
+      const send = context.createGain();
+      send.gain.value = pan > 0 ? .34 : .18;
+      out.connect(send);
+      send.connect(room);
+      nodes.push(send);
+    }
+  }
+  out.connect(musicBus);
+  return attach(source, envelope, nodes, 'music', at, length, offset);
 }
 
 // One clock even when a movement opens with a complete acoustic phrase.
@@ -196,12 +219,61 @@ function playsOpening(index, at) {
       gain.linearRampToValueAtTime(0, end);
       openingVoice.source.stop(end);
     }
-    const { preload, opening } = soundtrack.score;
-    for (const url of preload ?? []) void prepareRecording(url);
-    openingVoice = opening && playRecording(opening.url, at, opening.level, opening.bars * barSeconds());
+    const { opening } = soundtrack.score;
+    const late = Math.max(0, context.currentTime - at);
+    openingVoice = opening && playRecording(opening.url, at + late, opening.level,
+      opening.bars * barSeconds() - late, 1, late);
     openingUntil = openingVoice ? opening.bars : 0;
   }
   return index < openingUntil;
+}
+
+// One small dry kit, cut from a single original Sound performance. The
+// score owns the clock. Each attack is a new voice on the existing music bus.
+const strokes = { kick: [.04, .42], rim: [.52, .18], sweep: [1, .36] };
+function percussion({ instrument, pitch }, at, peak) {
+  if (!context.createBufferSource) return;
+  const [cut, length] = strokes[instrument];
+  const buffer = recordings.get(soundtrack.score.kit);
+  const envelope = context.createGain();
+  const gain = envelope.gain;
+  const kick = instrument === 'kick';
+  const brush = instrument === 'sweep';
+  let source, offset = 0;
+  gain.value = .0001;
+  if (buffer) {
+    source = context.createBufferSource();
+    source.buffer = buffer;
+    offset = instrument === 'rim' && pitch === 61 ? .76 : cut;
+    if (brush) source.playbackRate.value = 2 ** ((pitch - 72) / 12);
+    gain.setValueAtTime(peak, at);
+    gain.setValueAtTime(peak, at + length * .64);
+  } else if (kick) {
+    source = context.createOscillator();
+    source.frequency.setValueAtTime(133, at);
+    source.frequency.exponentialRampToValueAtTime(57, at + .05);
+    gain.setValueAtTime(.0001, at);
+    gain.linearRampToValueAtTime(peak * .56, at + .005);
+    gain.exponentialRampToValueAtTime(peak * .046, at + .122);
+  } else {
+    // Preserve beat two and four on a cold start or a missing recording.
+    source = context.createBufferSource();
+    source.buffer = grain();
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = brush ? 7900 : 1460;
+    source.connect(band);
+    band.connect(envelope);
+    gain.setValueAtTime(.0001, at);
+    gain.linearRampToValueAtTime(peak * (brush ? .55 : .98), at + (brush ? .034 : .003));
+    gain.exponentialRampToValueAtTime(.0001, at + (brush ? .19 : .081));
+    envelope.connect(musicBus);
+    attach(source, envelope, [band], 'music', at, length);
+    return;
+  }
+  gain.exponentialRampToValueAtTime(.0001, at + length);
+  source.connect(envelope);
+  mixRecording(source, envelope, at, length, offset, kick ? 0 : brush ? -.42 : -.13);
 }
 
 // Chamber voices opt into a common acoustic space. Build its stereo impulse
@@ -316,15 +388,19 @@ function chamberTone(instrument, frequency, at, duration, level) {
 
 // A brief band of noise gives paper and moving metal a texture without
 // assigning a competing pitch to every input. Reuse one short noise buffer.
-function brush(frequency, at, duration, level) {
+function grain() {
   if (!brushNoise) {
     brushNoise = context.createBuffer(1, Math.ceil(context.sampleRate * .35), context.sampleRate);
     const data = brushNoise.getChannelData(0);
     const noise = noiseSource();
     for (let i = 0; i < data.length; i++) data[i] = noise();
   }
+  return brushNoise;
+}
+
+function brush(frequency, at, duration, level) {
   const source = context.createBufferSource();
-  source.buffer = brushNoise;
+  source.buffer = grain();
   const filter = context.createBiquadFilter();
   filter.type = 'bandpass';
   filter.frequency.setValueAtTime(frequency, at);
@@ -348,6 +424,13 @@ function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music', r
     brush(midi(pitch), at, duration, level);
     return;
   }
+  // A single recorded electric piano D4 carries the main tune, including
+  // its release. Keep a quiet synthesized body underneath as on the bass.
+  const keys = kind === 'music' && instrument === 'felt' && soundtrack.score.kit;
+  if (keys && playRecording(soundtrack.score.kit, at, level * 1.07, duration + .21, midi(pitch) / 293.6, 1.5, .23)) {
+    level *= .34;
+    addLayer = false;
+  }
   if (addLayer && kind === 'music' && scene.partyGame !== 'bethlehem-dossier' && context.createBufferSource && context.decodeAudioData) {
     level *= layer(context, attach, musicBus, roomSend(), instrument, midi(pitch), at + roll, duration, level, scene.partyGame ?? soundtrack.id);
   }
@@ -365,10 +448,19 @@ function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music', r
   const frequency = midi(pitch);
   source.frequency.setValueAtTime(frequency, at);
   source.type = isLead || isBass || instrument === 'pizzicato' ? 'triangle' : 'sine';
+  const combo = kind === 'music' && soundtrack.score.kit;
   if (isLead && woodwindWave) source.setPeriodicWave(woodwindWave);
+  if (combo && (instrument === 'felt' || isBass) && context.createPeriodicWave) {
+    const timbre = isBass ? 'upright' : 'keys';
+    if (!waveCache.has(timbre)) {
+      const partials = isBass ? [0, 1, .51, .24, .08, .041] : [0, 1, .43, .24, .08, .065, .024, .013];
+      waveCache.set(timbre, context.createPeriodicWave(new Float32Array(partials.length), new Float32Array(partials)));
+    }
+    source.setPeriodicWave(waveCache.get(timbre));
+  }
   filter.type = 'lowpass';
   filter.frequency.value = isBass ? 1200 : isLead ? 3100 : instrument === 'pizzicato' ? 1900 : 4200;
-  const attack = isLead ? Math.min(.045, duration * .18) : .014;
+  const attack = isLead ? Math.min(.045, duration * .18) : combo ? .008 : .014;
   envelope.gain.setValueAtTime(0.0001, at);
   envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), at + attack);
   if (isLead) {
@@ -379,13 +471,21 @@ function tone(pitch, at, duration, level, instrument = 'bell', kind = 'music', r
     envelope.gain.exponentialRampToValueAtTime(level * .88, at + bodyAt);
     envelope.gain.setValueAtTime(level * .88, at + releaseAt);
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration + .015);
+  } else if (combo) {
+    const felt = instrument === 'felt';
+    const sustain = isBass ? .38 : felt ? .46 : .19;
+    const end = isBass ? .68 : felt ? .76 : .53;
+    filter.frequency.setValueAtTime(isBass ? 1200 : 3700, at);
+    filter.frequency.exponentialRampToValueAtTime(isBass ? 370 : 1320, at + duration * .31);
+    envelope.gain.exponentialRampToValueAtTime(level * sustain, at + duration * end);
+    envelope.gain.exponentialRampToValueAtTime(.0001, at + duration + .015);
   } else {
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
   }
   source.connect(filter);
   filter.connect(envelope);
   envelope.connect(kind === 'music' ? musicBus : effectsBus);
-  if (kind === 'music' && isLead) envelope.connect(delaySend);
+  if (kind === 'music' && (isLead || keys)) envelope.connect(delaySend);
   attach(source, envelope, [filter], kind, at, duration + .035);
 
   // A quiet upper partial gives authored bell notes their short sparkle.
@@ -454,20 +554,27 @@ function scheduleBar(index, at) {
   const game = scene.partyGame ?? soundtrack.id;
   // Bow the written inner harmony on alternate phrases, leaving the opening
   // sparse. Use the lowest chord tone under the lead, never the melody itself.
-  const sustained = ['sofa-kingdoms', 'odd-laws-society', 'gravity-orchard', 'sofa-menu'].includes(game);
+  const sustained = ['sofa-kingdoms', 'odd-laws-society', 'gravity-orchard'].includes(game);
   if (sustained && context.createBufferSource && context.createPeriodicWave && index % 8 >= 2 && index % 8 < 7 && notes.length) {
     const chord = notes.filter(note => note.instrument === 'pizzicato' && note.level > 0);
     const lowest = Math.min(...chord.map(note => note.pitch));
     if (Number.isFinite(lowest)) {
-      chamberTone('viol', midi(lowest), at + .085, barSeconds() - .37, game === 'sofa-menu' ? .018 : .028);
+      chamberTone('viol', midi(lowest), at + .085, barSeconds() - .37, .028);
     }
   }
   let previousBeat = -1, finger = 0;
   for (const note of notes) {
     finger = note.instrument === 'pizzicato' && previousBeat === note.beat ? finger + 1 : 0;
     previousBeat = note.beat;
-    const lift = scene.partyGame === 'bethlehem-dossier' ? 1 : index % 4 === 3 && note.beat >= 1 ? .89 : index % 4 === 2 ? 1.04 : 1;
+    const lift = scene.partyGame === 'bethlehem-dossier' || soundtrack.score.kit ? 1 : index % 4 === 3 && note.beat >= 1 ? .89 : index % 4 === 2 ? 1.04 : 1;
     const onset = at + note.beat * beatSeconds();
+    if (soundtrack.score.kit) {
+      if (onset < context.currentTime - .015) continue;
+      if (Object.hasOwn(strokes, note.instrument)) {
+        percussion(note, onset, note.level);
+        continue;
+      }
+    }
     if (note.take) playRecording(note.take, onset, note.level * lift, note.duration * beatSeconds(), note.rate);
     tone(note.pitch, onset,
       note.duration * beatSeconds(), note.level * lift, note.instrument, 'music', Math.min(3, finger) * .009,
@@ -479,13 +586,20 @@ function scheduleBar(index, at) {
 
 function tick() {
   if (!running() || !musicEnabled()) { stopClock(); return; }
-  if (nextBarTime < context.currentTime - .15) {
+  const kit = soundtrack.score.kit;
+  if (kit && soundtrack.score === lastScheduledScore) {
+    // A heavy redraw can starve the JS timer. Leave the audio clock on
+    // its original grid, skip expired bars and play only future attacks.
+    const missed = Math.max(0, Math.floor((context.currentTime - nextBarTime) / barSeconds()));
+    nextBarTime += missed * barSeconds();
+    barCursor = (barCursor + missed) % soundtrack.score.bars.length;
+  } else if (nextBarTime < context.currentTime - .15) {
     // After a long main-thread stall, restart a complete phrase without firing a
     // backlog of missed notes at once. Ordinary rendering never touches tempo.
     nextBarTime = context.currentTime + .045;
     if (!openingUntil || barCursor >= openingUntil) barCursor = Math.floor(barCursor / 4) * 4;
   }
-  if (nextBarTime < context.currentTime + .18) {
+  if (nextBarTime < context.currentTime + (kit ? .48 : .18)) {
     // Commit a movement change only when its first bar is due. Skipping
     // a replay before it sounds must leave the original phrase intact.
     if (soundtrack.score !== lastScheduledScore) barCursor = 0;
@@ -500,6 +614,7 @@ function sync() {
   ramp(master?.gain, page?.hidden ? 0 : preferences.volume);
   ramp(effectsBus?.gain, effectsEnabled() && !page?.hidden ? 0.75 : 0);
   if (running() && musicEnabled()) {
+    for (const url of soundtrack.score.preload ?? []) void prepareRecording(url);
     ramp(musicBus?.gain, 0.7, 0.16);
     if (timer === null) {
       nextBarTime = context.currentTime + 0.045;
@@ -561,7 +676,10 @@ function effect(type = 'move') {
   }
   // Navigation cues keep the menu's rhythm even when their click has just
   // selected a game with a different tempo. They still use this one graph.
-  const cue = typeof type === 'string' && type.startsWith('menu-') ? menuSoundtrack : soundtrack;
+  const navigation = typeof type === 'string' && type.startsWith('menu-');
+  // General party lobbies retain their join and countdown effects.
+  const lobby = soundtrack === menuSoundtrack && scene.role === 'host' && scene.view === 'lobby';
+  const cue = navigation ? menuSoundtrack : lobby ? defaultSoundtrack : soundtrack;
   if (cue.eventsForEffect) {
     const cueBeatSeconds = 60 / cue.score.bpm;
     for (const note of cue.eventsForEffect(type)) {

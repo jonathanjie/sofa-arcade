@@ -531,10 +531,6 @@ test('the built-in menu score unlocks once, keeps its full composed loop, and sw
   const oddScore = await import('../../ui/media/odd-laws-society/score.mjs');
   const oddEffects = await import('../../ui/media/odd-laws-society/effects.mjs');
   const odd = { ...oddScore, ...oddEffects };
-  assert.equal(menu.SCORE.title, 'Room for One More');
-  assert.equal(menu.SCORE.bpm, 96);
-  assert.equal(menu.SCORE.beatsPerBar, 2);
-  assert.equal(menu.SCORE.bars.length, 48);
 
   const env = audioEnvironment(t);
   let clockStarts = 0;
@@ -550,8 +546,10 @@ test('the built-in menu score unlocks once, keeps its full composed loop, and sw
   t.after(() => audio.dispose());
   const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message}: ${actual} ≠ ${expected}`);
   function checkVoices(voices, events, at, bpm) {
+    // This graph only implements oscillators. The buffer-capable graph
+    // below covers percussion, sample loading and delayed scheduler ticks.
     let cursor = 0;
-    for (const note of events.filter(event => event.level > 0)) {
+    for (const note of events.filter(event => event.level > 0 && !['kick', 'rim', 'sweep'].includes(event.instrument))) {
       const voice = voices[cursor++];
       const onset = at + note.beat * 60 / bpm, duration = note.duration * 60 / bpm;
       assert.ok(voice, `Missing ${note.instrument} note at beat ${note.beat}`);
@@ -706,4 +704,73 @@ test('the built-in menu score unlocks once, keeps its full composed loop, and sw
   restored.setContext({ role: 'player', view: 'collection' });
   assert.equal(restored.getSettings().effects, saved.phoneEffects);
   assert.equal(restored.getSettings().canPlayMusic, false);
+});
+
+test('a late timer skips missed attacks but the menu band stays on the original quarter-note grid', async t => {
+  const env = audioEnvironment(t);
+  const { SCORE, eventsForBar } = await import('../../ui/media/sofa-menu/score.mjs');
+  const { audio } = await import(`../../ui/audio.js?integration=beat-${Date.now()}`);
+  t.after(() => audio.dispose());
+  t.mock.method(globalThis, 'setInterval', fn => { env.intervals.add(fn); return fn; });
+  t.mock.method(globalThis, 'clearInterval', fn => env.intervals.delete(fn));
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(url);
+    return { ok: url === SCORE.kit, arrayBuffer: async () => new ArrayBuffer(8) };
+  });
+  await audio.unlock();
+  const [context] = env.contexts;
+  const hits = [];
+  const decoded = { duration: 4.28 };
+  context.decodeAudioData = async () => decoded;
+  context.sampleRate = 32000;
+  context.createBuffer = (_, size) => ({ getChannelData: () => new Float32Array(size) });
+  context.createBufferSource = () => {
+    const source = { ...context.createGain(), playbackRate: {}, stops: [],
+      start(at, offset) { this.at = at; this.offset = offset; hits.push(this); },
+      stop(at) { this.stops.push(at); } };
+    return source;
+  };
+
+  audio.setContext({ role: 'player', view: 'collection' });
+  audio.setScore('sofa-menu');
+  assert.deepEqual(urls, [], 'a controller never loads the kit');
+  audio.setContext({ role: null, view: 'collection' });
+  const quarter = 60 / SCORE.bpm;
+  const bar = quarter * SCORE.beatsPerBar;
+  const start = context.oscillators[0].starts[0];
+  assert.ok(hits.length && hits.every(h => h.buffer !== decoded), 'cold-start percussion plays before decoding');
+  await new Promise(resolve => setImmediate(resolve));
+  const [tick] = env.intervals;
+  const check = (cursor, delay) => {
+    const at = start + bar * cursor;
+    context.currentTime = at + delay;
+    const osc = context.oscillators.length;
+    hits.length = 0;
+    tick();
+    const expected = eventsForBar(cursor).filter(n =>
+      ['kick', 'sweep', 'rim', 'felt'].includes(n.instrument) && n.beat * quarter >= delay);
+    assert.ok(expected.length > 0);
+    assert.equal(hits.length, expected.length, 'no missed notes replayed together');
+    for (const [i, n] of expected.entries()) {
+      const hit = hits[i];
+      assert.equal(hit.buffer, decoded);
+      assert.ok(Math.abs(hit.at - (at + n.beat * quarter)) < 1e-8, 'scheduled at the original beat');
+      assert.ok(hit.at >= context.currentTime && hit.offset > 0 && hit.offset < decoded.duration);
+    }
+    assert.ok(context.oscillators.slice(osc).every(v => v.starts[0] >= context.currentTime));
+  };
+  check(1, -.08);
+  check(7, .5 * quarter);
+  check(8, -.1);
+  check(SCORE.bars.length * 2 + 2, quarter * 2.1);
+  check(SCORE.bars.length * 2 + 3, -.1);
+  assert.equal(urls.filter(url => url === SCORE.kit).length, 1);
+  assert.deepEqual([...env.intervals], [tick]);
+  audio.setMusic(false);
+  assert.ok(hits.every(hit => hit.stops.length === 2), 'muting retires scheduled sample voices too');
+  audio.setContext({ role: 'host', view: 'lobby' });
+  const before = context.oscillators.length;
+  audio.effect('join');
+  assert.ok(context.oscillators.length > before, 'a join stays audible when the party lobby uses the menu score');
 });

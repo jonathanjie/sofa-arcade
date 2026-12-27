@@ -1,6 +1,6 @@
 # One good turn in Angsana Close
 
-**Design proposal for [Void Deck Cats](void-deck-cats.md).** The playable build has five familiar favours, four twists and one lantern walk. This plan gives each neighbourhood five possible stories, including its existing one. Pick one per district for an afternoon. The first lantern suggests an ending. Any cat can choose a different one in the square.
+**Design proposal for [Void Deck Cats](void-deck-cats.md).** The playable build has five daytime favours, four twists, three lost objects, a [night festival](void-deck-cats.md#the-night-stalls) and a lantern walk. The proposed daytime stories below are separate from the five playable night games. This plan gives each neighbourhood five possible stories, including its existing one. Pick one per district for an afternoon. The first lantern suggests an ending. Any cat can choose a different one in the square.
 
 A blue fish crate bobs up beside Din’s jetty. It still has Hock’s hand-painted fish on the side. Someone at the wet market has been busy. A cat climbs on, meows and a shy pup swims over. Across the estate, another cat sees the empty spot where the crate used to be.
 
