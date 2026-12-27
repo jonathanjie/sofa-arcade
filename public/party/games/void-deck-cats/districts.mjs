@@ -69,6 +69,18 @@ export const PARADE = [point(2162, 2112), point(2683, 2221), point(3304, 2090), 
 export const STOPS = [point(920, 771), TUB, GONG, TAP, ARCH, JETTY];
 export const FLAG = { home: 1, market: 2, school: 4, garden: 8, canal: 16 };
 export const LIT = 31;
+// Optional lost-and-found. The same station is used on the map, in the
+// illustrated notebook and for the actual handover in the street.
+export const LOST = {
+  can: { to: 3, icon: 'faucet', line: 'Water for the first bed!' },
+  fan: { to: 4, icon: 'lantern', line: 'A tailwind for Kaya!' },
+  duck: { to: 5, icon: 'jetty', line: 'The pups hear you from farther away!' },
+};
+// The low four bits of jobs select independently playable street stories.
+// Undefined jobs (old saves) preserve the original set of tasks.
+export const JOB = { sleepy: 1, dance: 2, shy: 4, splash: 8 };
+export const sprinklers = (s) => !!(s.jobs & JOB.splash) && s.bloom === 7 && !(s.lights & FLAG.garden);
+export const sleeping = (s) => !!(s.jobs & JOB.sleepy) && s.things.some((p) => p.asleep);
 // Long festoons over the stage. The same sockets anchor the paper and 3D lamps.
 export const festoon = Array.from({ length: 17 }, (_, i) => {
   const x = 2760 + (i - 8) * 94;
@@ -152,16 +164,22 @@ export function localTask(s, i) {
     case 0:
       return s.rain ? 'Kaya’s scared of the rain. Call her over and lead her to the lift.' : story;
     case 1:
+      if (sleeping(s)) return 'Hock’s crabs are fast asleep. A good meow should do it.';
       return s.catch
         ? count(s.catch) + '/3 back in the blue tub. The rest are still on the loose.'
         : story + ' Hock’s blue tub is empty.';
     case 2:
+      if (s.jobs & JOB.dance)
+        return band.phase === 'echo'
+          ? 'Jump to Mei’s beat. ' + band.beat + '/' + band.tune.length
+          : 'The school needs a lion dancer. Mei will show you the steps.';
       return band.phase === 'show'
         ? 'Mei is playing. Watch the drums.'
         : band.phase === 'echo'
           ? 'Your turn. ' + band.beat + ' of ' + band.tune.length + ' beats.'
           : story;
     case 3:
+      if (sprinklers(s)) return 'Splash in all three sprinklers. ' + count(s.splashed) + '/3';
       return count(s.bloom) + '/3 beds watered. ' + (s.water ? 'Follow the spray.' : story);
     case 4:
       return s.lights === LIT
@@ -170,6 +188,8 @@ export function localTask(s, i) {
           : 'All five lanterns are lit. Call the parade at the big lantern!'
         : story + ' ' + count(s.lights) + '/5';
     case 5:
+      if (s.jobs & JOB.shy && boat.aboard !== 7)
+        return 'Shy pups! Call them over to the boat. ' + count(boat.aboard) + '/3';
       return boat.on
         ? count(boat.aboard) === 3
           ? 'Back to the jetty!'
@@ -183,14 +203,14 @@ export function whisper(s, i) {
     case 0:
       return 'Meow. Lead Kaya to the lift mat.';
     case 1:
-      return 'Carry the crabs to the blue tub.';
+      return sleeping(s) ? 'Meow. Carry them to the tub.' : 'Carry the crabs to the blue tub.';
     case 2:
-      return 'Gong first. Copy Mei’s beat.';
+      return s.jobs & JOB.dance ? 'Gong first. Jump on the drums.' : 'Gong first. Copy Mei’s beat.';
     case 3:
-      return 'Tap first. Yellow flips all three.';
+      return sprinklers(s) ? 'Jump in each spray.' : 'Tap first. Yellow flips all three.';
     case 4:
       return s.lights === LIT ? 'Light the lantern. Follow the glow.' : 'Five favours. Five lights.';
     case 5:
-      return 'Sail to the pups. Meow. Dock.';
+      return s.jobs & JOB.shy ? 'Meow near each pup. Dock.' : 'Sail to the pups. Dock.';
   }
 }

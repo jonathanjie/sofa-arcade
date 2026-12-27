@@ -44,7 +44,7 @@ export const WISHES = [
     short: 'Cushion',
     place: SEAT,
     clue: 'One slipper under the chess table…',
-    hint: 'Move the slipper. Take the cushion.',
+    hint: 'Meow or steal his slipper.',
   },
   {
     key: 'tiger',
@@ -81,6 +81,9 @@ export const SIDE = {
   tins: 4096,
   yarn: 8192,
   fruit: 16384,
+  can: 32768,
+  fan: 65536,
+  duck: 131072,
 };
 export const TRICKS = [
   ['seat', 'Keep his seat warm'],
@@ -98,6 +101,9 @@ export const TRICKS = [
   ['tins', 'Clear the three tins off the wall'],
   ['yarn', 'Roll the wool to Kaya’s box'],
   ['fruit', 'Send an orange to the crab tub'],
+  ['can', 'Bring the watering can to the garden tap'],
+  ['fan', 'Bring the fan to the big lantern'],
+  ['duck', 'Bring the rubber duck to the jetty'],
 ];
 export const NAMES = {
   tiger: 'Tiger',
@@ -107,6 +113,9 @@ export const NAMES = {
   sock: 'Sock',
   shuttle: 'Shuttlecock',
   ball: 'Football',
+  can: 'Watering can',
+  fan: 'Paper fan',
+  duck: 'Rubber duck',
   crab0: 'Crab',
   crab1: 'Crab',
   crab2: 'Crab',
@@ -154,11 +163,11 @@ export const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const inside = (a, b, extra = 0) =>
   Math.abs(a.x - b.x) < b.w / 2 + extra && Math.abs(a.z - b.z) < b.d / 2 + extra;
-export const onFloor = (x, z, r = RADIUS) =>
-  x >= r && z >= r + BACK_WALL && x <= WIDTH - r && z <= DEPTH - r && !FIXTURES.some((o) => inside({ x, z }, o, r));
+export const onFloor = (x, z, r = RADIUS, fixtures = FIXTURES) =>
+  x >= r && z >= r + BACK_WALL && x <= WIDTH - r && z <= DEPTH - r && !fixtures.some((o) => inside({ x, z }, o, r));
 
-export function zone({ x, z }) {
-  if (x > BLOCK_W || z > BLOCK_D) return district({ x, z }).name;
+export function zone({ x, z }, area = district({ x, z })) {
+  if (area.index !== 0) return area.name;
   if (z < 425) return x < 580 ? 'Kopi stall' : x > 1270 ? 'Washing line' : 'Lift lobby';
   if (x < 615) return 'Chess corner';
   if (x > 1270) return 'Ball court';

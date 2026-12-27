@@ -10,7 +10,7 @@ import {
   distance,
   inside,
 } from '../../../ui/party/games/void-deck-cats/block.mjs';
-import { TUB } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import { noise, say, trick } from './reactions.mjs';
 
 // Mass and damping matter much more than size. Wool comes to a soft stop.
@@ -21,10 +21,9 @@ const materials = {
   orange: { mass: 1.22, drag: 1.43, bounce: 0.51, strike: 433, lift: 151 },
 };
 const ledge = FIXTURES.find((o) => o.kind === 'stone');
-export function playthings() {
+export function playthings(s) {
   return PLAYTHINGS.map(({ x, z, h }) => ({
-    x,
-    z,
+    ...plan(s).shift({ x, z }),
     h,
     vx: 0,
     vz: 0,
@@ -42,7 +41,7 @@ export function playthings() {
 // orientation go out over the wire. Items near the frame edge stay in view.
 export function visibleToys(s, visible) {
   const out = [];
-  for (const [i, p] of (s.toys ?? playthings()).entries()) {
+  for (const [i, p] of (s.toys ?? playthings(s)).entries()) {
     if (!visible(p)) continue;
     out.push({
       i,
@@ -75,10 +74,10 @@ export function swat(s, c, i, force = 1) {
 
 // Four substeps keep even a full swat smaller than a tin radius. A toy can
 // leave a low surface in mid-air, land on it or bounce off its solid edge.
-function surface(x, z, r) {
+function surface(s, x, z, r) {
   if (x < r || z < BACK_WALL + r || x > WIDTH - r || z > DEPTH - r) return Infinity;
   let top = 0;
-  for (const f of FIXTURES) {
+  for (const f of plan(s).FIXTURES) {
     if (Math.abs(x - f.x) >= f.w / 2 + r || Math.abs(z - f.z) >= f.d / 2 + r) continue;
     if (f.kind === 'water') return Infinity;
     top = Math.max(top, f.h);
@@ -91,17 +90,17 @@ function integrate(s, p, i, dt) {
   let impact = false;
   const x = p.x + dt * p.vx,
     z = p.z + dt * p.vz;
-  if (surface(x, p.z, r) <= p.h + 0.01) p.x = x;
+  if (surface(s, x, p.z, r) <= p.h + 0.01) p.x = x;
   else {
     impact = Math.abs(p.vx) > 135;
     p.vx *= -0.62;
   }
-  if (surface(p.x, z, r) <= p.h + 0.01) p.z = z;
+  if (surface(s, p.x, z, r) <= p.h + 0.01) p.z = z;
   else {
     impact ||= Math.abs(p.vz) > 135;
     p.vz *= -0.62;
   }
-  const floor = surface(p.x, p.z, r);
+  const floor = surface(s, p.x, p.z, r);
   p.vy -= 1420 * dt;
   p.h += p.vy * dt;
   if (p.h <= floor) {
@@ -164,7 +163,7 @@ function prank(s, p, i) {
       noise(s, s.kaya, 'reply');
     }
   }
-  if (kind === 'orange' && !(s.tricks & SIDE.fruit) && distance(p, TUB) < 122) {
+  if (kind === 'orange' && !(s.tricks & SIDE.fruit) && distance(p, plan(s).TUB) < 122) {
     trick(s, owner, SIDE.fruit, 'A squeeze of citrus!', p);
     say(
       s,

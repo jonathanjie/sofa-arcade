@@ -47,7 +47,7 @@ Choose **Nobody Got Past Us** on the Party shelf in the [portable build](public/
 
 ### Void Deck Cats
 
-Pick a cat and explore Angsana Close with 1–16 phones. The TV pulls back when you split up. Each phone stays close to its cat. Bring Kaya out of the rain, help the neighbours light five lanterns and meet in the square for the parade. See the [game guide](docs/games/void-deck-cats.md) for controls, the optional walkthrough and how to build a single offline file for solo play.
+Pick a cat and explore Angsana Close with 1–16 phones. The streets and errands shuffle each afternoon. The TV pulls back when you split up. Each phone stays close to its cat. Bring Kaya out of the rain, help the neighbours light five lanterns and meet in the square for the parade. See the [game guide](docs/games/void-deck-cats.md) for controls, the optional walkthrough and how to build a single offline file for solo play.
 
 ## Sound and motion
 

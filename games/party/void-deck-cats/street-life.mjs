@@ -1,31 +1,26 @@
+import { plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import { clamp, distance, MAT, SIDE } from '../../../ui/party/games/void-deck-cats/block.mjs';
 import {
   ARCH,
-  BEDS,
+  JOB,
+  LOST,
+  sprinklers,
   BLOCK_W,
-  BOARD,
-  CRABS,
-  DRUMS,
   FLAG,
-  GONG,
-  JETTY,
   LIT,
   NOTES,
   PARADE,
-  PUPS,
-  TAP,
-  TUB,
-  VALVES,
   count,
-  district,
 } from '../../../ui/party/games/void-deck-cats/districts.mjs';
-import { landing, walk } from './paths.mjs';
+import { navigation } from './paths.mjs';
 import { noise, removeItem, say, trick } from './reactions.mjs';
 
-export function street(seed) {
+export function street(s, seed) {
+  const { BOARD, PUPS } = plan(s);
   // Melody and initial pipework are per afternoon. Never reset a friend's
   // completed job when someone else discovers a new street.
   const note = seed % 3;
+  const stride = 1 + ((seed >>> 4) & 1);
   return {
     lights: 0,
     dusk: 0,
@@ -34,6 +29,7 @@ export function street(seed) {
     paradeAt: 0,
     water: false,
     bloom: 0,
+    splashed: 0,
     taps: 0,
     growers: [],
     pipes: [1, 2, 4, 5, 6][seed % 5],
@@ -45,14 +41,15 @@ export function street(seed) {
       when: 0,
       fade: 0,
       players: [],
-      tune: [note, (note + 1) % 3, (note + 2) % 3],
+      tune: [note, (note + stride) % 3, (note + 2 * stride) % 3],
+      refrain: (seed >>> 6) % 3,
     },
     boat: { ...BOARD, on: '', aboard: 0, docking: false, splash: 0, heading: -Math.PI / 2, last: 0 },
     pups: PUPS.map((p) => ({ ...p, until: 0 })),
   };
 }
 
-export function locals() {
+export function locals(s) {
   return [
     ['hock', 2552, 298, 7],
     ['mei', 4774, 301, 8],
@@ -61,8 +58,7 @@ export function locals() {
     ['din', 3815, 1815, 11],
   ].map(([id, x, z, look]) => ({
     id,
-    x,
-    z,
+    ...plan(s).shift({ x, z }),
     face: 1,
     walk: false,
     sit: false,
@@ -74,11 +70,12 @@ export function locals() {
     look,
   }));
 }
-export const crabs = () =>
-  CRABS.map(({ x, z }, i) => ({
+export const crabs = (s) =>
+  plan(s).CRABS.map(({ x, z }, i) => ({
     x,
     z,
     key: 'crab' + i,
+    asleep: !!(s.jobs & JOB.sleepy),
     where: 'ground',
     by: '',
     at: 0,
@@ -87,6 +84,30 @@ export const crabs = () =>
     path: [],
     walk: false,
   }));
+// These clear patches sit away from a favour's controls and landing
+// points. Deal without replacement and never place a find at its own home.
+export function lostThings(s) {
+  const world = plan(s);
+  const spots = [
+    { x: 1350, z: 640 },
+    { x: 2591, z: 646 },
+    { x: 3183, z: 335 },
+    { x: 4250, z: 350 },
+    { x: 4764, z: 1013 },
+    { x: 1199, z: 1592 },
+    { x: 2231, z: 1701 },
+    { x: 3186, z: 1748 },
+    { x: 3905, z: 2072 },
+  ].map(world.shift);
+  let deal = s.finds ?? 0;
+  return Object.entries(LOST).map(([key, { to }]) => {
+    const deck = spots.filter((p) => world.district(p).index !== to);
+    const spot = deck[deal % deck.length];
+    deal = Math.floor(deal / deck.length);
+    spots.splice(spots.indexOf(spot), 1);
+    return { key, ...spot, where: 'ground', by: '', at: 0 };
+  });
+}
 const announce = (s, id, words, ms = 2700) =>
   say(
     s,
@@ -106,18 +127,28 @@ function light(s, task, c, spot, words) {
 }
 
 export function extraActions(s, c, offer) {
+  const { JETTY, GONG, DRUMS, TAP, VALVES, BEDS } = plan(s);
   if (s.boat.on === c.id) return { act: 'dock', label: s.boat.docking ? 'Docking…' : 'Dock', spot: JETTY };
   offer(GONG, 143, 'Strike gong', 'gong');
-  DRUMS.forEach((p, i) => offer(p, 132, NOTES[i], 'drum', i));
-  offer(TAP, 125, s.water ? 'Turn off' : 'Turn on', 'tap');
-  VALVES.forEach((p, i) => offer(p, 119, 'Turn wheel', 'valve', i));
-  if (!s.boat.on) offer(JETTY, 168, 'Board', 'board');
-  else offer(JETTY, 160, 'Call boat', 'ferry');
+  const dance = s.jobs & JOB.dance && s.band.phase === 'echo';
+  DRUMS.forEach((p, i) => offer(p, 132, dance ? 'Leap' : NOTES[i], dance ? 'leap' : 'drum', i));
+  if (sprinklers(s)) {
+    BEDS.forEach((p, i) => {
+      if (!(s.splashed & (1 << i))) offer(p, 205, 'Splash', 'splash', i);
+    });
+  } else {
+    offer(TAP, 125, s.water ? 'Turn off' : 'Turn on', 'tap');
+    VALVES.forEach((p, i) => offer(p, 119, 'Turn wheel', 'valve', i));
+  }
+  // A friend arriving at a crowded pier must stay in range when a
+  // different cat boards. Map arrivals fan out up to 164 units away.
+  offer(JETTY, 168, s.boat.on ? 'Call boat' : 'Board', s.boat.on ? 'ferry' : 'board');
   offer(ARCH, 130, s.parade ? 'Call parade' : 'Light up', 'lantern');
   return null;
 }
 
 export function deliverCrab(s, c, it) {
+  const { TUB } = plan(s);
   const i = Number(it.key.at(-1));
   s.catch |= 1 << i;
   removeItem(s, it, { x: TUB.x + (i - 1) * 38, z: TUB.z }, 'tub');
@@ -128,8 +159,10 @@ export function deliverCrab(s, c, it) {
 }
 
 function crabLife(s, dt) {
-  for (const [i, crab] of s.things.slice(6).entries()) {
-    if (crab.where !== 'ground') continue;
+  const { TUB, CRABS } = plan(s);
+  const { landing, walk } = navigation(s);
+  for (const [i, crab] of s.things.filter((it) => it.key.startsWith('crab')).entries()) {
+    if (crab.where !== 'ground' || crab.asleep) continue;
     if (s.t - crab.at < 720) continue;
     const spot = CRABS[i];
     if (!crab.target || s.t >= crab.until) {
@@ -147,13 +180,22 @@ function crabLife(s, dt) {
 }
 
 export function streetCall(s, c, radius) {
-  for (const crab of s.things.slice(6)) {
+  const { district, BOARD, STREETS } = plan(s);
+  const { landing } = navigation(s);
+  const market = STREETS[1];
+  for (const crab of s.things.filter((it) => it.key.startsWith('crab'))) {
     const d = distance(c, crab);
     if (crab.where !== 'ground' || d > radius * 0.86) continue;
+    if (crab.asleep) {
+      crab.asleep = false;
+      crab.at = s.t;
+      noise(s, crab, 'skitter', '!', 720, c.id);
+      continue;
+    }
     const dx = (crab.x - c.x) / Math.max(1, d),
       dz = (crab.z - c.z) / Math.max(d, 1);
-    const x = clamp(crab.x + dx * 325, BLOCK_W + 42, 2 * BLOCK_W - 42);
-    crab.target = landing({ x, z: clamp(crab.z + dz * 321, 145, 1110) });
+    const x = clamp(crab.x + dx * 325, market.x + 42, market.x + BLOCK_W - 42);
+    crab.target = landing({ x, z: clamp(crab.z + dz * 321, market.z + 145, market.z + 1110) });
     crab.until = s.t + 2290;
     crab.flee = s.t + 1710;
     crab.herder = c.id;
@@ -162,9 +204,10 @@ export function streetCall(s, c, radius) {
   }
   if (!(s.lights & FLAG.canal))
     s.pups.forEach((pup) => {
-      if (distance(pup, c) <= radius) {
-        pup.until = s.t + 1450;
-        pup.target = { x: clamp(c.x, 4140, 5120), z: clamp(c.z, 1485, 2100) };
+      const duck = s.tricks & SIDE.duck;
+      if (distance(pup, c) <= (duck ? radius * 1.55 : radius)) {
+        pup.until = s.t + (duck ? 3500 : 1450);
+        pup.target = { x: clamp(c.x, BOARD.x + 53, BOARD.x + 1033), z: clamp(c.z, BOARD.z - 293, BOARD.z + 322) };
       }
     });
   if (s.parade && distance(c, s.kaya) < 340 && district(c).id === 'square') {
@@ -174,17 +217,20 @@ export function streetCall(s, c, radius) {
 }
 
 function strike(s, n, who) {
+  const { DRUMS } = plan(s);
   const b = s.band;
   b.flash = n;
   b.fade = s.t + 472;
   noise(s, DRUMS[n], 'drum' + n, NOTES[n] + '!', 615, who);
 }
 function play(s) {
+  const { GONG } = plan(s);
   Object.assign(s.band, { phase: 'show', beat: 0, when: s.t + 1020, flash: -1 });
   noise(s, GONG, 'gong');
   announce(s, 'mei', s.band.stage ? 'Now the long one!' : 'Listen first!', 1600);
 }
 function drums(s, c, n) {
+  const { GONG } = plan(s);
   const b = s.band;
   if (b.phase === 'show') return;
   strike(s, n, c.id);
@@ -205,7 +251,11 @@ function drums(s, c, n) {
     b.when = s.t + 1770;
     b.stage = 1;
     const [a, mid, z] = b.tune;
-    b.tune = [mid, z, a, z, mid];
+    b.tune = [
+      [mid, z, a, z, mid],
+      [z, mid, a, mid, a],
+      [a, z, mid, z, a],
+    ][b.refrain ?? 0];
     announce(s, 'mei', 'Yes! One more round.');
     return;
   }
@@ -227,13 +277,22 @@ function rehearse(s) {
     } else {
       b.phase = 'echo';
       b.beat = 0;
-      announce(s, 'mei', 'Your turn!');
+      announce(s, 'mei', s.jobs & JOB.dance ? 'Jump!' : 'Your turn!');
     }
   }
 }
 
-const wet = (s) => (s.water ? s.pipes : 0);
+// The watering can keeps the red bed watered. The tap and the two
+// remaining circuits are still useful, even when the can arrives early.
+const wet = (s) => (s.water ? s.pipes : 0) | (s.tricks & SIDE.can ? 1 : 0);
+export function waterByHand(s, c) {
+  if (s.lights & FLAG.garden || sprinklers(s)) return;
+  s.bloom = wet(s);
+  if (!s.growers.includes(c.id)) s.growers.push(c.id);
+  if (s.bloom === 7 && !sprinklers(s)) bloom(s, c);
+}
 function spray(s, c, act, i) {
+  const { TAP } = plan(s);
   if (s.lights & FLAG.garden) {
     noise(s, c, 'splash', 'Splish!');
     return;
@@ -248,28 +307,44 @@ function spray(s, c, act, i) {
   if (s.bloom !== 7) {
     if (!s.water) announce(s, 'devi', 'No water. Try the big tap.');
     else if (act === 'valve' && i === 2) announce(s, 'devi', 'Aha, that one flips them all!');
-  } else {
-    for (const p of s.cats) if (s.growers.includes(p.id)) p.help++;
-    announce(s, 'devi', 'Look at them go!');
-    light(s, 'garden', c, TAP, 'The garden is wide awake.');
-  }
+  } else if (sprinklers(s)) {
+    announce(s, 'devi', 'Who wants a splash?');
+    noise(s, TAP, 'splash');
+  } else bloom(s, c);
 }
 
-// Pouncing is useful away from home too. These are found by playing with
-// physical objects, and never gate a lantern or cost another cat progress.
+function bloom(s, c) {
+  for (const p of s.cats) if (s.growers.includes(p.id)) p.help++;
+  announce(s, 'devi', 'Look at them go!');
+  light(s, 'garden', c, plan(s).TAP, 'The garden is wide awake.');
+}
+
+// Evaluate a jump at the landing site, including jumps from the free controls.
+// Cats can cooperate on the same tune or divide the three sprays.
 export function streetLanding(s, c) {
+  const { BEDS } = plan(s);
   if (c.on === 'ice') {
     trick(s, c, SIDE.ice, 'Chilled to the toe beans!');
     noise(s, c, 'chill', '', 960);
   }
   if (c.on.startsWith('drum')) {
     const index = Number(c.on.at(-1));
-    if (s.band.phase !== 'show' && s.band.phase !== 'echo') {
+    if (s.band.phase === 'echo' && s.jobs & JOB.dance) {
+      drums(s, c, index);
+      trick(s, c, SIDE.drum, 'Four paws on the beat!');
+    } else if (s.band.phase !== 'show' && s.band.phase !== 'echo') {
       strike(s, index, c.id);
       trick(s, c, SIDE.drum, 'Four paws on the beat!');
     }
   }
-  if (s.water && BEDS.some((b, i) => s.bloom & (1 << i) && distance(c, b) < 179)) {
+  const bed = BEDS.findIndex((b, i) => s.bloom & (1 << i) && distance(c, b) < 190);
+  if (s.water && bed >= 0) {
+    if (sprinklers(s) && !(s.splashed & (1 << bed))) {
+      s.splashed |= 1 << bed;
+      if (!s.growers.includes(c.id)) s.growers.push(c.id);
+      noise(s, BEDS[bed], 'splash', count(s.splashed) + '/3', 1100, c.id);
+      if (s.splashed === 7) bloom(s, c);
+    }
     c.shake = s.t + 1040;
     noise(s, c, 'splash', '', 900);
     trick(s, c, SIDE.garden, 'Who turned that on?');
@@ -277,6 +352,7 @@ export function streetLanding(s, c) {
 }
 
 export function disembark(s, forced = false) {
+  const { JETTY, BOARD } = plan(s);
   const b = s.boat;
   const pilot = s.cats.find((c) => c.id === b.on);
   if (pilot) {
@@ -291,6 +367,7 @@ export function disembark(s, forced = false) {
 }
 
 export function commandBoat(s, c, input) {
+  const { BOARD } = plan(s);
   const b = s.boat;
   b.last = s.t;
   if (input.kind === 'paw') {
@@ -305,7 +382,7 @@ export function commandBoat(s, c, input) {
   if (input.kind === 'move' || input.kind === 'go') b.docking = false;
   if (input.kind === 'go') {
     c.lease = 0;
-    c.route = [{ x: clamp(input.x, BOARD.x, 5163), z: clamp(input.z, 1471, 2128) }];
+    c.route = [{ x: clamp(input.x, BOARD.x, BOARD.x + 1076), z: clamp(input.z, BOARD.z - 307, BOARD.z + 350) }];
     c.ax = c.az = 0;
     return true;
   }
@@ -321,6 +398,7 @@ export function commandBoat(s, c, input) {
 }
 
 export function paddle(s, c, dt) {
+  const { BOARD } = plan(s);
   const b = s.boat;
   if (s.t - b.last > 26000) {
     disembark(s, true);
@@ -335,18 +413,19 @@ export function paddle(s, c, dt) {
     c.dz = c.vz / l;
     b.heading = Math.atan2(c.dx, c.dz);
   }
-  b.x = c.x = clamp(c.x + c.vx * dt, BOARD.x, 5163);
-  b.z = c.z = clamp(c.z + c.vz * dt, 1471, 2128);
+  b.x = c.x = clamp(c.x + c.vx * dt, BOARD.x, BOARD.x + 1076);
+  b.z = c.z = clamp(c.z + c.vz * dt, BOARD.z - 307, BOARD.z + 350);
   if (distance(c, BOARD) < 82 && !d && (b.docking || (b.aboard === 7 && !(s.lights & FLAG.canal)))) disembark(s);
 }
 
 function otters(s, dt) {
+  const { BOARD, PUPS } = plan(s);
   const b = s.boat;
   s.pups.forEach((p, i) => {
     const row = i - 1;
     if (s.lights & FLAG.canal) {
-      p.x = 4073 + i * 64;
-      p.z = 1581 + row * 53;
+      p.x = BOARD.x - 14 + i * 64;
+      p.z = BOARD.z - 197 + row * 53;
     } else if (b.aboard & (1 << i)) {
       p.x = b.x - Math.sin(b.heading) * 48 + Math.cos(b.heading) * row * 32;
       p.z = b.z - Math.cos(b.heading) * 48 - Math.sin(b.heading) * row * 32;
@@ -358,7 +437,7 @@ function otters(s, dt) {
         f = Math.min(1, (dt * (p.until > s.t ? 151 : 97)) / Math.max(0.1, d));
       p.x += (to.x - p.x) * f;
       p.z += (to.z - p.z) * f;
-      if (b.on && distance(b, p) < 119) {
+      if (b.on && distance(b, p) < 119 && (!(s.jobs & JOB.shy) || p.until > s.t)) {
         b.aboard |= 1 << i;
         noise(s, p, 'pup', 'Pip!', 1100, b.on);
       }
@@ -367,6 +446,7 @@ function otters(s, dt) {
 }
 
 export function streetPaw(s, c, act, key) {
+  const { GONG, BOARD } = plan(s);
   if (act === 'gong') {
     if (s.lights & FLAG.school) noise(s, GONG, 'gong');
     else if (s.band.phase !== 'show') play(s);
@@ -402,6 +482,8 @@ function parade(s, c) {
 }
 
 function follow(s, dt) {
+  const { district } = plan(s);
+  const { walk } = navigation(s);
   const k = s.kaya;
   k.walk = false;
   const spot = PARADE[s.parade - 1];
@@ -416,7 +498,8 @@ function follow(s, dt) {
     k.leader = guide.id;
     k.path = [];
   }
-  walk(k, distance(guide, spot) < 147 ? spot : guide, 239, dt, 53);
+  // The paper fan gives the little cat a tailwind on the lantern walk.
+  walk(k, distance(guide, spot) < 147 ? spot : guide, s.tricks & SIDE.fan ? 292 : 239, dt, 53);
   if (distance(k, spot) > 146) return;
   s.paradeAt = s.t;
   s.parade++;
@@ -451,6 +534,7 @@ const welcome = {
   din: [FLAG.canal, { x: 3048, z: 2050 }],
 };
 function joinWalk(s, p, dt) {
+  const { walk } = navigation(s);
   const invite = welcome[p.id];
   if (!invite || !(s.lights & invite[0])) return false;
   if (p.mode === 'wait') {
@@ -468,6 +552,7 @@ function joinWalk(s, p, dt) {
 }
 
 export function streetLife(s, dt) {
+  const { district } = plan(s);
   // Measured by the help given, so an idle room never runs out of daylight.
   const level = [0, 45, 120, 255, 470, 700][count(s.lights)];
   s.dusk = Math.min(s.parade ? 1000 : level, s.dusk + Math.round(78 * dt));
@@ -483,11 +568,14 @@ export function streetLife(s, dt) {
     if (p.heard > s.t || p.until > s.t) continue;
     p.heard = s.t + 16600;
     const line = {
-      hock: 'My crabs! Back in the blue tub!',
-      mei: 'Can you copy my beat?',
+      hock:
+        s.jobs & JOB.sleepy && s.things.some((o) => o.asleep)
+          ? 'Shhh. They’re sleeping!'
+          : 'My crabs! Back in the blue tub!',
+      mei: s.jobs & JOB.dance ? 'Can you dance?' : 'Can you copy my beat?',
       devi: 'The yellow one flips all three.',
       ahma: 'Everyone’s bringing a lantern.',
-      din: 'Those little ones need a lift!',
+      din: s.jobs & JOB.shy ? 'They’re shy. Give them a call!' : 'Those little ones need a lift!',
     }[p.id];
     if (!(s.lights & FLAG[district(p).id]) && !s.parade) say(s, p, line);
   }

@@ -166,12 +166,10 @@
 }
 .vdc button.vdc-note {
   text-align: left;
-  padding: 5px 13px 6px 7px;
   gap: 8px;
   line-height: 1.06;
   background: var(--paper);
   color: var(--leaf);
-  border-radius: 10px 5px 11px 6px;
 }
 .vdc [data-face] {
   width: 46px;
@@ -183,27 +181,11 @@
 .vdc-note small {
   display: block;
   font-weight: 650;
-  font-size: 13px;
   color: #7f4932;
-  margin-bottom: 3px;
-}
-.vdc-note strong {
-  display: block;
-  font:
-    bold 23px/1.04 Georgia,
-    serif;
-  letter-spacing: -0.026em;
 }
 .vdc .vdc-wishes {
   display: flex;
-  padding-left: 6px;
   align-items: center;
-}
-.vdc-wishes canvas {
-  width: 45px;
-}
-.vdc-wishes .vdc-delivered {
-  opacity: 0.25;
 }
 .vdc .vdc-nav {
   display: flex;
@@ -268,9 +250,6 @@
 }
 .vdc-ways {
   align-self: center;
-  color: var(--paper);
-  background: #243336de;
-  padding: 13px 19px;
   border-radius: 7px;
 }
 .vdc kbd {
@@ -288,35 +267,10 @@
   align-items: end;
 }
 .vdc-acts button {
-  padding: 12px;
-  width: 102px;
-  height: 78px;
   position: relative;
   flex-direction: column;
   line-height: 1;
-  font-size: 16px;
-  border-radius: 48% 48% 39% 39%;
-  background: #ffcf66;
   pointer-events: auto;
-  font-weight: 800;
-  box-shadow: 0 4px var(--ink);
-}
-.vdc-acts svg {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-}
-.vdc-acts button[data-act='jump'] {
-  background: #98e0bf;
-}
-.vdc-acts button[data-act='paw'] {
-  width: 136px;
-  height: 90px;
-  background: #f07845;
-}
-.vdc:not([data-action='swat']) [data-act='paw'] {
-  background: #cc412d;
-  color: #fff7d9;
 }
 .vdc-acts kbd {
   position: absolute;
@@ -375,35 +329,15 @@
 }
 .vdc-touch .vdc-acts button {
   position: absolute;
-  font-size: clamp(12px, 3.5vmin, 15px);
-  gap: 4px;
-  padding: 0 4px;
-  width: calc(var(--unit) * 1.33);
-  height: calc(var(--unit) * 1.24);
-  line-height: 1.1;
 }
 .vdc-touch .vdc-acts button[data-act='meow'] {
-  bottom: 2%;
   left: 0;
 }
 .vdc-touch .vdc-acts button[data-act='jump'] {
   top: 0;
-  left: 8%;
 }
 .vdc-touch .vdc-acts button[data-act='paw'] {
   right: 0;
-  bottom: 20%;
-  width: calc(var(--unit) * 1.71);
-  height: calc(var(--unit) * 1.65);
-  font-size: clamp(13px, 3.7vmin, 18px);
-}
-.vdc-touch .vdc-acts svg {
-  width: 25px;
-  height: 25px;
-}
-.vdc-touch [data-act='paw'] svg {
-  width: 31px;
-  height: 31px;
 }
 .vdc-touch button.vdc-note {
   gap: 5px;
@@ -416,18 +350,6 @@
 .vdc-touch .vdc-nav button {
   width: 44px;
   height: 44px;
-}
-.vdc-touch .vdc-wishes {
-  padding: 0;
-}
-.vdc-touch .vdc-wishes canvas {
-  width: clamp(22px, 7.3vmin, 38px);
-}
-.vdc-touch .vdc-note strong {
-  font-size: clamp(15px, 4vmin, 19px);
-}
-.vdc-touch .vdc-note small {
-  font-size: 11px;
 }
 .vdc-touch [data-face] {
   width: 36px;
@@ -777,9 +699,6 @@
   }
 }
 @media (max-width: 360px) {
-  .vdc-touch .vdc-wishes canvas {
-    width: 21px;
-  }
   .vdc-touch [data-face] {
     width: 32px;
     height: 32px;
@@ -1290,6 +1209,54 @@
   }
 }
 
+/* A hint replaces the clue line with the gesture and object. */
+.vdc [data-guide],
+.vdc [data-page='job']:has(.vdc-help:not([hidden])) [data-lead] {
+  display: none;
+}
+.vdc [data-page='job']:has(.vdc-help:not([hidden])) [data-pictures]:not([hidden]) ~ [data-guide] {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+}
+.vdc [data-guide] canvas {
+  width: clamp(32px, 10vmin, 48px);
+}
+.vdc [data-guide] canvas[data-art='arrow'] {
+  width: 19px;
+}
+@media (max-height: 495px) {
+  .vdc [data-guide] {
+    grid-row: 2;
+  }
+  .vdc [data-guide] canvas {
+    width: 29px;
+  }
+}
+/* Three columns echo the physical map on the small handheld screen. */
+@media (max-width: 550px) and (min-height: 496px) {
+  .vdc .vdc-stops {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .vdc [data-stop] {
+    flex-direction: column;
+    justify-content: center;
+    padding: 4px 2px;
+    gap: 2px;
+    line-height: 1.03;
+  }
+  .vdc [data-stop] span {
+    max-width: 100%;
+  }
+  .vdc [data-stop] small {
+    font-size: 11px;
+  }
+  .vdc [data-stop][data-called] span b {
+    display: none;
+  }
+}
 /* Host screens */
 .party-tv[data-game='void-deck-cats'] {
   --cream: #fff3d3;

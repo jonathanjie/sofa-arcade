@@ -19,10 +19,18 @@ Each phone follows its own cat. On TV, the camera pulls back when cats split up.
 | Jump | Space | Leap in the direction of travel, land on a ledge or pounce on something. |
 | Tap the portrait | H | Read about the current place. Choose a picture at Block 328, then ask for a hint if you like. |
 | Open the map | Tab or N | Tap a destination or pick a spot on the drawing to walk there. |
-| Open **Mischief** in the notebook | Q | See which of the 15 optional tricks the group has pulled off. |
+| Open **Mischief** in the notebook | Q | See which of the 18 optional tricks the group has pulled off. |
 | Open settings | Esc | Change camera distance, reduce motion, choose the picture book view or check the controls. |
 
-In a group, open the map and press **Call the cats**. The other phones get a mark on their maps. Tapping the named destination or call pin walks a cat over. No one loses control of their cat. The call stays where it was made for 27 seconds, even if the caller moves. **Clear call** removes it early. A sailor calls friends to the jetty.
+In a group, open the map and press **Call**. Other players can tap your pin or **Join** beside your name. The pin stays where you placed it for 27 seconds, even if you move. **Cancel** clears it early. There’s room for one call per neighbourhood at a time. A sailor calls friends to the jetty.
+
+## Another afternoon
+
+Block 328 and Lantern square stay put. Every new afternoon shuffles the market, school, garden and canal. Look for a different arrangement of stalls, drums and wheels, and check where the pups have wandered. You can always open the map to walk to a familiar picture. In solo play, **Settings → New game** rolls a new afternoon. **Continue** keeps the same streets and errands.
+
+The five favours stay familiar. Each of the four outlying neighbourhoods can change the way you help. Sometimes the crabs are asleep. Sometimes Mei wants a dance. The garden may need a splash in every flowerbed, or the pups may be too shy to board the boat. Look at the pictures in the notebook for this afternoon’s version. A hint is always optional.
+
+Three lost objects turn up away from their owners. A cat can carry one across the estate to make another cat’s job easier. All three are optional, even when playing alone.
 
 ## Around the estate
 
@@ -40,20 +48,22 @@ Try sending a ball through the schoolbag goal, riding the slide or leaving a sli
 <details>
 <summary>Stuck? Open the walkthrough</summary>
 
-1. Meow by Uncle Lim or take his blue slipper and drop it some distance away. While he is up, take the cushion. Return to Kaya's carton and press **Give Kaya**.
+1. Meow by Uncle Lim or take his blue slipper and drop it some distance away. While he is up, take the cushion. Return to Kaya's carton and press **Give**. You can pause safely on the mat with a gift.
 2. Tip the laundry basket, then pounce by the washing line while Salmah tidies up. Take the tiger to the carton.
 3. Ring the bell at the kopi stall. Grab the fish from the tray. If a mynah gets there first, meow near it. Return the fish, then call Kaya and walk towards the lift mat. Meow again if she falls behind.
-4. At the wet market, scoop up the moving crabs with the paw. Carry each one close to the blue tub before you put it down. A crab herded into the tub counts too.
-5. Strike the school gong and watch the drums flash. After Mei finishes, play back the first three notes, then the longer five-note phrase. Ring the gong to hear it again. Only the order matters.
-6. Turn on the big garden tap. The yellow wheel changes all three sprinklers. Use it to get the third bed wet, then adjust the separate red and blue wheels for the first two.
-7. Board at the left jetty, steer close to each pup and press **Dock** when you have all three. Jumping rocks the boat and calls the pups closer.
-8. Once you have five lights, go to Lantern square. Use the paw at the big lantern, then accompany Kaya through the five pools of light.
+4. At the wet market, meow near any sleeping crabs. Scoop up the moving crabs with the paw. Carry each one close to the blue tub before you put it down. A crab herded into the tub counts too.
+5. Strike the school gong and watch the drums flash. After Mei finishes, play back the first three notes, then the longer five-note phrase. Ring the gong to hear it again. Only the order matters. If the notebook shows a jumping cat, use **Jump** on each drum in turn.
+6. Turn on the big garden tap. The yellow wheel changes all three sprinklers. Use it to get the third bed wet, then adjust the separate red and blue wheels for the first two. If the sprinklers stay on, jump through all three sprays. Returning the watering can to the tap takes care of the red bed.
+7. Board at the left jetty, steer close to each pup and press **Dock** when you have all three. Meow near shy pups to invite them aboard. Jumping rocks the boat and calls them closer. Return the rubber duck to the jetty to make calls reach farther and last longer.
+8. Once you have five lights, go to Lantern square. Use the paw at the big lantern, then accompany Kaya through the five pools of light. Return the paper fan to the big lantern for a tailwind.
 
 </details>
 
 ## Implementation and checks
 
 The [rules](../../games/party/void-deck-cats/rules.mjs) run in the shared Party room or the [solo entry point](../../games/party/void-deck-cats/solo.mjs). The host resolves steering, routes, jumps, item ownership, posture, residents and moving toys in 50 ms steps. An unattended cat releases its cargo after 24 seconds. A departing pilot leaves the boat at the jetty with rescued pups aboard. Party checkpoints include game state. The host has a three-hour round limit.
+
+The [estate plan](../../ui/party/games/void-deck-cats/plan.mjs) maps permanent neighbourhood IDs to physical locations. The host derives the layout, errand variations and lost objects from the round seed. There are 24 street layouts and 16 combinations of errand rules. The same plan drives navigation, collisions, the pocket map, both renderers and late joins. Older saves keep the original layout and rules.
 
 Each phone receives a projection capped at 8,192 bytes every 50 ms. Distant cats keep positions and coat IDs for the map. The [Three.js renderer](../../ui/party/games/void-deck-cats/diorama.mjs) builds the scene from meshes, with a shared ground texture, directional shadows, jointed actors and cutaways through foreground cover. Phones and the TV use the same world geometry. The illustrated renderer handles the map and can continue a game after WebGL context loss.
 
@@ -65,5 +75,8 @@ Run from the repository root with the locked dependencies and Chromium available
 node --test games/party/void-deck-cats/rules.test.mjs
 node --test tests/integration/party/void-deck-cats.test.mjs
 node --test tests/party/void-deck-cats.browser.test.mjs
+npm run test:exhaustive -- void-deck-cats
 npm run build:cats
 ```
+
+The exhaustive test plays the five favours, all three returns and the lantern walk with one cat for every layout and errand combination. Each run samples one seed. The integration tests cover groups of 1, 2, 8 and 16 phones.

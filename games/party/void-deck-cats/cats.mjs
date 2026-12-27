@@ -1,3 +1,4 @@
+import { plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import {
   BACK_WALL,
   BALL,
@@ -6,7 +7,6 @@ import {
   BIKE,
   BOX,
   DEPTH,
-  FIXTURES,
   GOAL,
   MAT,
   NAMES,
@@ -24,13 +24,20 @@ import {
   clamp,
   distance,
   inside,
-  onFloor,
 } from '../../../ui/party/games/void-deck-cats/block.mjs';
-import { alarm, bell, call, laundry, scatter, thing } from './household.mjs';
+import { alarm, bell, call, giftForKaya, laundry, scatter, thing } from './household.mjs';
 import { noise, removeItem, say, trick } from './reactions.mjs';
-import { commandBoat, deliverCrab, extraActions, paddle, streetLanding, streetPaw } from './street-life.mjs';
-import { FLAG, TUB, JETTY, PARADE, STOPS, district } from '../../../ui/party/games/void-deck-cats/districts.mjs';
-import { landing, route } from './paths.mjs';
+import {
+  commandBoat,
+  deliverCrab,
+  extraActions,
+  paddle,
+  streetLanding,
+  streetPaw,
+  waterByHand,
+} from './street-life.mjs';
+import { FLAG, PARADE, LOST } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { navigation } from './paths.mjs';
 import { swat } from './physics.mjs';
 
 const JUMP_MS = 485;
@@ -51,13 +58,13 @@ const entrances = [
   [456, 413],
   [1347, 379],
   [504, 1017],
-  [1142, 1074],
+  [1142, 1039],
   [746, 236],
   [1621, 1089],
   [234, 873],
   [942, 514],
   [1203, 888],
-].map(([x, z]) => landing({ x, z }));
+].map(([x, z]) => ({ x, z }));
 export function newCat(player, slot, present = []) {
   // A mid-game join should never spawn directly inside another player.
   const clear = (point) => present.every((c) => distance(c, point) >= 104);
@@ -97,17 +104,18 @@ export function ballStart() {
 }
 
 export function actions(s, c) {
+  const { TUB, district } = plan(s);
   const near = (p, d) => distance(c, p) <= d;
   if (c.ride) return { label: 'Wheee!', act: 'riding' };
   if (c.hide) return { label: 'Peek out', act: 'out', spot: BOX };
   if (c.item.startsWith('crab') && near(TUB, 166)) return { act: 'drop', label: 'Into tub', spot: TUB };
+  const returnSpot = homeFor(s, c);
+  if (returnSpot) return { act: 'drop', label: 'Return it', spot: returnSpot };
   if (c.item === 'shuttle' && district(c).id === 'school') return { act: 'drop', label: 'Return it' };
   if (c.item)
-    return {
-      act: 'drop',
-      label: near(NEST, 125) && WISHES.some((w) => w.key === c.item) ? 'Give Kaya' : 'Drop',
-      spot: near(NEST, 125) ? NEST : null,
-    };
+    return giftForKaya(c)
+      ? { act: 'drop', label: 'Give Kaya', spot: NEST }
+      : { act: 'drop', label: 'Drop', spot: null };
   const picks = [];
   function offer(target, range, label, act, key = '', bias = 0) {
     const gap = distance(c, target);
@@ -117,7 +125,9 @@ export function actions(s, c) {
   if (special) return special;
   for (const it of s.things) {
     if (it.where === 'seat' && s.people[0].sit) continue;
-    if (it.where === 'line') {
+    if (it.asleep) {
+      offer(it, 190, 'Wake', 'wake', it.key);
+    } else if (it.where === 'line') {
       offer(RACK, 139, 'Pounce!', 'pounce', 'tiger', -15);
     } else if (['ground', 'tray', 'seat'].includes(it.where)) {
       offer(it, it.where === 'ground' ? 85 : 104, 'Take ' + NAMES[it.key].toLowerCase(), 'take', it.key, -18);
@@ -151,12 +161,33 @@ export function actions(s, c) {
   return { label: 'Swat', act: 'swat' };
 }
 
+function homeFor(s, c) {
+  const lost = LOST[c.item];
+  if (!lost) return null;
+  const origin = plan(s).STOPS[lost.to];
+  return distance(c, origin) <= 184 ? origin : null;
+}
+
 export function drop(s, c, forced = false) {
+  const { TUB, district } = plan(s);
+  const { landing } = navigation(s);
   if (!c.item) return;
   const it = thing(s, c.item);
-  const wish = WISHES.find((w) => w.key === c.item);
+  const home = !forced && homeFor(s, c);
+  if (home) {
+    // Leave the returned toy in the world without capturing the next paw.
+    const key = c.item;
+    const { x, z } = home;
+    const gift = key === 'duck' ? { x: x + 185, z: z + 81 } : { x: x + 73, z: z + 24 };
+    removeItem(s, it, gift, 'gift');
+    trick(s, c, SIDE[key], LOST[key].line, home);
+    if (key === 'can') waterByHand(s, c);
+    noise(s, home, key === 'duck' ? 'splash' : 'gift');
+    return;
+  }
+  const wish = giftForKaya(c);
   if (!forced && it.key.startsWith('crab') && distance(c, TUB) <= 166) return deliverCrab(s, c, it);
-  if (wish && !forced && distance(c, NEST) <= 125) {
+  if (wish && !forced) {
     s.done |= wish.bit;
     c.feats |= wish.bit;
     removeItem(s, it, NEST, 'nest');
@@ -193,7 +224,7 @@ export function drop(s, c, forced = false) {
 function grab(s, c, key) {
   if (c.item) return;
   const it = thing(s, key);
-  if (!['ground', 'tray', 'seat', 'line'].includes(it.where)) return;
+  if (it.asleep || !['ground', 'tray', 'seat', 'line'].includes(it.where)) return;
   if (it.where === 'seat' && s.people[0].sit) return;
   if (it.where === 'line' && c.h < 71) return;
   if (distance(c, it) > 128) return;
@@ -215,6 +246,8 @@ function meow(s, c) {
 
 // Pin a place on the pocket map. Other cats decide if and when to visit.
 function rally(s, c) {
+  const { JETTY, district } = plan(s);
+  const { landing } = navigation(s);
   if (s.invites.some((p) => p.id === c.id)) {
     s.invites = s.invites.filter((p) => p.id !== c.id);
     return;
@@ -241,6 +274,8 @@ function face(c, target) {
 }
 
 function jump(s, c, aim) {
+  const { FIXTURES } = plan(s);
+  const { landing } = navigation(s);
   if (c.leap || c.lift > s.t) return;
   const leaving = c.on;
   c.hide = false;
@@ -267,6 +302,7 @@ function jump(s, c, aim) {
     perch = FIXTURES.filter((o) => mayLand(o) && distance(c, o) < 100).sort(
       (a, b) => distance(c, a) - distance(c, b),
     )[0];
+  if (aim && aim !== RACK) perch = FIXTURES.find((o) => o.kind.startsWith('drum') && distance(o, aim) < 1);
   if (!perch && !aim) perch = FIXTURES.find((o) => mayLand(o) && inside({ x, z }, o, 9));
   const p = perch
     ? { x: clamp(x, perch.x - perch.w * 0.24, perch.x + perch.w * 0.24), z: perch.z }
@@ -290,6 +326,7 @@ function jump(s, c, aim) {
 }
 
 function fall(s, c) {
+  const { landing, route } = navigation(s);
   const j = c.leap;
   const t = clamp((s.t - j.t) / JUMP_MS, 0, 1);
   const arc = 4 * t * (1 - t);
@@ -368,7 +405,8 @@ function paw(s, c) {
     noise(s, c, 'slide', 'Wheee!', 1350);
   } else if (act === 'take') grab(s, c, key);
   else if (act === 'drop') drop(s, c);
-  else if (act === 'call') meow(s, c);
+  else if (act === 'call' || act === 'wake') meow(s, c);
+  else if (act === 'leap' || act === 'splash') jump(s, c, spot);
   else if (act === 'out') jump(s, c);
   else if (act === 'pounce') jump(s, c, RACK);
   else if (act === 'box') hide(s, c);
@@ -394,6 +432,8 @@ function paw(s, c) {
 // arrives, even if a whole room picks the same stop on one simulation tick.
 // Cats remain free to cross paths and never block a doorway or a puzzle.
 function meetingPlace(s, c, from, order) {
+  const { STOPS, onFloor } = plan(s);
+  const { landing } = navigation(s);
   if (s.cats.length < 2) return order;
   const station = STOPS.findIndex((p) => distance(order, p) < 2);
   const parade = s.parade && PARADE[s.parade - 1];
@@ -428,6 +468,8 @@ function meetingPlace(s, c, from, order) {
 }
 
 export function command(s, c, input) {
+  const { onFloor } = plan(s);
+  const { route } = navigation(s);
   if (input.kind === 'rally') return rally(s, c);
   c.last = s.t;
   if (c.ride && input.kind !== 'meow') return;
@@ -457,7 +499,13 @@ export function command(s, c, input) {
 }
 
 export function trot(s, c, dt) {
-  if (c.item && s.t - c.last > CARRY_IDLE_MS) drop(s, c, true);
+  const { onFloor } = plan(s);
+  // A single map tap can start a walk longer than the idle allowance.
+  // A moving cat still owns the parcel. Once parked, leave it for a friend.
+  if (c.item) {
+    if (c.leap || c.ride || Math.hypot(c.vx, c.vz) > 1) c.last = s.t;
+    else if (s.t - c.last > CARRY_IDLE_MS) drop(s, c, true);
+  }
   if (c.ride) return slide(s, c);
   if (c.leap) {
     fall(s, c);
@@ -516,6 +564,7 @@ export function trot(s, c, dt) {
 }
 
 export function bounce(s, dt) {
+  const { onFloor } = plan(s);
   const b = s.ball;
   if (b.reset) {
     if (s.t > b.reset) s.ball = ballStart();

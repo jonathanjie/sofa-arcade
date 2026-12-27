@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { voidDeckCats as game } from './rules.mjs';
-import { clear, landing, route } from './paths.mjs';
+import { voidDeckCats as game, startAfternoon } from './rules.mjs';
+import { LAYOUTS, plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
+import { JOB, LOST } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { navigation } from './paths.mjs';
 import { groupLens } from '../../../ui/party/games/void-deck-cats/scene.mjs';
 import {
   BASKET,
@@ -40,6 +42,7 @@ import {
   VALVES,
 } from '../../../ui/party/games/void-deck-cats/districts.mjs';
 
+const { clear, landing, route } = navigation();
 const players = Array.from({ length: 16 }, (_, look) => ({ look, id: 'p' + look, name: 'Cat ' + (look + 1) }));
 const move = (x, z) => ({ kind: 'move', x, z });
 const order = (input, playerId = 'p0') => {
@@ -47,8 +50,11 @@ const order = (input, playerId = 'p0') => {
   assert.ok(clean);
   return { playerId, input: clean };
 };
-function afternoon(seed = '328', n = 1) {
-  let state = game.createRound(players.slice(0, n), seed);
+const original = { layout: 0, jobs: 0 };
+function afternoon(seed = '328', n = 1, options = original) {
+  let state = options
+    ? startAfternoon(players.slice(0, n), seed, options)
+    : game.createRound(players.slice(0, n), seed);
   const cat = (i = 0) => state.cats[i];
   const phone = (i = 0) => game.projectForPhone(state, cat(i).id);
   function tick(...orders) {
@@ -119,6 +125,7 @@ function bringKayaHome(a) {
   assert.equal(a.s.rain, 0);
 }
 function catchCrabs(a, i) {
+  const { TUB } = plan(a.s);
   for (let crab = 0; crab < 3; crab++) {
     const key = 'crab' + crab;
     for (let n = 0; n < 8 && !a.cat(i).item; n++) {
@@ -126,6 +133,10 @@ function catchCrabs(a, i) {
         a.phone(i).things.find((item) => item.key === key),
         i,
       );
+      if (a.phone(i).prompt.act === 'wake') {
+        a.act('meow', i);
+        a.wait(350);
+      }
       if (a.phone(i).prompt.act === 'take') a.act('paw', i);
     }
     assert.equal(a.cat(i).item, key);
@@ -136,6 +147,8 @@ function catchCrabs(a, i) {
   assert.ok(a.s.lights & FLAG.market);
 }
 function rehearsal(a, i) {
+  const { GONG, DRUMS } = plan(a.s);
+  const dance = !!(a.s.jobs & JOB.dance);
   a.use(GONG, 'gong', i);
   for (const size of [3, 5]) {
     // Copy only the flashes that the phone actually showed.
@@ -150,14 +163,15 @@ function rehearsal(a, i) {
     }
     assert.equal(heard.length, size);
     for (const note of heard) {
-      a.use(DRUMS[note], 'drum', i);
-      a.wait(400);
+      a.use(DRUMS[note], dance ? 'leap' : 'drum', i);
+      a.wait(dance ? 610 : 400);
     }
   }
   assert.equal(a.s.band.phase, 'jam');
   assert.ok(a.s.lights & FLAG.school);
 }
 function rescue(a, i) {
+  const { JETTY, BOARD } = plan(a.s);
   a.use(JETTY, 'board', i);
   a.wait(400);
   for (let pup = 0; pup < 3; pup++) {
@@ -174,6 +188,7 @@ function rescue(a, i) {
   assert.ok(a.s.lights & FLAG.canal);
 }
 function grow(a, i) {
+  const { TAP, VALVES, BEDS } = plan(a.s);
   a.use(TAP, 'tap', i);
   a.wait(400);
   for (const n of [2, 0, 1])
@@ -182,30 +197,54 @@ function grow(a, i) {
       a.wait(400);
     }
   assert.equal(a.s.bloom, 7);
+  if (a.s.jobs & JOB.splash) {
+    assert.equal(a.s.lights & FLAG.garden, 0);
+    for (const [slot, bed] of BEDS.entries()) {
+      a.use(bed, 'splash', i);
+      a.wait(650);
+      assert.ok(a.s.splashed & (1 << slot));
+    }
+  }
   assert.ok(a.s.lights & FLAG.garden);
+}
+
+function lostAndFound(a) {
+  for (const [key, { to }] of Object.entries(LOST)) {
+    a.use(
+      a.phone().things.find((t) => t.key === key),
+      'take',
+    );
+    a.use(plan(a.s).STOPS[to], 'drop');
+    a.wait(400);
+    assert.ok(a.s.tricks & SIDE[key]);
+    assert.equal(a.phone().things.find((t) => t.key === key).where, 'gift');
+  }
+}
+function lanternWalk(a, i = 0) {
+  assert.equal(a.s.lights, LIT);
+  assert.equal(a.s.won, false);
+  a.use(ARCH, 'lantern', i);
+  a.wait(800);
+  for (const [j, p] of PARADE.entries()) {
+    a.go(p, i);
+    a.wait(2200);
+    assert.equal(a.s.parade, j + 2);
+  }
+  assert.equal(a.s.won, true);
 }
 
 for (const n of [1, 2, 8, 16]) {
   test(
     n + (n === 1 ? ' cat' : ' cats') + ' can finish the entire walk, from the lost slipper to the last light',
     () => {
-      const a = afternoon('katong-' + n, n);
+      const a = afternoon('katong-' + n, n, null);
       const startingPoint = structuredClone(a.s);
       bringKayaHome(a);
       catchCrabs(a, 1 % n);
       rehearsal(a, 2 % n);
       rescue(a, 3 % n);
       grow(a, 4 % n);
-      assert.equal(a.s.lights, LIT);
-      assert.equal(a.s.won, false);
-      a.use(ARCH, 'lantern', 5 % n);
-      a.wait(800);
-      for (let j = 0; j < PARADE.length; j++) {
-        a.go(PARADE[j], 5 % n);
-        a.wait(2200);
-        assert.equal(a.s.parade, j + 2);
-      }
-      assert.equal(a.s.won, true);
+      lanternWalk(a, 5 % n);
       assert.equal(game.isRoundOver(a.s), false);
       a.wait(7500);
       assert.equal(game.isRoundOver(a.s), true);
@@ -283,7 +322,8 @@ test('one cat can finish every trick and light every lantern on the same walk', 
   a.wait(4900);
   assert.equal(a.cat().on, '');
   assert.equal(a.s.lights, LIT);
-  assert.equal(a.cat().pranks, 15);
+  lostAndFound(a);
+  assert.equal(a.cat().pranks, 18);
   a.use(ARCH, 'lantern');
   a.wait(800);
   for (const p of PARADE) {
@@ -434,6 +474,33 @@ test('a map call stays put without diverting a player, and clears on timeout, de
   assert.equal(a.phone().invites, undefined);
 });
 
+test('pins on a rearranged map still guide a cat to the caller and fit on every phone', () => {
+  const a = afternoon('reunion', 16, { layout: 17, jobs: 15 });
+  const world = plan(a.s);
+  const { STOPS } = world;
+  for (const [i, p] of STOPS.entries()) a.go(p, i);
+  a.tick(...players.map((p) => order({ kind: 'rally' }, p.id)));
+  const calls = a.phone(6).invites;
+  assert.equal(calls.length, 6);
+  for (const call of calls) {
+    assert.equal(world.district(call).index, call.area);
+    assert.equal(call.id, 'p' + call.area);
+  }
+  a.tick(...players.map((p) => order({ kind: 'meow' }, p.id)));
+  for (const [i] of players.entries()) {
+    const packet = a.phone(i);
+    assert.ok(Buffer.byteLength(JSON.stringify(packet)) < game.phoneSnapshotBytes);
+    assert.deepEqual(packet.invites, calls);
+  }
+  const call = calls.find((p) => p.area === 5);
+  a.go(call, 6);
+  assert.equal(world.district(a.cat(6)).id, 'canal');
+  // Leave the first cat room, but keep both cats within reach of the pier.
+  assert.ok(distance(a.cat(6), a.cat(5)) > 60);
+  assert.equal(a.phone(6).prompt.act, 'board');
+  a.act('paw', 5);
+  assert.equal(a.phone(6).prompt.act, 'ferry');
+});
 test('calls from a sampan meet at the jetty and the six streets share one bounded map', () => {
   const a = afternoon('call and answer', 16);
   for (const [i, p] of STOPS.entries()) a.go(p, i);
@@ -554,7 +621,9 @@ test('a new destination chosen during a jump survives the landing', () => {
 test('Uncle Lim only catches the cat still holding his slipper', () => {
   const a = afternoon('katong', 2);
   a.use(SLIPPER, 'take');
-  a.wait(1200);
+  a.wait(1400);
+  assert.equal(a.cat().item, 'slipper');
+  a.wait(1500);
   const caught = a.phone().events.find((e) => e.kind === 'caught');
   assert.equal(caught?.who, 'p0');
   assert.equal(a.cat().item, '');
@@ -566,6 +635,23 @@ test('Uncle Lim only catches the cat still holding his slipper', () => {
   b.wait(800);
   assert.equal(b.s.people[0].carry, 'slipper');
   assert.ok(!b.phone().events.some((e) => e.kind === 'caught'));
+});
+
+test('a cat can pause on the mat to give Kaya the cushion after a chase', () => {
+  const a = afternoon('welcome mat');
+  a.use(SLIPPER, 'take');
+  a.wait(1100);
+  a.go(NEST);
+  a.wait(3200);
+  assert.equal(a.cat().item, '');
+  a.use(SEAT, 'take');
+  a.go(NEST);
+  assert.equal(a.phone().prompt.label, 'Give Kaya');
+  a.wait(5300);
+  assert.equal(a.phone().prompt.label, 'Give Kaya');
+  a.act();
+  assert.ok(a.s.done);
+  assert.equal(a.cat().item, '');
 });
 
 test('the TV bounds include crossing cats, jumps, new arrivals and Kaya without abrupt zoom-in', () => {
@@ -732,3 +818,154 @@ test('sixteen simultaneous directions to each map stop leave room for every cat'
     }
   }
 });
+
+test('every estate links the lift to all six streets, with matching props, paths and water', () => {
+  const arrangements = new Set();
+  for (let layout = 0; layout < LAYOUTS; layout++) {
+    const a = afternoon('tanjong', 2, { layout, jobs: 15 });
+    const m = plan(a.s);
+    const nav = navigation(a.s);
+    arrangements.add(m.tiles.join());
+    assert.equal(m.tiles[0], 0);
+    assert.equal(m.tiles[4], 4);
+    assert.equal(new Set(m.tiles).size, 6);
+    const phone = a.phone(1);
+    assert.equal(plan(phone), m);
+    assert.equal(phone.jobs, a.s.jobs);
+    assert.equal(m.district(phone.boat).id, 'canal');
+    assert.equal(m.district(phone.things.find((p) => p.key === 'crab0')).id, 'market');
+    for (const [i, stop] of m.STOPS.entries()) {
+      assert.equal(m.district(stop).index, i);
+      const path = nav.route(a.cat(), stop);
+      assert.ok(path.length, 'route to ' + i + ' in ' + layout);
+      assert.ok(distance(path.at(-1), stop) < 180);
+      assert.ok(path.every((p) => m.onFloor(p.x, p.z)));
+    }
+    for (const f of m.FIXTURES) assert.ok(!m.onFloor(f.x, f.z));
+    const water = m.FIXTURES.find((f) => f.kind === 'water');
+    assert.equal(distance(water, m.LAKE), 0);
+    assert.ok(m.PUPS.every((p) => m.district(p).id === 'canal' && !m.onFloor(p.x, p.z)));
+  }
+  assert.equal(arrangements.size, LAYOUTS);
+});
+
+test('a second solo route can be completed with all four street surprises', () => {
+  const a = afternoon('Kaya', 1, { layout: 17, jobs: 15 });
+  catchCrabs(a, 0);
+  grow(a, 0);
+  rescue(a, 0);
+  rehearsal(a, 0);
+  bringKayaHome(a);
+  assert.equal(a.s.lights, LIT);
+  a.use(ARCH, 'lantern');
+  a.wait(800);
+  for (const stop of PARADE) {
+    a.go(stop);
+    a.wait(2200);
+  }
+  assert.ok(a.s.won);
+});
+
+test('map walks outlast the idle timeout, then a parked cat releases its find', () => {
+  const a = afternoon('run-13-2', 1, { layout: 13, jobs: 2 });
+  a.use(
+    a.phone().things.find((t) => t.key === 'duck'),
+    'take',
+  );
+  const before = a.s.t;
+  a.go(plan(a.s).JETTY);
+  assert.ok(a.s.t - before > 24000);
+  assert.equal(a.cat().item, 'duck');
+  a.wait(19000);
+  assert.equal(a.cat().item, 'duck');
+  a.wait(5200);
+  assert.equal(a.cat().item, '');
+  const duck = a.phone().things.find((t) => t.key === 'duck');
+  assert.equal(duck.where, 'ground');
+  assert.ok(plan(a.s).onFloor(duck.x, duck.z));
+  a.use(duck, 'take');
+  a.wait(400);
+  a.use(plan(a.s).JETTY, 'drop');
+  assert.ok(a.s.tricks & SIDE.duck);
+});
+
+test('the same seed deals the same streets and finds, including after an old save is read', () => {
+  const layouts = new Set(),
+    quests = new Set(),
+    deals = new Set();
+  for (let n = 0; n < 512; n++) {
+    const state = game.createRound(players.slice(0, 1), 'kopi-' + n);
+    const world = plan(state);
+    layouts.add(state.layout);
+    quests.add(state.jobs);
+    const finds = state.things.filter((t) => LOST[t.key]);
+    assert.equal(finds.length, 3);
+    assert.equal(new Set(finds.map((f) => f.x + ',' + f.z)).size, 3);
+    for (const item of finds) {
+      assert.notEqual(world.district(item).index, LOST[item.key].to);
+      assert.ok(world.onFloor(item.x, item.z, 23), item.key + ' at ' + item.x + ',' + item.z);
+    }
+    deals.add(finds.map((p) => world.district(p).id).join());
+  }
+  assert.equal(layouts.size, LAYOUTS);
+  assert.equal(quests.size, 16);
+  assert.ok(deals.size > 35);
+  const old = afternoon('chat', 1).s;
+  delete old.layout;
+  delete old.jobs;
+  delete old.finds;
+  delete old.splashed;
+  old.things = old.things.filter((t) => !LOST[t.key]);
+  const again = game.step(game.step(old, []), []);
+  const view = game.projectForPhone(again, 'p0');
+  assert.equal(view.things.filter((t) => LOST[t.key]).length, 3);
+  assert.equal(view.layout, 0);
+  assert.equal(view.jobs, 0);
+  assert.deepEqual(view.boat.x, BOARD.x);
+});
+test('a helper cat can water the red bed and call shy pups for a different pilot', () => {
+  const a = afternoon('neighbour', 2, { layout: 17, jobs: 15 });
+  const world = plan(a.s);
+  const deliver = (key) => {
+    const it = a.phone(1).things.find((t) => t.key === key);
+    a.use(it, 'take', 1);
+    a.use(world.STOPS[LOST[key].to], 'drop', 1);
+    a.wait(400);
+  };
+  deliver('can');
+  assert.equal(a.phone().bloom, 1);
+  assert.equal(a.phone().water, false);
+  grow(a, 0);
+  deliver('duck');
+  // A second cat remains on dry land while the pilot steers close.
+  const shore = { x: world.LAKE.x - world.LAKE.w / 2 - 45, z: world.PUPS[0].z };
+  a.go(shore, 1);
+  a.use(world.JETTY, 'board', 0);
+  a.wait(450);
+  a.go(a.phone().pups[0], 0);
+  a.wait(450);
+  assert.equal(a.s.boat.aboard, 0);
+  assert.equal(a.s.boat.on, a.cat(0).id);
+  assert.ok(world.onFloor(a.cat(1).x, a.cat(1).z));
+  a.act('meow', 1);
+  a.wait(600);
+  assert.ok(a.s.boat.aboard & 1);
+  assert.ok(a.s.pups[0].until - a.s.t > 2000);
+});
+
+if (process.env.SOFA_EXHAUSTIVE) {
+  // Use real commands for every layout and set of jobs. Rotate the order so
+  // we also exercise the transitions between different pairs of streets.
+  for (let layout = 0; layout < LAYOUTS; layout++) {
+    test('estate ' + layout + ' supports all sixteen combinations of errands', () => {
+      for (let jobs = 0; jobs < 16; jobs++) {
+        const a = afternoon('run-' + layout + '-' + jobs, 1, { layout, jobs });
+        const tasks = [bringKayaHome, catchCrabs, rehearsal, grow, rescue];
+        const offset = (layout + jobs) % tasks.length;
+        for (const task of [...tasks.slice(-offset), ...tasks.slice(0, -offset)]) task(a, 0);
+        lostAndFound(a);
+        lanternWalk(a);
+      }
+    });
+  }
+}

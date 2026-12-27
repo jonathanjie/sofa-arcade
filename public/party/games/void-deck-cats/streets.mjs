@@ -1,17 +1,6 @@
+import { plan } from './plan.mjs';
 import { DEPTH, SLOPE, WIDTH } from './block.mjs';
-import {
-  BEDS,
-  BLOCK_D as D,
-  BLOCK_W as W,
-  COLOURS,
-  DRUMS,
-  JETTY,
-  LAKE,
-  PARADE,
-  STREETS,
-  TAP,
-  VALVES,
-} from './districts.mjs';
+import { BEDS, BLOCK_D as D, BLOCK_W as W, COLOURS, JETTY, LAKE, PARADE, STREETS } from './districts.mjs';
 import { DARK, INK, PAPER, TAU, gradient, group, oval, path, rect, rng, shadow, stroke, type } from './paint.mjs';
 import { drawEstate, pot } from './estate.mjs';
 import { drawItem, pawprint } from './props.mjs';
@@ -161,7 +150,7 @@ function street(c, s, rand) {
 
 /** Continuous concrete and foliage under the map and under the 3D play view.
  * Geometry in the second view casts its own contact shadows. */
-export function groundPrint(c, flat = false) {
+export function groundPrint(c, flat = false, world = plan()) {
   const rand = rng(2567);
   rect(c, -1200, -1010, WIDTH + 2400, DEPTH + 2000, '#689966');
   for (let i = 0; i < 1400; i++) {
@@ -177,7 +166,7 @@ export function groundPrint(c, flat = false) {
   c.scale(1, 1 / SLOPE);
   drawEstate(c, flat);
   c.restore();
-  for (const s of STREETS.slice(1)) street(c, s, rand);
+  for (const s of world.STREETS.slice(1)) street(c, s, rand);
   // The shelter's pebble-wash paths join the six courtyards.
   for (const x of [W, W * 2]) {
     rect(c, x - 75, 0, 150, DEPTH, '#ffe1ad');
@@ -398,12 +387,13 @@ export function streetProp(c, f, s) {
       break;
     case 'sign':
       stroke(c, '#975139', 14, 0, 0, 0, -98);
-      group(c, 0, -106, () => sign(c, f.x < 4500 ? 'JETTY' : 'OTTERS', 151, 53, '#307384'));
+      group(c, 0, -106, () => sign(c, f.x % W < 900 ? 'JETTY' : 'OTTERS', 151, 53, '#307384'));
       break;
   }
 }
 
 export function waterways(c, s, t) {
+  const { BEDS, VALVES, TAP, LAKE, DRUMS } = plan(s);
   const rand = rng(83);
   for (let i = 0; i < 3; i++) {
     const a = VALVES[i],

@@ -17,7 +17,7 @@ import {
   distance,
   objectAt,
 } from '../../../ui/party/games/void-deck-cats/block.mjs';
-import { clear, landing, walk } from './paths.mjs';
+import { navigation } from './paths.mjs';
 
 const KLAXON = { x: 377, z: 228 };
 const close = (a, b, r) => distance(a, b) < r;
@@ -27,6 +27,9 @@ const random = (s) => {
 };
 export const thing = (s, key) => s.things.find((t) => t.key === key);
 const catOf = (s, key) => s.cats.find((c) => c.item === key);
+// Reaching the mat protects the gift for as long as the Give action
+// is available. Both the resident and the phone use this same rule.
+export const giftForKaya = (cat) => distance(cat, NEST) <= 125 && WISHES.find((w) => w.key === cat.item);
 const picked = (s, key) => s.done & WISHES.find((w) => w.key === key).bit;
 const idle = (p) => {
   p.walk = false;
@@ -34,6 +37,7 @@ const idle = (p) => {
 };
 
 export function scatter(s, at, radius) {
+  const { landing } = navigation(s);
   let count = 0;
   for (const [i, b] of s.birds.entries()) {
     if (!close(b, at, radius)) continue;
@@ -58,6 +62,7 @@ export function scatter(s, at, radius) {
 }
 
 function birdLife(s, b, i, dt) {
+  const { landing } = navigation(s);
   const fish = thing(s, 'fish');
   const hungry = fish.where === 'ground' || fish.where === 'tray';
   if (b.course === 'flee' && b.until > s.t) {
@@ -197,7 +202,9 @@ function reclaim(s, p, it) {
   removeItem(s, it, p, 'hand');
   p.carry = it.key;
   p.mode = 'return';
-  p.watch = s.t + 385;
+  // Lim pauses to put the slipper back on. This gives a single cat a
+  // readable window to double back for the cushion on a touch screen.
+  p.watch = s.t + (it.key === 'slipper' ? 3350 : 385);
   p.path = [];
   say(s, p, it.key === 'slipper' ? 'Found you.' : 'Back you go.');
   if (caught) noise(s, p, 'caught', '', 1050, caught);
@@ -205,6 +212,7 @@ function reclaim(s, p, it) {
 }
 
 function pursue(s, p, dt) {
+  const { clear, walk } = navigation(s);
   const it = thing(s, p.wants);
   if (!it || ['nest', 'off', 'hand'].includes(it.where)) {
     p.mode = 'return';
@@ -216,6 +224,14 @@ function pursue(s, p, dt) {
     p.mode = 'return';
     return;
   }
+  // Reaching the kitten's mat earns the handoff. Keep the Give button
+  // stable while a player lines up the last tap.
+  if (it.by && giftForKaya(prey)) {
+    p.mode = 'return';
+    p.path = [];
+    p.wants = '';
+    return;
+  }
   const hidden = prey.hide || prey.h > 32;
   const gap = distance(p, prey);
   if ((it.by && (s.t > p.deadline || gap > 715)) || prey.hide) {
@@ -223,7 +239,10 @@ function pursue(s, p, dt) {
     p.watch = s.t + 1280;
     return;
   }
-  if (!hidden && gap < 57 && (clear(p, prey, 1) || !it.by)) {
+  // A player needs time to recognise the changed button and choose a
+  // direction on a phone. Lim still gets moving straight away.
+  const reacting = it.by && s.t - it.at < 2100;
+  if (!reacting && !hidden && gap < 57 && (clear(p, prey, 1) || !it.by)) {
     reclaim(s, p, it);
     return;
   }
@@ -231,6 +250,7 @@ function pursue(s, p, dt) {
 }
 
 function visit(s, p, dt) {
+  const { walk } = navigation(s);
   if (s.t > p.attention) {
     p.mode = 'return';
     return;
@@ -239,12 +259,14 @@ function visit(s, p, dt) {
 }
 
 function retrieve(s, p, it, where) {
+  const { clear } = navigation(s);
   if (it.where === 'ground' && s.t - it.at > 500 && (it.key !== 'slipper' || distance(it, where) > 22)) {
     p.wants = it.key;
     notice(s, p, it, 'pursuit', it.key === 'slipper' ? 'Where’s the other one?' : 'Who left this here?');
     return true;
   }
   const held = catOf(s, it.key);
+  if (held && giftForKaya(held)) return false;
   if (held && close(held, p, 243) && !held.hide && s.t - it.at < 2600 && clear(p, held, 5)) {
     alarm(s, held, it.key);
     return true;
@@ -253,6 +275,7 @@ function retrieve(s, p, it, where) {
 }
 
 function neighbour(s, p, dt) {
+  const { walk } = navigation(s);
   p.walk = false;
   if (p.mode === 'visit') return visit(s, p, dt);
   if (p.mode === 'pursuit') return pursue(s, p, dt);
@@ -338,6 +361,7 @@ function neighbour(s, p, dt) {
 }
 
 export function afternoon(s, dt) {
+  const { walk } = navigation(s);
   for (const p of s.people.slice(0, 4)) neighbour(s, p, dt);
   streetLife(s, dt);
   s.birds.forEach((b, i) => birdLife(s, b, i, dt));

@@ -642,11 +642,14 @@ function modal() {
   if(state.modal==='rules' && shelfForGame(gameById(state.gameId))==='party') {
     const selected=gameById(state.gameId);
     const firstSteps={
-      'void-deck-cats': 'Tap to walk or drag the stick. Try the paw near an object, or meow by the chess table. Your portrait opens the notebook.',
       [DOSSIER_GAME_ID]: 'Hold your phone sideways. Read the records and tell the other clerks what you found. You can revisit earlier scenes if you missed a clue.',
       [PAST_US_GAME_ID]: 'Hold your phone sideways. Compare what each guard saw that night. Look back through the story if you missed something.',
     };
-    const rules=[
+    const rules=selected.id==='void-deck-cats' ? [
+      ['tv','Host on the TV','One cat per phone.'],
+      ['phone','Scan the code','Same Wi-Fi. Pick a cat, tap Ready. Then Start on TV.'],
+      ['paw','Bring Kaya home','Tap to walk. Paw to play. Tap your portrait for the notebook.'],
+    ] : [
       ['tv','On the big screen','Choose Host on the TV and keep the room open.'],
       ['phone','On each phone','Use the same Wi-Fi. Scan the TV code, pick a name and a look, then tap Ready.'],
       ['paw','When everyone’s ready','Press Start on the TV. '+(firstSteps[selected.id]??selected.description)],

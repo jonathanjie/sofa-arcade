@@ -283,9 +283,9 @@ export function fixture(c, o, s, t, still) {
 
 export function loose(c, item, time, still) {
   const pos = item.where;
-  if (!['line', 'ground', 'tray', 'seat', 'tub'].includes(pos)) return;
+  if (!['line', 'ground', 'tray', 'seat', 'tub', 'gift'].includes(pos)) return;
   const bottom = item.z * SLOPE;
-  const y = bottom - { line: 84, ground: 7, tray: 51, seat: 53, tub: 54 }[pos];
+  const y = bottom - { line: 84, ground: 7, tray: 51, seat: 53, tub: 54, gift: 10 }[pos];
   const angle = pos === 'line' ? (still ? 0 : Math.sin(time / 540) * 0.12) : item.key === 'slipper' ? 0.59 : -0.08;
   if (pos === 'ground') shadow(c, item.x, bottom, 22, 9, 13);
   drawItem(c, item.key, item.x, y, pos === 'ground' ? 0.96 : 1.21, angle);

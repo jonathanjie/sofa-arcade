@@ -1,6 +1,6 @@
 import { PI } from './mesh.mjs';
 import { BELL, MAT, NEST } from './block.mjs';
-import { BLOCK_W as W, COLOURS, JETTY } from './districts.mjs';
+import { BLOCK_W as W, BLOCK_D as D, COLOURS, JETTY, LAKE } from './districts.mjs';
 import { rng } from './paint.mjs';
 import { box } from './things-3d.mjs';
 
@@ -572,7 +572,7 @@ export function buildProp(kit, root, f) {
         m.oval([cream, '#ff8d41', '#fac36e'][i % 3], rand() * 40 - 20, 52, rand() * 37 - 18, 12, 9, 16);
       break;
     case 'bag': {
-      const col = f.z < 800 ? red : '#ffb32a';
+      const col = f.z % D < 800 ? red : '#ffb32a';
       m.box(col, 0, 21, 0, 42, 37, 28);
       m.oval(col, 0, 39, 0, 21, 9, 15);
       m.box('#ffdd77', 0, 16, 17, 33, 14, 10);
@@ -707,11 +707,11 @@ export function buildProp(kit, root, f) {
     case 'sign':
       m.post('#b3533b', 0, 57, 0, 7, 114);
       m.box('#276d80', 0, 106, 0, 137, 57, 11);
-      sign(kit, root, f.x < 4600 ? 'JETTY' : 'OTTERS', '#276d80', 0, 106, 6.5, 137, 57, true);
+      sign(kit, root, f.x % W < 900 ? 'JETTY' : 'OTTERS', '#276d80', 0, 106, 6.5, 137, 57, true);
       break;
     case 'water': {
-      const x = JETTY.x - f.x,
-        z = JETTY.z - f.z;
+      const x = JETTY.x - LAKE.x,
+        z = JETTY.z - LAKE.z;
       for (const i of [-1, 1])
         for (const j of [-1, 1]) {
           m.post('#b84b32', x + 97 * i, 20, z + 107 * j, 13, 40);

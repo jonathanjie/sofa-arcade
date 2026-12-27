@@ -91,6 +91,7 @@ function missingPackage(file, visited = new Set()) {
 const standalone = process.argv[2] === '--standalone';
 const exhaustive = process.argv[2] === '--exhaustive';
 const proofFiles = {
+  'void-deck-cats': unit => unit === 'games/party/void-deck-cats/rules.test.mjs',
   'gravity-orchard': unit => unit.startsWith('games/gravity-orchard/tests/'),
   'odd-laws-society': unit => unit === 'games/odd-laws-society/tests/simulation.test.mjs',
 };

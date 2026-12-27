@@ -1,4 +1,5 @@
-import { BOX, DEPTH, FIXTURES, MAT, NEEDS, NEST, PLAYTHINGS, SLOPE, WIDTH, WISHES, clamp, distance } from './block.mjs';
+import { plan } from './plan.mjs';
+import { BOX, DEPTH, MAT, NEEDS, NEST, PLAYTHINGS, SLOPE, WIDTH, WISHES, clamp, distance } from './block.mjs';
 import {
   DARK,
   INK,
@@ -18,7 +19,7 @@ import {
   type,
 } from './paint.mjs';
 import { canopy } from './estate.mjs';
-import { ARCH, BLOCK_W, BLOCK_D, STREETS, district, festoon, footlights, lit } from './districts.mjs';
+import { ARCH, BLOCK_W, BLOCK_D, festoon, footlights, lit, sprinklers, JOB, LOST } from './districts.mjs';
 import { groundPrint, waterways, riverCast, growth, lantern } from './streets.mjs';
 import { fixture, loose } from './furniture.mjs';
 import { neighbour } from './neighbours.mjs';
@@ -29,17 +30,18 @@ import { LOOKS } from '../../looks.mjs';
 const BACK = { x: -500, y: -540, w: WIDTH + 1000, h: DEPTH * SLOPE + 1090 };
 const groundY = (z) => z * SLOPE;
 const catY = (a) => groundY(a.z) - 0.82 * a.h;
-const trees = FIXTURES.filter((f) => f.kind === 'tree');
 const grove = new WeakMap();
 
-function landscape(document, compact) {
+function landscape(document, compact, world) {
   let cached = grove.get(document);
-  if (cached) return cached;
+  if (cached?.world === world && cached.compact === compact) return cached;
+  const { FIXTURES } = world;
+  const trees = FIXTURES.filter((f) => f.kind === 'tree');
   const factor = compact ? 0.48 : 0.615;
   const field = palette(document, BACK.w, BACK.h, factor, (c) => {
     c.translate(-BACK.x, -BACK.y);
     c.scale(1, SLOPE);
-    groundPrint(c);
+    groundPrint(c, false, world);
   });
   const leaves = trees.map((o) =>
     palette(document, 640, 443, 0.56, (c) => {
@@ -68,7 +70,7 @@ function landscape(document, compact) {
       rect(c, rand() * 232, rand() * 232, 0.9 + rand() * 1.45, 0.91, i % 2 ? '#652f2826' : '#fffbe533');
     }
   });
-  cached = { field, leaves, sprites, grit };
+  cached = { world, compact, trees, field, leaves, sprites, grit };
   grove.set(document, cached);
   return cached;
 }
@@ -221,6 +223,49 @@ export function labels(c, s, cam, options, t, still) {
   for (const p of s.people) {
     if (p.say && (!me || distance(p, me) < 550)) ping(p, p.say, p.id === 'teh' ? 163 : 182, INK, PAPER, 1, true);
   }
+  // A little glint belongs to a misplaced object, not to its map pin.
+  // If a cat is covering it, lift the object into a small thought bubble.
+  for (const it of s.things) {
+    if (!LOST[it.key] || it.where !== 'ground') continue;
+    const close = me && distance(it, me) < 95 && s.prompt?.key === it.key;
+    const [u, v] = point(it, close ? 146 : 53);
+    if (u < 0 || u > w || v < 18 || v > h - 16) continue;
+    const scale = compact ? 0.8 : factor;
+    if (close) {
+      const box = { x: u, y: v, w: 24 * scale, h: 24 * scale };
+      if (labels.some((label) => collide(box, label))) continue;
+      labels.push(box);
+      group(
+        c,
+        u,
+        v,
+        () => {
+          oval(c, 0, 0, 22, 22, PAPER, INK, 2);
+          drawItem(c, it.key, 0, 0, 0.65);
+          oval(c, 0, 28, 3, 3, PAPER, INK, 1.3);
+        },
+        scale,
+      );
+    } else {
+      const pulse = still ? 1 : 0.85 + 0.21 * Math.sin(t / 260 + it.x);
+      group(
+        c,
+        u,
+        v,
+        () => path(c, 'M0 -13L3 -3L11 0L3 3L0 13L-3 3L-11 0L-3 -3Z', '#fff7ba', '#a55424', 1.9),
+        scale * pulse,
+      );
+    }
+  }
+  if (s.jobs & JOB.sleepy)
+    for (const it of s.things) {
+      if (it.asleep) ping(it, 'Zzz', 62, '#314578', PAPER, 0.85);
+    }
+  if (sprinklers(s)) {
+    plan(s).BEDS.forEach((bed, i) => {
+      if (s.splashed & (1 << i)) ping(bed, '✓', 117, PAPER, '#287366');
+    });
+  }
   if (s.kaya.say) ping(s.kaya, s.kaya.say, 108, INK, PAPER, 1, true);
   if (
     !s.kaya.say &&
@@ -357,8 +402,8 @@ function evening(c, s, cam, t) {
     oval(c, x, y, r, r, light);
   }
   c.globalCompositeOperation = 'screen';
-  for (const p of STREETS) {
-    if (!lit(s, p.index) || p.index > 2) continue;
+  for (const p of plan(s).STREETS) {
+    if (!lit(s, p.index) || p.slot > 2) continue;
     for (let i = 0; i < 11; i++) glow(p.x + i * 164 + 73, -120, 139);
   }
   glow(ARCH.x, groundY(1828), 543);
@@ -386,6 +431,7 @@ function evening(c, s, cam, t) {
 }
 
 function compose(c, scene, camera, options, t, still, cache) {
+  const { FIXTURES, district } = cache.world;
   const { k, x, y, w, h } = camera;
   const me = scene.cats.find((a) => a.id === options.track);
   const field = cache.field;
@@ -488,7 +534,7 @@ function compose(c, scene, camera, options, t, still, cache) {
       },
     ]);
   }
-  for (const [i, tree] of trees.entries()) {
+  for (const [i, tree] of cache.trees.entries()) {
     const dim =
       scene.cats.some((p) => Math.abs(tree.x - p.x) < 328 && tree.z - p.z < 536 && p.z < tree.z - 40) ||
       distance(scene.kaya, tree) < 280;
@@ -677,8 +723,8 @@ export function stage(canvas, { compact = false, view = 'tv', overlay = false } 
     }
     camera = { w, h, k, x, y };
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (!art) {
-      const cache = landscape(doc, compact);
+    if (art?.world !== plan(scene)) {
+      const cache = landscape(doc, compact, plan(scene));
       art = { ...cache, grain: c.createPattern(cache.grit, 'repeat') };
     }
     compose(
@@ -737,6 +783,7 @@ export function stage(canvas, { compact = false, view = 'tv', overlay = false } 
 /** Map symbols are sized in screen space. Splay crowded starts from the
  * nearest point without moving any authoritative actor. */
 function streets(c, s, cam, { track, roster, compact, project }, t) {
+  const { STREETS, district } = plan(s);
   const { x, y, k, w } = cam;
   const point = (p) => {
     if (!project) return { x: x + p.x * k, y: y + groundY(p.z) * k };

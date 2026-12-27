@@ -189,6 +189,27 @@ export function drawItem(c, key, x, y, scale = 1, a = 0) {
           rect(c, -12, -16, 17, 6, '#ff6971');
           oval(c, 16, 13, 4, 5, '#ff6971');
           break;
+        case 'can':
+          oval(c, 17, -3, 10, 10, null, rim, 7);
+          oval(c, 17, -3, 10, 10, null, '#25b7a2', 3);
+          poly(c, [-10, 11, -28, -10, -23, -14, -8, -5], '#109b90', rim, 2);
+          path(c, 'M-15 -11Q1 -16 15 -11V14Q1 20 -15 14Z', '#23b9a9', rim, 2);
+          oval(c, 0, -11, 15, 4, '#235a5a', rim, 2);
+          oval(c, 0, 2, 5, 5, '#ffe968');
+          break;
+        case 'fan':
+          stroke(c, rim, 5, 0, 1, 0, 24);
+          path(c, 'M0 12L-25 -7Q-3 -34 25 -7Z', '#f55141', rim, 2.4);
+          for (const x of [-1, 0, 1]) stroke(c, '#ffcd5d', 2, 0, 11, x * 14, -14 + Math.abs(x) * 3);
+          oval(c, 0, 10, 3, 3, '#ffd459');
+          break;
+        case 'duck':
+          path(c, 'M-17 5Q-14 -4 5 -1Q16 2 20 -5Q26 17 1 17Q-18 18 -17 5Z', '#ffd841', rim, 2.5);
+          oval(c, -8, -7, 11, 12, '#ffe249', rim, 2.3);
+          oval(c, -11, -9, 2.5, 2.8, INK);
+          oval(c, -21, -3, 7, 3.7, '#f16729', rim, 1.7);
+          oval(c, 4, 7, 9, 5, '#ffa629');
+          break;
         case 'shuttle':
           poly(c, [-14, -16, -6, 9, 7, 9, 14, -16], PAPER, INK, 1.9);
           for (const i of [-1, 0, 1]) stroke(c, '#759b90', 1.5, i * 7, -16, i * 2, 7);

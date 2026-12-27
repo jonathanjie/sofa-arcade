@@ -1,10 +1,10 @@
 /** The same pictures turn up in Kaya's book, the phone buttons and the TV.
  * A player sees the red cushion in the street before learning its name. */
-import { INK, DARK, PAPER, TAU, brush, group, oval, rect, path, stroke, poly, type } from './paint.mjs';
+import { INK, DARK, PAPER, TAU, brush, group, oval, rect, path, stroke, poly } from './paint.mjs';
 import { head, cat } from './cat.mjs';
 import { drawItem, basket, bicycle, carton, smallProp, pawprint, mynah } from './props.mjs';
 import { PLAYTHINGS, WISHES } from './block.mjs';
-import { COLOURS, LIT, lit } from './districts.mjs';
+import { COLOURS, LIT, LOST, JOB, lit, sleeping, sprinklers } from './districts.mjs';
 import { lantern } from './streets.mjs';
 
 const gold = '#ffb62f',
@@ -25,6 +25,9 @@ const objects = {
   bell: 1.52,
   ball: 1.45,
   sock: 1.32,
+  can: 1.07,
+  fan: 1.12,
+  duck: 1.2,
   shuttle: 1.7,
   roof: 1.43,
   sun: 1.26,
@@ -105,6 +108,20 @@ function picture(c, key, look = 0) {
       at(c, -11, 9, 0.58, () => head(c, look, 0.3, true));
       at(c, 15, -1, 0.57, () => head(c, look === 1 ? 0 : 1, -0.42));
       path(c, 'M-3 -17l-2 -13M-12 -16l-6 -8', null, INK, 3.8);
+      break;
+    case 'wake':
+      at(c, 0, 12, 0.88, () => drawItem(c, 'crab0', 0, 0));
+      for (let i = 0; i < 3; i++) at(c, (i - 1) * 13, -15, 1, () => stroke(c, blue, 4, 0, -7, 0, 1), (i - 1) * 0.51);
+      break;
+    case 'splash':
+      at(c, 0, -6, 0.78, () => walkCat(c, look, true));
+      path(
+        c,
+        'M-23 25Q-26 18 -31 10Q-18 7 -14 18Q-13 8 -4 4L0 17Q7 2 15 6L12 18Q27 9 30 15L23 26Z',
+        '#49c9ee',
+        INK,
+        2.8,
+      );
       break;
     case 'jump':
       walkCat(c, look, true);
@@ -329,6 +346,10 @@ export function taskPictures(s, i, me) {
       .map((w) => w.key)
       .concat('arrow', 'kaya');
   }
+  if (i === 1 && sleeping(s)) return ['meow', 'arrow', 'crab0', 'arrow', 'tub'];
+  if (i === 2 && s.jobs & JOB.dance) return ['gong', 'arrow', 'jump', 'arrow', 'drum1'];
+  if (i === 3 && sprinklers(s)) return ['jump', 'arrow', 'water', 'flower'];
+  if (i === 5 && s.jobs & JOB.shy && s.boat.aboard !== 7) return ['boat', 'meow', 'arrow', 'otter'];
   if (i === 1) return ['crab0', 'arrow', 'tub'];
   if (i === 2) return ['gong', 'arrow', 'drum0', 'drum1', 'drum2'];
   if (i === 3) return ['water', 'arrow', 'flower'];
@@ -338,6 +359,7 @@ export function taskPictures(s, i, me) {
 export function progress(s, i, me) {
   if (s.won) return ['hi'];
   if (me.item) {
+    if (LOST[me.item]) return [me.item, 'arrow', LOST[me.item].icon];
     if (me.item.startsWith('crab')) return [me.item, 'arrow', 'tub'];
     if (WISHES.some((w) => w.key === me.item)) return [me.item, 'arrow', 'kaya'];
     if (me.item === 'shuttle') return [me.item, 'arrow', 'drum0'];
@@ -347,10 +369,14 @@ export function progress(s, i, me) {
   if (lit(s, i) || i === 4) return lampRow(s);
   if (i === 0 && !s.rain) return WISHES.map((w) => (s.done & w.bit ? 'done' : w.key));
   if (i === 1 || i === 3 || i === 5) {
+    if (i === 3 && sprinklers(s)) return ['jump', ...[1, 2, 4].map((n) => (s.splashed & n ? 'done' : 'water'))];
     const mask = i === 1 ? s.catch : i === 3 ? s.bloom : s.boat.aboard;
+    const cue = (i === 1 && sleeping(s)) || (i === 5 && s.jobs & JOB.shy && s.boat.on && mask !== 7);
     if (i === 5 && mask === 7) return ['boat', 'arrow', 'jetty'];
-    return [1, 2, 4].map((n) => (mask & n ? 'done' : i === 5 ? 'otter' : symbols[i]));
+    const icons = [1, 2, 4].map((n) => (mask & n ? 'done' : i === 5 ? 'otter' : symbols[i]));
+    return cue ? ['meow', ...icons] : icons;
   }
+  if (i === 2 && s.band.phase === 'echo' && s.jobs & JOB.dance) return ['jump', 'arrow', 'music'];
   if (i === 2) return s.band.stage ? ['drum0', 'done', 'music'] : ['gong', 'arrow', 'music'];
   return taskPictures(s, i, me);
 }
@@ -370,13 +396,18 @@ export const trickPictures = {
   tins: ['tins'],
   yarn: ['yarn', 'kaya'],
   fruit: ['orange', 'tub'],
+  can: ['can', 'faucet'],
+  fan: ['fan', 'lantern'],
+  duck: ['duck', 'jetty'],
 };
 export const actionArt = (p, me) => {
   const { act, key } = p;
   if (act === 'take') return key || 'paw';
+  if (act === 'drop' && p.label === 'Return it' && LOST[me.item]) return LOST[me.item].icon;
   if (act === 'drop') return p.label === 'Into tub' ? 'tub' : p.label === 'Give Kaya' ? 'kaya' : me.item || 'down';
   if (act === 'bat') return PLAYTHINGS[key]?.kind || 'swat';
-  if (act === 'drum') return 'drum' + key;
+  if (act === 'drum') return 'drum' + (key ?? 0);
+  if (act === 'leap') return 'drum' + (key ?? 0);
   if (act === 'call') return p.label === 'Shoo!' ? 'bird' : 'meow';
   return (
     {
@@ -417,6 +448,9 @@ export function verb(p) {
       ferry: 'Call',
       gong: 'Strike',
       drum: 'Play',
+      leap: 'Jump',
+      splash: 'Splash',
+      wake: 'Wake',
       valve: 'Turn',
       bell: 'Ring',
       bike: 'Ring',

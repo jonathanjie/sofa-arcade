@@ -1,6 +1,7 @@
+import { plan } from './plan.mjs';
 import { stage, groupLens } from './scene.mjs';
 import { diorama } from './diorama.mjs';
-import { count, district, LIT, STREETS, lit, localTask } from './districts.mjs';
+import { count, LIT, STREETS, lit, localTask } from './districts.mjs';
 import { WISHES } from './block.mjs';
 import { cue, foley, themes } from './music.mjs';
 import { portrait } from './cat.mjs';
@@ -49,7 +50,7 @@ function spotlight(s) {
   if (s.rain) return 0;
   if (s.lights === LIT) return 4;
   const open = STREETS.filter((d) => d.index !== 4 && !lit(s, d.index));
-  const here = open.filter((d) => s.cats.some((p) => district(p).id === d.id));
+  const here = open.filter((d) => s.cats.some((p) => plan(s).district(p).id === d.id));
   const active = here.length ? here : open;
   return active[Math.floor(s.t / 6750) % active.length].index;
 }

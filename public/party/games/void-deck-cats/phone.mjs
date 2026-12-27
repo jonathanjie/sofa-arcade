@@ -1,14 +1,16 @@
+import { plan } from './plan.mjs';
 import { NAMES, NEEDS, SIDE, SLOPE, TRICKS, WISHES, clamp, nearestWish, destination, zone } from './block.mjs';
 import {
   COLOURS,
-  FLAG,
+  JOB,
+  LOST,
+  sprinklers,
+  sleeping,
   LIT,
   NOTES,
   PARADE,
-  STOPS,
   STREETS,
   count,
-  district,
   lit,
   localTask,
   whisper,
@@ -72,22 +74,25 @@ function notation(band) {
 function prompt(s, me) {
   if (s.won) return 'Kaya’s leading the lantern walk!';
   if (me.item) {
+    if (LOST[me.item]) return 'Bring the ' + NAMES[me.item].toLowerCase() + ' to ' + STREETS[LOST[me.item].to].name;
     if (me.item.startsWith('crab')) return 'Back to the blue tub';
     if (WISHES.some((w) => w.key === me.item)) return 'Take the ' + NAMES[me.item].toLowerCase() + ' to Kaya';
     return NAMES[me.item] + ' in your teeth';
   }
   if (me.hide) return 'Shhh…';
   if (me.on === 'boat') return s.boat.aboard === 7 ? 'Home to the jetty' : count(s.boat.aboard) + ' of 3 pups aboard';
-  const area = district(me);
+  const area = plan(s).district(me);
   if (s.parade) return 'Lantern walk · ' + clamp(s.parade - 1, 0, 5) + '/5';
   if (s.lights === LIT) return 'Meet in Lantern square';
   if (area.index === 0 && s.rain) return s.kaya.leader ? 'Lead Kaya to the lift' : 'Meow to call Kaya';
   if (lit(s, area.index)) return 'One more light · ' + count(s.lights) + '/5';
   if (area.index === 0) return 'For Kaya';
+  if (area.index === 1 && sleeping(s)) return 'Wake the crabs';
   if (area.index === 1) return 'Crabs · ' + count(s.catch) + '/3';
+  if (area.index === 3 && sprinklers(s)) return 'Splash · ' + count(s.splashed) + '/3';
   if (area.index === 3) return 'Flowers · ' + count(s.bloom) + '/3';
   if (area.index === 4) return 'Lanterns · ' + count(s.lights) + '/5';
-  if (area.index === 2 && s.band.phase === 'echo') return 'Play it back';
+  if (area.index === 2 && s.band.phase === 'echo') return s.jobs & JOB.dance ? 'Jump to the beat' : 'Play it back';
   if (area.index === 2 && s.band.phase === 'show') return 'Watch Mei';
   return area.task;
 }
@@ -189,7 +194,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
         <section data-page="job" hidden>
           <div data-body role="img"></div>
           <div data-pictures>${WISHES.map((w) => '<button type="button" data-pick="' + w.key + '">' + stamp(w.key) + '</button>').join('')}</div>
-          <div data-lead></div>
+          <div data-lead></div><div data-guide role="img"></div>
           <div class="vdc-help" hidden><span data-tip></span><button type="button" data-seek>${stamp('walk')}<span>Go</span></button></div>
           <div class="vdc-row"><button type="button" data-hint aria-expanded="false">${icon('help')}<span>Hint</span></button><button type="button" data-open="tricks">${stamp('tricks')}Mischief</button></div>
         </section>
@@ -291,8 +296,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     if (mode && e.code === 'Tab') {
       const targets = [...paper.querySelectorAll('button:not(:disabled),input')].filter((b) => b.offsetWidth > 0);
       const i = targets.indexOf(doc.activeElement);
-      if (mode === 'map' && !e.shiftKey && i === 0) show('');
-      else targets[(i + (e.shiftKey ? -1 : 1) + targets.length) % targets.length]?.focus();
+      targets[(i + (e.shiftKey ? -1 : 1) + targets.length) % targets.length]?.focus();
       return true;
     }
     const key = { Escape: 'menu', KeyH: 'job', Tab: 'map', KeyN: 'map', KeyQ: 'tricks' }[e.code];
@@ -310,7 +314,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   // Other phones can deliver a gift, start the parade or move a target
   // while this booklet is open. Reflect that without a jump in focus.
   function notebook() {
-    const d = district(me);
+    const d = plan(s).district(me);
     const home = d.index === 0 && s.done !== NEEDS;
     const active = home && WISHES.filter((w) => !(s.done & w.bit));
     const chosen =
@@ -330,6 +334,17 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     if (!home) illustrate(book, taskPictures(s, d.index, me), story, look);
     $('[data-pictures]').hidden = lead.hidden = !home;
     if (home) {
+      const trail =
+        mine || item.where === 'ground'
+          ? [key, 'arrow', 'kaya']
+          : item.where === 'bird'
+            ? ['meow', 'arrow', 'bird']
+            : key === 'cushion'
+              ? ['meow', 'arrow', 'cushion']
+              : key === 'tiger'
+                ? ['basket', 'arrow', 'jump', 'tiger']
+                : ['bell', 'arrow', 'fish'];
+      illustrate($('[data-guide]'), trail, chosen.hint, look);
       for (const w of WISHES) {
         const b = $('[data-pick=' + w.key + ']');
         b.disabled = Boolean(s.done & w.bit);
@@ -345,7 +360,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
             : item.where === 'bird'
               ? 'Thieving mynah!'
               : item.where === 'ground'
-                ? 'By the ' + zone(item).toLowerCase() + '.'
+                ? 'By the ' + zone(item, plan(s).district(item)).toLowerCase() + '.'
                 : chosen.clue,
       );
     }
@@ -395,7 +410,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       return;
     }
     const title = {
-      job: district(me).task,
+      job: plan(s).district(me).task,
       how: 'How to play',
       menu: 'Settings',
       reset: 'New afternoon',
@@ -414,6 +429,13 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       mischief();
     }
     if (mode === 'map') {
+      // Match reading and keyboard focus order to the diagram. Don't
+      // reshuffle buttons on every tick while a player has one focused.
+      const stops = $('.vdc-stops');
+      if (stops.dataset.layout !== String(plan(s).layout)) {
+        for (const index of plan(s).tiles) stops.append($('[data-stop="' + index + '"]'));
+        stops.dataset.layout = String(plan(s).layout);
+      }
       if (!map) map = stage($('[data-fold]'), { compact: true });
       map.resize($('.vdc-fold').clientWidth, $('.vdc-fold').clientHeight);
       drawMap();
@@ -429,7 +451,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     const myCall = s.invites?.find((p) => p.id === s.me);
     // While a nearby call exists its portrait is the only invitation.
     // Don't show a disabled duplicate or move anyone without a tap.
-    const occupied = s.invites?.some((p) => p.area === district(me).index);
+    const occupied = s.invites?.some((p) => p.area === plan(s).district(me).index);
     inviteButton.hidden = !available || (!myCall && (s.resting || !!occupied));
     inviteButton.disabled = paused || !enabled;
     const words = myCall ? 'Clear call' : 'Call the cats';
@@ -440,7 +462,9 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
     map.render(s, { time: s.t, track: s.me, still: motion.checked });
     for (const b of $$('[data-stop]')) {
       const i = Number(b.dataset.stop);
-      b.classList.toggle('vdc-here', district(me).index === i);
+
+      const returning = LOST[me.item]?.to === i;
+      b.classList.toggle('vdc-here', plan(s).district(me).index === i);
       b.classList.toggle('vdc-lit', lit(s, i));
       const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
       b.toggleAttribute('data-called', Boolean(call));
@@ -450,8 +474,11 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       const line = b.querySelector('small');
       line.hidden = !call;
       set(line, name);
-      sketch(b.querySelector('canvas'), call ? 'cat-' + call.look : done ? 'lantern' : symbols[i]);
-      const detail = STREETS[i].name + ', ' + (done ? localTask(s, i) : STREETS[i].task);
+      sketch(
+        b.querySelector('canvas'),
+        call ? 'cat-' + call.look : returning ? me.item : done ? 'lantern' : symbols[i],
+      );
+      const detail = returning ? prompt(s, me) : STREETS[i].name + ', ' + localTask(s, i);
       b.setAttribute('aria-label', name ? name + ' at ' + STREETS[i].name : detail);
       b.title = name || detail;
     }
@@ -459,7 +486,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
   function walkTo(p) {
     show('');
     if (!live()) return;
-    if (me.on === 'boat' && (p.id || district(p).index !== 5)) {
+    if (me.on === 'boat' && (p.id || plan(s).district(p).index !== 5)) {
       message('Dock the boat first.');
       return;
     }
@@ -492,7 +519,7 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       const call = s.invites?.find((p) => p.area === i && p.id !== s.me);
       if (call) walkTo(call);
       else if (i === 4 && s.parade && !s.won) walkTo(PARADE[s.parade - 1]);
-      else walkTo(i === 0 && s.rain ? s.kaya : STOPS[i]);
+      else walkTo(i === 0 && s.rain ? s.kaya : plan(s).STOPS[i]);
     });
   for (const b of $$('[data-open]')) b.addEventListener('click', () => show(b.dataset.open, b));
   $('[data-back]').addEventListener('click', () => show('job'));
@@ -622,13 +649,14 @@ export function mountPhone(root, { input, solo, initialStyle = '3d' }) {
       for (const act of ['jump', 'meow']) sketch($('[data-motion=' + act + ']'), act, look);
       panel.style.setProperty('--coat', LOOKS[look].colour);
     }
-    const area = district(me);
+    const area = plan(s).district(me);
     set(areaName, area.name);
     const goal = prompt(s, me);
     set(label, goal);
-    if (locationBadge.title !== goal) {
+    const description = 'Kaya’s notebook. ' + area.name + '. ' + goal;
+    if (locationBadge.getAttribute('aria-label') !== description) {
       locationBadge.title = goal;
-      locationBadge.setAttribute('aria-label', 'Kaya’s notebook. ' + area.name + '. ' + goal);
+      locationBadge.setAttribute('aria-label', description);
     }
     const art = actionArt(s.prompt, me);
     sketch(actionDrawing, art, look);

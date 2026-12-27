@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { launchPartyHarness } from '../../party/harness.mjs';
 import { voidDeckCats as game } from '../../../games/party/void-deck-cats/rules.mjs';
 import { SLIPPER, distance } from '../../../ui/party/games/void-deck-cats/block.mjs';
-import { STOPS, district } from '../../../ui/party/games/void-deck-cats/districts.mjs';
+import { plan } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 
 for (const count of [1, 2, 8, 16]) {
   test(
@@ -24,10 +24,13 @@ for (const count of [1, 2, 8, 16]) {
       tv.send({ type: 'start', round: 0 });
       await lan.until(() => phones.every((p) => p.view.phase === 'playing'), { ticks: 99 });
       assert.equal(tv.view.scene.cats.length, count);
+      const { STOPS, district } = plan(tv.view.scene);
       const first = phones[0];
       const me = (phone) => phone.view.state?.cats.find((c) => c.id === phone.playerId);
       for (const [i, phone] of phones.entries()) {
         assert.equal(phone.view.state.me, phone.playerId);
+        assert.equal(phone.view.state.layout, tv.view.scene.layout);
+        assert.equal(phone.view.state.jobs, tv.view.scene.jobs);
         const { x, z } = i ? STOPS[i % 6] : SLIPPER;
         phone.input({ kind: 'go', x, z });
       }
@@ -40,6 +43,8 @@ for (const count of [1, 2, 8, 16]) {
       await lan.until(() => tv.view.players.find((p) => p.id === oldId)?.connected === false, { ticks: 20 });
       const back = await lan.connect(first.credential);
       assert.equal(back.view.waiting, false);
+      assert.equal(back.view.state.layout, tv.view.scene.layout);
+      assert.equal(back.view.state.jobs, tv.view.scene.jobs);
       assert.equal(back.view.state.me, oldId);
       phones[0] = back;
       tv.send({ type: 'kick', playerId: oldId });

@@ -1,8 +1,9 @@
+import { plan } from './plan.mjs';
 /** Shared orthographic scene. The TV fits everyone in the room and each
  * phone has its own camera. Do not send model or camera data to the server. */
 import * as T from '../../vendor/three.module.min.js';
-import { FIXTURES, NEST, PLAYTHINGS, WIDTH, DEPTH, clamp, distance } from './block.mjs';
-import { ARCH, BEDS, DRUMS, FLAG, PARADE, TAP, VALVES, district, festoon, footlights } from './districts.mjs';
+import { NEST, PLAYTHINGS, WIDTH, DEPTH, clamp, distance } from './block.mjs';
+import { ARCH, BLOCK_W, BLOCK_D, FLAG, PARADE, festoon, footlights } from './districts.mjs';
 import { catRig } from './animals.mjs';
 import { resident } from './neighbours-3d.mjs';
 import { mynah, pup, toy, smallProp } from './things-3d.mjs';
@@ -11,7 +12,7 @@ import { groundPrint } from './streets.mjs';
 import { rng } from './paint.mjs';
 import { PI, joint, workshop } from './mesh.mjs';
 
-function garden(kit, scene) {
+function garden(kit, scene, { BEDS, VALVES, TAP }) {
   const beds = [];
   const wet = '#52dae6',
     dry = '#36625c';
@@ -78,7 +79,7 @@ const drops = [
 function thingPosition(s, it, object, t, cats, humans, birds, slot) {
   object.visible = it.where !== 'off';
   if (!object.visible) return;
-  const crab = it.key.startsWith('crab');
+  const crab = it.key.startsWith('crab') && !it.asleep;
   const owner = it.by && cats.get(it.by);
   const person = it.where === 'hand' && s.people.find((p) => p.carry === it.key);
   const mouth = owner?.mouth || (person && humans.get(person.id)?.hand) || (it.where === 'bird' && birds[0].beak);
@@ -104,6 +105,7 @@ function thingPosition(s, it, object, t, cats, humans, birds, slot) {
     tray: 69,
     ground: crab ? 10 : it.key === 'tiger' ? 25 : it.key === 'slipper' ? 4 : 12,
     tub: 63,
+    gift: it.key === 'duck' ? 11 + Math.sin(t * 0.003) * 2 : 16,
   }[it.where];
   if (home) {
     const [dx, dy, dz] = drops[['cushion', 'tiger', 'fish'].indexOf(it.key)];
@@ -244,7 +246,7 @@ function actors(kit, scene, shared) {
   };
 }
 
-function rings(kit, scene) {
+function rings(kit, scene, { DRUMS }) {
   const markers = [...DRUMS, ...PARADE].map((p, i) => {
     const m = kit.batch(scene, p.x, i < 3 ? 89 : 1.5, p.z);
     if (i >= 3) {
@@ -373,7 +375,7 @@ function lights(kit, scene, doc) {
   };
 }
 
-function street(kit, scene) {
+function street(kit, scene, { FIXTURES }) {
   const panels = Array.from({ length: 3 }, () => null);
   const p = joint(scene);
   extras(kit, p);
@@ -513,6 +515,38 @@ export function diorama(canvas, { compact = false, shared = false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' });
   if (!gl || gl.isContextLost()) throw new Error('3D unavailable');
   const renderer = new T.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: false });
+  // A TV can outlive several rounds. Reuse its GL context, but drop the old
+  // street meshes and floor texture before drawing a new arrangement.
+  let art, world;
+  let w = canvas.width,
+    h = canvas.height;
+  return {
+    ready: () => !art || art.ready(),
+    resize(width, height) {
+      w = width;
+      h = height;
+      art?.resize(w, h);
+    },
+    render(s, opts) {
+      if (world !== plan(s)) {
+        art?.dispose();
+        world = plan(s);
+        art = buildWorld(canvas, gl, renderer, compact, shared, world);
+        art.resize(w, h);
+      }
+      art.render(s, opts);
+    },
+    coords: () => art?.coords(),
+    project: (p, lift) => art?.project(p, lift),
+    point: (x, y) => art?.point(x, y),
+    axis: (x, y) => ({ x: x * Math.cos(0.18) + y * Math.sin(0.18), z: y * Math.cos(0.18) - x * Math.sin(0.18) }),
+    dispose() {
+      art?.dispose();
+      renderer.dispose();
+    },
+  };
+}
+function buildWorld(canvas, gl, renderer, compact, shared, world) {
   const scene = new T.Scene();
   const depth = shared ? 6700 : 3000;
   const camera = new T.OrthographicCamera(-640, 640, 360, -360, 1, 2 * depth + 900);
@@ -529,7 +563,7 @@ export function diorama(canvas, { compact = false, shared = false } = {}) {
   sun.shadow.bias = -0.00028;
   sun.shadow.radius = 1.15;
   scene.add(sun, sun.target, sky);
-  const layout = street(kit, scene);
+  const layout = street(kit, scene, world);
   const celebrate = lights(kit, scene, canvas.ownerDocument);
   const daylight = new T.Color('#fff3e3'),
     amber = new T.Color('#ff9850');
@@ -539,8 +573,8 @@ export function diorama(canvas, { compact = false, shared = false } = {}) {
   pool.position.set(2760, 295, 1830);
   scene.add(pool);
   const animate = actors(kit, scene, shared);
-  const beds = garden(kit, scene),
-    markers = rings(kit, scene);
+  const beds = garden(kit, scene, world),
+    markers = rings(kit, scene, world);
   const paper = canvas.ownerDocument.createElement('canvas');
   const xPad = 702,
     zPad = 815;
@@ -551,7 +585,7 @@ export function diorama(canvas, { compact = false, shared = false } = {}) {
   const ctx = paper.getContext('2d');
   ctx.scale(paper.width / wide, paper.height / tall);
   ctx.translate(xPad, zPad);
-  groundPrint(ctx, true);
+  groundPrint(ctx, true, world);
   const ground = kit.surface(scene, paper, WIDTH / 2, 0, DEPTH / 2, wide, tall, -PI / 2);
   // In the shelter the same warm tiles take the colour of the blue sky.
   ground.material.onBeforeCompile = (shader) => {
@@ -611,13 +645,15 @@ export function diorama(canvas, { compact = false, shared = false } = {}) {
   ) {
     const me = s.won ? { ...s.kaya, dx: 0, dz: 0, h: 0 } : (s.cats.find((c) => c.id === track) ?? s.cats[0]);
     if (!me || !w || !h) return;
-    const area = district(me);
+    const area = world.district(me);
     // Blend into a steeper view as the cat reaches an open court, rather
     // than popping the camera on the exact frame of a street crossing.
-    const overhead = Math.max(
-      clamp((me.x - 3510) / 320, 0, 1),
-      Math.min(clamp((me.z - 1160) / 290, 0, 1), clamp((1980 - me.x) / 320, 0, 1)),
-    );
+    let overhead = 0;
+    for (const i of [2, 3, 5]) {
+      const { x, z } = world.STREETS[i];
+      const edge = Math.min(me.x - x, x + BLOCK_W - me.x, me.z - z, z + BLOCK_D - me.z);
+      overhead = Math.max(overhead, clamp((edge + 160) / 320, 0, 1));
+    }
     const unit = compact
       ? portrait
         ? Math.max(w / 610, h / 1070)
@@ -715,13 +751,11 @@ export function diorama(canvas, { compact = false, shared = false } = {}) {
     coords: () => cam,
     point,
     project,
-    axis: (x, y) => ({ x: x * Math.cos(0.18) + y * Math.sin(0.18), z: y * Math.cos(0.18) - x * Math.sin(0.18) }),
     dispose() {
       if (pending) gl.deleteSync(pending);
       kit.dispose();
       layout.dispose();
       sun.shadow.dispose();
-      renderer.dispose();
     },
   };
 }

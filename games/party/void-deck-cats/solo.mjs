@@ -82,7 +82,7 @@ function readSave() {
       data.cats?.length === 1 &&
       data.cats[0].id === who &&
       !data.won &&
-      data.t > 5000 &&
+      data.t > 0 &&
       data.t < game.durationMs
     ) {
       game.projectForPhone(game.step(data, []), who);

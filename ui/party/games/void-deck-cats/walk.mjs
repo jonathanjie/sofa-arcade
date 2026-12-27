@@ -1,3 +1,4 @@
+import { plan } from './plan.mjs';
 import {
   BASKET,
   BELL,
@@ -14,7 +15,7 @@ import {
   clamp,
   distance,
 } from './block.mjs';
-import { ARCH, BOARD, DRUMS, GONG, JETTY, PARADE, TAP, TUB, VALVES, district } from './districts.mjs';
+import { ARCH, LOST, BOARD, DRUMS, GONG, JETTY, PARADE, TAP, TUB, VALVES } from './districts.mjs';
 import { stage, labels, falling } from './scene.mjs';
 import { diorama } from './diorama.mjs';
 import { INK, PAPER, TAU, alpha, brush, group, oval, path, poly, rect, stroke } from './paint.mjs';
@@ -173,7 +174,7 @@ function mixPoint(p, old, f) {
 /** Blend two authoritative snapshots. Never change an interaction target,
  * ownership or event, and cut directly across a reconnect. */
 export function blend(s, prior, elapsed) {
-  if (!prior || prior.t >= s.t || s.t - prior.t > 210) return s;
+  if (!prior || prior.layout !== s.layout || prior.t >= s.t || s.t - prior.t > 210) return s;
   const f = clamp(elapsed / (s.t - prior.t), 0, 1);
   if (f === 1) return s;
   return {
@@ -189,7 +190,7 @@ export function blend(s, prior, elapsed) {
     ),
     people: s.people.map((p, i) => mixPoint(p, prior.people[i], f)),
     birds: s.birds.map((p, i) => mixPoint(p, prior.birds[i], f)),
-    things: s.things.map((p, i) => (p.where === prior.things[i].where ? mixPoint(p, prior.things[i], f) : p)),
+    things: s.things.map((p, i) => (p.where === prior.things[i]?.where ? mixPoint(p, prior.things[i], f) : p)),
     boat: mixPoint(s.boat, prior.boat, f),
     pups: s.pups.map((p, i) => mixPoint(p, prior.pups[i], f)),
     cats: s.cats.map((p) =>
@@ -223,14 +224,15 @@ const anchors = [
   ...FIXTURES.filter((p) => ['bench', 'stool', 'crate', 'stone'].includes(p.kind)).map((p) => [p, p.h, p.w / 2]),
 ];
 function targetAt(s, me, project, x, y, k) {
+  const world = plan(s);
   const targets =
     me.on === 'boat'
-      ? [...s.pups.map((p) => [p, 17, 51]), [BOARD, 0, 70]]
+      ? [...s.pups.map((p) => [p, 17, 51]), [world.BOARD, 0, 70]]
       : [
           ...s.things.filter((o) => o.where === 'ground').map((p) => [p, 9, 37]),
           [s.ball, 16, 43],
           [s.kaya, 39, 44],
-          ...anchors,
+          ...anchors.map(([p, h, r]) => [world.shift(p), h, r]),
           ...(s.toys ?? []).map((p) => [p, p.h + 18, 35]),
         ];
   if (s.parade && !s.won) targets.push([PARADE[s.parade - 1], 85, 86]);
@@ -249,12 +251,14 @@ function targetAt(s, me, project, x, y, k) {
 }
 
 function waypoint(s, me) {
+  const { TUB, BOARD } = plan(s);
   if (s.to) return s.to;
-  if (s.parade && !s.won && district(me).id === 'square') return PARADE[s.parade - 1];
+  if (s.parade && !s.won && plan(s).district(me).id === 'square') return PARADE[s.parade - 1];
+  if (LOST[me.item]) return plan(s).STOPS[LOST[me.item].to];
   if (me.item.startsWith('crab')) return TUB;
   if (['fish', 'tiger', 'cushion'].includes(me.item)) return NEST;
   if (me.on === 'boat' && s.boat.aboard === 7) return BOARD;
-  if (s.rain && district(me).index === 0) return s.kaya.leader ? MAT : s.kaya;
+  if (s.rain && plan(s).district(me).index === 0) return s.kaya.leader ? MAT : s.kaya;
   return null;
 }
 
@@ -279,7 +283,7 @@ function overlay(c, s, art, me, time, still, compact, three) {
   const tall = compact && h > w;
   const limit = tall ? h * 0.74 : h - (compact ? 102 : 112);
   if (three) {
-    if (s.rain && district(me).index === 0) {
+    if (s.rain && plan(s).district(me).index === 0) {
       alpha(c, 0.175, () => rect(c, 0, 0, w, h, '#40648f'));
       if (!still) falling(c, time, w, h);
     }

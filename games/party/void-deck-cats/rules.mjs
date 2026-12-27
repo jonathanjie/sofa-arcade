@@ -1,3 +1,4 @@
+import { LAYOUTS } from '../../../ui/party/games/void-deck-cats/plan.mjs';
 import {
   DEPTH,
   MAT,
@@ -14,7 +15,7 @@ import {
 import { afternoon, family } from './household.mjs';
 import { noise } from './reactions.mjs';
 import { playthings, tumble, visibleToys } from './physics.mjs';
-import { crabs, disembark, locals, street } from './street-life.mjs';
+import { crabs, disembark, locals, street, lostThings } from './street-life.mjs';
 import { actions, ballStart, bounce, command, drop, newCat, trot } from './cats.mjs';
 
 const actionKinds = new Set(['jump', 'meow', 'paw', 'rally']);
@@ -38,9 +39,22 @@ export function normalizeInput(input) {
   return { kind, x: Math.trunc((x / d) * 1000) / 1000, z: Math.trunc((z / d) * 1000) / 1000 };
 }
 
+// Mix the room seed before choosing from short lists. Nearby timestamps and
+// consecutive replay numbers should not all give the same assignments.
+function afternoonSeed(n, { layout, jobs }) {
+  let bits = Math.imul(n ^ (n >>> 16), 0x21f0aaad);
+  bits = Math.imul(bits ^ (bits >>> 15), 0x735a2d97);
+  bits = (bits ^ (bits >>> 15)) >>> 0;
+  return { layout: layout ?? bits % LAYOUTS, jobs: jobs ?? bits >>> 28, finds: (bits >>> 8) & 65535 };
+}
+
 export function createRound(players, seed = '328') {
+  return startAfternoon(players, seed);
+}
+export function startAfternoon(players, seed, options = {}) {
   let n = 0;
   for (const c of String(seed)) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0;
+  const world = afternoonSeed(n, options);
   const things = [
     ['cushion', SEAT, 'seat'],
     ['tiger', RACK, 'line'],
@@ -62,15 +76,16 @@ export function createRound(players, seed = '328') {
   }));
   return {
     seed: n,
+    ...world,
     invites: [],
-    ...street(n),
+    ...street(world, n),
     t: 0,
     cats: players.map((player, slot) => newCat(player, slot)),
-    people: family().concat(locals()),
+    people: family().concat(locals(world)),
     birds,
-    things: things.concat(crabs()),
+    things: things.concat(crabs(world), lostThings(world)),
     ball: ballStart(),
-    toys: playthings(),
+    toys: playthings(world),
     kaya: { ...NEST, id: 'kaya', face: 1, leader: '', until: 0, walk: false, path: [], say: 'Mew?', yelp: 2950 },
     bell: 0,
     basket: 0,
@@ -97,7 +112,11 @@ function addPlayer(previous, player) {
 export function step(previous, inputs, dt = 50, { departures = [] } = {}) {
   const s = structuredClone(previous);
   // Offline afternoons saved before the tins were added can continue.
-  s.toys ??= playthings();
+  s.toys ??= playthings(s);
+  if (s.finds === undefined) {
+    s.finds = 0;
+    s.things.push(...lostThings(s));
+  }
   s.t += dt;
   s.events = s.events.filter((e) => e.t + e.ms > s.t);
   for (const { playerId } of departures) {
@@ -163,6 +182,8 @@ function publicScene(s, me) {
   return {
     ...(s.invites?.length && !s.won ? { invites: s.invites.map((p) => ({ ...p })) } : {}),
     t: s.t,
+    layout: s.layout ?? 0,
+    jobs: s.jobs ?? 0,
     done: s.done,
     tricks: s.tricks,
     dusk: s.dusk,
@@ -173,6 +194,7 @@ function publicScene(s, me) {
     pipes: s.pipes,
     water: s.water,
     bloom: s.bloom,
+    splashed: s.splashed ?? 0,
     boat: {
       ...xy(s.boat),
       on: s.boat.on,
@@ -203,7 +225,13 @@ function publicScene(s, me) {
       carry: p.carry,
       ...(p.until > s.t ? { say: p.say } : {}),
     })),
-    things: s.things.map((t) => ({ key: t.key, where: t.where, by: t.by, ...xy(t) })),
+    things: s.things.map((t) => ({
+      key: t.key,
+      where: t.where,
+      by: t.by,
+      ...(t.asleep ? { asleep: true } : {}),
+      ...xy(t),
+    })),
     birds: s.birds.map((b) => ({ ...xy(b), face: b.face, walk: b.walk, fly: b.fly })),
     toys: visibleToys(s, visible),
     ball: { ...xy(s.ball), spin: +s.ball.spin.toFixed(2) },

@@ -86,6 +86,29 @@ export function toy(m, key) {
     m.oval(cream, 3, -7, 0, 14, 7, 7);
     m.post('#f45165', -3, 16, 0, 7.1, 6);
     m.oval('#f45165', 14, -7, 0, 5.4, 6, 6);
+  } else if (key === 'can') {
+    m.post('#1abbac', 0, 1, 0, 14, 24);
+    m.post('#145b56', 0, 13.4, 0, 12, 1);
+    m.hoop('#108473', 15, 3, 0, 9, 2.7);
+    m.tube('#20887a', [-9, -6, 0], [-26, 12, 0], 5, 3);
+    m.tube('#f6bb3f', [-26, 12, 0], [-29, 15, 0], 3, 6);
+    m.oval('#ffe14e', 0, 0, 13, 5, 5, 1.5);
+  } else if (key === 'duck') {
+    m.oval('#ffce19', 2, -2, 0, 18, 10, 11);
+    m.oval('#ffe246', -8, 10, 0, 11, 11, 11);
+    m.oval('#fa7627', -20, 7, 0, 8, 3, 6);
+    m.gem('#ffd820', 16, 2, 0, 6, 7, 6);
+    for (const f of [-1, 1]) {
+      m.oval(ink, -13, 13, f * 9, 2.2, 2.4, 2);
+      m.oval('#ffa918', 4, -1, f * 9, 9, 5, 3);
+    }
+  } else if (key === 'fan') {
+    m.post('#72372a', 0, -6, 0, 2.6, 27);
+    for (let j = -5; j <= 5; j++) {
+      const angle = j * 0.18;
+      m.box(j % 2 ? '#cd352c' : '#ff6243', Math.sin(angle) * 16, Math.cos(angle) * 16 - 4, 0, 6, 32, 2, [0, 0, -angle]);
+      m.box('#ffc453', Math.sin(angle) * 28, Math.cos(angle) * 28 - 4, 0, 6, 2, 2.4, [0, 0, -angle]);
+    }
   } else if (key === 'shuttle') {
     m.oval('#ee6947', 0, -10, 0, 7.6, 7.1, 7.6);
     m.post(cream, 0, 3, 0, 6, 18, 13);
