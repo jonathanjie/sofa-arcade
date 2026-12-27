@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
+import { assertLocalCollection } from '../host-helpers.mjs';
 import { legalActions } from '../../../game/engine.mjs';
 import { listFiles, readManifest } from '../../scripts/runtime-files.mjs';
 import {
@@ -213,8 +214,7 @@ try {
   const origin = `http://127.0.0.1:${status.port}`;
   assert.equal(await portOpen(driverPort), false, 'Production build activated an embedded test driver');
   await ownedChild(status.childPid, child.pid);
-  const html = await (await fetch(origin + '/', { signal: AbortSignal.timeout(5000) })).text();
-  assert.match(html, /sofa-transport/); assert.match(html, /Sofa Arcade/);
+  await assertLocalCollection(origin + '/');
   check('production .app launched a ready owned LAN host without Node on PATH and ignored inherited Node injectors');
   check('all packaged media assets load over the bundled host', { count: await verifyAssets(origin) });
   await delay(1200);

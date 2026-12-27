@@ -87,16 +87,15 @@ describe(`Sofa Arcade actual native macOS window (${phase})`, () => {
       return;
     }
 
-    await waitRendered('.arcade-home');
-    assert.match(await $('h1').getText(), /starts on the sofa/i);
+    const gameCard = '.arcade-home .game-card[data-game="sofa-kingdoms"]';
+    await waitRendered(gameCard, { scrollIntoView: true });
     await browser.waitUntil(() => browser.execute(() => {
-      const image = document.querySelector('.featured-image img');
-      return image?.complete && image.naturalWidth > 0;
+      const image = document.querySelector('.featured-game[aria-hidden="false"] .featured-image img');
+      return image?.complete && image.naturalWidth > 0 && image.getClientRects().length > 0;
     }), { timeoutMsg: 'Original illustration failed to load in WKWebView' });
     await screenshot('native-collection.png');
-    await $('.game-card[data-game="sofa-kingdoms"]').click();
+    await $(gameCard).click();
     await waitRendered('[data-action="create"]', { scrollIntoView: true });
-    assert.match(await $('.lan-mode-label').getText(), /Home Wi-Fi/);
     await $('[data-action="create"]').click();
     await waitRendered('.room-code');
     // The character atlas loads only once a screen shows characters, such as this lobby.

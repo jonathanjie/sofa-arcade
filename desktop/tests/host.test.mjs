@@ -4,7 +4,7 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import path from 'node:path';
-import { launchHost, api, makeRoom, subscribe, stagedRoot } from './host-helpers.mjs';
+import { assertLocalCollection, launchHost, api, makeRoom, subscribe, stagedRoot } from './host-helpers.mjs';
 import { readManifest } from '../scripts/runtime-files.mjs';
 import { PARTY_BROWSER_FILES } from '../../server/party-delivery.mjs';
 
@@ -22,10 +22,7 @@ test('staged bundled runtime starts with no Node on PATH, serves all collection 
   const origin = ready.hostUrl.slice(0, -1);
   assert.equal(ready.protocolVersion, 1);
   assert.equal(ready.hostUrl, `http://127.0.0.1:${ready.port}/`);
-  const home = await fetch(ready.hostUrl);
-  const html = await home.text();
-  assert.match(html, /Sofa Arcade/);
-  assert.match(html, /name="sofa-transport" content="lan"/);
+  await assertLocalCollection(ready.hostUrl);
   for (const entry of (await readManifest()).files) {
     let route;
     if (entry.path.startsWith('ui/')) route = '/' + entry.path.slice(3);
