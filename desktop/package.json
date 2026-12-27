@@ -15,8 +15,8 @@
     "test:native:release": "node tests/native/packaged.mjs",
     "test:native:ui": "node tests/native/run-ui.mjs",
     "tauri": "tauri",
-    "build:mac:arm64": "node scripts/prepare.mjs --target aarch64-apple-darwin && node scripts/licenses.mjs --target aarch64-apple-darwin && tauri build --ci --target aarch64-apple-darwin --bundles app,dmg -- --locked",
-    "build:mac:intel": "node scripts/prepare.mjs --target x86_64-apple-darwin && node scripts/licenses.mjs --target x86_64-apple-darwin && tauri build --ci --target x86_64-apple-darwin --bundles app,dmg -- --locked",
+    "build:mac:arm64": "node scripts/prepare.mjs --target aarch64-apple-darwin && node scripts/licenses.mjs --target aarch64-apple-darwin && tauri build --ci --target aarch64-apple-darwin --bundles app,dmg -- --locked && node scripts/compact-dmg.mjs aarch64-apple-darwin",
+    "build:mac:intel": "node scripts/prepare.mjs --target x86_64-apple-darwin && node scripts/licenses.mjs --target x86_64-apple-darwin && tauri build --ci --target x86_64-apple-darwin --bundles app,dmg -- --locked && node scripts/compact-dmg.mjs x86_64-apple-darwin",
     "build:native:arm64": "node scripts/prepare.mjs --target aarch64-apple-darwin && node scripts/licenses.mjs --target aarch64-apple-darwin && tauri build --ci --target aarch64-apple-darwin --features native-e2e --bundles app -- --locked",
     "build:native:intel": "node scripts/prepare.mjs --target x86_64-apple-darwin && node scripts/licenses.mjs --target x86_64-apple-darwin && tauri build --ci --target x86_64-apple-darwin --features native-e2e --bundles app -- --locked",
     "version:set": "node scripts/set-version.mjs"
