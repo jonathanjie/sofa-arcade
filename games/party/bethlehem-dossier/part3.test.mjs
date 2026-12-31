@@ -3,7 +3,7 @@ import test from 'node:test';
 import { HOUSES, NODES, STREETS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
 import { TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
-import { HINT_AT, LATE_MS, STUN_MS, canSee, near, stationOf } from './core.mjs';
+import { HINT_AT, LATE_MS, canSee, near, stationOf } from './core.mjs';
 import { EYES, ROADS, inLight } from './part3.mjs';
 import { FULL_HINT, HINTS } from './hints.mjs';
 import { HOMES, streetOf } from './puzzles-new.mjs';
@@ -171,8 +171,8 @@ test('a noise calls the nearest patrol, which hurries, looks round and goes back
   s.players[0].at = 'hay0';
   s = idle(s, 2_250);
   const spear = patrolOf(s, 'spear');
-  assert.ok(spear.x < 9 && spear.x > 7, `${spear.x} after 2.2 s at 2.64 a second`);
-  s = idle(s, 600);
+  assert.ok(spear.x < 9.3 && spear.x > 8.9, `Responding spear at ${spear.x} after turning and hurrying towards the lamb`);
+  s = idle(s, 1_150);
   const turns = [];
   for (let t = 0; t < 3_800; t += 50) { s = game.step(s, [], 50); turns.push(patrolOf(s, 'spear').dir); assert.ok(corner(patrolOf(s, 'spear'))); }
   assert.ok(Math.max(...turns) - Math.min(...turns) > Math.PI / 2, 'it looks both ways');
@@ -200,6 +200,15 @@ test('a noise calls the nearest patrol, which hurries, looks round and goes back
   assert.ok(loop(patrolOf(s, 'spear')), JSON.stringify(patrolOf(s, 'spear')));
 });
 
+test('town catches scale with the current crew and a departure can shorten a freeze', () => {
+  for (const [count, seconds] of [[1, 5], [2, 7], [3, 9], [4, 11], [5, 13], [6, 15], [16, 15]]) {
+    let s = put(post(quiet(count), 'spear', 7, 3.9, Math.PI / 2), 10, 3.9);
+    for (let i = 0; i < 20 && !s.players[0].stunMs; i++) s = idle(s, 50);
+    assert.equal(phone(s).you.stun, seconds * 1000);
+    if (count === 3) assert.ok(phone(leave(s, 'p3')).you.stun <= 7_000);
+  }
+});
+
 test('patrols catch clerks they see, but not behind a house or in the hay', () => {
   let s = post(quiet(4), 'spear', 7, 3.9, Math.PI / 2);
   // In plain view, behind a house, in the hay, and just behind the soldiers.
@@ -207,7 +216,7 @@ test('patrols catch clerks they see, but not behind a house or in the hay', () =
   s.players[2].at = 'hay2';
   s = idle(carry(s, 'lamb0'), 500);
   assert.deepEqual(s.players.map(({ caught }) => caught), [1, 0, 0, 1]);
-  assert.deepEqual([s.stage, s.players[0].stunMs > STUN_MS - 200, s.players[0].item], ['play', true, null]);
+  assert.deepEqual([s.stage, s.players[0].stunMs > 10_800, s.players[0].item], ['play', true, null]);
   assert.ok(s.floor.some(({ id, x }) => id === 'lamb0' && x === 10), 'the lamb is let go at their feet');
   assert.match(s.news.text, /A patrol caught Clerk/);
 });

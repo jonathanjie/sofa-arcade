@@ -35,11 +35,11 @@ export function goalLine({ phase, places, reports, lambs, wait }) {
   if (phase !== 'study' || places.includes('study')) return PHASES[phase];
   return places.includes('scales') ? 'The study is empty. Open the sealed box.' : 'The study is empty. Take every great key to the great door.';
 }
-export function alarmLine({ part, open, boots, first, herod }) {
+export function alarmLine({ open, boots, herod }) {
   if (['stir', 'awake'].includes(herod)) return 'Herod stirs. Freeze!';
   if (open) return 'The captain is coming. Run!';
   if (!boots) return 'If he sees you away from a desk, you’re caught';
-  return part === 1 && first ? 'Boots! The captain likes busy clerks. Get to a desk!' : 'Boots! The captain is coming. Get to a desk!';
+  return 'Boots! The captain is coming. Get to a desk!';
 }
 /**
  * Everything a clerk can carry: what it is and where it goes. The goal is always plain, even where the puzzle is not.

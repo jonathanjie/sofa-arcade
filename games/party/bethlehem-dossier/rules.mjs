@@ -29,8 +29,6 @@ export const INTRO_CARDS = STORY.length;
 const PAGE_HOLD_MS = 700;
 /** The last picture hangs in silence this long before its words appear. */
 const QUIET_MS = 3_000;
-/** Where the captain stands to thank the clerks, looking at the press. */
-const PRAISE = { x: 16.6, z: 10, dir: Math.atan2(14.9 - 16.6, 8.5 - 10) };
 /** The order burns once half the clerks have held it this long in all, or by itself in the end. */
 const BURN_HOLD_MS = 4_000;
 const BURN_MS = 25_000;
@@ -109,7 +107,6 @@ function startPrint(state) {
     stage: 'print', print: { ms: 0, taps: 0 },
     report: { street, sign, counts, who: [work.star, work.soldiers, work.tribute], pulled: players.map(({ id }) => id) },
   });
-  state.p1.captain.phase = 'away';
   for (const player of players) player.walking = false;
   tell(state, 'hammer', '');
 }
@@ -128,7 +125,6 @@ function runPrint(state, inputs, dt) {
     if (!state.ink.some(({ id }) => id === playerId)) state.ink.push({ id: playerId, look: clerk.look, name: clerk.name });
   }
   print.ms += dt;
-  if (print.ms >= PRINT_AT.gone) Object.assign(state.p1.captain, { phase: 'walk', ...PRAISE });
   if (print.ms < PRINT_AT.end) return;
   state.print = null;
   turnPage(state, 'gifts');

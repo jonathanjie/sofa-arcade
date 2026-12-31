@@ -7,9 +7,9 @@ import { TOWN, mapOf } from '../../../ui/party/games/bethlehem-dossier/town-map.
 import { foundText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { FULL_HINT, HINTS } from './hints.mjs';
 
-/** Being caught costs a clerk this long, and costs the group nothing else. */
+/** Palace escape penalty. Town patrols scale their penalty with the crew. */
 export const STUN_MS = 30_000;
-/** The last run of a part is as long as a full freeze, so nobody is held longer than this once it starts. */
+/** Both final runs cap the remaining freeze so everyone can move. */
 export const DASH_STUN_MS = 4_000;
 export const FREE_MS = 5_000;
 /** How long everyone has to run once the way out is open. */
@@ -260,7 +260,7 @@ export function noise(state, text, boots) {
 /** While the captain is about, a clerk is shown the nearest free desk on the same floor. */
 export function shelter(state, player) {
   const { captain } = own(state);
-  if (!captain || captain.phase === 'away' || state.openedMs !== null) return null;
+  if (state.part !== 2 || !captain || captain.phase === 'away' || state.openedMs !== null) return null;
   return nearest(player, freeStations(state, DESKS.map(({ id }) => id), () => true).filter(desk => sameFloor(desk, player)))?.id ?? null;
 }
 
@@ -273,10 +273,14 @@ export function canSee(guard, person, map = PALACE, { sight, cos } = CAPTAIN_EYE
   return distance <= sight && ahead && sameFloor(guard, person, map) && !hidden(guard, person, map);
 }
 
+/** In town a small crew has fewer spare hands. Use the current roster at the catch. */
+export const townStunMs = count => Math.min(15_000, 5_000 + (count - 1) * 2_000);
+
 export function freeze(state, player) {
+  const penalty = state.part === 3 ? townStunMs(state.players.length) : STUN_MS;
   letGo(state, player);
   standUp(player);
-  Object.assign(player, { seenMs: 0, stunMs: state.openedMs === null ? STUN_MS : DASH_STUN_MS, caught: player.caught + 1, walking: false });
+  Object.assign(player, { seenMs: 0, stunMs: state.openedMs === null ? penalty : DASH_STUN_MS, caught: player.caught + 1, walking: false });
 }
 
 /** Freeze anyone these guards have looked at for long enough. Returns the clerks just caught. */

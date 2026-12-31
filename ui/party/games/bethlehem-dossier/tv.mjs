@@ -268,4 +268,4 @@ export function describeClerk(playerId, view) {
 export const resultSummary = view => (view.scene?.won
   ? { label: timesText(view.scene), colour: '#ffd477' }
   : { label: 'That’s all for tonight. Finish the story another time.', colour: '#ffd477' });
-export const playHint = 'You’re Herod’s best clerks, and he wants a report tonight. Search the palace together. When the captain comes, look busy at a desk.';
+export const playHint = 'You’re Herod’s best clerks, and he wants a report tonight. Search the palace together and bring all three reports to the press.';

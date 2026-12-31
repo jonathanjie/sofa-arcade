@@ -8,7 +8,7 @@ import {
 import { TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hidden, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, lateness, letGo, near, nearest, progress, round2, sendBack, sooner, stationOf, tell,
+  DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, lateness, letGo, near, nearest, progress, round2, sendBack, sooner, stationOf, tell, townStunMs,
   turnPage, turnTo, usersOf, watch,
 } from './core.mjs';
 import { ROOFS, SIGNS, YARDS, createKnocks } from './puzzles-new.mjs';
@@ -86,6 +86,8 @@ export function create(state, random) {
 
 /** Fewer clerks never have more left to do. Runs when someone leaves. */
 export function shrink(state) {
+  const cap = townStunMs(state.players.length);
+  for (const player of state.players) player.stunMs = Math.min(player.stunMs, cap);
   if (state.phase !== 'find') return;
   const most = lambsFor(Math.min(state.size, state.players.length));
   state.p3.folds.forEach((fold, n) => {

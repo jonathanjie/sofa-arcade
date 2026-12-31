@@ -5,7 +5,7 @@ import {
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { HINT_AT, LATE_MS, STUN_MS, canSee, lateness, stationOf, turnPage } from './core.mjs';
 import { FULL_HINT, HINTS, nextPiece } from './hints.mjs';
 import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
@@ -33,7 +33,7 @@ const send = (state, playerId, input) => {
   return game.step(state, [{ playerId, input: clean }], 50);
 };
 /** Keep the captain away so a test can look at one rule. */
-const calm = state => { Object.assign((state.p1 ?? state.p2).captain, { phase: 'away', ms: 1e9 }); return state; };
+const calm = state => { if (state.p2) Object.assign(state.p2.captain, { phase: 'away', ms: 1e9 }); return state; };
 const put = (state, x, z, n = 0) => { Object.assign(state.players[n], { x, z }); return state; };
 const at = (state, id, n = 0) => { const { x, z } = stationOf(id); return put(state, x, z, n); };
 
@@ -517,8 +517,8 @@ test('a box weighed too soon can still be carried to the lamp', () => {
 });
 
 test('while the captain is about, the arrow leads to a free desk', () => {
-  const s = put(calm(serve(2)), 3, 3);
-  Object.assign(s.p1.captain, { phase: 'warn', ms: 4_000 });
+  const s = put(calm(start(2)), 3, 3);
+  Object.assign(s.p2.captain, { phase: 'boots', ms: 4_000 });
   const { aim } = phone(s);
   assert.ok(DESKS.some(({ id }) => id === aim), `${aim}`);
   assert.equal(phone(act(s, aim)).aim, null, 'someone at a desk is safe');
@@ -679,8 +679,7 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
   const crowded = (base, item) => {
     for (const player of base.players) Object.assign(player, { style: '12345670', x: 11.23, z: 6.27, dir: -2.35, caught: 1, item });
     base.players[0].item = null;
-    const { captain } = base.p1 ?? base.p2;
-    Object.assign(captain, { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1 });
+    if (base.p2) Object.assign(base.p2.captain, { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1 });
     base.floor = base.floor.map(floorItem => ({ ...floorItem, x: 11.23, z: 6.27 }));
     for (const goal of Object.keys(HINTS)) base.stuckMs[goal] = HINT_AT[1];
     return base;
@@ -1544,25 +1543,18 @@ test('half the clerks must stay on the press for two seconds, and never more tha
   assert.equal(phone(s, 'p2').act.kind, 'pull');
 });
 
-test('the captain comes late to part one, and gives longer notice the first time', () => {
-  let s = serve(1);
-  assert.equal(idle(s, 134_000).p1.captain.phase, 'away');
-  s = act(idle(s, 135_000), 'desk0');
-  const first = game.projectForTv(s);
-  assert.deepEqual([first.boots, first.first], [true, 1]);
-  assert.match(alarmLine(first), /likes busy clerks/);
-  s = idle(s, 9_000);
-  assert.equal(s.p1.captain.phase, 'boots');
-  s = idle(s, 1_000);
-  assert.equal(s.p1.captain.phase, 'walk');
-  while (s.p1.captain.phase === 'walk') s = game.step(s, [], 50);
-  assert.equal(s.players[0].caught, 0);
-  assert.ok(s.p1.captain.ms > 95_000 && s.p1.captain.ms <= 100_000, 'a little sooner as the night goes on');
-  // More clerks finish sooner, so he comes sooner.
-  for (const [count, ms] of [[2, 135_000], [3, 75_000], [4, 75_000], [5, 45_000], [16, 45_000]]) assert.equal(serve(count).p1.captain.ms, ms);
-  s = idle(s, 100_000);
-  assert.doesNotMatch(alarmLine(game.projectForTv(s)), /likes busy clerks/);
-  assert.equal(idle(s, 6_000).p1.captain.phase, 'walk');
+test('working for Herod stays safe even after a spill and a long wait', () => {
+  let s = act(serve(1), 'scales');
+  s = send(s, 'p1', { kind: 'take', n: (s.p1.scales.heavy + 1) % 9 });
+  assert.equal(phone(s).act.jam, 30);
+  assert.equal(phone(s).boots, 0);
+  s = send(s, 'p1', { kind: 'leave' });
+  for (const count of [1, 3, 16]) {
+    const later = idle(count === 1 ? s : serve(count), 150_000);
+    assert.equal(game.projectForTv(later).captain, null);
+    assert.ok(later.players.every(player => !player.caught));
+    assert.equal(phone(later).boots, 0);
+  }
 });
 
 test('the order names everyone who helped, even after they leave', () => {
@@ -1637,8 +1629,7 @@ test('nothing stops the press', () => {
   s = send(s, 'p1', { kind: 'stop' });
   assert.deepEqual([phone(s).print.stop, s.print.taps, game.projectForTv(s).captain], [0, 4, null]);
   s = idle(s, PRINT_AT.gone - s.print.ms);
-  const { x, z } = game.projectForTv(s).captain;
-  assert.deepEqual([x, z, s.players.every(({ caught }) => !caught)], [16.6, 10, true]);
+  assert.equal(game.projectForTv(s).captain, null);
   // A thumb held all the while must lift before it walks.
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
   s = idle(s, PRINT_AT.end - s.print.ms);

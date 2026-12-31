@@ -128,19 +128,6 @@ function draggable(node, point, { move, end }) {
   node.addEventListener('click', event => { if (swallow) { swallow = false; event.stopImmediatePropagation(); } });
 }
 
-/** A noisy action asks once more, so a stray tap costs nothing. */
-function asksTwice(button, { ask, risky, act, calmed }) {
-  let timer;
-  const calm = () => { clearTimeout(timer); timer = undefined; button.removeAttribute('data-sure'); };
-  button.addEventListener('click', () => {
-    if (!risky() || timer) { calm(); act(); return; }
-    button.toggleAttribute('data-sure', true);
-    setText(button, ask);
-    timer = setTimeout(() => { calm(); calmed(); }, 2600);
-  });
-  return { calm, asking: () => Boolean(timer) };
-}
-
 /* ---------- Scales ---------- */
 
 const TILTS = ['heavier than', 'the same as', 'lighter than'];
@@ -149,7 +136,7 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
   work.innerHTML = html`<div class="nc-room" data-room></div>
     <p class="nc-say">Eight are lead. One keeps a secret.</p>
     <div class="nc-bags"></div>
-    <aside class="nc-side"><div class="nc-tablet"><ol class="nc-log"></ol><p class="nc-quiet" role="status"></p></div>
+    <aside class="nc-side"><div class="nc-tablet"><ol class="nc-log"></ol></div>
       <button type="button" class="nc-go" data-weigh>Weigh</button><button type="button" data-take>Cut one open</button></aside>`;
   const scene = bench && balanceScene(bench);
   const weigh = find('[data-weigh]');
@@ -185,24 +172,21 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
     find('.nc-bags').append(bag);
     return bag;
   });
-  const loud = asksTwice(weigh, {
-    ask: 'It will scream!', risky: () => !taking && !act.quiet, calmed: () => paint(),
-    act() {
-      if (early()) return;
-      if (taking) {
-        if (pick !== null) send({ kind: 'take', n: pick });
-        return;
-      }
-      if (send({ kind: 'weigh' }) === false) return;
-      clearTimeout(busy);
-      busy = setTimeout(() => { busy = undefined; paint(); }, TRUST_MS);
-      paint();
-    },
+  weigh.addEventListener('click', () => {
+    if (early()) return;
+    if (taking) {
+      if (pick !== null) send({ kind: 'take', n: pick });
+      return;
+    }
+    if (send({ kind: 'weigh' }) === false) return;
+    clearTimeout(busy);
+    busy = setTimeout(() => { busy = undefined; paint(); }, TRUST_MS);
+    paint();
   });
-  take.addEventListener('click', () => { taking = !taking; pick = null; loud.calm(); paint(); });
+  take.addEventListener('click', () => { taking = !taking; pick = null; paint(); });
 
   function paint() {
-    const { log, quiet, gone, light, jam } = act;
+    const { log, gone, light, jam } = act;
     const put = hope.over(act.put);
     const pans = [1, 2].map(pan => put.flatMap((value, n) => (value === pan && !gone.includes(n) ? [n] : [])));
     const last = log.at(-1);
@@ -228,19 +212,12 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
       bag.setAttribute('aria-label', `Bag ${n + 1}, ${where === 'missing' ? 'not here' : where ? `on the ${where} pan` : 'on the table'}${light.includes(n) ? ', only lead' : ''}`);
     });
     scene?.pose(put, { tilt, gone, taking, pick });
-    if (key !== logged && logged !== undefined) scene?.swing(!quiet);
+    if (key !== logged && logged !== undefined) scene?.swing(false);
     logged = key;
 
     weigh.disabled = taking ? jam > 0 || pick === null || gone.includes(pick) : Boolean(busy) || same || !pans[0].length || !pans[1].length;
-    if (weigh.disabled) loud.calm();
-    if (!loud.asking()) setText(weigh, taking ? (jam ? `Knife stuck: ${jam}` : pick === null ? 'Which one?' : `Cut bag ${pick + 1}`) : 'Weigh');
-    weigh.toggleAttribute('data-danger', !taking && !quiet);
+    setText(weigh, taking ? (jam ? `Knife stuck: ${jam}` : pick === null ? 'Which one?' : `Cut bag ${pick + 1}`) : 'Weigh');
     setText(take, taking ? 'Not yet' : 'Cut one open');
-
-    const note = find('.nc-quiet');
-    setText(note, quiet ? '●'.repeat(quiet) : 'The beam is about to scream');
-    note.setAttribute('aria-label', quiet ? `${quiet} quiet weighings left` : 'The next weighing is loud');
-    note.toggleAttribute('data-warn', !quiet);
   }
   if (scene) {
     scene.covers = bags;
@@ -248,7 +225,7 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
   }
   return {
     update(next) { act = next; paint(); },
-    dispose() { hope.clear(); clearTimeout(busy); loud.calm(); },
+    dispose() { hope.clear(); clearTimeout(busy); },
   };
 });
 
