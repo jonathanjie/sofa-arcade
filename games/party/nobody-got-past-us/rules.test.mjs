@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, gardenCounts, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
+import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, coverText, gardenCounts, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
 import { FIRES, GARDEN, LOCKS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { ENDING_AT, isDark } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import * as garden from './garden.mjs';
@@ -441,4 +441,26 @@ test('the board counts finished work and the phone measures the gap under the bu
   const here = { ...view, aim: 'gap-olive', prompt: { id: 'gap-gate' } };
   assert.equal(phoneLine({ ...here, you: { i: 'rock4' } }), 'Gate gap 3/5 · Rock 4');
   assert.equal(phoneLine({ ...here, you: {} }), 'Gate gap 3/5');
+});
+
+test('a name on the watch log alone earns no memory of touching a lock', () => {
+  const state = onWatch(2, 2, []);
+  state.phase = 'last';
+  Object.assign(state.p1.night, { coverMs: 0, mine: { p1: 'bells', p2: 'seal' } });
+  seat(state, 0, 'hand-bells');
+  watch.step(state, 50);
+  sign(state.p1.locks.seal, state.players[1]);
+  const view = id => game.projectForPhone(JSON.parse(JSON.stringify(state)), id);
+  assert.equal(view('p1').memory, undefined);
+  Object.assign(state, { stage: 'story', page: 'seal' });
+  assert.equal(view('p1').memory, 'bells');
+  assert.equal(view('p2').memory, undefined);
+  assert.notEqual(coverText(view('p1')), coverText(view('p2')));
+  startPart(state, 3);
+  state.page = 'pouch';
+  Object.assign(state.players[0], { lock: 'beam', latched: 'hatch' });
+  state.players[1].lock = 'bolt';
+  assert.equal(view('p1').memory, 'hatch');
+  assert.equal(view('p2').memory, undefined);
+  for (const memory of [...LOCKS[1], ...LOCKS[3]]) assert.notEqual(coverText({ memory }), coverText({}));
 });

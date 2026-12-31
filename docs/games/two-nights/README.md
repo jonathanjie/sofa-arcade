@@ -17,3 +17,18 @@ Three short Sound-generated recordings in `ui/media/party/ambience` supply the h
 ## Palace scales
 
 Compare the [empty right pan](scale-0.webp), [one unit short](scale-34.webp) and [heavy right pan](scale-63.webp) on the same box. The needle and both pans move. In the [tribute puzzle](tribute.webp), rearrange the bags and press Weigh. The angle in the log should follow the weighing, and changing the bags should reset the beam.
+
+## Playing another night
+
+Try a second Easter room. The patrol can knock first or imitate someone who visited earlier. The jars have several starting arrangements with shortest solutions ranging from six to ten moves. When times have faded, compare the [watch entries](alternate960true.webp) with the numbers on the repaired scraps before judging the [Captain’s claims](alternate854false.webp).
+
+Compare two phones near the end of each story. A [clerk who held the light](feel-egypt-p0.webp) or a [guard who worked the rope](feel-seal-ropes.webp) recalls that moment. An idle player should never take credit for another player’s work.
+
+On the TV, listen for the weight of a stone or the catch of the dial. Two short recordings, `wax.mp3` and `scrape.mp3`, combine with synthesis to make seven puzzle sounds. Mute effects mid-action to check that queued sounds stop too.
+
+<details>
+<summary>Easter ending previews</summary>
+
+The [illustrated sequence](night-10400.webp) brings three earlier images together. In the [3D upper room](night3d-19200.webp), watch the friends turn toward the light as the view pulls back.
+
+</details>

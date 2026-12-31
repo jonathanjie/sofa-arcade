@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { houseMap, SIGNS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
-import { firstMove, moveJar, sortedJars } from './house-puzzles.mjs';
+import { createJars, firstMove, moveJar, sortedJars } from './house-puzzles.mjs';
 import { isReady } from './house.mjs';
 import { FULL_HINT } from './hints.mjs';
 import { nobodyGotPastUs as game, startPart } from './rules.mjs';
@@ -53,6 +53,28 @@ test('the jar hint leads out of every arrangement, even after arbitrary moves', 
     assert.equal(firstMove(jars), null);
   }
   assert.equal(seen.size, 900);
+});
+
+test('a blocked bar can start with one spare shelf or two tight gaps, always six to ten moves from home', () => {
+  const starts = new Set(), distances = new Set();
+  let word = 12345;
+  const random = () => ((word = Math.imul(1664525, word) + 1013904223) >>> 0) / 2 ** 32;
+  for (let i = 0; i < 160; i++) {
+    const jars = createJars(random);
+    assert.ok(jars[3].length);
+    assert.deepEqual(jars.flat().sort(), [0, 0, 1, 1, 2, 2]);
+    assert.ok(jars.every((rack, n) => !rack.includes(n)));
+    starts.add(jars.map(rack => rack.length).slice(0, 3).sort().join(''));
+    let turns = 0;
+    while (!sortedJars(jars)) {
+      assert.ok(++turns <= 10);
+      assert.ok(moveJar(jars, firstMove(jars)));
+    }
+    assert.ok(turns >= 6);
+    distances.add(turns);
+  }
+  assert.deepEqual(starts, new Set(['022', '112', '122']));
+  assert.deepEqual(distances, new Set([6, 7, 8, 9, 10]));
 });
 
 test('a shelf move names the pot, and a latch names its window', () => {

@@ -12,6 +12,8 @@ One person turns the comic pages on the TV. Each player takes the job on their o
 | The guardroom | The Captain tears up the record. Match torn seals, find the word changed in each entry, disprove two claims using your own watch log, then decide which two lines about the theft cannot both be true. Each phone has a private vote. |
 | The house | Carry the beam past the furniture, sort the jars, call the patrol route from the roof and listen for familiar knocks. Bring the friends upstairs, count the arrivals and close the locks together. |
 
+Each seed deals the puzzles once. Some restored logs have lost the first two hours. A note such as “Before No. 3” refers to the numbered half the guards matched earlier. At the house, the jars leave either a whole shelf or two separate spaces to work with. A patrol can knock first, imitate an expected visitor with one group changed, or repeat a rhythm already crossed off the wall. The last travellers are always Cleopas and his companion.
+
 The room stays open for arrivals while work is underway. No ledger scrap is held exclusively. One phone can finish with Tirzah’s help. A pair can carry a sketch between the wall and the door, or between the roof and the shutters. A large group can split these jobs. An unattended phone does not cast a deciding vote.
 
 The host runs every rule. Phones send inputs and each screen draws its own view. The remaining sections describe that contract and contain spoilers.

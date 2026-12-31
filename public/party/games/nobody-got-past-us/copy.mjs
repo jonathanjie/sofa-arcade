@@ -192,5 +192,18 @@ export function momentLines({ stage, t, part, tally }) {
 }
 /** Which lock the ending looks at now, or null. */
 export const lockShown = ({ stage, t }) => { if (stage === 'ending' && t < ENDING_AT.people) return 'bolt'; const n = stage === 'ending' && t < ENDING_AT.count ? ENDING_AT.locks.findLastIndex(at => t >= at) : -1; return n < 0 ? null : LOCKS[3][n]; };
-export const coverText = view => (isDark(view) ? LOOK_UP : LOOK_TV);
+// One private recollection while the room sees the broken seal or Tirzah's purse.
+const MEMORIES = {
+  ropes: 'I can still feel the rope in my palm.',
+  seal: 'My fingers were on that wax.',
+  bells: 'I felt the bell shake in my hand.',
+  fires: 'I can still feel the heat on my face.',
+  gaps: 'My hand was on that wall.',
+  beam: 'I barred the street door. He was there.',
+  back: 'I shut the back door. He was there.',
+  shutters: 'I closed the shutters. He was there.',
+  hatch: 'I shut the roof hatch. He was there.',
+  bolt: 'I slid the bolt. He was there.',
+};
+export const coverText = view => isDark(view) ? LOOK_UP : MEMORIES[view.memory] ?? LOOK_TV;
 export const clockText = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

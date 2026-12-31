@@ -1,6 +1,6 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { ENDING, LOST, PARTS, READ_MORE, STATION_NAMES, STORY, boundFor, carryCard, clerkLine, clockText, marksOf, pressMemory, storyPage } from './copy.mjs';
+import { ENDING, LOST, PARTS, READ_MORE, ROAD_MEMORY, STATION_NAMES, STORY, boundFor, carryCard, clerkLine, clockText, marksOf, pressMemory, storyPage } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
 import { handprint, orderAct, paintOrder } from './order.mjs';
 import { createSteadyStage } from './steady-stage.mjs';
@@ -246,9 +246,9 @@ export function mountPhone(root, { input }) {
     const done = page === 'end';
     const watching = page !== 'play';
     const recall = page === 'story' && state.page === 'turn';
-    const memory = recall ? pressMemory(state) : '';
+    const memory = recall ? pressMemory(state) : ROAD_MEMORY[state.road];
     const print = recall && state.ink;
-    const mark = print ? `hand${you.look}` : watching ? 'letter' : 'open';
+    const mark = print ? `hand${you.look}` : state.road ?? (watching ? 'letter' : 'open');
     if (cover.dataset.mark !== mark) {
       cover.dataset.mark = mark;
       const seal = cover.querySelector('[data-icon]');

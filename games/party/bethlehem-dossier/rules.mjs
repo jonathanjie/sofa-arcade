@@ -352,6 +352,9 @@ export const bethlehemDossier = {
     const panel = act && !SEATED.includes(act.kind);
     const target = player.at || player.stunMs || player.out ? null : shelter(state, player) ?? part.aim(state, player);
     return {
+      ...(state.stage === 'story' && state.page === 'egypt' ? {
+        road: player.led ? 'lantern' : player.torches ? 'torch' : player.rings ? 'bell' : player.lambs ? 'lamb' : null,
+      } : {}),
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
       ...(state.stage === 'play' && state.journal?.length ? { journal: state.journal.slice() } : {}),
       ...(['story', 'end'].includes(state.stage) ? { page: state.page } : {}),

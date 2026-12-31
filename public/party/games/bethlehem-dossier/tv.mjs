@@ -119,7 +119,7 @@ export function mountTv(canvas, { sound, input }) {
     if (!next) return;
     const reading = next.stage === 'story' || next.stage === 'end';
     atmosphere.update(!view.paused && reading ? air[next.page] : null);
-    foley.update(next, scene);
+    foley.update(next, scene, view.paused);
     scene = next;
     ending = next.stage === 'end' || view.phase === 'results';
     root.dataset.stage = next.stage;

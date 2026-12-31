@@ -141,8 +141,12 @@ export function mountPhone(root, { input }) {
     text(cover.querySelector('p'), dark ? '' : stage === 'play' ? 'Wait for the others.' : job ? (job.mine && !paid ? 'Waiting for the others…' : '') : page === 'judas' ? 'Then hold your phone sideways, like this.' : LAST_PAGES.includes(page) && page !== 'notes' ? 'You can read Luke 24 tonight.' : '');
     // The first button anyone presses: it presses their own mark into the wax.
     const mine = find('.gp-mine');
-    mine.hidden = !job || paid;
-    if (job && !paid) {
+    const cracked = page === 'seal' && state.memory;
+    mine.hidden = !cracked && (!job || paid);
+    if (cracked && mine.dataset.key !== 'seal' + you.look) {
+      mine.dataset.key = 'seal' + you.look;
+      mine.innerHTML = waxMark(you.look, 'cracked');
+    } else if (job && !paid) {
       const key = `${you.look}${job.mine}`;
       if (mine.dataset.key !== key) { mine.dataset.key = key; mine.innerHTML = `${waxMark(you.look, job.mine ? '' : 'empty')}<span>Your mark: ${makerOf(you.look)[0]}</span>`; }
     }

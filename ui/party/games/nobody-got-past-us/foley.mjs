@@ -1,8 +1,48 @@
 /** Three local recordings on the TV effects bus. Use the two distinct transients
  * of the desk recording for a dry page turn and the Captain's heavy seal. */
 import { HUSH_AT } from './timeline.mjs';
+import { puzzleSound } from '../../kit/puzzle-sound.mjs';
+import { roomPan } from '../../kit/spatial.mjs';
+import { FIRES, GARDEN, PLACES, STONE } from './maps.mjs';
+
+const pan = spot => roomPan(spot, GARDEN.centre, 46);
+
+// Read the shared picture, never the private solution. In particular, no
+// sound depends on whether a vote is right or which bell belongs where.
+function mechanisms(play, next, before, kind) {
+  if (before.stage !== 'play' || next.part !== before.part) return;
+  if (next.part === 2) {
+    if (kind === 'match') play('seal', .23, 1.3);
+    if (kind === 'ink') play('reed', .17, next.phase === 'oath' ? 1.12 : 1.52);
+    if (kind === 'truth') play('seal', .33, .82);
+    return;
+  }
+  if (next.part !== 1 || next.hush != null || next.rings?.length) return;
+  if (kind === 'print') {
+    play('seal', .32, .93, pan(STONE));
+    play('bead', .15, .78, pan(STONE), .18);
+  }
+  if (next.fires !== before.fires) {
+    const i = [...next.fires].findIndex((v, n) => v !== before.fires[n]);
+    play('reed', .18, .6, pan(FIRES[i]));
+  }
+  for (const [i, [place, , rocks]] of next.gaps.entries()) {
+    const prior = before.gaps[i][2];
+    if (rocks.length === prior.length) continue;
+    const [x, z] = PLACES[place].gap;
+    const size = (rocks.length > prior.length ? rocks : prior).at(-1);
+    play('rubble', .23, 1.34 - size * .13, pan({ x, z }));
+    break;
+  }
+  const ropes = next.ropes;
+  if (ropes.ends.some(([a, b], i) => a !== before.ropes.ends[i][0] || b !== before.ropes.ends[i][1])) {
+    play('cord', .23, 1, pan(STONE));
+  }
+  if (ropes.pull > 0 && !before.ropes.pull) play('cord', .24, .57, pan(STONE));
+}
 
 export function mountFoley(sound) {
+  const puzzle = puzzleSound(sound);
   const clips = new Map();
   const voices = new Set();
   let retired = false;
@@ -71,14 +111,16 @@ export function mountFoley(sound) {
   document.addEventListener('visibilitychange', sync);
   sync();
   return {
-    update(next) {
+    update(next, paused = false) {
+      puzzle.pause(paused || next.stage !== 'play' || next.part === 3 || next.hush != null);
       const before = previous;
       previous = next;
       const garden = next.stage === 'play' && next.part === 1 && (next.hush == null || next.hush < HUSH_AT.crickets);
       if (garden !== outside) { outside = garden; sync(); }
-      if (!before || !output()) return;
+      if (paused || !before || !output()) return;
       const fresh = next.news.n !== before.news.n;
       const kind = fresh && next.news.kind;
+      if (next.stage === 'play') mechanisms(puzzle.play, next, before, kind);
       if (kind === 'quake') play('strike', .73, 1);
       if (kind === 'match' || kind === 'print' || kind === 'truth') play('paper', .30, kind === 'truth' ? .75 : .97, 1.21);
       if ((next.stage === 'story' && next.turn !== before.turn) || kind === 'tear' || kind === 'ink') {
@@ -90,6 +132,7 @@ export function mountFoley(sound) {
       }
     },
     dispose() {
+      puzzle.dispose();
       retired = true;
       off();
       document.removeEventListener('visibilitychange', sync);

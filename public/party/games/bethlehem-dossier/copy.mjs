@@ -231,6 +231,14 @@ export function storyPage(key, { tellers, order } = {}) {
   return page;
 }
 
+// On the road out, one thing this clerk actually did. Leave the silence at dawn alone.
+export const ROAD_MEMORY = {
+  lantern: 'I held the light for them.',
+  torch: 'I put out a torch so they could pass.',
+  bell: 'I rang the bell to draw them away.',
+  lamb: 'I still feel the lamb’s weight.',
+};
+
 /** Only recall work credited to this clerk. Joining later carries no blame. */
 export function pressMemory({ mine, ink, order }) {
   if (!order) return '';

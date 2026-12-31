@@ -11,6 +11,12 @@ export function firstLight(t, still) {
 export const ENDING_AT = Object.freeze({
   shut: 0, people: 1_000, screen: 2_500, locks: Object.freeze([4_500, 6_000, 7_500, 9_000, 10_500]), count: 12_000, here: 14_500, light: 16_500, peace: 18_000, end: 26_000,
 });
+/** One by one the friends recoil, then at “Peace” they lower their hands. */
+export function recoil(t, seat) {
+  const start = ENDING_AT.light + 250 + seat * 60;
+  const release = ENDING_AT.peace + 240 + seat * 80;
+  return Math.max(0, Math.min(1, (t - start) / 500, (release + 800 - t) / 800));
+}
 /** Over the empty lane. */
 export const PAST_AT = Object.freeze({ who: 1_500, jesus: 5_500, end: 14_000 });
 /** The last watch goes quiet one sound at a time, once every hand is on a lock. */

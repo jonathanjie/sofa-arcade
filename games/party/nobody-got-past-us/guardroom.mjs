@@ -95,8 +95,12 @@ function alibi(rows, random) {
   if (action === nextAction) pairs[4] = ['Both early watches show the same job.', 'The two early watches show different jobs.'];
   const shuffled = shuffle(pairs, random);
   const falseLines = shuffle([0, 1, 2, 3, 4], random).slice(0, 2).sort((x, y) => x - y);
+  // Sometimes the hour has washed off the first two entries. The
+  // scribe's cross-reference survives, pointing to the numbered half
+  // the players matched earlier. Either direction fixes the full order.
+  const blot = random() < .5 ? null : random() < .5 ? first : second;
   return {
-    picks: picks.sort((x, y) => x - y),
+    blot, picks: picks.sort((x, y) => x - y),
     claims: shuffled.map((pair, i) => pair[Number(falseLines.includes(i))]),
     falseLines, corrections: falseLines.map(i => shuffled[i][0]),
   };
@@ -279,9 +283,11 @@ function nudge({ phase, p2 }, n) {
   const { rows, order } = p2;
   if (phase === 'alibi') {
     const [a, b] = p2.alibi.falseLines;
+    const faded = p2.alibi.blot != null;
+    const letterAt = watch => label(p2.alibi.picks.find(i => rows[i].words[0] === WATCH[watch]));
     return [
-      'The letters are on our three slips. Read them off the TV.',
-      'Sort the slips by watch, then compare the names and posts.',
+      faded ? 'The scribe numbered the right halves. Which one came first?' : 'The letters are on our three slips. Read them off the TV.',
+      faded ? `First ${letterAt(1)}, then ${letterAt(2)}, last ${letterAt(3)}. Check names and posts too.` : 'Sort the slips by watch, then compare the names and posts.',
       `Challenge lines ${a + 1} and ${b + 1}. ${p2.alibi.corrections.join(' ')}`,
     ][step - 1];
   }
@@ -309,6 +315,18 @@ const torn = (rows, n) => {
   return { cuts: counts(row.sign), words: n < 8 ? row.words.slice(0, 2) : row.words.slice(2) };
 };
 
+function restored({ rows, alibi: { picks, blot } }) {
+  return picks.map(i => {
+    const { right, words } = rows[i];
+    const row = { letter: label(i), right, words };
+    if (blot == null || words[0] === WATCH[3]) return row;
+    const other = picks.find(j => j !== i && rows[j].words[0] !== WATCH[3]);
+    const when = words[0] === WATCH[1] ? 'Before' : 'After';
+    const stamp = i === blot ? `${when} No. ${label(rows[other].right)}` : '—';
+    return { ...row, words: [stamp, ...words.slice(1)] };
+  });
+}
+
 /** The TV never sees a cut, an unjoined line, a forgery or a vote. */
 export function project(state, player) {
   const { phase, p2, players } = state;
@@ -322,9 +340,9 @@ export function project(state, player) {
       left: p2.wait ? Math.ceil((voteMs - p2.wait) / 1000) : 0,
     };
     if (phase === 'alibi') {
-      const { picks, corrections } = p2.alibi;
+      const { corrections } = p2.alibi;
       if (p2.spoken) return { guard: { ...common, reveal: corrections } };
-      if (!player) return { guard: { ...common, ledger: picks.map(i => ({ letter: label(i), right: rows[i].right, words: rows[i].words })) } };
+      if (!player) return { guard: { ...common, ledger: restored(p2) } };
     }
     if (p2.spoken) return { guard: { ...common, reveal: EYES.slice(0, 2) } };
     return { guard: player ? {

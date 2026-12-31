@@ -164,6 +164,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   'kit/ink-paper.mjs',
   'kit/spatial.mjs',
   'kit/story-air.mjs',
+  'kit/puzzle-sound.mjs',
   'kit/stack.mjs',
   'phone/controls.mjs',
 ].map(file => Object.freeze({ url: `/party/${file}`, source: `ui/party/${file}` })).concat(
@@ -182,7 +183,7 @@ export const PARTY_BROWSER_FILES = Object.freeze([
   ['01-eastern-riders', '02-herods-desk', '03-kataluma-night', '04-twist-red-seal', '05-defection', '06-magi-beacon', '07-flight-to-egypt', '08-dawn-egypt', '09-five-packets', '10-locked-room', '11-road-to-bethlehem', '12-gifts', '13-josephs-dream', '14-angel-shepherds', '15-heavenly-army', '16-manger', '17-cross', '18-empty-tomb'].map(name => Object.freeze({
     url: `/assets/party/bethlehem-dossier/comic-${name}.webp`, source: `ui/media/party/bethlehem-dossier/comic-${name}.webp`,
   })),
-  ['hosts', 'watch', 'dawn'].map(name => Object.freeze({
+  ['hosts', 'watch', 'dawn', 'wax', 'scrape'].map(name => Object.freeze({
     url: `/assets/party/ambience/${name}.mp3`, source: `ui/media/party/ambience/${name}.mp3`,
   })),
   ['bleat', 'crank', 'heel', 'hills', 'knob', 'latch', 'press'].map(name => Object.freeze({

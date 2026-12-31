@@ -4,12 +4,22 @@ import { project } from './guardroom.mjs';
 // Solve from the three entries on the TV and the five claims on a phone.
 export function challenge(ledger, lines) {
   const slip = watch => ledger.find(row => row.words[0] === watch);
-  const first = slip('First watch'), second = slip('Second watch'), last = slip('Last watch');
+  const last = slip('Last watch');
+  let first = slip('First watch'), second = slip('Second watch');
+  if (!first) {
+    const marked = ledger.find(row => row.words[0].includes('No.'));
+    const reference = Number(marked.words[0].split(' ').at(-1));
+    const other = ledger.find(row => row.right - 7 === reference);
+    if (other?.words[0] !== '—') throw Error('Missing the matching numbered slip');
+    [first, second] = marked.words[0].startsWith('Before') ? [marked, other] : [other, marked];
+  }
   const pair = first.letter + ' and ' + second.letter;
   const [, name, job, post] = first.words;
   const [, name2, job2, post2] = second.words;
   const trueLines = [
-    ...ledger.map(({ letter, words }) => letter + ' was the ' + words[0].toLowerCase() + '.'),
+    first.letter + ' was the first watch.',
+    second.letter + ' was the second watch.',
+    last.letter + ' was the last watch.',
     ...[first, second].map(({ letter }) => letter + ' came before ' + last.letter + '.'),
     pair + (name === name2 ? ' bear the same name.' : ' bear different names.'),
     pair + (post === post2 ? ' name the same post.' : ' name different posts.'),

@@ -16,7 +16,7 @@ import { markFor } from './marks.mjs';
 import { createScenes, sceneTags } from './scenes.mjs';
 import { SWING_MS, chime, clinks, knock, whistle } from './sounds.mjs';
 import { drawFace } from './house-art.mjs';
-import { ENDING_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
+import { ENDING_AT, PAST_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
 
 /** Which of the arcade's sounds plays for each piece of news. */
 const EFFECTS = {
@@ -58,6 +58,7 @@ export function mountTv(canvas, { sound, input }) {
     <p class="nc-title" role="status" hidden></p>
     <section class="gp-slam" role="status" hidden></section>
     <section class="gp-final" role="status" hidden></section>
+    <div class="gp-echo" aria-hidden="true" hidden></div>
     <section class="gp-moment" role="status" hidden></section>
     <section class="nc-comic" hidden><ul class="gp-crew" hidden></ul><div><h2 data-name></h2><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><p data-then></p><div data-columns></div><small></small></div></section>`;
   canvas.after(root);
@@ -103,6 +104,23 @@ export function mountTv(canvas, { sound, input }) {
   // Load every page up front, so the story never opens on a blank picture.
   const illustration = storyPictures(document);
   for (const { image } of Object.values(PAGES)) if (image) illustration(image);
+  // At the end of the lane, bring the three witnesses back into one frame.
+  // The host clock also restores the right panels if the TV reconnects.
+  const echo = find('.gp-echo');
+  function recall({ stage, t }) {
+    echo.hidden = stage !== 'past';
+    if (echo.hidden) return;
+    if (!echo.childElementCount) {
+      for (const src of [PAGES.cross.image, '/assets/party/nobody-got-past-us/set-tomb.webp', PAGES.hands.image]) {
+        const frame = document.createElement('div');
+        frame.append(illustration(src).cloneNode());
+        echo.append(frame);
+      }
+    }
+    [PAST_AT.who + 500, PAST_AT.jesus - 1_700, PAST_AT.jesus].forEach((at, n) => {
+      echo.children[n].toggleAttribute('data-lit', t >= at);
+    });
+  }
   let scene = null;
   let news = 0;
   let newsUntil = 0;
@@ -218,6 +236,7 @@ export function mountTv(canvas, { sound, input }) {
       guard = null;
     }
     root.dataset.stage = next.stage;
+    recall(next);
     root.dataset.part = next.part;
     root.toggleAttribute('data-last', Boolean(next.last));
     const results = view.phase === 'results';
@@ -244,7 +263,7 @@ export function mountTv(canvas, { sound, input }) {
     score(cueOf(next));
     const reading = next.stage === 'story' || next.stage === 'end';
     atmosphere.update(!view.paused && reading ? air[next.page] : null);
-    foley.update(next);
+    foley.update(next, view.paused);
     text(find('.nc-goal h2'), goalLine(next));
     find('.nc-goal').hidden = (!playing && next.stage !== 'job') || next.part === 2;
     find('.nc-goal ul').hidden = !playing;

@@ -7,12 +7,23 @@ const home = [[0, 0], [1, 1], [2, 2], []];
 const solved = key(home);
 export const sortedJars = jars => key(jars) === solved;
 
+// The bar always starts blocked. Sometimes a whole shelf is spare,
+// sometimes two half-full shelves must be used to untangle a cycle.
+// Relabel shelves and jars together so all six jars start misplaced.
+const layouts = [
+  [[1, 1], [2, 2], [], [0, 0]],
+  [[1, 1], [0], [0], [2, 2]],
+  [[1, 1], [2], [0], [0, 2]],
+  [[1, 2], [0, 2], [0], [1]],
+  [[2, 1], [2, 0], [], [0, 1]],
+];
 export function createJars(random) {
-  // All six pots start out of place. One niche has room to shuffle them.
-  const pair = shuffle([0, 1, 2], random);
-  const racks = [[], [], [], shuffle([pair[0], pair[1]], random)];
-  racks[pair[0]] = shuffle([pair[2], pair[1]], random);
-  racks[pair[1]] = shuffle([pair[2], pair[0]], random);
+  const layout = layouts[Math.floor(random() * layouts.length)];
+  const order = [...shuffle([0, 1, 2], random), 3];
+  const racks = [];
+  for (const [i, rack] of layout.entries()) {
+    racks[order[i]] = shuffle(rack.map(mark => order[mark]), random);
+  }
   return racks;
 }
 

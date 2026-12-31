@@ -5,7 +5,7 @@ import {
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { STREETS, HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { pressMemory, storyPage, SHEPHERDS, CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { ROAD_MEMORY, pressMemory, storyPage, SHEPHERDS, CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { HINT_AT, LATE_MS, STUN_MS, canSee, lateness, stationOf, turnPage } from './core.mjs';
 import { FULL_HINT, HINTS, nextPiece } from './hints.mjs';
 import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
@@ -1967,4 +1967,19 @@ test('tribute beam stays latched until weighed and shows the size of each differ
   for (let n = 1; n < 9; n++) if (n !== 2 && n !== 3) load(n, 1);
   assert.equal(weigh(), -1);
   assert.deepEqual(phone(s).act.log.map(entry => entry.tilt), [slight, larger, -1]);
+});
+
+test('the road remembers one act of rescue per clerk, only on the flight page', () => {
+  const state = serve(5);
+  startPart(state, 3);
+  state.told = 2;
+  state.phase = 'away';
+  ['led', 'torches', 'rings', 'lambs'].forEach((key, i) => { state.players[i][key]++; });
+  state.players[0].rings++;
+  finishPart(state);
+  const views = state.players.map(({ id }) => phone(saved(state), id));
+  assert.deepEqual(views.map(({ road }) => road), ['lantern', 'torch', 'bell', 'lamb', null]);
+  assert.ok(views.slice(0, 4).every(({ road }) => ROAD_MEMORY[road]));
+  state.page = 'safe';
+  assert.equal(phone(state).road, undefined);
 });

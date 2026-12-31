@@ -137,14 +137,19 @@ test('a late phone can use the first slip it sees, and all sixteen phones can le
 });
 
 test('the restored watches alone disprove two claims, even with repeated jobs, posts and names', () => {
-  const pairs = new Set();
+  const pairs = new Set(), clocks = new Set();
   for (let i = 0; i < 60; i++) {
     let state = until(enter(i % 4 + 1, 'alibi ' + i, log => {
       if (i % 3 === 0) log[2].kind = log[0].kind;
       if (i % 5 === 0) log[2].place = log[0].place;
     }), 'alibi');
     const { ledger } = tv(state);
-    assert.deepEqual(ledger.map(row => row.words[0]).sort(), ['First watch', 'Last watch', 'Second watch']);
+    const stamps = ledger.map(row => row.words[0]);
+    const note = stamps.find(s => s.includes('No.'));
+    clocks.add(note?.split(' ')[0] ?? 'hours');
+    assert.ok(stamps.includes('Last watch'));
+    if (note) assert.ok(stamps.includes('—'));
+    else assert.ok(stamps.includes('First watch') && stamps.includes('Second watch'));
     assert.equal(new Set(phone(state).lines).size, 5);
     assert.equal(tv(state).lines, undefined);
     assert.equal(phone(state).ledger, undefined);
@@ -157,6 +162,7 @@ test('the restored watches alone disprove two claims, even with repeated jobs, p
     assert.ok(tv(state).reveal.every(text => !lines.includes(text)));
   }
   assert.equal(pairs.size, 10);
+  assert.deepEqual(clocks, new Set(['Before', 'After', 'hours']));
 });
 
 test('the two votes stay separate across a retry, a saved game and a late packet', () => {

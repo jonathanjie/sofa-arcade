@@ -320,6 +320,8 @@ export const nobodyGotPastUs = {
     // Trouble and the beam move about, so the phone's own map does not know where they are.
     const moving = typeof aim === 'string' && (part.spots?.(state) ?? []).find(({ id }) => id === aim);
     return {
+      ...(state.stage === 'story' && state.page === 'seal' && player.touchedLock ? { memory: player.touchedLock } : {}),
+      ...(state.stage === 'story' && state.page === 'pouch' && player.latched ? { memory: player.latched } : {}),
       ...shared(state), ...view, ...(hint ? { hint } : {}),
       ...(state.job ? { job: { mine: Number(state.job.taken.includes(playerId)), t: state.job.spillMs } } : {}),
       you: {

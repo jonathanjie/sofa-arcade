@@ -186,7 +186,9 @@
 /* Phone */
 .gp-mine { display: grid; justify-items: center; gap: 6px; font-size: 20px; }
 .gp-mine .gp-wax { font-size: 25px; }
-.gp-phone .nc-cover > .gp-purse { font-size: 58px; }
+.gp-mine .gp-wax[data-cracked] { font-size: min(12cqh, 44px); }
+.gp-phone .nc-cover > .gp-purse { font-size: min(18cqh, 58px); }
+.gp-phone .nc-cover:has(> .gp-purse:not([hidden]), .gp-mine:not([hidden]) .gp-wax[data-cracked]) p:empty { display: none; }
 .gp-phone .nc-cover[data-job] { grid-template-columns: auto auto; column-gap: 34px; row-gap: 12px; }
 .gp-phone .nc-cover[data-job] .gp-mine { grid-row: 1 / 4; }
 .gp-phone .nc-cover[data-job] :is(h2, p, button) { grid-column: 2; }
@@ -304,3 +306,22 @@
   .gp-book nav span { grid-column: 1 / -1; grid-row: 1; }
   .party .gp-book [data-close] { grid-column: 1 / -1; margin: 0; }
 }
+
+/* The last question over the lane. The cross, the empty shelf and the hands
+   come back in order, in the same slanted gutters as the witness panel. */
+.gp-tv .gp-echo { position: absolute; inset: 6% 5% 34%; max-width: 166cqh; margin-inline: auto; display: flex; justify-content: center; pointer-events: none; }
+.gp-echo > div { position: relative; width: 34%; flex: none; background: #e4ad61; opacity: 0; }
+.gp-echo > div:nth-child(1) { clip-path: polygon(0 0,100% 0,86% 100%,0 100%); }
+.gp-echo > div:nth-child(2) { margin-inline: -3.8%; width: 38%; clip-path: polygon(12.5% 0,100% 0,87.5% 100%,0 100%); }
+.gp-echo > div:nth-child(3) { clip-path: polygon(14% 0,100% 0,100% 100%,0 100%); }
+.gp-echo > div[data-lit] { opacity: 1; }
+.gp-echo img { position: absolute; inset: .25cqh; width: calc(100% - .5cqh); height: calc(100% - .5cqh); object-fit: cover; clip-path: inherit; }
+.gp-echo > div:first-child img { object-position: 66% 50%; }
+.gp-tv .gp-moment[data-kind=past] { align-content: end; padding-bottom: 7vh; background: linear-gradient(transparent 54%, #05080fda 79%, #05080f); }
+.party .gp-moment[data-kind=past] p { font-size: min(4.4cqw, 8cqh); background: none; text-shadow: 0 2px 10px #000; padding-block: 0; }
+.party .gp-moment[data-kind=past] p + p { font-size: min(2.8cqw, 5.2cqh); color: #ffd28b; }
+@media (prefers-reduced-motion: no-preference) {
+  .gp-tv:not([data-still]) .gp-echo > div[data-lit] { animation: gp-ink .8s ease-out backwards; }
+  .gp-tv:not([data-still]) .gp-moment[data-kind=past] p + p { animation: gp-dawn 1.2s .9s backwards; }
+}
+@keyframes gp-ink { from { opacity: 0; translate: 0 2cqh; } }
