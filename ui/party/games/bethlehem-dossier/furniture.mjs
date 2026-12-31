@@ -1642,6 +1642,7 @@ export function createFurniture({ close = false } = {}) {
   dialPlace.multiply(lay(...DIAL.middle, DIAL.tilt, 0, 0, 1));
   ring.matrixAutoUpdate = false;
   /** How far the scales and the archive have calmed down since their locks opened, and how lit the storeroom is. */
+  let tilt = 0;
   const calm = [0, 0];
   let lit = 0;
   /** What is drawn now. Each value eases towards the view's. */
@@ -1664,11 +1665,11 @@ export function createFurniture({ close = false } = {}) {
       const waver = still ? 1 : 1 + Math.sin(clock * 9) * 0.05 + Math.sin(clock * 23) * 0.03;
       ember.value.set(waver, lit * waver);
 
-      // The scales never quite settle until the real gold has been found.
-      const tilt = Math.sin(time * 0.9) * 0.1 * (1 - calm[0]);
+      // Match the close-up. A heavier right pan turns clockwise.
+      tilt += (-(view.balance ?? 0) * 0.155 - tilt) * (still ? 1 : smooth(9, seconds));
       arm.rotation.z = tilt;
       for (const s of [-1, 1]) {
-        lay(5 + Math.cos(tilt) * 0.82 * s, 1.95 + Math.sin(tilt) * 0.82 * s, 10.34, 0, 0, Math.sin(time * 1.3 + s) * 0.05 * (1 - calm[0]), 1);
+        lay(5 + Math.cos(tilt) * 0.82 * s, 1.95 + Math.sin(tilt) * 0.82 * s, 10.34, 0, 0, 0, 1);
         pans.setMatrixAt(s > 0 ? 1 : 0, matrix);
       }
       pans.instanceMatrix.needsUpdate = true;

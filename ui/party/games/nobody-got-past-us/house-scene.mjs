@@ -39,6 +39,20 @@ export function shotAt({ stage, t, poll }) {
   return t < ENDING_AT.here ? 'chalk' : t < ENDING_AT.light ? 'people' : 'peace';
 }
 
+/** Cut back to the table, follow the first faces as they turn, then
+ * draw back to include everyone. The two renderers use the same blocking. */
+export function houseShot(name, view, still) {
+  if (still || view.stage !== 'ending' || view.t < ENDING_AT.here) return SHOTS[name];
+  const glide = (start, end) => {
+    const k = max(0, min(1, (view.t - start) / (end - start)));
+    return k * k * (3 - 2 * k);
+  };
+  const turn = glide(ENDING_AT.here + 350, ENDING_AT.peace + 100);
+  const settle = glide(ENDING_AT.peace, ENDING_AT.end - 900);
+  return [5.5 + 2.15 * turn - 0.65 * settle, UP + 0.78 - settle * 0.38,
+    3.6 + 0.65 * settle, 6.4 - turn * 0.56 + settle * 2.86];
+}
+
 /** A tick in chalk: ready, and not shut yet. */
 const tick = () => {
   const canvas = document.createElement('canvas');
@@ -246,7 +260,7 @@ export function createHouseScene(canvas, { follow = false } = {}) {
       clerk.x += (data.x - clerk.x) * amount;
       clerk.z += (data.z - clerk.z) * amount;
       const facing = lit ? Math.atan2(PEACE_FROM[0] - clerk.x, PEACE_FROM[2] - clerk.z) : view.stage === 'ending' ? Math.atan2(6.7 - clerk.x, 3.7 - clerk.z) : data.d;
-      clerk.d = jump ? facing : turnTowards(clerk.d, facing, smooth(lit ? 4 : 14, seconds));
+      clerk.d = jump || still ? facing : turnTowards(clerk.d, facing, smooth(lit ? 4 : 14, seconds));
       clerk.group.position.set(clerk.x, map.heightAt(clerk.x, clerk.z), clerk.z);
       clerk.group.rotation.y = clerk.d;
       clerk.ring.visible = view.stage === 'play';
@@ -439,11 +453,12 @@ export function createHouseScene(canvas, { follow = false } = {}) {
         const name = shotAt(view);
         const stageZoom = view.stage === 'play' && (name === 'chalk') !== zoomedIn;
         zoomedIn = view.stage === 'play' && name === 'chalk';
-        const [x, y, z, fits] = SHOTS[name] ?? (view.stage === 'play' ? [4.3, 2, 10.6, max(17.4, 30.6 / aspect)] : [6.9, 1.85, 8.1, max(17.2, 24 / aspect)]);
+        const [x, y, z, fits] = houseShot(name, view, still) ?? (view.stage === 'play' ? [4.3, 2, 10.6, max(17.4, 30.6 / aspect)] : [6.9, 1.85, 8.1, max(17.2, 24 / aspect)]);
         // The red stamp and its names fill the lower half, so the lock itself stands above them.
         point.set(x, y - (LOCKS[3].includes(name) ? fits * 0.17 : 0), z);
         // The first picture of the ending is a cut. After that the camera glides from lock to lock.
-        const pace = stageZoom ? 1 : first || still || (name === 'past') !== (shot === 'past') || (view.stage === 'ending') !== (shot !== undefined && shot !== 'past') ? 1 : smooth(name && shot ? 9 : 5, seconds);
+        const reaction = view.stage === 'ending' && view.t >= ENDING_AT.here;
+        const pace = stageZoom || reaction ? 1 : first || still || (name === 'past') !== (shot === 'past') || (view.stage === 'ending') !== (shot !== undefined && shot !== 'past') ? 1 : smooth(name && shot ? 9 : 5, seconds);
         shot = view.stage === 'ending' || name === 'past' ? name : undefined;
         const tall = fits * (SHOTS[name] ? max(1, 1.6 / aspect) : 1);
         centre.lerp(point, pace);

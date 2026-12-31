@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HOUSES, NODES, STREETS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { SHEPHERDS, TALES, factText, storyPage } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import { HINT_AT, LATE_MS, canSee, near, stationOf } from './core.mjs';
 import { EYES, ROADS, inLight } from './part3.mjs';
@@ -281,7 +281,8 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
   s = act(s, 'foldE');
   assert.deepEqual([phone(s).lambs, s.players[0].item, s.players[0].at, s.players[0].lambs, phone(s).marks], [[0, 2, 1, 2], null, null, 1, []]);
   s = act(carry(s, 'lamb1'), 'foldE');
-  assert.deepEqual([phone(s).marks, s.news], [[facts[1]], { n: s.news.n, kind: 'clue', text: factText(facts[1]) }]);
+  assert.deepEqual([phone(s).marks, s.news.kind], [[facts[1]], 'clue']);
+  assert.ok(s.news.text.includes(factText(facts[1])));
   assert.ok(!phone(s).places.includes('foldE') && phone(s).places.includes('foldW'));
   assert.equal(phone(carry(put(s, 18, 9.6), 'lamb2')).aim, 'foldW', 'he has enough');
   s = act(act(s, 'foldW'), 'foldW', 1);
@@ -296,7 +297,8 @@ test('each shepherd wants his share, then tells everyone what he knows', () => {
 test('each happy shepherd tells more of the night Jesus was born, and nobody goes without', () => {
   let s = Object.assign(quiet(1), { told: 0 });
   s = act(carry(s, 'lamb0'), 'foldE');
-  assert.deepEqual([s.stage, s.page, s.pages, s.news.text], ['story', 'angel', ['born', 'army'], factText(s.case.facts[1])]);
+  assert.deepEqual([s.stage, s.page, s.pages], ['story', 'angel', ['born', 'army']]);
+  assert.ok(s.news.text.includes(factText(s.case.facts[1])));
   s = act(carry(turn(turn(turn(s))), 'lamb1'), 'foldW');
   assert.deepEqual([s.stage, s.page, s.pages], ['story', 'trough', []]);
   assert.equal(turn(s).stage, 'play');
@@ -320,6 +322,36 @@ test('each happy shepherd tells more of the night Jesus was born, and nobody goe
   s = act(carry(act(carry(s, 'lamb0'), 'foldW'), 'lamb1'), 'foldE');
   s = leave(s, 'p3');
   assert.deepEqual([[s.page, ...s.pages], s.told, tv(s).marks.length], [TALES[0], 1, 2]);
+  assert.deepEqual(s.tellers, [0, 1], 'the deferred memory keeps the second shepherd');
+});
+
+test('each shepherd remembers his own flock and speaks in the order the clerks visit', () => {
+  for (const order of [[1, 0], [0, 1]]) {
+    let s = Object.assign(quiet(16), { told: 0 });
+    for (const n of order) {
+      const fold = ['foldW', 'foldE'][n];
+      const greetings = new Set();
+      for (let i = 0; i < 4; i++) {
+        s = act(carry(s, `lamb${4 * n + i}`), fold);
+        assert.ok(s.news.text.startsWith(SHEPHERDS[n]));
+        if (i < 3) {
+          assert.equal(s.stage, 'play');
+          assert.ok(s.news.text && !s.news.text.includes('undefined'));
+          greetings.add(s.news.text);
+        }
+      }
+      assert.equal(greetings.size, 3);
+      assert.ok(s.news.text.includes(factText(s.case.facts[n])));
+      s = remote(saved(s), true);
+    }
+    assert.deepEqual(tv(s).marks, s.case.facts);
+    for (const snapshot of [tv(s), phone(s)]) {
+      assert.deepEqual(snapshot.tellers, order);
+      TALES.forEach((pages, i) => {
+        for (const key of pages) assert.ok(storyPage(key, snapshot).text.includes(SHEPHERDS[order[i]]));
+      });
+    }
+  }
 });
 
 /* ---------- The knock ---------- */
@@ -694,6 +726,7 @@ test('packets stay small with sixteen clerks together, and never tell a secret',
   for (const stuckMs of HINT_AT) for (const phase of ['find', 'lead', 'away']) {
     const s = phase === 'find' ? start(16) : found(16);
     s.journal = ['gifts', 'warned', 'turn', 'orders', 'study', 'awake', 'reread', 'road', 'town', ...TALES.flat(), 'name', 'dream', 'found'];
+    s.tellers = [1, 0];
     s.phase = phase;
     if (phase === 'away') Object.assign(s, { openedMs: s.elapsedMs }).p3.family = null;
     s.p3.folds = [{ got: 4, need: 4 }, { got: 4, need: 4 }];

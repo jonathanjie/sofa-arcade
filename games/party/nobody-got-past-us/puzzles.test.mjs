@@ -71,6 +71,29 @@ test('every friend knocks once, and a patrol knocks wrong or with a knock that h
   });
 });
 
+test('the first knock and the stolen rhythm change across nights without creating an ambiguous caller', () => {
+  const first = new Set(), copied = new Set();
+  many(150, random => {
+    const { wall, visits } = createKnocks(random, 16);
+    first.add(visits[0].friend === null ? 'patrol' : 'friend');
+    const heard = [];
+    for (const [i, { friend, groups }] of visits.entries()) {
+      if (friend !== null) { heard.push(groups); continue; }
+      assert.notEqual(visits[i + 1].friend, null);
+      const known = heard.findIndex(other => sameKnock(other, groups));
+      if (known >= 0) {
+        copied.add(known);
+        continue;
+      }
+      assert.ok(!wall.some(other => sameKnock(other, groups)));
+      assert.ok(visits.slice(i + 1).some(other => other.friend !== null
+        && other.groups.filter((n, j) => n !== groups[j]).length === 1));
+    }
+  });
+  assert.equal(first.size, 2);
+  assert.deepEqual(copied, new Set([0, 1, 2]));
+});
+
 test('a knock is heard one tap at a time', () => {
   assert.deepEqual(heard([2, 1, 3], 0), [0, 0, 0]);
   assert.deepEqual(heard([2, 1, 3], tapTimes([2, 1, 3])[1][0]), [2, 1, 0]);

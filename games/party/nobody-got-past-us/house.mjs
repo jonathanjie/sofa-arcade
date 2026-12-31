@@ -440,6 +440,7 @@ function shutOne(state, job, player) {
   sign(p3.locks[job.lock], player ?? TIRZAH_NAME);
   if (p3.jobs.every(({ lock, done }) => lock !== job.lock || done)) shutLock(state, job.lock); else tell(state, 'fit', '');
   if (!player) return;
+  player.latched = job.lock;
   standUp(player);
   if (!jobOf(state, player)) goUp(state, player);
 }

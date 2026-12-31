@@ -11,10 +11,10 @@ import { stampFace } from './garden-signs.mjs';
 import { BELL_AT, BELL_HIGH, COURSE, DISC, gapAt } from './garden-world.mjs';
 import { drawSign } from './house-art.mjs';
 import { CHALK, WINDOWS, chalkPeople } from './house-build.mjs';
-import { SHOTS, SIGNS, shotAt } from './house-scene.mjs';
+import { houseShot, SIGNS, shotAt } from './house-scene.mjs';
 import { canDrawLobby, standing } from './lobby.mjs';
 import { BEAM, FIRES, FRIEND_SPOTS, GARDEN, LOCKS, SETS, UPSTAIRS, mapOf } from './maps.mjs';
-import { ENDING_AT, QUAKE_AT } from './timeline.mjs';
+import { ENDING_AT, firstLight, QUAKE_AT, recoil } from './timeline.mjs';
 
 const { cos, sin, PI, SQRT1_2, SQRT2, max, min, abs } = Math;
 const down = VIEW[1] * SQRT1_2;
@@ -80,12 +80,12 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
       next = [x, map.heightAt(self.x, self.z) + (garden ? 0.7 : 0.6), z, phoneTall(aspect) / zoom];
     } else if (garden) next = [...GARDEN.centre, max(20.6, 35 / aspect)];
     else if (name) {
-      next = [...SHOTS[name]];
+      next = [...houseShot(name, view, still)];
       if (LOCKS[3].includes(name)) next[1] -= next[3] * 0.17;
       next[3] *= max(1, 1.6 / aspect);
     } else next = view.stage === 'play' ? [4.3, 2, 10.6, max(17.4, 30.6 / aspect)] : [...SETS.house.centre, max(17.2, 24 / aspect)];
     const tracking = follow && focus && Math.hypot(focus[0] - next[0], focus[2] - next[2]) < 6;
-    const glide = ending && view.stage === 'ending';
+    const glide = ending && view.stage === 'ending' && view.t < ENDING_AT.here;
     const ease = !still && (tracking || glide) ? 1 - Math.exp(-9 * seconds) : 1;
     ending = view.stage === 'ending';
     focus = ease === 1 ? next : next.map((value, i) => focus[i] + (value - focus[i]) * ease);
@@ -94,13 +94,23 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
     shake = view.stage === 'quake' && view.t > QUAKE_AT.shake && !still ? sin(clock * 72) * 0.17 : 0;
   }
 
-  function scenery(name) {
+  function scenery(name, t) {
     const image = load(name);
     if (!image) return false;
     if (name === 'tomb' || name === 'lane') {
       const scale = max(width / image.naturalWidth, height / image.naturalHeight);
       const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
       pen.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+      if (name === 'tomb') {
+        // Follow the two cloths in the cropped painting, even on wide screens.
+        const pass = firstLight(t, still);
+        const x = width / 2 + (pass * 0.2 - 0.06) * w;
+        const y = height / 2;
+        pen.save();
+        pen.globalCompositeOperation = 'screen';
+        light({ x, y }, h * 0.34 / unit, '#ffe4a065');
+        pen.restore();
+      }
     } else {
       const { centre, tall } = SETS[set];
       const { x, y } = point(...centre);
@@ -169,7 +179,7 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
     const pace = w && !still ? sin(clock * 15 + look) : 0;
     const size = unit * (follow ? 2.04 : 2.22);
     disc(at, 0.53, '#04051385', 0.48);
-    if (!friend || guide >= 0) ring(at, self ? 0.65 : 0.52, guide >= 0 ? LOOKS[guide].colour : hue);
+    if (!ending && (!friend || guide >= 0)) ring(at, self ? 0.65 : 0.52, guide >= 0 ? LOOKS[guide].colour : hue);
     if (self) {
       light(project(x, z, 0.8), 1.55, '#ffdfa242');
       ring(at, 0.76, '#ffffdb');
@@ -215,7 +225,9 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
       for (let n = 0, k = 0; n < FRIEND_SPOTS.length && k < view.inside; n++) {
         if (walking.has(n)) continue;
         const [x, z] = FRIEND_SPOTS[n];
-        list.push({ x, z, d: x > 6 ? -1 : 2, look: n, friend: true });
+        const startled = view.stage === 'ending' && view.t > ENDING_AT.light + n * 45;
+        const back = startled && !still ? recoil(view.t, n) * 0.16 : 0;
+        list.push({ x: x - back, z, d: startled || x <= 6 ? 2 : -1, look: n, friend: true });
         k++;
       }
     }
@@ -428,7 +440,7 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
       const tomb = quake && t >= QUAKE_AT.still;
       if (tomb || stage === 'past') {
         crew.clear();
-        if (!scenery(tomb ? 'tomb' : 'lane')) return false;
+        if (!scenery(tomb ? 'tomb' : 'lane', t)) return false;
       } else {
         const barred = !garden && (stage === 'ending' || view.locks === '11111') && scenery('barred');
         if (!barred && !scenery(set)) return false;
@@ -442,7 +454,9 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
         pen.fillStyle = `rgba(255,249,219,${amount})`; pen.fillRect(0, 0, width, height);
       } else if (stage === 'ending' && t >= ENDING_AT.light) {
         const amount = clamp((t - ENDING_AT.light) / 2200);
-        light({ x: width, y: height * 0.3 }, width / unit * 1.4, `rgba(255,250,222,${amount})`);
+        // Keep the faces legible after the first rush of light.
+        const settle = clamp((t - ENDING_AT.peace) / 3500);
+        light({ x: width, y: height * 0.3 }, width / unit * 1.4, `rgba(255,250,222,${amount * (1 - settle * 0.56)})`);
       }
       return true;
     },

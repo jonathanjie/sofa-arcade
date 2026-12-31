@@ -131,5 +131,16 @@ export function createBox(random) {
   const inside = shuffle([0, 1, 2, 3, 4, 5], random).slice(0, 3);
   return { order, weight: inside.reduce((sum, stone) => sum + 2 ** order.indexOf(stone), 0), on: false, open: false, read: false, put: [0, 0, 0, 0, 0, 0], clangs: 0 };
 }
-/** 1 when the stones are too heavy, -1 when they are too light, 0 when the box opens. */
-export const boxTilt = ({ order, weight, put }) => Math.sign(put.reduce((sum, on, stone) => sum + on * 2 ** order.indexOf(stone), 0) - weight);
+/** Signed fraction of beam travel. Compress large loads so the last small
+ * stone still moves the pointer visibly on a phone. Only equality reads zero.
+ * Use the smallest possible difference on each scale as one step. */
+export function beamTilt(steps, range) {
+  return Math.sign(steps) * Math.round(1000 * Math.log1p(Math.abs(steps)) / Math.log1p(range)) / 1000;
+}
+
+// The lightest three stones weigh 7, the heaviest three 56. The other
+// three are the complement, so neither pan can lead by more than 56.
+export function boxTilt({ order, weight, put }) {
+  const load = put.reduce((sum, on, stone) => sum + on * 2 ** order.indexOf(stone), 0);
+  return beamTilt(load - weight, 56);
+}

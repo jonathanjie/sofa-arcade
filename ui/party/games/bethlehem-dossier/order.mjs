@@ -227,7 +227,7 @@ function stain(ctx, x, y, radius, look) {
   ctx.restore();
 }
 
-function handprint(look) {
+export function handprint(look) {
   const mark = document.createElement('canvas');
   mark.className = 'no-hand';
   mark.width = mark.height = 180;

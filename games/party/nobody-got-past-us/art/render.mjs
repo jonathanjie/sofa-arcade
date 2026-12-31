@@ -30,6 +30,12 @@ const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROMIU
 try {
   const page = await browser.newPage();
   for (const name of names) {
+    // The delivered dawn plate has a separate facial retouch. Keep its
+    // vector study available without overwriting the finished illustration.
+    if (name === 'dawn') {
+      console.log('dawn (retouched WebP retained)');
+      continue;
+    }
     const { default: svg } = await import(new URL(`${name}.mjs`, scenes));
     if (/<image|data:/.test(svg)) throw new Error(`${name} holds a bitmap. These pictures are drawn as shapes only.`);
     const large = sharp(Buffer.from(await page.evaluate(paint, [svg, WIDTH, HEIGHT]), 'base64')).removeAlpha();

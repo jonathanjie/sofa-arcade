@@ -13,7 +13,7 @@ import { createBeast } from './garden-beasts.mjs';
 import { bellTag, createStamp, ringTag } from './garden-signs.mjs';
 import { BELL_AT, BELL_HIGH, BRAZIER, COURSE, DISC, LAMPS, createGardenWorld, createHorizon, gapAt, rockShape } from './garden-world.mjs';
 import { FIRES, GARDEN, GUARDS, HUT, LOCKS, PLACES, TIRZAH, alongPath } from './maps.mjs';
-import { QUAKE_AT } from './timeline.mjs';
+import { firstLight, QUAKE_AT } from './timeline.mjs';
 
 const { PI, sin, cos, max, min, abs, hypot } = Math;
 const TAU = PI * 2;
@@ -345,6 +345,27 @@ export function createGardenScene(canvas, { follow = false } = {}) {
     pose.updateMatrix();
     soft.setMatrixAt(softAt, pose.matrix);
     soft.setColorAt(softAt++, tone.setRGB(red, green, blue));
+  }
+  // The shaft comes through the entrance. Reuse the fire cards so the rock cuts off the light.
+  function tombLight(t, open) {
+    const pass = firstLight(t, still);
+    lantern.position.x = DISC.x - 0.7 + 1.24 * pass;
+    lantern.intensity = open * (7 - 1.8 * pass);
+    const strength = still ? 1 : step(QUAKE_AT.look + 1_500, QUAKE_AT.look + 3_000, t);
+    if (!strength) return;
+    const foot = DISC.x - 0.32 + 0.94 * pass;
+    for (let i = 0; i < 28; i++) {
+      const h = i / 28;
+      const power = strength * (1 - 0.55 * h) * 0.006;
+      glow(foot - 1.25 * h, -2.38 + 2.15 * h, 0.49 - 0.3 * h, power, power * 0.52, power * 0.14, 0.7 + h);
+    }
+    if (still) return;
+    for (let i = 0; i < 24; i++) {
+      const age = (t / 5_000 + i * 0.618) % 1;
+      const h = (i % 6 + age) / 8;
+      const power = strength * sin(age * PI) * 0.17;
+      glow(foot - 1.25 * h + 0.23 * sin(i * 17 + age * 2), -2.38 + 2.15 * h, 0.008 + 0.004 * (i % 3), power, power * 0.65, power * 0.22, 0.7 + h);
+    }
   }
   let flameAt = 0;
   function flame(x, y, z, wide, n, windy = 0) {
@@ -793,7 +814,7 @@ export function createGardenScene(canvas, { follow = false } = {}) {
       } else if (!follow) {
         // Morning finds its way in, and there is nobody there.
         const open = after ? step(QUAKE_AT.still, QUAKE_AT.look, t) : 0;
-        lantern.intensity = open * 8;
+        if (open) tombLight(t, open); else lantern.intensity = 0;
         sky.intensity *= 1 - 0.5 * step(QUAKE_AT.look, QUAKE_AT.look + 2_000, t) * open;
         world.linen.emissiveIntensity = open * 0.05;
         if (open) { glow(DISC.x, 1.6, 1.7 * open, 0.2, 0.17, 0.12); }

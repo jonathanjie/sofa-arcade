@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { challenge } from '../../games/party/nobody-got-past-us/guard-crew.mjs';
 import { nobodyGotPastUs as game, SPILL_MS, startPart } from '../../games/party/nobody-got-past-us/rules.mjs';
 import { firstMove } from '../../games/party/nobody-got-past-us/house-puzzles.mjs';
 import { houseMap } from '../../ui/party/games/nobody-got-past-us/maps.mjs';
@@ -153,6 +154,14 @@ test('the night log travels from a TV to two touch phones and on to the house', 
       await until(() => slip(i).done === count + 1, 'the next entry');
     }
     if (phase === 'shards') await tv.locator('.gr-tv[data-phase="oath"]').waitFor();
+  }
+  await tv.locator('.gr-tv[data-phase="alibi"]').waitFor();
+  const alibi = challenge(game.projectForTv(state).guard.ledger, slip(0).lines);
+  for (const phone of phones) {
+    await phone.locator('.gr-phone[data-phase="alibi"]').waitFor();
+    await tap(phone, 'line-' + alibi.a);
+    await tap(phone, 'line-' + alibi.b);
+    await tap(phone, 'vote');
   }
   await tv.locator('.gr-tv[data-phase="witness"]').waitFor();
   for (const phone of phones) {
@@ -469,4 +478,46 @@ test('TV stereo follows the locks without giving away a knock or a bell, and can
   }
   assert.equal(results.listeners, 0);
   assert.deepEqual(issues, []);
+});
+
+test('puzzle sounds are audible once per change, and mute cancels a queued stroke', async t => {
+  const { origin } = await launchPartyHarness(t, { gameId });
+  const browser = await chromium.launch({ executablePath: process.env.SOFA_CHROMIUM_EXECUTABLE, args: ['--disable-webgl'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/materials', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.goto(origin + '/materials');
+  const peaks = await page.evaluate(async () => {
+    const { puzzleSound } = await import('/party/kit/puzzle-sound.mjs');
+    const ctx = new OfflineAudioContext(2, 48000, 24000);
+    const bus = ctx.createGain();
+    bus.connect(ctx.destination);
+    let sync, enabled = true;
+    const foley = puzzleSound({
+      hostEffects: () => enabled ? bus : null,
+      subscribe(fn) { sync = fn; return () => {}; },
+    });
+    await foley.ready();
+    foley.play('seal', .25, 1, -.6);
+    foley.play('seal', .25, 1, .6);
+    foley.play('rubble', .25, 1, .6, .45);
+    foley.play('bead', .35, 1, 0, 1.6);
+    ctx.suspend(1.25).then(() => {
+      enabled = false;
+      sync();
+      foley.play('cord', .4);
+      ctx.resume();
+    });
+    const audio = await ctx.startRendering();
+    foley.dispose();
+    return [0, 1].map(side => {
+      const data = audio.getChannelData(side);
+      const peak = (start, end) => data.subarray(start, end).reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+      return [peak(0, 9000), peak(10800, 28000), peak(31000, 48000)];
+    });
+  });
+  const [left, right] = peaks;
+  assert.ok(left[0] > .01 && left[0] > right[0] * 2);
+  assert.ok(right[1] > .01 && right[1] > left[1] * 2);
+  assert.equal(left[2] + right[2], 0);
 });

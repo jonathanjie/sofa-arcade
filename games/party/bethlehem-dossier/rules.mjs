@@ -323,6 +323,7 @@ const ash = ({ ms, totalMs }) => round2(Math.min(1, Math.max(ms / BURN_HOLD_MS, 
 /** What both screens show whichever part is running. */
 const shared = state => ({
   stage: state.stage, won: state.won, part: state.part, phase: state.phase, title: Number(state.partMs[state.part - 1] < TITLE_MS),
+  ...(state.tellers?.length ? { tellers: state.tellers.slice() } : {}),
   places: PARTS[state.part].places(state), ...(state.report ? { order: orderOf(state.report) } : {}), open: Number(state.openedMs !== null),
   // Whole seconds of play so far, and how late the night looks.
   time: Math.floor(state.elapsedMs / 1000), late: round2(lateness(state)),
@@ -351,6 +352,9 @@ export const bethlehemDossier = {
     const panel = act && !SEATED.includes(act.kind);
     const target = player.at || player.stunMs || player.out ? null : shelter(state, player) ?? part.aim(state, player);
     return {
+      ...(state.stage === 'story' && state.page === 'egypt' ? {
+        road: player.led ? 'lantern' : player.torches ? 'torch' : player.rings ? 'bell' : player.lambs ? 'lamb' : null,
+      } : {}),
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
       ...(state.stage === 'play' && state.journal?.length ? { journal: state.journal.slice() } : {}),
       ...(['story', 'end'].includes(state.stage) ? { page: state.page } : {}),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, gardenCounts, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
+import { AFTER_PEACE, LAST_PAGES, OPENING, PAGES, TALK, coverText, gardenCounts, goalLine, phoneLine, placeName } from '../../../ui/party/games/nobody-got-past-us/copy.mjs';
 import { FIRES, GARDEN, LOCKS } from '../../../ui/party/games/nobody-got-past-us/maps.mjs';
 import { ENDING_AT, isDark } from '../../../ui/party/games/nobody-got-past-us/timeline.mjs';
 import * as garden from './garden.mjs';
@@ -14,7 +14,7 @@ import * as watch from './watch.mjs';
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Guard ${i + 1}`, look: i }));
 const run = (state, ms, inputs = []) => { for (let t = 0; t < ms; t += 50) state = game.step(state, inputs, 50); return state; };
 const send = (state, playerId, input) => { const clean = game.normalizeInput(input); assert.ok(clean, JSON.stringify(input)); return game.step(state, [{ playerId, input: clean }], 50); };
-const turn = (state, skip = false) => game.step(run(state, state.page === 'paid' ? 5_700 : 750), [{ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip }) }], 50);
+const turn = (state, skip = false) => game.step(run(state, game.projectForTv(state).hold ? 5_700 : 750), [{ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip }) }], 50);
 const serve = (count = 1, part = 1, seed = 'test') => { const state = game.createRound(roster(count), seed); startPart(state, part); return Object.assign(state, { stage: 'play', page: null, pages: [], then: null }); };
 const sit = (state, id, n = 0) => { const { x, z } = GARDEN.stations.find(station => station.id === id); Object.assign(state.players[n], { x, z, at: id, release: false }); return state; };
 
@@ -117,6 +117,19 @@ test('only the TV turns a page, one at a time, and nothing turns by itself', () 
   state = game.step(state, [page], 50);
   assert.equal(state.page, OPENING[1], 'an old press does nothing');
   assert.equal(game.normalizeInput({ kind: 'page', n: 1, skip: false }), null);
+});
+
+test('the cross and resurrection scenes wait for a fresh press after the pause', () => {
+  for (const page of ['cross', 'dawn', 'witness', 'hands', 'fish']) {
+    let state = Object.assign(game.createRound(roster(1), page), { page, pages: ['tomb'] });
+    const press = { host: true, input: { kind: 'page', n: state.turn, skip: false } };
+    state = game.step(run(state, 2_000), [press], 50);
+    assert.equal(game.projectForTv(state).hold, 1, page);
+    state = run(state, 2_500);
+    assert.equal(state.page, page);
+    assert.equal(game.projectForTv(state).hold, 0, page);
+    assert.equal(game.step(state, [press], 50).page, 'tomb');
+  }
 });
 
 test('the pages after “Peace be to you” cannot be skipped, and the last page waits for Finish', () => {
@@ -428,4 +441,26 @@ test('the board counts finished work and the phone measures the gap under the bu
   const here = { ...view, aim: 'gap-olive', prompt: { id: 'gap-gate' } };
   assert.equal(phoneLine({ ...here, you: { i: 'rock4' } }), 'Gate gap 3/5 · Rock 4');
   assert.equal(phoneLine({ ...here, you: {} }), 'Gate gap 3/5');
+});
+
+test('a name on the watch log alone earns no memory of touching a lock', () => {
+  const state = onWatch(2, 2, []);
+  state.phase = 'last';
+  Object.assign(state.p1.night, { coverMs: 0, mine: { p1: 'bells', p2: 'seal' } });
+  seat(state, 0, 'hand-bells');
+  watch.step(state, 50);
+  sign(state.p1.locks.seal, state.players[1]);
+  const view = id => game.projectForPhone(JSON.parse(JSON.stringify(state)), id);
+  assert.equal(view('p1').memory, undefined);
+  Object.assign(state, { stage: 'story', page: 'seal' });
+  assert.equal(view('p1').memory, 'bells');
+  assert.equal(view('p2').memory, undefined);
+  assert.notEqual(coverText(view('p1')), coverText(view('p2')));
+  startPart(state, 3);
+  state.page = 'pouch';
+  Object.assign(state.players[0], { lock: 'beam', latched: 'hatch' });
+  state.players[1].lock = 'bolt';
+  assert.equal(view('p1').memory, 'hatch');
+  assert.equal(view('p2').memory, undefined);
+  for (const memory of [...LOCKS[1], ...LOCKS[3]]) assert.notEqual(coverText({ memory }), coverText({}));
 });

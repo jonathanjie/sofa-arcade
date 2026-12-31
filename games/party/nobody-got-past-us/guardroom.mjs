@@ -14,6 +14,7 @@ export const INPUTS = {
   guardTurn: { hand, other: bounded(16) },
   guardJoin: { hand, other: hand },
   guardInk: { hand, word: bounded(3) },
+  guardAlibi: { a: bounded(4), b: bounded(4) },
   guardVote: { a: bounded(4), b: bounded(4) },
 };
 
@@ -68,6 +69,43 @@ function forge(words, word, log, random) {
   return shuffle(options.filter(s => s !== words[word]), random)[0];
 }
 
+// Compare three signed entries. A player may have done both jobs, and
+// two watches can use the same post. Never assume names or places differ.
+// Keep the actual slips in their original positions even when a guard leaves.
+function alibi(rows, random) {
+  const picks = WATCH.slice(1).map(watch => rows.findIndex(row => row.words[0] === watch));
+  if (picks.includes(-1)) return null;
+  const [first, second, last] = picks;
+  const a = label(first), b = label(second);
+  const [, guard, action, post] = rows[first].words;
+  const [, nextGuard, nextAction, nextPost] = rows[second].words;
+  const [early, late] = random() < .5 ? [first, last] : [second, last];
+  const [one, two] = shuffle(picks, random);
+  const time = index => rows[index].words[0].toLowerCase();
+  const pairs = [
+    [`${label(early)} came before ${label(late)}.`, `${label(early)} came after ${label(late)}.`],
+    [`${a} and ${b} bear the same name.`, `${a} and ${b} bear different names.`],
+    [`${a} and ${b} name the same post.`, `${a} and ${b} name different posts.`],
+    [`${label(one)} was the ${time(one)}.`, `${label(one)} was the ${time(two)}.`],
+    [`We ${action} before we ${nextAction}.`, `We ${nextAction} before we ${action}.`],
+  ];
+  if (guard !== nextGuard) pairs[1].reverse();
+  if (post !== nextPost) pairs[2].reverse();
+  // Repeating a job tells us nothing about its order.
+  if (action === nextAction) pairs[4] = ['Both early watches show the same job.', 'The two early watches show different jobs.'];
+  const shuffled = shuffle(pairs, random);
+  const falseLines = shuffle([0, 1, 2, 3, 4], random).slice(0, 2).sort((x, y) => x - y);
+  // Sometimes the hour has washed off the first two entries. The
+  // scribe's cross-reference survives, pointing to the numbered half
+  // the players matched earlier. Either direction fixes the full order.
+  const blot = random() < .5 ? null : random() < .5 ? first : second;
+  return {
+    blot, picks: picks.sort((x, y) => x - y),
+    claims: shuffled.map((pair, i) => pair[Number(falseLines.includes(i))]),
+    falseLines, corrections: falseLines.map(i => shuffled[i][0]),
+  };
+}
+
 export function create(state, random) {
   const count = Math.max(3, Math.ceil(state.players.length / 2));
   const signs = shuffle([0, 1, 2, 3, 4, 5, 6, 7], random);
@@ -86,7 +124,7 @@ export function create(state, random) {
   state.phase = 'shards';
   state.p2 = {
     rows, seats: [], thought: 0, pause: 0, spoken: false, attempt: 0, wait: 0,
-    order: shuffle(EYES.map((_, i) => i), random),
+    order: shuffle(EYES.map((_, i) => i), random), alibi: alibi(rows, random),
   };
   deal(state);
 }
@@ -136,7 +174,11 @@ export function shrink({ p2, players }) {
 
 const letterOf = (rows, n) => n < 8 ? n : rows.findIndex(row => row.right === n);
 const mate = (rows, n) => n < 8 ? rows[n].right : letterOf(rows, n);
-const spoken = ({ order }, a, b) => order[a] + order[b] === 1 && a !== b;
+const voting = phase => phase === 'alibi' || phase === 'witness';
+function spoken({ phase, p2 }, [a, b]) {
+  if (phase === 'alibi') return p2.alibi.falseLines.includes(a) && p2.alibi.falseLines.includes(b) && a !== b;
+  return p2.order[a] + p2.order[b] === 1 && a !== b;
+}
 const level = p2 => HINT_AT.filter(ms => p2.thought >= ms).length;
 const note = (state, seat, text) => {
   seat.note = text;
@@ -152,11 +194,11 @@ export function accept(state, player, input) {
     if (level(p2) && !state.hinted.includes(key)) state.hinted.push(key);
     return;
   }
-  if (phase === 'witness') {
+  if (voting(phase)) {
     let seat = p2.seats.find(s => s.id === player.id);
     if (!seat) { seat = newSeat(player.id); p2.seats.push(seat); }
     const { a, b } = input;
-    if (input.kind !== 'guardVote' || a === b || seat.vote) return;
+    if (input.kind !== (phase === 'alibi' ? 'guardAlibi' : 'guardVote') || a === b || seat.vote) return;
     seat.vote = [a, b];
     tell(state, 'ink', '');
     return;
@@ -204,14 +246,16 @@ export function step(state, dt) {
       deal(state);
       tell(state, 'silver', '');
     } else {
-      state.phase = 'witness';
+      // Earlier saved nights had just one vote. Keep their existing deal.
+      state.phase = phase === 'oath' && p2.alibi ? 'alibi' : 'witness';
+      Object.assign(p2, { spoken: false, attempt: 0, wait: 0 });
       p2.seats = players.map(p => newSeat(p.id));
       tell(state, 'tear', '');
     }
     return;
   }
   p2.thought += dt;
-  if (phase !== 'witness') {
+  if (!voting(phase)) {
     if (p2.seats.length !== players.length) deal(state);
     return;
   }
@@ -222,7 +266,7 @@ export function step(state, dt) {
   p2.wait = 0;
   // At least half of the people who spoke have to agree. A phone left on
   // the table can never veto the people still telling the story.
-  if (votes.filter(s => spoken(p2, ...s.vote)).length >= Math.ceil(votes.length / 2)) {
+  if (votes.filter(s => spoken(state, s.vote)).length >= Math.ceil(votes.length / 2)) {
     p2.spoken = true;
     p2.pause = revealMs;
     tell(state, 'truth', '');
@@ -237,6 +281,16 @@ function nudge({ phase, p2 }, n) {
   const step = level(p2);
   if (!step || p2.pause) return null;
   const { rows, order } = p2;
+  if (phase === 'alibi') {
+    const [a, b] = p2.alibi.falseLines;
+    const faded = p2.alibi.blot != null;
+    const letterAt = watch => label(p2.alibi.picks.find(i => rows[i].words[0] === WATCH[watch]));
+    return [
+      faded ? 'The scribe numbered the right halves. Which one came first?' : 'The letters are on our three slips. Read them off the TV.',
+      faded ? `First ${letterAt(1)}, then ${letterAt(2)}, last ${letterAt(3)}. Check names and posts too.` : 'Sort the slips by watch, then compare the names and posts.',
+      `Challenge lines ${a + 1} and ${b + 1}. ${p2.alibi.corrections.join(' ')}`,
+    ][step - 1];
+  }
   if (phase === 'witness') return [
     'The Captain wants you to say two things at once.',
     'What can a sleeping guard see?',
@@ -261,11 +315,23 @@ const torn = (rows, n) => {
   return { cuts: counts(row.sign), words: n < 8 ? row.words.slice(0, 2) : row.words.slice(2) };
 };
 
+function restored({ rows, alibi: { picks, blot } }) {
+  return picks.map(i => {
+    const { right, words } = rows[i];
+    const row = { letter: label(i), right, words };
+    if (blot == null || words[0] === WATCH[3]) return row;
+    const other = picks.find(j => j !== i && rows[j].words[0] !== WATCH[3]);
+    const when = words[0] === WATCH[1] ? 'Before' : 'After';
+    const stamp = i === blot ? `${when} No. ${label(rows[other].right)}` : '—';
+    return { ...row, words: [stamp, ...words.slice(1)] };
+  });
+}
+
 /** The TV never sees a cut, an unjoined line, a forgery or a vote. */
 export function project(state, player) {
   const { phase, p2, players } = state;
   const { rows } = p2;
-  if (phase === 'witness') {
+  if (voting(phase)) {
     const { seats } = p2;
     const seat = player && seats.find(s => s.id === player.id);
     const count = seats.filter(s => s.vote).length;
@@ -273,9 +339,14 @@ export function project(state, player) {
       count, of: players.length, retry: p2.attempt,
       left: p2.wait ? Math.ceil((voteMs - p2.wait) / 1000) : 0,
     };
+    if (phase === 'alibi') {
+      const { corrections } = p2.alibi;
+      if (p2.spoken) return { guard: { ...common, reveal: corrections } };
+      if (!player) return { guard: { ...common, ledger: restored(p2) } };
+    }
     if (p2.spoken) return { guard: { ...common, reveal: EYES.slice(0, 2) } };
     return { guard: player ? {
-      ...common, lines: p2.order.map(i => EYES[i]), vote: seat?.vote ?? null, hint: nudge(state),
+      ...common, lines: phase === 'alibi' ? p2.alibi.claims : p2.order.map(i => EYES[i]), vote: seat?.vote ?? null, hint: nudge(state),
     } : common };
   }
   const completed = rows.map(row => closed(row, phase));

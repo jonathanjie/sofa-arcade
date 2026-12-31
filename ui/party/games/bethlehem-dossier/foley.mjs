@@ -1,6 +1,8 @@
 /** A single host mix. A recording supplies the attack, the room gives it weight.
  * Bake each tail once, as in science-lab's sound bench, never on the animation thread per hit. */
+import { puzzleSound } from '../../kit/puzzle-sound.mjs';
 import { roomPan, stereo } from '../../kit/spatial.mjs';
+import { PALACE } from './world.mjs';
 import { TOWN } from './town-map.mjs';
 
 const takes = {
@@ -41,7 +43,43 @@ function footstep(ctx, take) {
   return step;
 }
 
+const position = id => roomPan(PALACE.stations.find(s => s.id === id), PALACE.centre, 42);
+const scales = position('scales');
+const dial = position('dial');
+const abacus = position('abacus');
+
+function mechanisms(play, next, last) {
+  if (next.part !== last?.part || last.stage !== 'play') return;
+  if (next.part === 1) {
+    const row = next.rods.findIndex((value, i) => value !== last.rods[i]);
+    if (row >= 0) {
+      const count = Math.min(3, Math.abs(next.rods[row] - last.rods[row]));
+      for (let i = 0; i < count; i++) play('bead', .21 - i * .04, 1.24 - row * .10 + i * .04, abacus, i * .07);
+    }
+    if (next.dial !== last.dial) play('pawl', .13, next.dial % 2 ? 1 : .93, dial);
+    if (next.news.n !== last.news.n && next.news.kind === 'weigh' && next.balance !== undefined) {
+      play('weight', .15, .96, scales);
+    }
+  }
+  if (next.part === 2 && next.balance !== last.balance) {
+    if (next.balance !== undefined) {
+      const impact = Math.abs(next.balance - (last.balance ?? 0));
+      play('weight', .14 + Math.min(.18, impact * .26), next.balance > (last.balance ?? 0) ? 1 : 1.28, scales);
+      play('pawl', .10, 1.24, scales, .055);
+    } else if (next.news.kind === 'lock') {
+      play('weight', .22, 1, scales);
+      play('pawl', .23, .79, scales, .19);
+    }
+  }
+  if (next.part === 3 && next.torches !== last.torches) {
+    const n = [...next.torches].findIndex((on, i) => on !== last.torches[i]);
+    const pan = roomPan(TOWN.stations.find(s => s.id === 'torch' + n), TOWN.centre, 42);
+    play('reed', .16, next.torches[n] === '1' ? 1.2 : .52, pan);
+  }
+}
+
 export function mountFoley(sound) {
+  const puzzle = puzzleSound(sound);
   const clips = new Map();
   const voices = new Set();
   const readyAt = new Map();
@@ -127,7 +165,9 @@ export function mountFoley(sound) {
       if (kind === 'twist') play('crank', .19, .76);
       if (kind === 'click') play('heel', .13, 1.16);
     },
-    update(next, last) {
+    update(next, last, paused = false) {
+      puzzle.pause(paused || next.stage !== 'play');
+      if (!paused && next.stage === 'play') mechanisms(puzzle.play, next, last);
       const town = next.part === 3 && next.stage === 'play';
       if (town !== outside) { outside = town; sync(); }
       if (next.stage !== 'play') return;
@@ -148,6 +188,7 @@ export function mountFoley(sound) {
       if (kind === 'noise' && source === 'bell') play('latch', .17, .71, 0, pan);
     },
     dispose() {
+      puzzle.dispose();
       unsubscribe();
       document.removeEventListener('visibilitychange', sync);
       retired = true;

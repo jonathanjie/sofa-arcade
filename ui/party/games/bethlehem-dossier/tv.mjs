@@ -1,5 +1,6 @@
 import { LOOKS } from '../../looks.mjs';
-import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, alarmLine, awaited, clockText, goalLine, marksOf, timesText } from './copy.mjs';
+import { LOST, PAGES, PARTS, PRINT_AT, STATION_NAMES, STORY, alarmLine, awaited, clockText, goalLine, marksOf, storyPage, timesText } from './copy.mjs';
+import { mountStoryAir } from '../../kit/story-air.mjs';
 import { mountFoley } from './foley.mjs';
 import { icon, paintMarks, sign } from './icons.mjs';
 import { mountTvDial } from './instruments.mjs';
@@ -27,6 +28,7 @@ const EFFECTS = {
 /** The music for this moment. */
 function cueOf({ stage, page, part, won, title, open, boots, captain, herod }, ending) {
   if (stage === 'intro') return 'lobby';
+  if (stage === 'end' && (page === 'safe' || page === 'king')) return 'silent';
   // The family is safe before everyone has run after them.
   if ((won && stage !== 'play') || ending) return 'dawn';
   if (stage === 'print') return 'silent';
@@ -36,6 +38,14 @@ function cueOf({ stage, page, part, won, title, open, boots, captain, herod }, e
   if (boots || captain || ['stir', 'awake'].includes(herod)) return 'twist';
   return [null, 'ledgers', 'warroom', 'crossing'][part];
 }
+
+// The single messenger is a distant glint of the sound of the whole host.
+// Reserve footsteps for the story so they cannot signal a live patrol.
+const air = {
+  turn: ['watch', .37, .88], study: ['watch', .25, .78], awake: ['watch', .44, 1.08],
+  road: ['dawn', .065, .72], angel: ['hosts', .09, .75], army: ['hosts', .34, 1],
+  dream: ['hosts', .12, .75], egypt: ['dawn', .10, .90], risen: ['dawn', .16, 1],
+};
 
 export function mountTv(canvas, { sound, input }) {
   const document = canvas.ownerDocument;
@@ -64,6 +74,7 @@ export function mountTv(canvas, { sound, input }) {
   const printer = mountTvPress(over);
   const heave = mountTvHeave(over);
   const foley = mountFoley(sound);
+  const atmosphere = mountStoryAir(sound);
   const order = mountTvOrder(over, { sound: foley, still: () => reduced });
   const pages = mountPages(root, { input });
   const releaseAudio = bindAudio(sound, 'host');
@@ -106,14 +117,16 @@ export function mountTv(canvas, { sound, input }) {
   function push(view) {
     const next = view.scene;
     if (!next) return;
-    foley.update(next, scene);
+    const reading = next.stage === 'story' || next.stage === 'end';
+    atmosphere.update(!view.paused && reading ? air[next.page] : null);
+    foley.update(next, scene, view.paused);
     scene = next;
     ending = next.stage === 'end' || view.phase === 'results';
     root.dataset.stage = next.stage;
     root.dataset.page = next.page ?? '';
     root.toggleAttribute('data-last', Boolean(next.last));
     const lost = ending && !next.won;
-    show(orderView(next) ? null : lost ? LOST : next.stage === 'intro' ? STORY[next.card] : ['story', 'end'].includes(next.stage) ? PAGES[next.page] : null,
+    show(orderView(next) ? null : lost ? LOST : next.stage === 'intro' ? STORY[next.card] : ['story', 'end'].includes(next.stage) ? storyPage(next.page, next) : null,
       { title: lost ? LOST.title : '', silent: Boolean(next.quiet) });
     pages.update(['intro', 'story', 'end'].includes(next.stage) && view.phase !== 'results' ? next.turn : null, next.last);
     const nextCue = cueOf(next, ending);
@@ -239,6 +252,7 @@ export function mountTv(canvas, { sound, input }) {
     setReducedMotion(value) { reduced = value || media.matches; stage.setStill(reduced); root.toggleAttribute('data-still', reduced); },
     dispose() {
       cancelAnimationFrame(frame);
+      atmosphere.dispose();
       foley.dispose();
       releaseAudio();
       for (const part of [dial, printer, heave, order, pages]) part.dispose();
