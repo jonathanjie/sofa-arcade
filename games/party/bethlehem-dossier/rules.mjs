@@ -29,8 +29,6 @@ export const INTRO_CARDS = STORY.length;
 const PAGE_HOLD_MS = 700;
 /** The last picture hangs in silence this long before its words appear. */
 const QUIET_MS = 3_000;
-/** Where the captain stands to thank the clerks, looking at the press. */
-const PRAISE = { x: 16.6, z: 10, dir: Math.atan2(14.9 - 16.6, 8.5 - 10) };
 /** The order burns once half the clerks have held it this long in all, or by itself in the end. */
 const BURN_HOLD_MS = 4_000;
 const BURN_MS = 25_000;
@@ -109,7 +107,6 @@ function startPrint(state) {
     stage: 'print', print: { ms: 0, taps: 0 },
     report: { street, sign, counts, who: [work.star, work.soldiers, work.tribute], pulled: players.map(({ id }) => id) },
   });
-  state.p1.captain.phase = 'away';
   for (const player of players) player.walking = false;
   tell(state, 'hammer', '');
 }
@@ -128,7 +125,6 @@ function runPrint(state, inputs, dt) {
     if (!state.ink.some(({ id }) => id === playerId)) state.ink.push({ id: playerId, look: clerk.look, name: clerk.name });
   }
   print.ms += dt;
-  if (print.ms >= PRINT_AT.gone) Object.assign(state.p1.captain, { phase: 'walk', ...PRAISE });
   if (print.ms < PRINT_AT.end) return;
   state.print = null;
   turnPage(state, 'gifts');
@@ -327,6 +323,7 @@ const ash = ({ ms, totalMs }) => round2(Math.min(1, Math.max(ms / BURN_HOLD_MS, 
 /** What both screens show whichever part is running. */
 const shared = state => ({
   stage: state.stage, won: state.won, part: state.part, phase: state.phase, title: Number(state.partMs[state.part - 1] < TITLE_MS),
+  ...(state.tellers?.length ? { tellers: state.tellers.slice() } : {}),
   places: PARTS[state.part].places(state), ...(state.report ? { order: orderOf(state.report) } : {}), open: Number(state.openedMs !== null),
   // Whole seconds of play so far, and how late the night looks.
   time: Math.floor(state.elapsedMs / 1000), late: round2(lateness(state)),
@@ -355,6 +352,9 @@ export const bethlehemDossier = {
     const panel = act && !SEATED.includes(act.kind);
     const target = player.at || player.stunMs || player.out ? null : shelter(state, player) ?? part.aim(state, player);
     return {
+      ...(state.stage === 'story' && state.page === 'egypt' ? {
+        road: player.led ? 'lantern' : player.torches ? 'torch' : player.rings ? 'bell' : player.lambs ? 'lamb' : null,
+      } : {}),
       ...shared(state), ...view, ...(state.report ? { mine: mineOf(state.report, playerId) } : {}),
       ...(state.stage === 'play' && state.journal?.length ? { journal: state.journal.slice() } : {}),
       ...(['story', 'end'].includes(state.stage) ? { page: state.page } : {}),

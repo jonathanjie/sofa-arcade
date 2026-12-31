@@ -19,8 +19,8 @@ const arrival = (state, index) => state.part === 2 ? { x: 0, z: 0, dir: 0 } : he
 const TITLE_MS = 3_500;
 /** A page stays up briefly, so one eager press on the TV cannot turn two. */
 const PAGE_HOLD_MS = 700;
-/** On this page the silver leaves by itself. The page cannot be turned until every pouch is empty. */
-const HOLDS = { paid: 5_600 };
+/** Leave time for the light to turn, the witnesses to speak and, on paid, the last pouch to empty. */
+const HOLDS = { cross: 4_200, dawn: 3_400, witness: 2_400, hands: 3_600, fish: 2_400, paid: 5_600 };
 const holdOf = ({ page }) => HOLDS[page] ?? PAGE_HOLD_MS;
 /** Once somebody takes the job, the others have this long to press too. Then the silver spills. */
 const JOB_WAIT_MS = 15_000;
@@ -320,6 +320,8 @@ export const nobodyGotPastUs = {
     // Trouble and the beam move about, so the phone's own map does not know where they are.
     const moving = typeof aim === 'string' && (part.spots?.(state) ?? []).find(({ id }) => id === aim);
     return {
+      ...(state.stage === 'story' && state.page === 'seal' && player.touchedLock ? { memory: player.touchedLock } : {}),
+      ...(state.stage === 'story' && state.page === 'pouch' && player.latched ? { memory: player.latched } : {}),
       ...shared(state), ...view, ...(hint ? { hint } : {}),
       ...(state.job ? { job: { mine: Number(state.job.taken.includes(playerId)), t: state.job.spillMs } } : {}),
       you: {

@@ -55,9 +55,9 @@ export const LINKS = freeze(NODES.map((_, n) => NODES.flatMap((_node, m) => {
 
 /** Each patrol starts at its first point. The horses only ride for three or more clerks, and begin by riding away from them. */
 export const PATROLS = freeze([
-  { kind: 'spear', speed: 2.2, loop: freeze([[7, 3.9], [19, 3.9], [19, 9.6], [7, 9.6]]) },
-  { kind: 'torch', speed: 2.2, loop: freeze([[13, 14.9], [0.85, 14.9], [0.85, 9.6], [13, 9.6]]) },
-  { kind: 'horse', speed: 2.9, crowd: true, loop: freeze([[25, 3.9], [0.85, 3.9], [0.85, 14.9], [25, 14.9]]) },
+  { kind: 'spear', speed: 1.76, loop: freeze([[7, 3.9], [19, 3.9], [19, 9.6], [7, 9.6]]) },
+  { kind: 'torch', speed: 1.76, loop: freeze([[13, 14.9], [0.85, 14.9], [0.85, 9.6], [13, 9.6]]) },
+  { kind: 'horse', speed: 2.32, crowd: true, loop: freeze([[25, 3.9], [0.85, 3.9], [0.85, 14.9], [25, 14.9]]) },
 ]);
 
 /** Where the lantern leads: just under the arch. */

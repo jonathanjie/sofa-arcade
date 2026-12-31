@@ -1,16 +1,11 @@
 /** Part one: Serve Herod. Read the star, count the soldiers and weigh the tribute, then print his report. */
-import { CAPTAIN_ROUTES } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  JAM_MS, alone, captainFor, captainWatches, closeStations, createCaptain, freeStations, give, isCrowd, itemsOut, kindOf, nearest, noise as clatter, progress, publicCaptain, round2,
-  sendBack, sooner, stationOf, tell, usersOf, walkCaptain,
+  JAM_MS, alone, closeStations, freeStations, give, isCrowd, itemsOut, kindOf, nearest, progress, round2,
+  sendBack, stationOf, tell, usersOf,
 } from './core.mjs';
 import { STREET_MARKS } from './puzzles-new.mjs';
-import { NOTCHES, ROADS, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
+import { NOTCHES, ROADS, beamTilt, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
 
-/** A bigger group is done sooner, and must still meet the captain while he gives plenty of warning. */
-const firstVisit = count => (count > 4 ? 45_000 : isCrowd(count) ? 75_000 : 135_000);
-const BETWEEN_VISITS_MS = 100_000;
-const QUIET_WEIGHINGS = 3;
 /** Both hands must stay on the star seals this long. */
 const STAR_HOLD_MS = 2_000;
 const CLOUD_MS = 3_000;
@@ -26,9 +21,6 @@ const PLACES = ['dial', 'window', 'abacus', 'scales', 'gate', 'road'];
 
 const bagsAway = count => (count > 8 ? BAGS : isCrowd(count) ? 6 : 0);
 const crewNeeded = state => Math.min(4, Math.ceil(state.players.length / 2));
-/** The first visit gives everyone longer to find a desk. */
-const boots = state => (state.p1.captain.visits ? 6_000 : 10_000);
-const noise = (state, text) => clatter(state, text, boots(state));
 const isAway = (state, n) => itemsOut(state).includes(`bag${n}`);
 /** Open until its report is worked out. */
 const isOpen = (state, job) => state.phase === 'jobs' && !state.p1.reports[JOBS.indexOf(job)];
@@ -41,10 +33,10 @@ export function create(state, random) {
   state.phase = 'jobs';
   state.p1 = {
     // Each report is 0 until it is worked out, 1 while it is on its way, and 2 at the press.
-    reports: [0, 0, 0], pullMs: 0, captain: createCaptain(firstVisit(state.size)),
+    reports: [0, 0, 0], pullMs: 0,
     star: { ...createStar(random, { rounds: 2, mark: STREET_MARKS[street] }), done: 0, holdMs: 0, cloudMs: 0 },
     march: { ...createMarch(random, counts), rods: [0, 0, 0], said: null, wrong: 0 },
-    scales: { heavy: Math.floor(random() * BAGS), light: [], put: Array(BAGS).fill(0), log: [], quiet: QUIET_WEIGHINGS, jammedUntil: 0 },
+    scales: { heavy: Math.floor(random() * BAGS), light: [], put: Array(BAGS).fill(0), log: [], jammedUntil: 0 },
   };
   for (const n of scattered.slice(0, bagsAway(state.size))) {
     const [x, z] = spots[scattered.indexOf(n)];
@@ -142,14 +134,16 @@ function weighBags(state, player, input) {
     else {
       // A wrong bag jams the scales, so trying everything is slower than working it out.
       scales.jammedUntil = state.elapsedMs + JAM_MS;
-      noise(state, `CLATTER! ${player.name} spilled a bag of lead.`);
+      tell(state, 'noise', `CLATTER! ${player.name} spilled a bag of lead.`);
     }
   }
   if (input.kind === 'weigh') {
     const pans = [1, 2].map(pan => scales.put.flatMap((value, n) => (value === pan ? [n] : [])));
     if (!pans[0].length || !pans[1].length) return;
-    const weight = bags => bags.length + (bags.includes(scales.heavy) ? 0.5 : 0);
-    const tilt = Math.sign(weight(pans[1]) - weight(pans[0]));
+    // Half-bag units. The greatest possible difference is eight against
+    // one, with the gold on the fuller pan.
+    const weight = bags => bags.length * 2 + Number(bags.includes(scales.heavy));
+    const tilt = beamTilt(weight(pans[1]) - weight(pans[0]), 2 * (BAGS - 2) + 1);
     scales.log = [...scales.log, { left: pans[0], right: pans[1], tilt }].slice(-3);
     // Only a fair weighing proves anything, and weighing the same bags again proves nothing new.
     if (pans[0].length === pans[1].length) {
@@ -157,7 +151,7 @@ function weighBags(state, player, input) {
       if (light.length > scales.light.length) progress(state, 'tribute');
       scales.light = light;
     }
-    if (scales.quiet > 0) { scales.quiet--; tell(state, 'weigh', ''); } else noise(state, 'SCREECH! The scales need a rest.');
+    tell(state, 'weigh', '');
   }
 }
 
@@ -175,7 +169,7 @@ export function operate(state, player, input) {
     if (input.kind === 'pull' && march.said === null) {
       march.said = march.rods.filter((n, rod) => n === march.counts[rod]).length;
       if (march.said === 3) finishJob(state, player, 'soldiers', 'Every soldier counted. Take the report to the press.');
-      else if (++march.wrong > 1) noise(state, 'CLUNK! The abacus jams.');
+      else if (++march.wrong > 1) tell(state, 'noise', 'CLUNK! The abacus jams.');
       else tell(state, 'weigh', '');
     }
   }
@@ -216,8 +210,6 @@ export function step(state, dt) {
   const { p1 } = state;
   creditWork(state, dt);
   watchStars(state, dt);
-  if (walkCaptain(state, dt, { route: CAPTAIN_ROUTES.hall, boots: boots(state), rest: sooner(state, BETWEEN_VISITS_MS) })) p1.scales.quiet = QUIET_WEIGHINGS;
-  captainWatches(state, dt);
   p1.pullMs = state.phase === 'pull' && usersOf(state, 'pull').length >= crewNeeded(state) ? p1.pullMs + dt : 0;
   return p1.pullMs >= PULL_MS;
 }
@@ -263,7 +255,7 @@ function activity(state, player) {
   const hold = round2(star.holdMs / STAR_HOLD_MS);
   switch (kind) {
     case 'scales': return {
-      kind, put: scales.put, log: scales.log, quiet: scales.quiet, light: scales.light, jam: Math.max(0, Math.ceil((scales.jammedUntil - state.elapsedMs) / 1000)),
+      kind, put: scales.put, log: scales.log, light: scales.light, jam: Math.max(0, Math.ceil((scales.jammedUntil - state.elapsedMs) / 1000)),
       gone: [...Array(BAGS).keys()].filter(n => isAway(state, n)),
     };
     case 'dial': return {
@@ -289,18 +281,26 @@ export function help(state, { kind }) {
   return !alone(state) && ((kind === 'dial' && empty('window')) || (kind === 'window' && empty('dial')) || (kind === 'abacus' && empty('gate', 'road')));
 }
 
+// The beam is latched until Weigh. Never disclose the gold by moving a
+// single bag, even to someone watching the palace from another phone.
+function tributeTilt({ put, log }) {
+  const last = log.at(-1);
+  return last && put.every((pan, n) => pan === (last.left.includes(n) ? 1 : last.right.includes(n) ? 2 : 0)) ? last.tilt : 0;
+}
+
 /** What a phone needs to know about this part, or the TV when there is no `player`. */
 export function project(state, player) {
-  const { captain, star, march, reports, pullMs } = state.p1;
+  const { star, march, reports, pullMs } = state.p1;
   const shared = {
     reports, dial: star.n, rods: march.rods,
+    ...(!reports[2] && state.p1.scales.log.length ? { balance: tributeTilt(state.p1.scales) } : {}),
     // The storeroom is lit, and nobody has chained the press yet.
     lit: 1, press: 1,
     pull: state.phase === 'pull' ? { crew: usersOf(state, 'pull').length, need: crewNeeded(state), done: round2(pullMs / PULL_MS) } : null,
   };
-  if (player) return { ...shared, act: activity(state, player), captain: captainFor(captain, player), boots: Number(captain.phase !== 'away') };
+  if (player) return { ...shared, act: activity(state, player), captain: null, boots: 0 };
   return {
-    ...shared, captain: publicCaptain(captain), boots: captain.phase === 'boots', first: Number(!captain.visits),
+    ...shared, captain: null, boots: false,
     star: usersOf(state, 'dial').length ? { n: star.n, ring: star.ring, rim: star.rim, done: star.done, need: star.skies.length, hold: star.holdMs / STAR_HOLD_MS } : null,
   };
 }

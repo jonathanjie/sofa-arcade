@@ -5,10 +5,10 @@
 import {
   EGYPT_ROAD, HOUSES, LAMB_SPOTS, NODES, PATROLS, PLINTHS, STREETS, TOWN,
 } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { SHEPHERDS, TALES, factText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { hidden, within } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
 import {
-  DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, lateness, letGo, near, nearest, progress, round2, sendBack, sooner, stationOf, tell,
+  DASH_STUN_MS, ESCAPE_MS, JAM_MS, NOTICE_MS, canSee, closeStations, follow, freeStations, isCrowd, kindOf, lateness, letGo, near, nearest, progress, round2, sendBack, sooner, stationOf, tell, townStunMs,
   turnPage, turnTo, usersOf, watch,
 } from './core.mjs';
 import { ROOFS, SIGNS, YARDS, createKnocks } from './puzzles-new.mjs';
@@ -86,6 +86,8 @@ export function create(state, random) {
 
 /** Fewer clerks never have more left to do. Runs when someone leaves. */
 export function shrink(state) {
+  const cap = townStunMs(state.players.length);
+  for (const player of state.players) player.stunMs = Math.min(player.stunMs, cap);
   if (state.phase !== 'find') return;
   const most = lambsFor(Math.min(state.size, state.players.length));
   state.p3.folds.forEach((fold, n) => {
@@ -123,10 +125,20 @@ export function tellTales(state, count = TALES.length) {
   state.told = Math.min(TALES.length, state.told + count);
 }
 
+// A larger flock can come home one lamb at a time. Amos counts them in.
+// Uri knows each at a glance. The last arrival always gets the house clue.
+const GREETINGS = [
+  ['One. Stay counted this time.', 'Two. I know that bleat.', 'Three. My knees thank you.'],
+  ['I know those ears!', 'Look at that muddy nose!', 'There’s my little runner!'],
+];
 function shareFact(state, n) {
   progress(state, 'find', 'lambs');
-  tell(state, 'clue', factText(state.case.facts[n]));
-  // While pages are up his tale waits, so play never stops for long. It is told after the escape.
+  tell(state, 'clue', `${SHEPHERDS[n]} says, “${factText(state.case.facts[n])}”`);
+  if (state.told >= TALES.length) return;
+  // Either fold can finish first. If a departure completes both together,
+  // the second memory waits until the escape but keeps its own speaker.
+  state.tellers ??= [];
+  state.tellers[state.told] = n;
   if (state.stage === 'play') tellTales(state, 1);
 }
 
@@ -140,7 +152,10 @@ export function use(state, player, { id, kind }) {
   player.lambs++;
   fold.got++;
   if (fold.got === fold.need) shareFact(state, n);
-  else { progress(state, 'lambs'); tell(state, 'fit', ''); }
+  else {
+    progress(state, 'lambs');
+    tell(state, 'fit', `${SHEPHERDS[n]} says, “${GREETINGS[n][fold.got - 1]}”`);
+  }
   tidy(state);
   return true;
 }

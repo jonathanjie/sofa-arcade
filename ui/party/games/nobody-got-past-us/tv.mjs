@@ -2,6 +2,7 @@
 import { LOOKS } from '../../looks.mjs';
 import { icon } from '../bethlehem-dossier/icons.mjs';
 import { conduct, cueOf } from './music.mjs';
+import { mountStoryAir } from '../../kit/story-air.mjs';
 import { mountFoley } from './foley.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
 import { storyPictures } from './book.mjs';
@@ -15,7 +16,7 @@ import { markFor } from './marks.mjs';
 import { createScenes, sceneTags } from './scenes.mjs';
 import { SWING_MS, chime, clinks, knock, whistle } from './sounds.mjs';
 import { drawFace } from './house-art.mjs';
-import { ENDING_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
+import { ENDING_AT, PAST_AT, QUAKE_AT, READY_FRAMES } from './timeline.mjs';
 
 /** Which of the arcade's sounds plays for each piece of news. */
 const EFFECTS = {
@@ -32,6 +33,13 @@ const BELL_GAP = .9;
 /** How long a fresh SHUT stamp stands large in the middle. */
 const SLAM_MS = 1_900;
 const LATER_MS = 4_500;
+
+// Leave the quake, the cross and the held silence before peace clear.
+const air = {
+  judas: ['watch', .29, .78], tomb: ['watch', .24, .86], dawn: ['hosts', .22, 1],
+  bargain: ['watch', .30, 1], witness: ['dawn', .13, .93], evening: ['watch', .23, .81],
+  fish: ['dawn', .062, .83],
+};
 
 export function mountTv(canvas, { sound, input }) {
   const document = canvas.ownerDocument;
@@ -50,6 +58,7 @@ export function mountTv(canvas, { sound, input }) {
     <p class="nc-title" role="status" hidden></p>
     <section class="gp-slam" role="status" hidden></section>
     <section class="gp-final" role="status" hidden></section>
+    <div class="gp-echo" aria-hidden="true" hidden></div>
     <section class="gp-moment" role="status" hidden></section>
     <section class="nc-comic" hidden><ul class="gp-crew" hidden></ul><div><h2 data-name></h2><p data-text></p><div data-lines></div><blockquote><q></q><q data-also></q><cite></cite></blockquote><p data-then></p><div data-columns></div><small></small></div></section>`;
   canvas.after(root);
@@ -59,6 +68,7 @@ export function mountTv(canvas, { sound, input }) {
   const pages = mountPages(root, { input });
   const score = conduct(sound);
   const foley = mountFoley(sound);
+  const atmosphere = mountStoryAir(sound);
   // An answered knock may still have several seconds of future taps.
   // Discard their route on pause, mute or exit, even between TV packets.
   let host, puzzleBus, doorBus, bellBus;
@@ -94,6 +104,23 @@ export function mountTv(canvas, { sound, input }) {
   // Load every page up front, so the story never opens on a blank picture.
   const illustration = storyPictures(document);
   for (const { image } of Object.values(PAGES)) if (image) illustration(image);
+  // At the end of the lane, bring the three witnesses back into one frame.
+  // The host clock also restores the right panels if the TV reconnects.
+  const echo = find('.gp-echo');
+  function recall({ stage, t }) {
+    echo.hidden = stage !== 'past';
+    if (echo.hidden) return;
+    if (!echo.childElementCount) {
+      for (const src of [PAGES.cross.image, '/assets/party/nobody-got-past-us/set-tomb.webp', PAGES.hands.image]) {
+        const frame = document.createElement('div');
+        frame.append(illustration(src).cloneNode());
+        echo.append(frame);
+      }
+    }
+    [PAST_AT.who + 500, PAST_AT.jesus - 1_700, PAST_AT.jesus].forEach((at, n) => {
+      echo.children[n].toggleAttribute('data-lit', t >= at);
+    });
+  }
   let scene = null;
   let news = 0;
   let newsUntil = 0;
@@ -209,6 +236,7 @@ export function mountTv(canvas, { sound, input }) {
       guard = null;
     }
     root.dataset.stage = next.stage;
+    recall(next);
     root.dataset.part = next.part;
     root.toggleAttribute('data-last', Boolean(next.last));
     const results = view.phase === 'results';
@@ -225,7 +253,7 @@ export function mountTv(canvas, { sound, input }) {
     pages.update((next.stage === 'story' || next.job?.t === null) && !results ? next.turn : null, next.last || silver);
     // The host ignores a skip on these pages, so there is no button for it.
     if (next.fixed || next.stage === 'job') find('[data-skip]').hidden = true;
-    // The silver is leaving. Nobody turns the page before it has gone.
+    // The host sets the minimum reading time on key pages.
     find('.nc-pages [data-next]').hidden = Boolean(next.hold);
     paintVotes(next);
     const bus = output(view.paused);
@@ -233,7 +261,9 @@ export function mountTv(canvas, { sound, input }) {
     windy = next.wind ?? 0;
     if (next.stage === 'job') text(find('.nc-pages [data-next]'), 'Everyone takes it');
     score(cueOf(next));
-    foley.update(next);
+    const reading = next.stage === 'story' || next.stage === 'end';
+    atmosphere.update(!view.paused && reading ? air[next.page] : null);
+    foley.update(next, view.paused);
     text(find('.nc-goal h2'), goalLine(next));
     find('.nc-goal').hidden = (!playing && next.stage !== 'job') || next.part === 2;
     find('.nc-goal ul').hidden = !playing;
@@ -364,6 +394,7 @@ export function mountTv(canvas, { sound, input }) {
     dispose() {
       cancelAnimationFrame(frame);
       guard?.dispose();
+      atmosphere.dispose();
       foley.dispose();
       off();
       document.removeEventListener('visibilitychange', checkOutput);

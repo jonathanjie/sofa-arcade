@@ -14,7 +14,7 @@ export const PAGES = Object.freeze({
   barabbas: { image: picture('barabbas'), text: 'Friday. Pilate, the Roman governor, finds nothing against Jesus. He has him nailed to a cross. Barabbas, a murderer, goes free.', from: 'Mark 15:15; Luke 23:4; Acts 3:14' },
   cross: { image: picture('cross'), verse: 'Father, forgive them, for they don’t know what they are doing.', then: 'The sky goes dark. “It is finished.” Jesus dies.', from: 'Luke 23:34, 44; John 19:30' },
   tomb: { image: picture('tomb'), text: 'Joseph buries him. Jesus had said, “After three days I will rise again.” Some of the leaders fear his friends will steal the body. Pilate lets them post a guard.', from: 'Matthew 27:57-66' },
-  bench: { image: picture('bench'), text: 'Saturday, after sunset. The Sabbath is over.', lines: [['Captain', 'Make it as secure as you can.'], ['Tirzah', 'Wasn’t he innocent?'], ['Captain', 'Do you want the work?']], from: 'Matthew 27:65' },
+  bench: { image: picture('bench'), text: 'Saturday, after sunset. The Sabbath is over.', lines: [['Captain', 'Make it as secure as you can.'], ['Tirzah', 'I need the pay. But wasn’t he innocent?'], ['Captain', 'Do you want the work or not?']], from: 'Matthew 27:65' },
   seal: { image: picture('seal'), crew: 'broken', text: 'The knots are still tied. The stone has moved.', small: 'Who got past you?' },
   dawn: {
     image: picture('dawn'), text: 'Sunday at dawn. The angel who rolled the stone away speaks to the two Marys.',
@@ -26,19 +26,19 @@ export const PAGES = Object.freeze({
   },
   ledger: {
     image: picture('ledger'), text: 'The Captain tears up your night log.',
-    lines: [['Captain', 'You were asleep. All of you.'], ['Tirzah', 'Half a seal. Who’s got the other half?']],
+    lines: [['Captain', 'You were asleep. All of you.'], ['Tirzah', 'I was awake. Who’s got the other half of my seal?']],
   },
   witness: {
-    image: picture('witness'), text: 'The women run to tell what they saw. The guards take the silver and spread the lie.',
-    lines: [['Tirzah', 'They’re blaming his friends. We have to warn them.']], from: 'Matthew 28:8-15',
+    image: picture('witness'), text: 'On the road the women meet Jesus. They clasp his feet and worship him. The guards take the silver and spread the lie.',
+    lines: [['Tirzah', 'They paid me to stand watch. I won’t lie. Let’s warn his friends.']], from: 'Matthew 28:8-15',
   },
   evening: {
     image: picture('evening'), text: 'Sunday evening. A door opens a hand’s width.',
     lines: [['A friend', 'Help us lock up. The others know our knocks.'], ['Tirzah', 'From the roof I can see the patrol at each window.']],
   },
   hands: { image: picture('hands'), text: 'They thought he was a ghost.', verse: 'See my hands and my feet, that it is truly me. Touch me and see, for a spirit doesn’t have flesh and bones, as you see that I have.', from: 'Luke 24:37-39; John 20:25' },
-  fish: { image: picture('fish'), verse: 'He took them, and ate in front of them.', also: 'The disciples therefore were glad when they saw the Lord.', from: 'Luke 24:42-43; John 20:20' },
-  pouch: { image: picture('pouch'), lines: [['Tirzah', 'They paid us to guard his grave. And the first thing he says to us is peace.']] },
+  fish: { image: picture('fish'), text: 'They give him broiled fish and a honeycomb.', verse: 'He took them, and ate in front of them.', also: 'The disciples therefore were glad when they saw the Lord.', from: 'Luke 24:42-43; John 20:20' },
+  pouch: { image: picture('pouch'), lines: [['Tirzah', 'I took the job guarding his grave. I thought he’d ask me why. He said peace.']] },
   lamb: { image: picture('lamb'), verse: 'Christ, our Passover, has been sacrificed in our place.', from: '1 Corinthians 5:7' },
   paid: { image: picture('paid'), crew: 'silver', verse: 'You were redeemed, not with corruptible things, with silver or gold … but with precious blood.', then: 'He paid. You are forgiven.', from: '1 Peter 1:18-19' },
   thomas: { image: picture('thomas'), text: 'Thomas was not there that night. Eight days later the doors were locked again. Jesus came again.', lines: [['Thomas', '“My Lord and my God!”'], ['Jesus', '“Blessed are those who have not seen, and have believed.”']], from: 'John 20:24-29' },
@@ -130,6 +130,7 @@ export function goalLine(view) {
   }
   if (part === 2) {
     if (phase === 'shards') return 'Whose half fits yours?';
+    if (phase === 'alibi') return 'Which two claims does our log disprove?';
     if (phase === 'oath') return 'Where did the Captain change our words?';
     return 'Which two lines can’t both be true?';
   }
@@ -191,5 +192,18 @@ export function momentLines({ stage, t, part, tally }) {
 }
 /** Which lock the ending looks at now, or null. */
 export const lockShown = ({ stage, t }) => { if (stage === 'ending' && t < ENDING_AT.people) return 'bolt'; const n = stage === 'ending' && t < ENDING_AT.count ? ENDING_AT.locks.findLastIndex(at => t >= at) : -1; return n < 0 ? null : LOCKS[3][n]; };
-export const coverText = view => (isDark(view) ? LOOK_UP : LOOK_TV);
+// One private recollection while the room sees the broken seal or Tirzah's purse.
+const MEMORIES = {
+  ropes: 'I can still feel the rope in my palm.',
+  seal: 'My fingers were on that wax.',
+  bells: 'I felt the bell shake in my hand.',
+  fires: 'I can still feel the heat on my face.',
+  gaps: 'My hand was on that wall.',
+  beam: 'I barred the street door. He was there.',
+  back: 'I shut the back door. He was there.',
+  shutters: 'I closed the shutters. He was there.',
+  hatch: 'I shut the roof hatch. He was there.',
+  bolt: 'I slid the bolt. He was there.',
+};
+export const coverText = view => isDark(view) ? LOOK_UP : MEMORIES[view.memory] ?? LOOK_TV;
 export const clockText = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

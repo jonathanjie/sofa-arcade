@@ -2,10 +2,21 @@
 
 /** The quake: the screen everyone waited for, then bells, shaking, silence and a look inside. */
 export const QUAKE_AT = Object.freeze({ shut: 0, bells: 3_000, shake: 4_000, still: 7_000, look: 9_000, end: 16_500 });
+/** As the camera settles, morning light passes from the linen to the cloth lying apart (John 20:6–7). */
+export function firstLight(t, still) {
+  const progress = still ? 1 : Math.min(1, Math.max(0, (t - QUAKE_AT.look - 2_500) / 4_000));
+  return progress * progress * (3 - 2 * progress);
+}
 /** The ending. `locks` are the five looks at a lock that did not break. */
 export const ENDING_AT = Object.freeze({
   shut: 0, people: 1_000, screen: 2_500, locks: Object.freeze([4_500, 6_000, 7_500, 9_000, 10_500]), count: 12_000, here: 14_500, light: 16_500, peace: 18_000, end: 26_000,
 });
+/** One by one the friends recoil, then at “Peace” they lower their hands. */
+export function recoil(t, seat) {
+  const start = ENDING_AT.light + 250 + seat * 60;
+  const release = ENDING_AT.peace + 240 + seat * 80;
+  return Math.max(0, Math.min(1, (t - start) / 500, (release + 800 - t) / 800));
+}
 /** Over the empty lane. */
 export const PAST_AT = Object.freeze({ who: 1_500, jesus: 5_500, end: 14_000 });
 /** The last watch goes quiet one sound at a time, once every hand is on a lock. */

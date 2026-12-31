@@ -11,7 +11,6 @@
 .nc-work :is(p, li) { text-wrap: balance; }
 .party .nc-work .nc-say { position: absolute; z-index: 2; left: var(--l); top: var(--t); width: calc(50cqw - 144px - var(--l)); margin: 0; color: #d9a751; font: 400 21px/1.1 var(--nc-carved); text-shadow: 0 -1px #000, 0 1px #ffffff26; }
 .party .nc-work .nc-say[data-news] { color: #ffd77c; font-size: 22px; }
-.party .nc-work button:is([data-danger], [data-sure]) { background: #cf2b2f; color: #fff; }
 .nc-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Controls laid over things in the scene: the thing itself is the picture. */
@@ -25,11 +24,8 @@
 .nc-log b:first-child { text-align: right; }
 .nc-log b[data-heavy] { color: #ffcf66; font-weight: 700; }
 .nc-log i { height: 3px; border-radius: 2px; background: #f4e7ce; }
-.nc-log i[data-tilt="1"] { rotate: 24deg; }
-.nc-log i[data-tilt="-1"] { rotate: -24deg; }
+.nc-body[data-flat] .nc-beam { position: absolute; width: 108px; height: auto; right: var(--r); top: 50%; transform: translateY(-30%); color: var(--gold); }
 .nc-log .nc-empty { display: block; text-align: center; font-size: 17px; }
-.party .nc-work .nc-quiet { text-align: center; font-weight: 700; font-size: 17px; }
-.party .nc-work .nc-quiet[data-warn] { color: #ffc0ac; line-height: 1.12; }
 
 /* Proved to be lead: struck through with chalk. */
 .nc-bags button[data-light]::after { content: ""; position: absolute; left: 6%; right: 6%; top: 52%; height: 6px; border-radius: 4px; background: #f6efdf; rotate: -38deg; box-shadow: 0 0 0 1px #0007; }

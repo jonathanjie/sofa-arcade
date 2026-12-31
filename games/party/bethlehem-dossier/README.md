@@ -9,7 +9,8 @@ Choose **Party → The Bethlehem Dossier → Host on the TV**. Scan the QR code 
 - The story pages show on the TV. Each stays for ten seconds. Only the TV can turn one sooner (**Next page**) or skip the rest (**Hold to skip**, for two seconds). The very last page stays until someone chooses **Finish**.
 - Tap **Journal** on your phone to revisit the illustrated story, including scenes the TV skipped or you joined too late to see. Once you have **Clues** or the **Order**, the journal is inside that same button. The arrows turn only your pages. The room keeps playing.
 - Walk with the stick and press the round button to use whatever is nearby. Opening a puzzle shows it on your phone. The TV shows the whole palace.
-- When the captain’s boots sound, look busy at a desk. If he sees you anywhere else, you are caught, and freeze for 30 seconds. Herod does the same in his study.
+- The clerks can work and print the report undisturbed. The captain starts patrolling during the palace escape. When his boots sound, look busy at a desk. If he sees you anywhere else, you are caught, and freeze for 30 seconds. Herod does the same in his study.
+- In Bethlehem, a catch freezes you for 5 seconds solo, then 2 more seconds per extra clerk, up to 15 seconds with six or more. Both final dashes limit a freeze to 4 seconds.
 - A frozen phone zooms out until the captain is in the picture, so its owner can call out where he is.
 - Gold rings mark places to explore. Move near one to see its name. For directions, open the **?** when it appears. The arrow also shows where to take something you carry, where to hide from the captain and when to gather or run. Your phone says what you picked up and where to take it, and the TV marks that place in gold.
 - Puzzles give a riddle instead of instructions. A **?** appears once a puzzle has been worked on for a minute without progress, and tells more after two. After four it says plainly what to do. It also helps clerks on foot, and nobody sees a hint without asking.
@@ -27,12 +28,12 @@ Three original recordings generated with Sound supply seven small mono clips in 
 
 | Part | What opens it |
 | --- | --- |
-| Herod’s report | Three lines: the star dial and window name a street, the abacus and lookouts count his soldiers, and the scales and scattered bags name a house sign. Carry each report to his press, then pull it together. |
+| Herod’s report | Three lines: the star dial and window name a street, the abacus and lookouts count his soldiers, and the scales and scattered bags name a house sign. Press Weigh to release the beam and record how far it tips. Carry each report to his press, then pull it together. |
 | The betrayal | The press prints the three lines with the names of everyone who helped, then one more in red. Nothing stops it. Three pages tell of the wise men’s gifts, their dream and why Herod needed the report, and the clerks change sides. |
 | Iron keys | There are five, and the press needs four, or three for one or two clerks. One lies in the hall. The sealed letters choose between the scrolls. Three threads must cover every tile of the mosaic. Someone at the rim of the well calls the way to whoever turns its cranks. Six of eight scattered shards mend the mould at the kiln. |
 | Herod’s press | Four chained rings. Each ring drags the next, so solve them from the first to the last. Meanwhile a larger group brings the scattered weighing stones back to the scales. |
-| Herod’s study | Creep in, take the great keys, and carry each one out to the great door. Only the TV shows him stir, and anyone who moves while he is awake is thrown out. |
-| The sealed box | It holds the last great key. The hall lamp shows six signs from lightest to heaviest. Balance the box on the scales with the matching stones. |
+| Herod’s study | Creep in, take the great keys, and carry each one out to the great door. The TV shows him stir. On phones inside the study, the window glows red as he wakes. Anyone who moves while he is awake is thrown out. |
+| The sealed box | It holds the last great key. The hall lamp shows six signs from lightest to heaviest. Balance the box on the scales with the matching stones. The beam and needle move farther for larger differences. Only an exact balance releases the key. |
 | The great door | Everyone lifts the bar on the beat, then runs. |
 | Bethlehem | The order names a street and a sign, which leaves three houses. Two shepherds each know one more thing, once their lost lambs are back. Carry a lamb softly, at half stick. |
 | The knock | From a ladder, watch the fires on the hills. Each house sign has its own knock. A wrong one shuts every door for half a minute and brings a patrol. |

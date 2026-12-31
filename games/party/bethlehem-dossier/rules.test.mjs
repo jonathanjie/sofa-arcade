@@ -4,8 +4,8 @@ import {
   CAPTAIN_ROUTES, CLERK_RADIUS, DESKS, DESK_SEATS, DOOR, GREAT_KEYS, HALL_SPOTS, PALACE, SOLIDS, STATIONS, STORE_SPOTS, STUDY_DOOR, cellAt, cellSpot, deskSeat, floorEdge, moveClerk, sameFloor,
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
-import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, alarmLine, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { STREETS, HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { ROAD_MEMORY, pressMemory, storyPage, SHEPHERDS, CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { HINT_AT, LATE_MS, STUN_MS, canSee, lateness, stationOf, turnPage } from './core.mjs';
 import { FULL_HINT, HINTS, nextPiece } from './hints.mjs';
 import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
@@ -33,7 +33,7 @@ const send = (state, playerId, input) => {
   return game.step(state, [{ playerId, input: clean }], 50);
 };
 /** Keep the captain away so a test can look at one rule. */
-const calm = state => { Object.assign((state.p1 ?? state.p2).captain, { phase: 'away', ms: 1e9 }); return state; };
+const calm = state => { if (state.p2) Object.assign(state.p2.captain, { phase: 'away', ms: 1e9 }); return state; };
 const put = (state, x, z, n = 0) => { Object.assign(state.players[n], { x, z }); return state; };
 const at = (state, id, n = 0) => { const { x, z } = stationOf(id); return put(state, x, z, n); };
 
@@ -427,7 +427,7 @@ test('Herod catches only clerks who move while he is awake, and takes his key ba
   s = game.step(s, [], 50);
   assert.equal(s.p2.herod.mood, 'awake');
   assert.equal(game.projectForTv(s).herod, 'awake');
-  assert.doesNotMatch(JSON.stringify(game.projectForPhone(s, 'p2')), /awake/, 'phones never give him away');
+  assert.equal(game.projectForPhone(s, 'p2').herod, 'awake');
   s.players[0].stick = { x: 1, y: 0 };
   s.players[0].stickAt = s.elapsedMs;
   s = idle(s, 250);
@@ -517,8 +517,8 @@ test('a box weighed too soon can still be carried to the lamp', () => {
 });
 
 test('while the captain is about, the arrow leads to a free desk', () => {
-  const s = put(calm(serve(2)), 3, 3);
-  Object.assign(s.p1.captain, { phase: 'warn', ms: 4_000 });
+  const s = put(calm(start(2)), 3, 3);
+  Object.assign(s.p2.captain, { phase: 'boots', ms: 4_000 });
   const { aim } = phone(s);
   assert.ok(DESKS.some(({ id }) => id === aim), `${aim}`);
   assert.equal(phone(act(s, aim)).aim, null, 'someone at a desk is safe');
@@ -679,8 +679,7 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
   const crowded = (base, item) => {
     for (const player of base.players) Object.assign(player, { style: '12345670', x: 11.23, z: 6.27, dir: -2.35, caught: 1, item });
     base.players[0].item = null;
-    const { captain } = base.p1 ?? base.p2;
-    Object.assign(captain, { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1 });
+    if (base.p2) Object.assign(base.p2.captain, { phase: 'walk', ms: 0, x: 13.21, z: 6.61, dir: -1.57, route: [[2, 6.6]], visits: 1 });
     base.floor = base.floor.map(floorItem => ({ ...floorItem, x: 11.23, z: 6.27 }));
     for (const goal of Object.keys(HINTS)) base.stuckMs[goal] = HINT_AT[1];
     return base;
@@ -726,6 +725,9 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
   Object.assign(base.players[0], { lookedAt: base.elapsedMs = 60_000 });
   assert.equal(phone(base).mine, 15);
   for (const phase of ['keys', 'rings', 'latch', 'study', 'heave', 'run']) everywhere(base, phase);
+  base.p2.box.on = true;
+  everywhere(base, 'study');
+  base.p2.box.on = false;
   // Only the rim, and the memory of whoever has just been there, show the shaft. Nobody hears how a puzzle ends.
   const { cells } = base.p2.well;
   base.phase = 'keys';
@@ -1544,25 +1546,18 @@ test('half the clerks must stay on the press for two seconds, and never more tha
   assert.equal(phone(s, 'p2').act.kind, 'pull');
 });
 
-test('the captain comes late to part one, and gives longer notice the first time', () => {
-  let s = serve(1);
-  assert.equal(idle(s, 134_000).p1.captain.phase, 'away');
-  s = act(idle(s, 135_000), 'desk0');
-  const first = game.projectForTv(s);
-  assert.deepEqual([first.boots, first.first], [true, 1]);
-  assert.match(alarmLine(first), /likes busy clerks/);
-  s = idle(s, 9_000);
-  assert.equal(s.p1.captain.phase, 'boots');
-  s = idle(s, 1_000);
-  assert.equal(s.p1.captain.phase, 'walk');
-  while (s.p1.captain.phase === 'walk') s = game.step(s, [], 50);
-  assert.equal(s.players[0].caught, 0);
-  assert.ok(s.p1.captain.ms > 95_000 && s.p1.captain.ms <= 100_000, 'a little sooner as the night goes on');
-  // More clerks finish sooner, so he comes sooner.
-  for (const [count, ms] of [[2, 135_000], [3, 75_000], [4, 75_000], [5, 45_000], [16, 45_000]]) assert.equal(serve(count).p1.captain.ms, ms);
-  s = idle(s, 100_000);
-  assert.doesNotMatch(alarmLine(game.projectForTv(s)), /likes busy clerks/);
-  assert.equal(idle(s, 6_000).p1.captain.phase, 'walk');
+test('working for Herod stays safe even after a spill and a long wait', () => {
+  let s = act(serve(1), 'scales');
+  s = send(s, 'p1', { kind: 'take', n: (s.p1.scales.heavy + 1) % 9 });
+  assert.equal(phone(s).act.jam, 30);
+  assert.equal(phone(s).boots, 0);
+  s = send(s, 'p1', { kind: 'leave' });
+  for (const count of [1, 3, 16]) {
+    const later = idle(count === 1 ? s : serve(count), 150_000);
+    assert.equal(game.projectForTv(later).captain, null);
+    assert.ok(later.players.every(player => !player.caught));
+    assert.equal(phone(later).boots, 0);
+  }
 });
 
 test('the order names everyone who helped, even after they leave', () => {
@@ -1637,8 +1632,7 @@ test('nothing stops the press', () => {
   s = send(s, 'p1', { kind: 'stop' });
   assert.deepEqual([phone(s).print.stop, s.print.taps, game.projectForTv(s).captain], [0, 4, null]);
   s = idle(s, PRINT_AT.gone - s.print.ms);
-  const { x, z } = game.projectForTv(s).captain;
-  assert.deepEqual([x, z, s.players.every(({ caught }) => !caught)], [16.6, 10, true]);
+  assert.equal(game.projectForTv(s).captain, null);
   // A thumb held all the while must lift before it walks.
   s = send(s, 'p1', { kind: 'move', x: 1, y: 0 });
   s = idle(s, PRINT_AT.end - s.print.ms);
@@ -1859,4 +1853,133 @@ test('every thing in hand has a name, a place to go, and an arrow there', () => 
   assert.match(found.news.text, / has a sealed letter\. Take it to the lamp\.$/);
   found = send(put(found, letters[1].x, letters[1].z, 1), 'p2', { kind: 'act' });
   assert.deepEqual([found.players[1].item, found.news.text], [letters[1].id, '']);
+});
+
+test('the report follows the actual street and only credits clerks who were there', () => {
+  const s = print(calm(serve()));
+  const tv = game.projectForTv(s);
+  assert.ok(storyPage('turn', tv).text.includes(STREETS[s.report.street].name));
+  assert.ok(pressMemory(phone(s)));
+  assert.equal(pressMemory(phone(join(saved(s), 'late'), 'late')), '');
+});
+
+test('both shepherds remember their own part on TV and in the journal after restoring', () => {
+  const s = start();
+  startPart(s, 3);
+  for (const tellers of [[0, 1], [1, 0]]) {
+    const state = saved({ ...s, tellers });
+    for (const view of [game.projectForTv(state), phone(state)]) {
+      TALES.forEach((pages, i) => {
+        for (const key of pages) {
+          const page = storyPage(key, view);
+          assert.ok(page.text.startsWith(SHEPHERDS[tellers[i]]));
+          assert.equal(page.verse, PAGES[key].verse);
+          assert.ok((page.text + ' ' + page.verse).split(/\s+/).length <= 32, page.text);
+          assert.equal(storyPage(key), PAGES[key]);
+        }
+      });
+    }
+  }
+});
+
+test('only phones inside the study see Herod stir and wake, even when a clerk crosses the doorway', () => {
+  let s = calm(start(3));
+  assert.equal(game.projectForPhone(s, 'p1').herod, null);
+  s.phase = 'study';
+  put(s, 18, -2);
+  s.p2.herod.ms = 50;
+  s = game.step(s, [], 50);
+  assert.equal(game.projectForPhone(s, 'p1').herod, 'stir');
+  assert.equal(game.projectForPhone(s, 'p2').herod, null);
+  assert.equal(game.projectForTv(s).herod, 'stir');
+  s.p2.herod.ms = 50;
+  s = game.step(s, [], 50);
+  s.players[2].at = 'scales';
+  assert.equal(game.projectForPhone(s, 'p3').act.kind, 'stones');
+  assert.equal(game.projectForPhone(s, 'p3').herod, null);
+  assert.equal(game.projectForPhone(s, 'p1').herod, 'awake');
+  put(s, 19, -2, 1);
+  assert.equal(game.projectForPhone(s, 'p2').herod, 'awake');
+  put(s, 1, 6, 1);
+  assert.equal(game.projectForPhone(s, 'p2').herod, null);
+  assert.equal(game.projectForTv(s).herod, 'awake');
+  s.p2.herod.ms = 50;
+  s = game.step(s, [], 50);
+  assert.equal(game.projectForPhone(s, 'p1').herod, 'asleep');
+});
+
+test('the box approaches level from either side and only an exact match gives the key', () => {
+  let s = calm(start(2));
+  Object.assign(s, { phase: 'study', floor: [] });
+  Object.assign(s.p2.box, { order: [0, 1, 2, 3, 4, 5], weight: 35, read: true });
+  s.players[0].item = 'box';
+  assert.equal(game.projectForTv(s).balance ?? 0, 0);
+  s = act(s, 'scales');
+  const read = () => {
+    const { act, balance } = phone(s);
+    assert.equal(act.tilt, balance);
+    assert.equal(game.projectForTv(s).balance, balance);
+    assert.equal(phone(s, 'p2').balance, balance);
+    assert.ok(!s.p2.box.open);
+    return balance;
+  };
+  const move = (n, pan = 2) => { s = send(s, 'p1', { kind: 'put', n, pan }); };
+  const far = read();
+  move(5);
+  const near = read();
+  move(1);
+  const almost = read();
+  assert.ok(-1 <= far && far < near && near < almost && almost < 0);
+  move(2);
+  assert.equal(read(), -near);
+  move(1, 0);
+  assert.equal(read(), -almost);
+  move(2, 0);
+  move(1);
+  move(0);
+  assert.ok(s.p2.box.open);
+  assert.equal(game.projectForTv(s).balance ?? 0, 0);
+  assert.match(s.players[0].item, /^great/);
+});
+
+test('tribute beam stays latched until weighed and shows the size of each difference', () => {
+  let s = act(calm(serve()), 'scales');
+  s.p1.scales.heavy = 0;
+  const load = (n, pan) => {
+    s = send(s, 'p1', { kind: 'put', n, pan });
+    assert.equal(game.projectForTv(s).balance ?? 0, 0);
+  };
+  const weigh = () => {
+    s = send(s, 'p1', { kind: 'weigh' });
+    const tilt = phone(s).act.log.at(-1).tilt;
+    assert.equal(game.projectForTv(s).balance, tilt);
+    return tilt;
+  };
+  load(1, 1);
+  load(2, 2);
+  assert.equal(weigh(), 0);
+  load(1, 0);
+  load(0, 1);
+  const slight = weigh();
+  load(3, 1);
+  const larger = weigh();
+  assert.ok(-1 < larger && larger < slight && slight < 0);
+  for (let n = 1; n < 9; n++) if (n !== 2 && n !== 3) load(n, 1);
+  assert.equal(weigh(), -1);
+  assert.deepEqual(phone(s).act.log.map(entry => entry.tilt), [slight, larger, -1]);
+});
+
+test('the road remembers one act of rescue per clerk, only on the flight page', () => {
+  const state = serve(5);
+  startPart(state, 3);
+  state.told = 2;
+  state.phase = 'away';
+  ['led', 'torches', 'rings', 'lambs'].forEach((key, i) => { state.players[i][key]++; });
+  state.players[0].rings++;
+  finishPart(state);
+  const views = state.players.map(({ id }) => phone(saved(state), id));
+  assert.deepEqual(views.map(({ road }) => road), ['lantern', 'torch', 'bell', 'lamb', null]);
+  assert.ok(views.slice(0, 4).every(({ road }) => ROAD_MEMORY[road]));
+  state.page = 'safe';
+  assert.equal(phone(state).road, undefined);
 });

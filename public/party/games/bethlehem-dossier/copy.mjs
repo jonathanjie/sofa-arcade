@@ -35,11 +35,11 @@ export function goalLine({ phase, places, reports, lambs, wait }) {
   if (phase !== 'study' || places.includes('study')) return PHASES[phase];
   return places.includes('scales') ? 'The study is empty. Open the sealed box.' : 'The study is empty. Take every great key to the great door.';
 }
-export function alarmLine({ part, open, boots, first, herod }) {
+export function alarmLine({ open, boots, herod }) {
   if (['stir', 'awake'].includes(herod)) return 'Herod stirs. Freeze!';
   if (open) return 'The captain is coming. Run!';
   if (!boots) return 'If he sees you away from a desk, you’re caught';
-  return part === 1 && first ? 'Boots! The captain likes busy clerks. Get to a desk!' : 'Boots! The captain is coming. Get to a desk!';
+  return 'Boots! The captain is coming. Get to a desk!';
 }
 /**
  * Everything a clerk can carry: what it is and where it goes. The goal is always plain, even where the puzzle is not.
@@ -90,9 +90,9 @@ export function clerkLine(state) {
   const { you, act, pull, boots, open, phase, wait } = state;
   if (you.stun) return `Caught! Frozen for ${Math.ceil(you.stun / 1000)}…`;
   if (act?.kind === 'pull') return pull && pull.crew < pull.need ? `Pull! It takes ${pull.need - pull.crew} more of you.` : 'Pull! Stay on the press…';
-  // The captain never comes in here, and only the TV shows Herod stir.
+  // The captain never comes in here.
   const withHerod = phase === 'study' && inStudy(you);
-  if (withHerod && !you.i) return 'Watch the TV. Stand still when he stirs!';
+  if (withHerod && !you.i) return 'Carry the great keys to the door.';
   if (boots && !open && !withHerod) return act?.kind === 'desk' ? 'Look busy! Stay until he’s gone.' : 'Boots! Get to a desk!';
   if (act?.kind === 'desk' && phase === 'pull') return `${PHASES.pull} Push the stick to get up.`;
   if (SITTING[act?.kind]) return SITTING[act.kind];
@@ -136,7 +136,7 @@ export const STORY = [
 export const READ_MORE = 'Read more in the Bible: Matthew 2, Luke 2 and John 3.';
 /** What the TV says beside the order. The second line of each is the loud one. */
 export const ORDER_SAYS = {
-  print: ['Good work, clerks.'], reread: ['Herod has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['It says where they were, and it has your names on it.', 'Burn it.'],
+  print: ['Good work, clerks.', 'Give it to the soldiers.'], reread: ['Herod has your report. You remember it too.', 'Get to Bethlehem first.'], burn: ['The ink is dry. Your names are still there.', 'Burn it.'],
 };
 /** Pages turned during the night. A page without an image shows Herod’s order, or embers once that is burnt. `cue` changes the music. */
 export const PAGES = {
@@ -148,7 +148,7 @@ export const PAGES = {
     image: comic('06-magi-beacon'), look: [96, 105, 2], text: 'The wise men never told Herod. That’s why he needed your report.',
     verse: 'Being warned in a dream that they shouldn’t return to Herod, they went back to their own country another way.', from: 'Matthew 2:12',
   },
-  turn: { image: comic('05-defection'), text: 'Herod lied. He wants the child dead. You’ve changed sides: get out of the palace and warn the family.' },
+  turn: { image: comic('05-defection'), text: 'Herod wants the child dead. Your report tells his soldiers where to look. Get out and warn the family.' },
   orders: { image: comic('09-five-packets'), text: 'Five new orders, sealed tonight and written in code. His own press can read them.' },
   study: { image: comic('10-locked-room'), text: 'The keys to the great door are in here. So is Herod. Carry every key out, and don’t wake him.' },
   awake: { image: comic('06-magi-beacon'), text: 'Herod is awake. He would kill to keep his throne. He has lit the signal fire.' },
@@ -182,25 +182,73 @@ export const PAGES = {
     image: comic('07-flight-to-egypt'), look: [50, 140, 1.15], text: 'Joseph did what the angel said. The soldiers don’t find the child.',
     verse: 'He arose and took the young child and his mother by night, and departed into Egypt…', from: 'Matthew 2:14',
   },
-  ash: { ember: true, text: 'Your names were on that order. Now it is gone. That is what God’s forgiveness is like.', verse: '…having forgiven us all our trespasses…', from: 'Colossians 2:13' },
+  ash: { ember: true, text: 'The fire took your names off the page. Who can forgive what you did?', verse: '…having forgiven us all our trespasses…', from: 'Colossians 2:13' },
   // The words wait until the picture has hung in silence for a while.
-  safe: { image: comic('08-dawn-egypt'), text: 'The child is safe. You changed your minds.' },
-  king: { image: comic('17-cross'), text: 'Herod would kill to keep his throne. This King grew up to give his own life, even for Herod’s clerks.' },
+  safe: { image: comic('08-dawn-egypt'), text: 'You spent the night trying to save the child.' },
+  king: { image: comic('17-cross'), text: 'He came to save you.' },
   cross: {
-    image: comic('17-cross'), look: [62, 15, 1.6], text: 'He died on the cross for our sins.',
+    image: comic('17-cross'), look: [62, 15, 1.6], text: 'Jesus died for our sins. His forgiveness is a gift.',
     verse: 'But God commends his own love toward us, in that while we were yet sinners, Christ died for us.', from: 'Romans 5:8',
   },
   risen: { image: comic('18-empty-tomb'), look: [50, 150, 1.06], text: 'On the third day, his friends found his tomb empty. Angels told them why.', verse: 'He isn’t here, but is risen.', from: 'Luke 24:6' },
   jesus: {
     image: comic('08-dawn-egypt'), look: [70, 30, 1.25], text: 'The child is Jesus, the Son of God. He died for our sins and rose again. He forgives anyone who turns to him.',
     verse: 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.', from: 'John 3:16',
-    note: 'From the Bible: Jesus’ birth, the angels and the shepherds (Luke 2), and the wise men, Herod and the escape to Egypt (Matthew 2). Herod’s clerks and their adventure are imagined.',
+    note: 'From the Bible: Jesus’ birth, the angels and the shepherds (Luke 2), and the wise men, Herod and the escape to Egypt (Matthew 2). Herod’s clerks and their adventure are imagined. We gave the shepherds names and voices.',
   },
 };
 /** The last comic, once the order is ash. Its final page stays up until the TV moves on. */
 export const ENDING = ['ash', 'safe', 'king', 'cross', 'risen', 'jesus'];
 /** What the shepherds remember of the night Jesus was born. Each shepherd who has his lambs back tells the next part. */
 export const TALES = [['angel', 'born', 'army'], ['trough']];
+export const SHEPHERDS = ['Amos', 'Uri'];
+
+// The first shepherd remembers the hillside, the second the manger. The Bible
+// quotations stay separate. Older saves and untold tales keep the narrator.
+const memories = [
+  {
+    angel: 'I was counting sheep when the angel came.',
+    born: 'Then he told us who was born.',
+    army: 'I can count sheep in the dark. I couldn’t count the angels.',
+    trough: 'After all that singing, such a little face.',
+  },
+  {
+    angel: 'The angel came. I saw my shadow at midnight.',
+    born: 'I still hear that angel’s voice.',
+    army: 'The whole ridge shone. Then the angels sang.',
+    trough: 'I ran all the way. At the feeding trough, I stopped.',
+  },
+];
+export function storyPage(key, { tellers, order } = {}) {
+  const page = PAGES[key];
+  const speaker = tellers?.[TALES.findIndex(pages => pages.includes(key))];
+  const memory = memories[speaker]?.[key];
+  if (memory) return { ...page, text: `${SHEPHERDS[speaker]} said, “${memory}”` };
+  if (key === 'turn' && order) {
+    const street = STREETS[order[0]].name;
+    return { ...page, text: `Herod wants the child dead. Your report sends his soldiers to ${street}. Escape and warn the family.` };
+  }
+  return page;
+}
+
+// On the road out, one thing this clerk actually did. Leave the silence at dawn alone.
+export const ROAD_MEMORY = {
+  lantern: 'I held the light for them.',
+  torch: 'I put out a torch so they could pass.',
+  bell: 'I rang the bell to draw them away.',
+  lamb: 'I still feel the lamb’s weight.',
+};
+
+/** Only recall work credited to this clerk. Joining later carries no blame. */
+export function pressMemory({ mine, ink, order }) {
+  if (!order) return '';
+  const [street, sign] = order;
+  if (mine & 2) return 'I counted those soldiers.';
+  if (mine & 1) return `I gave him ${STREETS[street].name}.`;
+  if (mine & 4) return `I gave him the sign of the ${sign}.`;
+  return ink ? 'I tried to stop the press.' : '';
+}
+
 /** Only for a night left running until the arcade closes it. Nothing in the game itself ever runs out. */
 export const LOST = { image: comic('01-eastern-riders'), title: 'That’s all for tonight', text: 'You’ve played for hours, so the arcade is closing this night. Well done for getting so far. Come back and finish the story another time.' };
 

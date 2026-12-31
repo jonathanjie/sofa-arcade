@@ -1133,7 +1133,9 @@ export function balanceScene(bench, stones = null) {
       judder = bench.still ? 0 : Math.max(0, judder - seconds);
       if (bench.still) angle = goal;
       else {
-        speed += ((goal - angle) * 46 - speed * 3.4) * seconds;
+        // A lightly damped return could swing through level on a near miss.
+        // Settle quickly enough to read the next stone.
+        speed += ((goal - angle) * 85 - speed * 14) * seconds;
         angle += speed * seconds;
         if (Math.abs(goal - angle) + Math.abs(speed) > 0.0015) moving = true; else { angle = goal; speed = 0; }
       }

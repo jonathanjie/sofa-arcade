@@ -5,7 +5,7 @@ import { createClerk } from '../bethlehem-dossier/people.mjs';
 import { smooth } from '../bethlehem-dossier/kit.mjs';
 import { FRIEND_SPOTS, STAIR, UPSTAIRS } from './maps.mjs';
 import { SITTING, TABLE } from './house-build.mjs';
-import { ENDING_AT } from './timeline.mjs';
+import { ENDING_AT, recoil } from './timeline.mjs';
 
 /** Figure, skin, hair, hair colour, beard, headwear, clothes, extra, as in wardrobe.mjs. The last two are Cleopas and the one who walked with him. */
 export const STYLES = ['31541410', '12103300', '03310314', '13101100', '32543400', '02200310', '10212204', '34102300', '01310314', '11103410', '22540324', '14101300', '03400004', '12214200', '31603410', '02310310'];
@@ -93,10 +93,10 @@ export function createFriends(scene, { close, scale, light }) {
         // They sit round the table and look at each other. A knock turns every head to the door, and the light turns them for good.
         const [tx, tz] = startled > n * 45 ? light : knocking ? DOORWAY : n % 3 === 1 && !sits ? DOORWAY : MIDDLE;
         const turn = Math.atan2(tx - x, tz - z);
-        const jumps = startled > 250 + n * 60;
-        const back = jumps && !still ? Math.min(1, (startled - 250 - n * 60) / 500) * 0.16 : 0;
+        const fear = stage === 'ending' ? recoil(t, n) : 0;
+        const back = still ? 0 : fear * 0.16;
         pose(friend, x - Math.sin(turn) * back, UPSTAIRS, z - Math.cos(turn) * back, turn, still ? 9 : seconds, sits && startled < 0 ? 2.2 : 5);
-        const badge = jumps ? 'caught' : sits ? (later && n % 2 ? 'scales' : 'desk') : later && n % 2 ? 'help' : null;
+        const badge = fear ? 'caught' : startled > 0 ? null : sits ? (later && n % 2 ? 'scales' : 'desk') : later && n % 2 ? 'help' : null;
         friend.update({ walking: false, badge: badge === 'scales' ? 'desk' : badge, item: null }, seconds, clock + (later ? n : 0), still);
       }
       friends.forEach(([x, z, d, seat, guide]) => {

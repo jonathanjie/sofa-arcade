@@ -123,7 +123,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 - **Later and later.** The story is still “before dawn”. `late` runs from 0 to 1 over the first 40 minutes of play, then stays there. The sky and moonlight pale with it and stop well short of dawn. Guards hurry with it: the captain’s time away and the torch relighting shorten by up to a quarter, and patrols walk up to 10% faster. How far guards see, how long the boots sound and how long a catch lasts never change. The escort search and whole walked games pass at full lateness for every group size.
 - **The dash** keeps its own 30 seconds, for excitement. If nobody gets out of the palace, the great door drops back to three quarters and a few heaves lift it again. One clerk outside is enough. In Bethlehem the family is already away, so running out of time costs nothing.
 - **The backstop:** the arcade closes any round after 3 hours, comics included and pauses not. The page then thanks them for playing and asks them back.
-- **Caught:** frozen 30 s, item drops at their feet, then 5 s of safety. It costs nothing else. In a dash the freeze is 4 s.
+- **Caught:** frozen 30 s in the palace escape. In Bethlehem the freeze lasts 5 s solo, plus 2 s per additional clerk up to 15 s. A departure can shorten an active freeze. The item drops at their feet, then 5 s of safety. It costs nothing else. In a dash the freeze is 4 s.
 - **Frozen phones** zoom out to 0.55 and always receive captain and patrol positions, so the player can call them out.
 - **Size:** `size` is fixed when a part starts and sets quotas. Joiners never raise a quota. Whoever comes or goes during the opening comic still counts, because part 1 starts after it. When someone leaves, remaining quotas become `min(current, quota(present))`. Anything needing people together uses who is present now.
 - **Seats without a panel:** `desk`, `hay`, `pull`, `torch`. Press to join; pushing the stick leaves. Progress fills while seated. This replaces every "hold the button" idea, because the button only sends a tap.
@@ -155,7 +155,7 @@ Each part opens with a 3.5 s title over live play: **Part one: Serve Herod**, **
 
 **Pull.** With three reports in, `press` closes and station `pull` opens in the same place, with 16 seats. It needs `min(4, ceil(present/2))` seated for 2 s in a row.
 
-**Captain.** First visit at 2:15 for 1–2 players, 1:15 for 3–4 and 0:45 for 5 or more, because a bigger group finishes sooner. It has 10 s of boots, then every 100 s (75 s late in the night) with 6 s. Route `hall` only. Speed, sight and catching are unchanged. First-visit TV line: *Boots! The captain likes busy clerks. Get to a desk!*
+**The report.** No patrols or boot warnings while the clerks work for Herod. Spilling a bag still jams the knife. Weighing and recounting never summon the captain.
 
 **Who does what**
 
@@ -179,7 +179,7 @@ Bags away: 0 for 1–2 players, 6 for 3–8, all 9 for 9+. Bag spots: the existi
 | 12,000 | Silence | |
 | 13,500 | Red line starts printing | Big red button: **STOP THE PRESS** |
 | 17,500 | **FIND HIM BEFORE DAWN.** Each tap shook the page, but it printed anyway | Button dies: “Too late.” |
-| 19,000 | Page slides off. Torches turn blue. The captain stands at (16.6,10.0) facing the press: *Good work, clerks.* | |
+| 19,000 | Page slides off. Torches turn blue. *Good work, clerks.* | |
 | 24,000 | Story `gifts`, `warned`, `turn`, then part 2 | |
 
 Credits list everyone who worked on that job, up to four names, then “+3”. The street, counts and sign vary by seed.
@@ -254,9 +254,9 @@ Three letters go to one hall and two store spots, as today. Shards take six othe
 
 | Patrol | Speed | Loop (starts at first point) | Players |
 |---|---|---|---|
-| `spear` | 2.2 | (7,3.9) (19,3.9) (19,9.6) (7,9.6) | all |
-| `torch` | 2.2 | (13,14.9) (0.85,14.9) (0.85,9.6) (13,9.6) | all |
-| `horse` | 2.9 | (25,3.9) (0.85,3.9) (0.85,14.9) (25,14.9), so they start by riding away | 3+ |
+| `spear` | 1.76 | (7,3.9) (19,3.9) (19,9.6) (7,9.6) | all |
+| `torch` | 1.76 | (13,14.9) (0.85,14.9) (0.85,9.6) (13,9.6) | all |
+| `horse` | 2.32 | (25,3.9) (0.85,3.9) (0.85,14.9) (25,14.9), so they start by riding away | 3+ |
 
 - Sight 5 m, 40° either side, or within 0.9 m from any side. Houses and the tower block sight (segment against box). They notice after 450 ms.
 - **Called by noise:** the nearest patrol walks the street graph at 1.2× speed to the node nearest the noise, faces it, sweeps ±60° for 4 s, then rejoins its loop.
@@ -454,7 +454,7 @@ round: { stage, card, page, cardMs, part:1|2|3, size, elapsedMs, partMs:[0,0,0],
 case:   { homes:[{sign,roof,yard}×12], home, street, sign, counts:{spear,torch,horse}, facts:[roof,yard] }
 report: { street, sign, counts, who:[[{id,name,look}],[…],[…]] }   // set by the print stage
 work:   { star:[…], soldiers:[…], tribute:[…] }                   // who helped, kept after they leave
-p1: { star, march, scales, reports:[0,0,0], pullMs, captain }
+p1: { star, march, scales, reports:[0,0,0], pullMs }
 p2: { today's fields, floor:{pegs,lines,held}, well:{cells,hook,key,route,ledges,best,bumps,jolt,moveAt},
       mould:{shards,tray}, jammedUntil, stonesAway }
 p3: { folds:[{got,need}×2], knocks:{fish,jar,sun}, doorsUntil, said, torches:[{outAt,ms}×6],
@@ -656,7 +656,7 @@ Players do not see the street, sign or meaning until the press prints them. Afte
 - [ ] Save and restore in each part.
 
 **Rules**
-- [ ] 30 s freeze and nothing more; 4 s in both dashes.
+- [ ] No catches while printing. Check 30 s in the palace escape, 5–15 s in town and 4 s in both dashes.
 - [ ] The clock counts play only, and lateness levels off.
 - [ ] Half stick keeps a lamb silent; full stick calls a patrol.
 - [ ] Wrong knock shuts every door for 30 s.

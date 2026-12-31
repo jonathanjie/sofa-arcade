@@ -321,6 +321,8 @@
 .nc-cover [data-icon] { font-size: 72px; color: var(--gold); }
 .party .nc-cover h2 { font-size: 36px; }
 .nc-cover p { font-size: 20px; }
+.nc-cover .no-hand { display: block; width: min(32cqh, 116px); height: auto; background: radial-gradient(ellipse, #f4cb87, #eece94 50%, transparent 71%); }
+.nc-cover:has(.no-hand) p:empty { display: none; }
 @container (max-height: 340px) {
   .nc-stick { width: 128px; height: 128px; }
   .party .nc-phone .nc-act-button { height: 104px; }

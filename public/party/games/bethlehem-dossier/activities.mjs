@@ -128,28 +128,18 @@ function draggable(node, point, { move, end }) {
   node.addEventListener('click', event => { if (swallow) { swallow = false; event.stopImmediatePropagation(); } });
 }
 
-/** A noisy action asks once more, so a stray tap costs nothing. */
-function asksTwice(button, { ask, risky, act, calmed }) {
-  let timer;
-  const calm = () => { clearTimeout(timer); timer = undefined; button.removeAttribute('data-sure'); };
-  button.addEventListener('click', () => {
-    if (!risky() || timer) { calm(); act(); return; }
-    button.toggleAttribute('data-sure', true);
-    setText(button, ask);
-    timer = setTimeout(() => { calm(); calmed(); }, 2600);
-  });
-  return { calm, asking: () => Boolean(timer) };
-}
-
 /* ---------- Scales ---------- */
 
-const TILTS = ['heavier than', 'the same as', 'lighter than'];
+function difference(tilt) {
+  const size = Math.abs(tilt);
+  return size < .35 ? 'slightly ' : size > .7 ? 'much ' : '';
+}
 
 const scales = activity(({ bench, work, send, find, rect, point, early }) => {
   work.innerHTML = html`<div class="nc-room" data-room></div>
     <p class="nc-say">Eight are lead. One keeps a secret.</p>
     <div class="nc-bags"></div>
-    <aside class="nc-side"><div class="nc-tablet"><ol class="nc-log"></ol><p class="nc-quiet" role="status"></p></div>
+    <aside class="nc-side"><div class="nc-tablet"><ol class="nc-log"></ol></div>
       <button type="button" class="nc-go" data-weigh>Weigh</button><button type="button" data-take>Cut one open</button></aside>`;
   const scene = bench && balanceScene(bench);
   const weigh = find('[data-weigh]');
@@ -185,24 +175,21 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
     find('.nc-bags').append(bag);
     return bag;
   });
-  const loud = asksTwice(weigh, {
-    ask: 'It will scream!', risky: () => !taking && !act.quiet, calmed: () => paint(),
-    act() {
-      if (early()) return;
-      if (taking) {
-        if (pick !== null) send({ kind: 'take', n: pick });
-        return;
-      }
-      if (send({ kind: 'weigh' }) === false) return;
-      clearTimeout(busy);
-      busy = setTimeout(() => { busy = undefined; paint(); }, TRUST_MS);
-      paint();
-    },
+  weigh.addEventListener('click', () => {
+    if (early()) return;
+    if (taking) {
+      if (pick !== null) send({ kind: 'take', n: pick });
+      return;
+    }
+    if (send({ kind: 'weigh' }) === false) return;
+    clearTimeout(busy);
+    busy = setTimeout(() => { busy = undefined; paint(); }, TRUST_MS);
+    paint();
   });
-  take.addEventListener('click', () => { taking = !taking; pick = null; loud.calm(); paint(); });
+  take.addEventListener('click', () => { taking = !taking; pick = null; paint(); });
 
   function paint() {
-    const { log, quiet, gone, light, jam } = act;
+    const { log, gone, light, jam } = act;
     const put = hope.over(act.put);
     const pans = [1, 2].map(pan => put.flatMap((value, n) => (value === pan && !gone.includes(n) ? [n] : [])));
     const last = log.at(-1);
@@ -213,8 +200,9 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
       if (logged !== undefined) { clearTimeout(busy); busy = undefined; }
       find('.nc-log').replaceChildren(...log.map(entry => {
         const line = document.createElement('li');
-        line.setAttribute('aria-label', `${list(entry.left)} ${TILTS[entry.tilt + 1]} ${list(entry.right)}`);
-        line.innerHTML = `<b${entry.tilt < 0 ? ' data-heavy' : ''}>${list(entry.left)}</b><i data-tilt="${entry.tilt}"></i><b${entry.tilt > 0 ? ' data-heavy' : ''}>${list(entry.right)}</b>`;
+        const relation = entry.tilt ? difference(entry.tilt) + (entry.tilt < 0 ? 'heavier than' : 'lighter than') : 'the same as';
+        line.setAttribute('aria-label', `${list(entry.left)} ${relation} ${list(entry.right)}`);
+        line.innerHTML = `<b${entry.tilt < 0 ? ' data-heavy' : ''}>${list(entry.left)}</b><i style="rotate: ${entry.tilt * 24}deg"></i><b${entry.tilt > 0 ? ' data-heavy' : ''}>${list(entry.right)}</b>`;
         return line;
       }));
     }
@@ -228,19 +216,12 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
       bag.setAttribute('aria-label', `Bag ${n + 1}, ${where === 'missing' ? 'not here' : where ? `on the ${where} pan` : 'on the table'}${light.includes(n) ? ', only lead' : ''}`);
     });
     scene?.pose(put, { tilt, gone, taking, pick });
-    if (key !== logged && logged !== undefined) scene?.swing(!quiet);
+    if (key !== logged && logged !== undefined) scene?.swing(false);
     logged = key;
 
     weigh.disabled = taking ? jam > 0 || pick === null || gone.includes(pick) : Boolean(busy) || same || !pans[0].length || !pans[1].length;
-    if (weigh.disabled) loud.calm();
-    if (!loud.asking()) setText(weigh, taking ? (jam ? `Knife stuck: ${jam}` : pick === null ? 'Which one?' : `Cut bag ${pick + 1}`) : 'Weigh');
-    weigh.toggleAttribute('data-danger', !taking && !quiet);
+    setText(weigh, taking ? (jam ? `Knife stuck: ${jam}` : pick === null ? 'Which one?' : `Cut bag ${pick + 1}`) : 'Weigh');
     setText(take, taking ? 'Not yet' : 'Cut one open');
-
-    const note = find('.nc-quiet');
-    setText(note, quiet ? '●'.repeat(quiet) : 'The beam is about to scream');
-    note.setAttribute('aria-label', quiet ? `${quiet} quiet weighings left` : 'The next weighing is loud');
-    note.toggleAttribute('data-warn', !quiet);
   }
   if (scene) {
     scene.covers = bags;
@@ -248,14 +229,20 @@ const scales = activity(({ bench, work, send, find, rect, point, early }) => {
   }
   return {
     update(next) { act = next; paint(); },
-    dispose() { hope.clear(); clearTimeout(busy); loud.calm(); },
+    dispose() { hope.clear(); clearTimeout(busy); },
   };
 });
 
 /* ---------- The sealed box ---------- */
 
 const stones = activity(({ bench, work, send, find, rect, point }) => {
-  work.innerHTML = html`<div class="nc-room" data-room></div><p class="nc-say">What is as heavy as a secret?</p><div class="nc-bags"></div><p class="nc-hidden" role="status"></p>`;
+  work.innerHTML = html`<div class="nc-room" data-room></div><p class="nc-say">What is as heavy as a secret?</p><div class="nc-bags"></div><p class="nc-hidden" role="status"></p>
+    <svg class="nc-flat nc-beam" aria-hidden="true" viewBox="0 0 112 92" fill="currentColor">
+      <path d="M53 34h6l2 47h10l4 5H37l4-5h10Z"/>
+      <g data-arm><path d="M13 32h86v4H13z"/><circle cx="56" cy="34" r="6"/></g>
+      <g data-dish="-1"><path d="M-14 28h28q-14 17-28 0Z"/><path d="M-13 28 0 0 13 28" fill="none" stroke="currentColor" stroke-width="2"/></g>
+      <g data-dish="1"><path d="M-14 28h28q-14 17-28 0Z"/><path d="M-13 28 0 0 13 28" fill="none" stroke="currentColor" stroke-width="2"/></g>
+    </svg>`;
   const hope = hopes(() => paint());
   let scene;
   let act;
@@ -294,7 +281,17 @@ const stones = activity(({ bench, work, send, find, rect, point }) => {
       stone.setAttribute('aria-label', `${capital(act.stones[n])} stone, ${put[n] ? 'on the right pan' : 'on the table'}`);
     });
     scene?.pose(put.map(on => on * 2), { tilt: act.tilt, gone: [], taking: false, pick: null });
-    setText(find('.nc-hidden'), act.tilt > 0 ? 'The stones are heavier.' : 'The box is heavier.');
+    if (!scene) {
+      const angle = act.tilt * .42;
+      find('[data-arm]').setAttribute('transform', `rotate(${angle * 180 / Math.PI} 56 34)`);
+      for (const side of [-1, 1]) {
+        const x = 56 + side * 40 * Math.cos(angle);
+        const y = 34 + side * 40 * Math.sin(angle);
+        find(`[data-dish="${side}"]`).setAttribute('transform', `translate(${x} ${y})`);
+      }
+    }
+    const heavier = act.tilt > 0 ? 'The stones are' : 'The box is';
+    setText(find('.nc-hidden'), act.tilt ? `${heavier} ${difference(act.tilt)}heavier.` : 'Balanced.');
   }
   return {
     update(next) { act = next; if (!nodes) build(); paint(); },

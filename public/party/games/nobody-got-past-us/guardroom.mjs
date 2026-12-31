@@ -11,6 +11,7 @@ const sameSide = (a, b) => (a < 8) === (b < 8);
 const titles = {
   shards: 'Whose half fits yours?',
   oath: 'Where did the Captain change our words?',
+  alibi: 'Which two claims does our log disprove?',
   witness: 'Which two lines can’t both be true?',
 };
 const question = (phase, g) => phase === 'shards' && g.solo ? 'Which half fits yours?' : titles[phase];
@@ -179,7 +180,10 @@ function centre(parent, g, phase, phone) {
   const panel = element(parent, 'reveal');
   if (g.reveal) {
     if (phone) element(panel, 'lift', 'Look up.');
-    else {
+    else if (phase === 'alibi') {
+      for (const text of g.reveal) element(panel, 'claim', text);
+      element(panel, 'lift', 'Tirzah  ·  What did he write about the last watch?');
+    } else {
       element(panel, 'claim', '“' + g.reveal[0] + '”');
       element(panel, 'claim', '“' + g.reveal[1] + '”');
       element(panel, 'lift', 'Tirzah  ·  In our sleep?');
@@ -209,7 +213,7 @@ export function mountGuardPhone(root, send, readStory) {
     const next = JSON.stringify([phase, g, selected, showing]);
     if (key === next) return;
     key = next;
-    const witnessNow = phase === 'witness';
+    const witnessNow = phase === 'witness' || phase === 'alibi';
     base.dataset.phase = phase;
     title.textContent = g.pause || g.reveal ? '' : question(phase, g);
     title.hidden = Boolean(g.note);
@@ -293,13 +297,13 @@ export function mountGuardPhone(root, send, readStory) {
       return;
     }
     if (g.pause || g.reveal || showing) return;
-    if (phase === 'witness') {
+    if (phase === 'witness' || phase === 'alibi') {
       if (g.vote) return;
       if (op === 'line') {
         const index = Number(n);
         selected = selected.includes(index) ? selected.filter(i => i !== index) : [...selected.slice(-1), index];
         draw();
-      } else if (op === 'vote' && selected.length === 2) send({ kind: 'guardVote', a: selected[0], b: selected[1] });
+      } else if (op === 'vote' && selected.length === 2) send({ kind: phase === 'alibi' ? 'guardAlibi' : 'guardVote', a: selected[0], b: selected[1] });
       return;
     }
     const hand = g.hand;
@@ -348,11 +352,11 @@ function writers(line, players, hand, side) {
 
 function ledger(surface, g, players) {
   const book = element(surface, 'book');
-  book.dataset.rows = String(g.of);
+  book.dataset.rows = String(g.ledger.length);
   const numbers = g.ledger.map((_, i) => i + 8).filter(n => !g.ledger.some(row => row.right === n));
   for (const [n, row] of g.ledger.entries()) {
     const line = element(book, 'entry');
-    element(line, 'folio', label(n));
+    element(line, 'folio', row.letter ?? label(n));
     const right = row.right ?? numbers.shift();
     if (row.words) {
       for (const word of row.words) element(line, 'word', word);
@@ -377,7 +381,7 @@ export function mountGuardTv(root) {
   return {
     update({ guard: g, phase, title: opening, players }) {
       end.hidden = Boolean(opening);
-      const summary = phase === 'witness'
+      const summary = phase === 'witness' || phase === 'alibi'
         ? (g.reveal ? '' : `${g.count} of ${g.of} ready` + (g.left ? '   ·   ' + g.left + 's' : ''))
         : g.pause ? '' : g.done + ' of ' + g.of + (phase === 'shards' ? ' joined' : ' corrected');
       if (summary !== caption) { end.textContent = summary; caption = summary; }

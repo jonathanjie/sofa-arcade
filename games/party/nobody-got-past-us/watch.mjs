@@ -329,6 +329,8 @@ function runLast(state, dt) {
     const mine = mineOf(state, player);
     if (!mine || player.at !== `hand-${mine}`) { player.work = 0; continue; }
     player.work += dt;
+    // An idle guard can be named on the log too. Only a real touch leaves a memory.
+    player.touchedLock = mine;
     sign(locks[mine], player);
     if (alone(state) && player.work >= TOUCH_MS) { night.touched.push(mine); player.work = 0; tell(state, 'fit', ''); if (night.touched.length < LOCKS[1].length) standUp(player); }
   }

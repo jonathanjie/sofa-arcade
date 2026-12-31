@@ -9,8 +9,10 @@ One person turns the comic pages on the TV. Each player takes the job on their o
 | Act | What you do together |
 | --- | --- |
 | The garden | Seal five ways into the tomb. Bring light to the braziers, listen for the bells and keep a record of what actually happened on watch. |
-| The guardroom | The Captain tears up the record. Match torn seals, find the word changed in each entry, then decide which two claims cannot both be true. Each phone has a private vote. |
+| The guardroom | The Captain tears up the record. Match torn seals, find the word changed in each entry, disprove two claims using your own watch log, then decide which two lines about the theft cannot both be true. Each phone has a private vote. |
 | The house | Carry the beam past the furniture, sort the jars, call the patrol route from the roof and listen for familiar knocks. Bring the friends upstairs, count the arrivals and close the locks together. |
+
+Each seed deals the puzzles once. Some restored logs have lost the first two hours. A note such as “Before No. 3” refers to the numbered half the guards matched earlier. At the house, the jars leave either a whole shelf or two separate spaces to work with. A patrol can knock first, imitate an expected visitor with one group changed, or repeat a rhythm already crossed off the wall. The last travellers are always Cleopas and his companion.
 
 The room stays open for arrivals while work is underway. No ledger scrap is held exclusively. One phone can finish with Tirzah’s help. A pair can carry a sketch between the wall and the door, or between the roof and the shutters. A large group can split these jobs. An unattended phone does not cast a deciding vote.
 
@@ -54,7 +56,7 @@ The 20 drawings in `art/scenes/` include the cover, the lobby garden and the ill
 
 The new drawings use `art/print.mjs` to work at half scale inside the 1672 × 941 frame. The torn log uses full-size coordinates. Edit `fingers()` behind the paper and `thumbs()` in front of it in `art/scenes/ledger.mjs`. The other scenes share profiles in `cast.mjs`, hands and feet in `anatomy.mjs`, the tomb in `rock.mjs` and table props in `workshop.mjs`, `silverware.mjs`, `cords.mjs` and `purses.mjs`.
 
-Run `node games/party/nobody-got-past-us/art/render.mjs dawn evening` to repaint named scenes. Omit the names for the full set. To inspect a drawing in a vector editor, export the scene from the repository root.
+Run `node games/party/nobody-got-past-us/art/render.mjs tomb evening` to repaint named scenes. Omit the names for the full set. The renderer preserves the finished dawn WebP because its faces were retouched with ImageGen after the vector drawing. To inspect a drawing in a vector editor, export the scene from the repository root.
 
 ```sh
 node --input-type=module -e "import svg from './games/party/nobody-got-past-us/art/scenes/dawn.mjs'; process.stdout.write(svg)" > dawn.svg
@@ -91,7 +93,7 @@ Use the maps’ own `solids`, `heightAt` and spots so the picture agrees with th
 | Part | `phase` |
 | --- | --- |
 | 1 | `locks`, `watch1`, `watch2`, `last` |
-| 2 | `shards`, `oath`, `witness` |
+| 2 | `shards`, `oath`, `alibi`, `witness` |
 | 3 | `work`, `count`, `shut`, then `home` after the ending |
 
 `quake`, `ending` and `past` follow `timeline.mjs` with `t` in milliseconds. Nobody can hurry them.
@@ -206,6 +208,7 @@ Corners are 0 top left, 1 top right, 2 bottom left, 3 bottom right. A hook is 0 
 | `answer { say }` | `door`: `open`, `still`, or `none` on release. It counts once held for 2 seconds |
 | `guardTurn { hand, other }`, `guardJoin { hand, other }` | Turn a slip or match one letter to one number. 16 means no second slip when turning |
 | `guardInk { hand, word }` | Challenge one of the four words of the Captain’s copy |
+| `guardAlibi { a, b }` | Challenge two claims using the three restored slips on the TV |
 | `guardVote { a, b }` | Submit two distinct claims in the order shown on this phone |
 | `jar { from, to, mark, height }` | Transfer the top jar. Its mark and source height must still match |
 | `pin { n }` | Set the pin at this shutter |

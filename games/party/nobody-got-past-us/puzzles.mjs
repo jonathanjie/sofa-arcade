@@ -133,16 +133,31 @@ export function createKnocks(random, players) {
   // Five to nine people in all.
   const people = shuffle([1 + Math.floor(random() * 3), 1 + Math.floor(random() * 2), 1 + Math.floor(random() * 2)], random).concat(2);
   const friends = order.map((knock, n) => ({ friend: knock, groups: wall[knock], people: people[n] }));
-  const strangers = shuffle(ALL_KNOCKS.filter(knock => wall.every(friend => !sameKnock(knock, friend)) && wall.some(friend => differ(knock, friend) === 1)), random);
-  const patrols = Array.from({ length: patrolCount(players) }, (_, n) => {
-    // Somebody overheard one that has been used. The first friend's knock is always used by then.
-    const overheard = n === 1 || (players < 2 && random() < 0.5);
-    return { friend: null, groups: overheard ? friends[0].groups : strangers[n], people: 0 };
-  });
+  // The first knock may be a stranger's. Even a large room must listen
+  // instead of alternating open / still by rote. Never follow a patrol
+  // with a second patrol, or interrupt the final two travellers.
+  const slots = shuffle([0, 1, 2, 3], random).slice(0, patrolCount(players));
+  // A patrol might have heard any visitor who has already come inside.
+  // In a group encounter both an exact replay and a close imitation.
+  const echoes = slots.filter(slot => slot > 0);
+  const copied = players === 1 && random() < .5 ? null : echoes[0];
   const visits = friends.slice(0, 3);
-  // Never first and never last. Two patrols in a row would only be slow.
-  const slots = shuffle([1, 2, 3], random).slice(0, patrols.length).sort((a, b) => b - a);
-  slots.forEach((slot, n) => visits.splice(slot, 0, patrols[n]));
+  for (const slot of slots.sort((a, b) => b - a)) {
+    let groups;
+    if (slot === copied) {
+      groups = pick(friends.slice(0, slot), random).groups;
+    } else {
+      // Imitate someone still expected. Even if all three possible final
+      // beats occur on the wall there are six one-group changes, at most
+      // three claimed by other friends.
+      const target = pick(friends.slice(slot), random).groups;
+      const candidates = ALL_KNOCKS.filter(knock => differ(knock, target) === 1
+        && wall.every(friend => !sameKnock(knock, friend))
+        && visits.every(visitor => !sameKnock(knock, visitor.groups)));
+      groups = pick(candidates, random);
+    }
+    visits.splice(slot, 0, { friend: null, groups, people: 0 });
+  }
   return { wall, visits: [...visits, friends[3]] };
 }
 
