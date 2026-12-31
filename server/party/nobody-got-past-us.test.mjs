@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { challenge } from '../../games/party/nobody-got-past-us/guard-crew.mjs';
 import { nobodyGotPastUs as game } from '../../games/party/nobody-got-past-us/rules.mjs';
 import { launchPartyHarness } from '../../tests/party/harness.mjs';
 import { QUAKE_AT } from '../../ui/party/games/nobody-got-past-us/timeline.mjs';
@@ -146,7 +147,11 @@ test('sixteen phones keep their Guardroom evidence across late seats, reconnects
     await room.until(() => tv.view.scene.guard.done === 8, { ticks: 20 });
     assert.deepEqual(tv.view.scene.guard.ledger.map(row => row.words), originals);
 
-    await room.until(() => tv.view.scene.phase === 'witness' && phones.every(p => slip(p).lines), { ticks: 70 });
+    await room.until(() => tv.view.scene.phase === 'alibi' && phones.every(p => slip(p).lines), { ticks: 70 });
+    const alibi = challenge(tv.view.scene.guard.ledger, slip(phones[0]).lines);
+    for (const phone of phones) phone.input(alibi);
+    await room.until(() => tv.view.scene.guard.reveal, { ticks: 20 });
+    await room.until(() => tv.view.scene.phase === 'witness' && phones.every(p => slip(p).lines), { ticks: 140 });
     const { lines } = slip(phones[0]);
     const a = lines.findIndex(s => s.includes('slept'));
     const b = lines.findIndex(s => s.includes('faces'));

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { challenge } from '../../games/party/nobody-got-past-us/guard-crew.mjs';
 import { nobodyGotPastUs as game, SPILL_MS, startPart } from '../../games/party/nobody-got-past-us/rules.mjs';
 import { firstMove } from '../../games/party/nobody-got-past-us/house-puzzles.mjs';
 import { houseMap } from '../../ui/party/games/nobody-got-past-us/maps.mjs';
@@ -153,6 +154,14 @@ test('the night log travels from a TV to two touch phones and on to the house', 
       await until(() => slip(i).done === count + 1, 'the next entry');
     }
     if (phase === 'shards') await tv.locator('.gr-tv[data-phase="oath"]').waitFor();
+  }
+  await tv.locator('.gr-tv[data-phase="alibi"]').waitFor();
+  const alibi = challenge(game.projectForTv(state).guard.ledger, slip(0).lines);
+  for (const phone of phones) {
+    await phone.locator('.gr-phone[data-phase="alibi"]').waitFor();
+    await tap(phone, 'line-' + alibi.a);
+    await tap(phone, 'line-' + alibi.b);
+    await tap(phone, 'vote');
   }
   await tv.locator('.gr-tv[data-phase="witness"]').waitFor();
   for (const phone of phones) {

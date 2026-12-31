@@ -14,7 +14,7 @@ import * as watch from './watch.mjs';
 const roster = count => Array.from({ length: count }, (_, i) => ({ id: `p${i + 1}`, name: `Guard ${i + 1}`, look: i }));
 const run = (state, ms, inputs = []) => { for (let t = 0; t < ms; t += 50) state = game.step(state, inputs, 50); return state; };
 const send = (state, playerId, input) => { const clean = game.normalizeInput(input); assert.ok(clean, JSON.stringify(input)); return game.step(state, [{ playerId, input: clean }], 50); };
-const turn = (state, skip = false) => game.step(run(state, state.page === 'paid' ? 5_700 : 750), [{ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip }) }], 50);
+const turn = (state, skip = false) => game.step(run(state, game.projectForTv(state).hold ? 5_700 : 750), [{ host: true, playerId: null, input: game.normalizeHostInput({ kind: 'page', n: state.turn, skip }) }], 50);
 const serve = (count = 1, part = 1, seed = 'test') => { const state = game.createRound(roster(count), seed); startPart(state, part); return Object.assign(state, { stage: 'play', page: null, pages: [], then: null }); };
 const sit = (state, id, n = 0) => { const { x, z } = GARDEN.stations.find(station => station.id === id); Object.assign(state.players[n], { x, z, at: id, release: false }); return state; };
 
@@ -117,6 +117,19 @@ test('only the TV turns a page, one at a time, and nothing turns by itself', () 
   state = game.step(state, [page], 50);
   assert.equal(state.page, OPENING[1], 'an old press does nothing');
   assert.equal(game.normalizeInput({ kind: 'page', n: 1, skip: false }), null);
+});
+
+test('the cross and resurrection scenes wait for a fresh press after the pause', () => {
+  for (const page of ['cross', 'dawn', 'witness', 'hands', 'fish']) {
+    let state = Object.assign(game.createRound(roster(1), page), { page, pages: ['tomb'] });
+    const press = { host: true, input: { kind: 'page', n: state.turn, skip: false } };
+    state = game.step(run(state, 2_000), [press], 50);
+    assert.equal(game.projectForTv(state).hold, 1, page);
+    state = run(state, 2_500);
+    assert.equal(state.page, page);
+    assert.equal(game.projectForTv(state).hold, 0, page);
+    assert.equal(game.step(state, [press], 50).page, 'tomb');
+  }
 });
 
 test('the pages after “Peace be to you” cannot be skipped, and the last page waits for Finish', () => {

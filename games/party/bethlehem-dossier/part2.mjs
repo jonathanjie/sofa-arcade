@@ -664,6 +664,7 @@ export function project(state, player) {
   const shared = {
     // The three great seals on the door: press, study and the great keys.
     clues: p2.clues, locks: [past > 1, past > 2, past > 3].map(Number),
+    herod: phase === 'study' && (!player || inStudy(player)) ? herod.mood : null,
     study: Number(past > 2), rings: p2.rings, press: Number(past > 0), lit: Number(p2.storeLit),
     keys: [p2.keys.got, p2.keys.need], great: [p2.great.got, p2.great.need],
     // Threads lie on the floor for everyone to see, with the look of whoever holds each one.
@@ -675,8 +676,6 @@ export function project(state, player) {
   return {
     ...shared, captain: publicCaptain(captain), boots: captain.phase === 'boots', jobs: p2.jobs,
     box: phase === 'study' && !box.open ? { on: Number(box.on), signs: box.read ? box.order.map(stone => STONES[stone]) : null } : null,
-    // Only the TV shows Herod sitting up.
-    herod: phase === 'study' ? herod.mood : null,
     printing: (phase === 'rings' && usersOf(state, 'press').length) || (p2.printedMs !== null && state.elapsedMs - p2.printedMs < PRINT_MS)
       ? { ...pressView(state), solved: Number(phase !== 'rings') } : null,
     heave: phase === 'heave' ? heaveView(state) : null,

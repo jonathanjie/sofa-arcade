@@ -4,8 +4,8 @@ import {
   CAPTAIN_ROUTES, CLERK_RADIUS, DESKS, DESK_SEATS, DOOR, GREAT_KEYS, HALL_SPOTS, PALACE, SOLIDS, STATIONS, STORE_SPOTS, STUDY_DOOR, cellAt, cellSpot, deskSeat, floorEdge, moveClerk, sameFloor,
   walk, within,
 } from '../../../ui/party/games/bethlehem-dossier/world.mjs';
-import { HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
-import { CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
+import { STREETS, HOUSES, LAMB_SPOTS, LINKS, NODES, PATROLS, TOWN } from '../../../ui/party/games/bethlehem-dossier/town-map.mjs';
+import { pressMemory, storyPage, SHEPHERDS, CARRY, ENDING, PAGES, PHASES, PRINT_AT, STORY, TALES, awaited, carryCard, clerkLine, goalLine, orderLines, timesText } from '../../../ui/party/games/bethlehem-dossier/copy.mjs';
 import { HINT_AT, LATE_MS, STUN_MS, canSee, lateness, stationOf, turnPage } from './core.mjs';
 import { FULL_HINT, HINTS, nextPiece } from './hints.mjs';
 import { MESSAGE, STONES, boxTilt, createBox, createArchive, createMarch, createRings, createStar, printed, skyOf, turnRing } from './puzzles.mjs';
@@ -427,7 +427,7 @@ test('Herod catches only clerks who move while he is awake, and takes his key ba
   s = game.step(s, [], 50);
   assert.equal(s.p2.herod.mood, 'awake');
   assert.equal(game.projectForTv(s).herod, 'awake');
-  assert.doesNotMatch(JSON.stringify(game.projectForPhone(s, 'p2')), /awake/, 'phones never give him away');
+  assert.equal(game.projectForPhone(s, 'p2').herod, 'awake');
   s.players[0].stick = { x: 1, y: 0 };
   s.players[0].stickAt = s.elapsedMs;
   s = idle(s, 250);
@@ -1850,4 +1850,57 @@ test('every thing in hand has a name, a place to go, and an arrow there', () => 
   assert.match(found.news.text, / has a sealed letter\. Take it to the lamp\.$/);
   found = send(put(found, letters[1].x, letters[1].z, 1), 'p2', { kind: 'act' });
   assert.deepEqual([found.players[1].item, found.news.text], [letters[1].id, '']);
+});
+
+test('the report follows the actual street and only credits clerks who were there', () => {
+  const s = print(calm(serve()));
+  const tv = game.projectForTv(s);
+  assert.ok(storyPage('turn', tv).text.includes(STREETS[s.report.street].name));
+  assert.ok(pressMemory(phone(s)));
+  assert.equal(pressMemory(phone(join(saved(s), 'late'), 'late')), '');
+});
+
+test('both shepherds remember their own part on TV and in the journal after restoring', () => {
+  const s = start();
+  startPart(s, 3);
+  for (const tellers of [[0, 1], [1, 0]]) {
+    const state = saved({ ...s, tellers });
+    for (const view of [game.projectForTv(state), phone(state)]) {
+      TALES.forEach((pages, i) => {
+        for (const key of pages) {
+          const page = storyPage(key, view);
+          assert.ok(page.text.startsWith(SHEPHERDS[tellers[i]]));
+          assert.equal(page.verse, PAGES[key].verse);
+          assert.ok((page.text + ' ' + page.verse).split(/\s+/).length <= 32, page.text);
+          assert.equal(storyPage(key), PAGES[key]);
+        }
+      });
+    }
+  }
+});
+
+test('only phones inside the study see Herod stir and wake, even when a clerk crosses the doorway', () => {
+  let s = calm(start(3));
+  assert.equal(game.projectForPhone(s, 'p1').herod, null);
+  s.phase = 'study';
+  put(s, 18, -2);
+  s.p2.herod.ms = 50;
+  s = game.step(s, [], 50);
+  assert.equal(game.projectForPhone(s, 'p1').herod, 'stir');
+  assert.equal(game.projectForPhone(s, 'p2').herod, null);
+  assert.equal(game.projectForTv(s).herod, 'stir');
+  s.p2.herod.ms = 50;
+  s = game.step(s, [], 50);
+  s.players[2].at = 'scales';
+  assert.equal(game.projectForPhone(s, 'p3').act.kind, 'stones');
+  assert.equal(game.projectForPhone(s, 'p3').herod, null);
+  assert.equal(game.projectForPhone(s, 'p1').herod, 'awake');
+  put(s, 19, -2, 1);
+  assert.equal(game.projectForPhone(s, 'p2').herod, 'awake');
+  put(s, 1, 6, 1);
+  assert.equal(game.projectForPhone(s, 'p2').herod, null);
+  assert.equal(game.projectForTv(s).herod, 'awake');
+  s.p2.herod.ms = 50;
+  s = game.step(s, [], 50);
+  assert.equal(game.projectForPhone(s, 'p1').herod, 'asleep');
 });

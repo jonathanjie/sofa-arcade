@@ -2,6 +2,7 @@
 import { LOOKS } from '../../looks.mjs';
 import { icon } from '../bethlehem-dossier/icons.mjs';
 import { conduct, cueOf } from './music.mjs';
+import { mountStoryAir } from '../../kit/story-air.mjs';
 import { mountFoley } from './foley.mjs';
 import { mountPages } from '../bethlehem-dossier/pages.mjs';
 import { storyPictures } from './book.mjs';
@@ -33,6 +34,13 @@ const BELL_GAP = .9;
 const SLAM_MS = 1_900;
 const LATER_MS = 4_500;
 
+// Leave the quake, the cross and the held silence before peace clear.
+const air = {
+  judas: ['watch', .29, .78], tomb: ['watch', .24, .86], dawn: ['hosts', .22, 1],
+  bargain: ['watch', .30, 1], witness: ['dawn', .13, .93], evening: ['watch', .23, .81],
+  fish: ['dawn', .062, .83],
+};
+
 export function mountTv(canvas, { sound, input }) {
   const document = canvas.ownerDocument;
   const root = document.createElement('div');
@@ -59,6 +67,7 @@ export function mountTv(canvas, { sound, input }) {
   const pages = mountPages(root, { input });
   const score = conduct(sound);
   const foley = mountFoley(sound);
+  const atmosphere = mountStoryAir(sound);
   // An answered knock may still have several seconds of future taps.
   // Discard their route on pause, mute or exit, even between TV packets.
   let host, puzzleBus, doorBus, bellBus;
@@ -225,7 +234,7 @@ export function mountTv(canvas, { sound, input }) {
     pages.update((next.stage === 'story' || next.job?.t === null) && !results ? next.turn : null, next.last || silver);
     // The host ignores a skip on these pages, so there is no button for it.
     if (next.fixed || next.stage === 'job') find('[data-skip]').hidden = true;
-    // The silver is leaving. Nobody turns the page before it has gone.
+    // The host sets the minimum reading time on key pages.
     find('.nc-pages [data-next]').hidden = Boolean(next.hold);
     paintVotes(next);
     const bus = output(view.paused);
@@ -233,6 +242,8 @@ export function mountTv(canvas, { sound, input }) {
     windy = next.wind ?? 0;
     if (next.stage === 'job') text(find('.nc-pages [data-next]'), 'Everyone takes it');
     score(cueOf(next));
+    const reading = next.stage === 'story' || next.stage === 'end';
+    atmosphere.update(!view.paused && reading ? air[next.page] : null);
     foley.update(next);
     text(find('.nc-goal h2'), goalLine(next));
     find('.nc-goal').hidden = (!playing && next.stage !== 'job') || next.part === 2;
@@ -364,6 +375,7 @@ export function mountTv(canvas, { sound, input }) {
     dispose() {
       cancelAnimationFrame(frame);
       guard?.dispose();
+      atmosphere.dispose();
       foley.dispose();
       off();
       document.removeEventListener('visibilitychange', checkOutput);

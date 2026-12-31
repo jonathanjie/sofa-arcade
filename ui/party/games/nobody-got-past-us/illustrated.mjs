@@ -14,7 +14,7 @@ import { CHALK, WINDOWS, chalkPeople } from './house-build.mjs';
 import { SHOTS, SIGNS, shotAt } from './house-scene.mjs';
 import { canDrawLobby, standing } from './lobby.mjs';
 import { BEAM, FIRES, FRIEND_SPOTS, GARDEN, LOCKS, SETS, UPSTAIRS, mapOf } from './maps.mjs';
-import { ENDING_AT, QUAKE_AT } from './timeline.mjs';
+import { ENDING_AT, firstLight, QUAKE_AT } from './timeline.mjs';
 
 const { cos, sin, PI, SQRT1_2, SQRT2, max, min, abs } = Math;
 const down = VIEW[1] * SQRT1_2;
@@ -94,13 +94,23 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
     shake = view.stage === 'quake' && view.t > QUAKE_AT.shake && !still ? sin(clock * 72) * 0.17 : 0;
   }
 
-  function scenery(name) {
+  function scenery(name, t) {
     const image = load(name);
     if (!image) return false;
     if (name === 'tomb' || name === 'lane') {
       const scale = max(width / image.naturalWidth, height / image.naturalHeight);
       const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
       pen.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+      if (name === 'tomb') {
+        // Follow the two cloths in the cropped painting, even on wide screens.
+        const pass = firstLight(t, still);
+        const x = width / 2 + (pass * 0.2 - 0.06) * w;
+        const y = height / 2;
+        pen.save();
+        pen.globalCompositeOperation = 'screen';
+        light({ x, y }, h * 0.34 / unit, '#ffe4a065');
+        pen.restore();
+      }
     } else {
       const { centre, tall } = SETS[set];
       const { x, y } = point(...centre);
@@ -428,7 +438,7 @@ export function createIllustrated(canvas, part, { follow = false } = {}) {
       const tomb = quake && t >= QUAKE_AT.still;
       if (tomb || stage === 'past') {
         crew.clear();
-        if (!scenery(tomb ? 'tomb' : 'lane')) return false;
+        if (!scenery(tomb ? 'tomb' : 'lane', t)) return false;
       } else {
         const barred = !garden && (stage === 'ending' || view.locks === '11111') && scenery('barred');
         if (!barred && !scenery(set)) return false;

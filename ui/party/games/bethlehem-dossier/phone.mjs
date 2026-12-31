@@ -1,8 +1,8 @@
 import { LOOKS } from '../../looks.mjs';
 import { ACTIVITIES, paintClues } from './activities.mjs';
-import { ENDING, LOST, PAGES, PARTS, READ_MORE, STATION_NAMES, STORY, boundFor, carryCard, clerkLine, clockText, marksOf } from './copy.mjs';
+import { ENDING, LOST, PARTS, READ_MORE, STATION_NAMES, STORY, boundFor, carryCard, clerkLine, clockText, marksOf, pressMemory, storyPage } from './copy.mjs';
 import { icon, paintMarks } from './icons.mjs';
-import { orderAct, paintOrder } from './order.mjs';
+import { handprint, orderAct, paintOrder } from './order.mjs';
 import { createSteadyStage } from './steady-stage.mjs';
 import { createTags } from './tags.mjs';
 import { localPoint } from './turn.mjs';
@@ -180,7 +180,7 @@ export function mountPhone(root, { input }) {
     if (!shown) { settle(); notebook.focus({ preventScroll: true }); return; }
     thumb.lose();
     showScrap(false);
-    const past = [...STORY, ...(state.journal ?? []).map(key => PAGES[key])];
+    const past = [...STORY, ...(state.journal ?? []).map(key => storyPage(key, state))];
     if (pages.length !== past.length) page = past.length - 1;
     pages = past;
     showStory(record.hidden);
@@ -245,9 +245,17 @@ export function mountPhone(root, { input }) {
     if (!shown) return;
     const done = page === 'end';
     const watching = page !== 'play';
-    const mark = watching ? 'letter' : 'open';
-    if (cover.dataset.mark !== mark) { cover.dataset.mark = mark; cover.querySelector('[data-icon]').innerHTML = icon(mark); }
-    text(cover.querySelector('h2'), done && !won ? LOST.title : watching ? 'Look at the TV' : 'You’re out!');
+    const recall = page === 'story' && state.page === 'turn';
+    const memory = recall ? pressMemory(state) : '';
+    const print = recall && state.ink;
+    const mark = print ? `hand${you.look}` : watching ? 'letter' : 'open';
+    if (cover.dataset.mark !== mark) {
+      cover.dataset.mark = mark;
+      const seal = cover.querySelector('[data-icon]');
+      if (print) seal.replaceChildren(handprint(you.look));
+      else seal.innerHTML = icon(mark);
+    }
+    text(cover.querySelector('h2'), memory || (done && !won ? LOST.title : watching ? 'Look at the TV' : 'You’re out!'));
     text(cover.querySelector('p'), page === 'intro' ? 'Then hold your phone sideways, like this.' : page === 'end' && state.page === ENDING.at(-1) ? READ_MORE : watching ? '' : state.part === 3 ? 'Cheer the others along the road!' : 'Cheer the others through the door!');
   }
 
@@ -411,7 +419,7 @@ export function mountPhone(root, { input }) {
     const guards = you.stun ? [...(state.captain ? [['boots', state.captain.x, state.captain.z]] : []), ...(state.patrols ?? [])] : [];
     const wide = you.stun ? frameAll([self, ...guards.map(([, x, z]) => ({ x, z }))], map, size, [blocks[0][2] + 10, headerFoot + TAG, size.width - 10, size.height - 10])
       : you.i === 'thread' ? wholeFloor(map) : {};
-    if (!stage.draw({ ...state, clerks: [self, ...state.others], bring: you.i && state.aim ? [state.aim] : [] }, seconds, { self, prompt: state.prompt?.id, ...wide })) {
+    if (!stage.draw({ ...state, wake: state.herod === 'stir' ? .38 : Number(state.herod === 'awake'), clerks: [self, ...state.others], bring: you.i && state.aim ? [state.aim] : [] }, seconds, { self, prompt: state.prompt?.id, ...wide })) {
       arrow.hidden = true;
       tags.begin();
       tags.end();

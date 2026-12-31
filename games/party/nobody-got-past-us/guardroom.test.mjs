@@ -5,7 +5,7 @@ import { guardInputs } from './guard-crew.mjs';
 import { nobodyGotPastUs as game, startPart } from './rules.mjs';
 
 const player = n => ({ id: 'p' + n, name: 'Guard ' + n, look: n });
-function enter(count = 1, seed = 'night watch') {
+function enter(count = 1, seed = 'night watch', configure = () => {}) {
   const people = Array.from({ length: count }, (_, n) => player(n));
   const state = game.createRound(people, seed);
   state.kept = {
@@ -14,6 +14,7 @@ function enter(count = 1, seed = 'night watch') {
       ...people[i % count], kind, watch: i < 2 ? 1 : 2, place: ['olive', 'well', 'gate', 'rock', 'thorns'][i],
     })),
   };
+  configure(state.kept.log);
   startPart(state, 2);
   return Object.assign(state, { stage: 'play', page: null, pages: [], then: null });
 }
@@ -135,6 +136,49 @@ test('a late phone can use the first slip it sees, and all sixteen phones can le
   until(enter(16), null, true);
 });
 
+test('the restored watches alone disprove two claims, even with repeated jobs, posts and names', () => {
+  const pairs = new Set();
+  for (let i = 0; i < 60; i++) {
+    let state = until(enter(i % 4 + 1, 'alibi ' + i, log => {
+      if (i % 3 === 0) log[2].kind = log[0].kind;
+      if (i % 5 === 0) log[2].place = log[0].place;
+    }), 'alibi');
+    const { ledger } = tv(state);
+    assert.deepEqual(ledger.map(row => row.words[0]).sort(), ['First watch', 'Last watch', 'Second watch']);
+    assert.equal(new Set(phone(state).lines).size, 5);
+    assert.equal(tv(state).lines, undefined);
+    assert.equal(phone(state).ledger, undefined);
+    const inputs = guardInputs(state);
+    const { a, b } = inputs[0].input;
+    pairs.add(a + ',' + b);
+    const lines = phone(state).lines;
+    state = game.step(state, inputs);
+    assert.equal(tv(state).reveal.length, 2);
+    assert.ok(tv(state).reveal.every(text => !lines.includes(text)));
+  }
+  assert.equal(pairs.size, 10);
+});
+
+test('the two votes stay separate across a retry, a saved game and a late packet', () => {
+  let state = until(enter(), 'alibi');
+  const correct = guardInputs(state)[0].input;
+  const [a, b] = [0, 1, 2, 3, 4].filter(n => n !== correct.a && n !== correct.b);
+  state = tap(state, 0, { ...correct, kind: 'guardVote' });
+  assert.equal(tv(state).count, 0);
+  state = tap(state, 0, { kind: 'guardAlibi', a, b });
+  assert.equal(tv(state).retry, 1);
+  state = tap(state, 0, correct);
+  state = game.step(JSON.parse(JSON.stringify(state)), [], 6_000);
+  assert.equal(state.phase, 'witness');
+  assert.equal(tv(state).retry, 0);
+  state = tap(state, 0, correct);
+  assert.equal(tv(state).count, 0);
+  assert.equal(tv(state).reveal, undefined);
+  const old = until(enter(), 'oath');
+  delete old.p2.alibi;
+  assert.equal(until(old, 'witness').phase, 'witness');
+});
+
 test('private votes require agreement by half the speakers, count ties and survive a quiet phone', () => {
   let state = until(enter(3), 'witness');
   const correct = guardInputs(state)[0].input;
@@ -175,9 +219,10 @@ test('leaving with the only vote clears its clock and cannot decide the case', (
 });
 
 test('hints escalate privately, count once per step and fit even the longest entries in a phone packet', () => {
-  let state = enter(16);
-  for (const row of state.p2.rows) row.words[1] = '👩‍🚀'.repeat(16);
-  for (const phase of ['shards', 'oath', 'witness']) {
+  let state = enter(16, 'long names', log => {
+    for (const entry of log) entry.name = '👩‍🚀'.repeat(16);
+  });
+  for (const phase of ['shards', 'oath', 'alibi', 'witness']) {
     state = until(state, phase);
     assert.equal(phone(state).hint, null);
     const hints = new Set();
@@ -201,7 +246,7 @@ test('hints escalate privately, count once per step and fit even the longest ent
 test('only bounded, exact inputs reach the table', () => {
   for (const input of [
     { kind: 'guardTurn', hand: 0, other: 16 }, { kind: 'guardJoin', hand: 15, other: 1 },
-    { kind: 'guardInk', hand: 4, word: 3 }, { kind: 'guardVote', a: 4, b: 0 },
+    { kind: 'guardInk', hand: 4, word: 3 }, { kind: 'guardAlibi', a: 4, b: 0 }, { kind: 'guardVote', a: 4, b: 0 },
   ]) {
     assert.deepEqual(game.normalizeInput(input), input);
     assert.equal(game.normalizeInput({ ...input, extra: true }), null);

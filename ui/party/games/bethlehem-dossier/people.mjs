@@ -2188,11 +2188,32 @@ export function createShepherd(n, { close = false } = {}) {
   const { bones, skeleton } = createRig();
   group.add(bones.hips, skin(once(`shepherd ${n} ${close}`, () => buildShepherd(n, close)), living, skeleton));
   const pose = { ...NEUTRAL };
+  let flock;
+  let greeting = 0;
   return {
     group,
-    update(seconds, clock, still) {
+    update(seconds, clock, still, returned = 0) {
+      // A restored view already has its flock. Greet only a new arrival, once.
+      if (flock !== undefined && returned > flock) greeting = 1;
+      flock = returned;
+      greeting = still || !returned ? 0 : max(0, greeting - seconds / 1.4);
       const t = still ? 0 : clock + n * 2.4;
       Object.assign(pose, NEUTRAL, { lean: n ? 0.05 : 0.14, nod: 0.02 + 0.03 * sin(t * 1.3), look: 0.4 * sin(t * 0.4), roll: 0.012 * sin(t * 0.9), rx: -0.33, ry: 0.86, rz: 0.17, lx: 0.24, ly: 0.62 + 0.01 * sin(t * 1.6), lz: 0.24 });
+      if (greeting) {
+        const elapsed = 1 - greeting;
+        const lift = ramp(0, 0.28, elapsed) * (1 - ramp(0.66, 1, elapsed));
+        // Keep the crook planted. Uri waves with his free hand. Amos looks
+        // down and counts the new arrival with a measured nod.
+        if (n) {
+          pose.lx += lift * (0.22 + 0.08 * sin(2 * TAU * elapsed));
+          pose.ly += lift * 0.53;
+          pose.lz -= lift * 0.09;
+        } else {
+          pose.nod += lift * 0.44;
+          pose.look -= lift * 0.3;
+          pose.lz += lift * 0.13;
+        }
+      }
       applyPose(bones, pose);
     },
   };

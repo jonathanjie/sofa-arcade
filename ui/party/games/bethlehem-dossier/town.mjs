@@ -1049,7 +1049,7 @@ export function createTown({ close = false } = {}) {
       });
       bells.instanceMatrix.needsUpdate = true;
 
-      shepherds.forEach(shepherd => shepherd.update(seconds, clock, still));
+      shepherds.forEach((shepherd, n) => shepherd.update(seconds, clock, still, view.lambs?.[n * 2]));
       flock.place(FOLDS.flatMap(({ lambs }, n) => lambs.slice(0, view.lambs?.[n * 2] ?? 0)), clock, still);
 
       const seen = new Set();

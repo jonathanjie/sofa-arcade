@@ -323,6 +323,7 @@ const ash = ({ ms, totalMs }) => round2(Math.min(1, Math.max(ms / BURN_HOLD_MS, 
 /** What both screens show whichever part is running. */
 const shared = state => ({
   stage: state.stage, won: state.won, part: state.part, phase: state.phase, title: Number(state.partMs[state.part - 1] < TITLE_MS),
+  ...(state.tellers?.length ? { tellers: state.tellers.slice() } : {}),
   places: PARTS[state.part].places(state), ...(state.report ? { order: orderOf(state.report) } : {}), open: Number(state.openedMs !== null),
   // Whole seconds of play so far, and how late the night looks.
   time: Math.floor(state.elapsedMs / 1000), late: round2(lateness(state)),

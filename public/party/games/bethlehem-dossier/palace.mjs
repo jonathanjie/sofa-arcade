@@ -1597,7 +1597,7 @@ export function createPalace({ close = false } = {}) {
       hinges[1].rotation.y = -opened * 1.62;
       beyond.visible = opened > 0.01;
       entered += (Number(Boolean(view.study)) - entered) * (still ? 1 : smooth(3, seconds));
-      woken += (Number(Boolean(view.study && view.wake)) - woken) * (still ? 1 : smooth(9, seconds));
+      woken += ((view.study ? Number(view.wake ?? 0) : 0) - woken) * (still ? 1 : smooth(9, seconds));
       studyDoor.rotation.y = -entered * 1.5;
       // The study is cut once the first picture is up, so nobody waits for a room they can't see yet.
       if (!study && (view.study || ++frames > 1)) study = openStudy();

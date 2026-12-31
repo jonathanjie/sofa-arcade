@@ -112,6 +112,15 @@
 .gp-tv .nc-comic img { display: block; height: auto; max-width: 196cqh; margin-inline: auto; }
 .gp-tv .nc-comic[data-opening] img { animation: gp-turn .7s; }
 @keyframes gp-turn { from { opacity: 0; scale: 1.03; } }
+/* Let the prayer hang in the air as the sky goes dark. At dawn the light returns before the angel speaks. */
+@media (prefers-reduced-motion: no-preference) {
+  .gp-tv:not([data-still]) .nc-comic[data-shown=cross] img { animation: gp-shadow 3.6s ease-in-out both; }
+  .gp-tv:not([data-still]) .nc-comic[data-shown=cross] [data-then] { animation: gp-dawn 1s 2.3s backwards; }
+  .gp-tv:not([data-still]) .nc-comic[data-shown=dawn] img { animation: gp-sunrise 2.7s ease-out backwards; }
+  .gp-tv:not([data-still]) .nc-comic[data-shown=dawn] blockquote { animation: gp-dawn 1s 1.4s backwards; }
+}
+@keyframes gp-shadow { 0% { opacity: 0; } 20% { opacity: 1; filter: none; } 100% { filter: brightness(.56) saturate(.6); } }
+@keyframes gp-sunrise { from { filter: brightness(.48) saturate(.55); } }
 .gp-tv .nc-comic > div { padding-top: 8vh; background: linear-gradient(#0b162800, #0b1628d9 8vh, #0b1628fa 22vh); }
 .party .gp-tv .nc-comic p { max-width: 36em; margin-top: 0; }
 .party .gp-tv .nc-comic [data-name] { font: 400 clamp(44px, 6vw, 126px)/1 var(--nc-carved); }
