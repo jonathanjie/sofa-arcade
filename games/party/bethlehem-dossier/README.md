@@ -28,12 +28,12 @@ Three original recordings generated with Sound supply seven small mono clips in 
 
 | Part | What opens it |
 | --- | --- |
-| Herod’s report | Three lines: the star dial and window name a street, the abacus and lookouts count his soldiers, and the scales and scattered bags name a house sign. Carry each report to his press, then pull it together. |
+| Herod’s report | Three lines: the star dial and window name a street, the abacus and lookouts count his soldiers, and the scales and scattered bags name a house sign. Press Weigh to release the beam and record how far it tips. Carry each report to his press, then pull it together. |
 | The betrayal | The press prints the three lines with the names of everyone who helped, then one more in red. Nothing stops it. Three pages tell of the wise men’s gifts, their dream and why Herod needed the report, and the clerks change sides. |
 | Iron keys | There are five, and the press needs four, or three for one or two clerks. One lies in the hall. The sealed letters choose between the scrolls. Three threads must cover every tile of the mosaic. Someone at the rim of the well calls the way to whoever turns its cranks. Six of eight scattered shards mend the mould at the kiln. |
 | Herod’s press | Four chained rings. Each ring drags the next, so solve them from the first to the last. Meanwhile a larger group brings the scattered weighing stones back to the scales. |
 | Herod’s study | Creep in, take the great keys, and carry each one out to the great door. The TV shows him stir. On phones inside the study, the window glows red as he wakes. Anyone who moves while he is awake is thrown out. |
-| The sealed box | It holds the last great key. The hall lamp shows six signs from lightest to heaviest. Balance the box on the scales with the matching stones. |
+| The sealed box | It holds the last great key. The hall lamp shows six signs from lightest to heaviest. Balance the box on the scales with the matching stones. The beam and needle move farther for larger differences. Only an exact balance releases the key. |
 | The great door | Everyone lifts the bar on the beat, then runs. |
 | Bethlehem | The order names a street and a sign, which leaves three houses. Two shepherds each know one more thing, once their lost lambs are back. Carry a lamb softly, at half stick. |
 | The knock | From a ladder, watch the fires on the hills. Each house sign has its own knock. A wrong one shuts every door for half a minute and brings a patrol. |

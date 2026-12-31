@@ -24,8 +24,7 @@
 .nc-log b:first-child { text-align: right; }
 .nc-log b[data-heavy] { color: #ffcf66; font-weight: 700; }
 .nc-log i { height: 3px; border-radius: 2px; background: #f4e7ce; }
-.nc-log i[data-tilt="1"] { rotate: 24deg; }
-.nc-log i[data-tilt="-1"] { rotate: -24deg; }
+.nc-body[data-flat] .nc-beam { position: absolute; width: 108px; height: auto; right: var(--r); top: 50%; transform: translateY(-30%); color: var(--gold); }
 .nc-log .nc-empty { display: block; text-align: center; font-size: 17px; }
 
 /* Proved to be lead: struck through with chalk. */

@@ -13,3 +13,7 @@ Reassemble and correct the log. Compare the [three watches on TV](log.webp) with
 ## Sound
 
 Three short Sound-generated recordings in `ui/media/party/ambience` supply the heavenly host, footsteps and early morning air. Both TV renderers play them through the shared effects controls alongside the existing synthesized scores. The same sound returns at different speeds and levels. Let the heavenly host page linger, skip it, mute effects and open the phone journal. The sound should play once on the TV, fade on a page change and stay silent on phones.
+
+## Palace scales
+
+Compare the [empty right pan](scale-0.webp), [one unit short](scale-34.webp) and [heavy right pan](scale-63.webp) on the same box. The needle and both pans move. In the [tribute puzzle](tribute.webp), rearrange the bags and press Weigh. The angle in the log should follow the weighing, and changing the bags should reset the beam.

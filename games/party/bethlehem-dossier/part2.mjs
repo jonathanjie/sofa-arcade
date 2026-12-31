@@ -664,6 +664,7 @@ export function project(state, player) {
   const shared = {
     // The three great seals on the door: press, study and the great keys.
     clues: p2.clues, locks: [past > 1, past > 2, past > 3].map(Number),
+    ...(box.on && !box.open ? { balance: boxTilt(box) } : {}),
     herod: phase === 'study' && (!player || inStudy(player)) ? herod.mood : null,
     study: Number(past > 2), rings: p2.rings, press: Number(past > 0), lit: Number(p2.storeLit),
     keys: [p2.keys.got, p2.keys.need], great: [p2.great.got, p2.great.need],

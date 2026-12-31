@@ -4,7 +4,7 @@ import {
   sendBack, stationOf, tell, usersOf,
 } from './core.mjs';
 import { STREET_MARKS } from './puzzles-new.mjs';
-import { NOTCHES, ROADS, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
+import { NOTCHES, ROADS, beamTilt, createMarch, createStar, shuffle, skyOf } from './puzzles.mjs';
 
 /** Both hands must stay on the star seals this long. */
 const STAR_HOLD_MS = 2_000;
@@ -140,8 +140,10 @@ function weighBags(state, player, input) {
   if (input.kind === 'weigh') {
     const pans = [1, 2].map(pan => scales.put.flatMap((value, n) => (value === pan ? [n] : [])));
     if (!pans[0].length || !pans[1].length) return;
-    const weight = bags => bags.length + (bags.includes(scales.heavy) ? 0.5 : 0);
-    const tilt = Math.sign(weight(pans[1]) - weight(pans[0]));
+    // Half-bag units. The greatest possible difference is eight against
+    // one, with the gold on the fuller pan.
+    const weight = bags => bags.length * 2 + Number(bags.includes(scales.heavy));
+    const tilt = beamTilt(weight(pans[1]) - weight(pans[0]), 2 * (BAGS - 2) + 1);
     scales.log = [...scales.log, { left: pans[0], right: pans[1], tilt }].slice(-3);
     // Only a fair weighing proves anything, and weighing the same bags again proves nothing new.
     if (pans[0].length === pans[1].length) {
@@ -279,11 +281,19 @@ export function help(state, { kind }) {
   return !alone(state) && ((kind === 'dial' && empty('window')) || (kind === 'window' && empty('dial')) || (kind === 'abacus' && empty('gate', 'road')));
 }
 
+// The beam is latched until Weigh. Never disclose the gold by moving a
+// single bag, even to someone watching the palace from another phone.
+function tributeTilt({ put, log }) {
+  const last = log.at(-1);
+  return last && put.every((pan, n) => pan === (last.left.includes(n) ? 1 : last.right.includes(n) ? 2 : 0)) ? last.tilt : 0;
+}
+
 /** What a phone needs to know about this part, or the TV when there is no `player`. */
 export function project(state, player) {
   const { star, march, reports, pullMs } = state.p1;
   const shared = {
     reports, dial: star.n, rods: march.rods,
+    ...(!reports[2] && state.p1.scales.log.length ? { balance: tributeTilt(state.p1.scales) } : {}),
     // The storeroom is lit, and nobody has chained the press yet.
     lit: 1, press: 1,
     pull: state.phase === 'pull' ? { crew: usersOf(state, 'pull').length, need: crewNeeded(state), done: round2(pullMs / PULL_MS) } : null,

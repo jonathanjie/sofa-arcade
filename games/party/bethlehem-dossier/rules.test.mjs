@@ -725,6 +725,9 @@ test('projections hide answers and stay inside the packet limit with 16 clerks',
   Object.assign(base.players[0], { lookedAt: base.elapsedMs = 60_000 });
   assert.equal(phone(base).mine, 15);
   for (const phase of ['keys', 'rings', 'latch', 'study', 'heave', 'run']) everywhere(base, phase);
+  base.p2.box.on = true;
+  everywhere(base, 'study');
+  base.p2.box.on = false;
   // Only the rim, and the memory of whoever has just been there, show the shaft. Nobody hears how a puzzle ends.
   const { cells } = base.p2.well;
   base.phase = 'keys';
@@ -1903,4 +1906,65 @@ test('only phones inside the study see Herod stir and wake, even when a clerk cr
   s.p2.herod.ms = 50;
   s = game.step(s, [], 50);
   assert.equal(game.projectForPhone(s, 'p1').herod, 'asleep');
+});
+
+test('the box approaches level from either side and only an exact match gives the key', () => {
+  let s = calm(start(2));
+  Object.assign(s, { phase: 'study', floor: [] });
+  Object.assign(s.p2.box, { order: [0, 1, 2, 3, 4, 5], weight: 35, read: true });
+  s.players[0].item = 'box';
+  assert.equal(game.projectForTv(s).balance ?? 0, 0);
+  s = act(s, 'scales');
+  const read = () => {
+    const { act, balance } = phone(s);
+    assert.equal(act.tilt, balance);
+    assert.equal(game.projectForTv(s).balance, balance);
+    assert.equal(phone(s, 'p2').balance, balance);
+    assert.ok(!s.p2.box.open);
+    return balance;
+  };
+  const move = (n, pan = 2) => { s = send(s, 'p1', { kind: 'put', n, pan }); };
+  const far = read();
+  move(5);
+  const near = read();
+  move(1);
+  const almost = read();
+  assert.ok(-1 <= far && far < near && near < almost && almost < 0);
+  move(2);
+  assert.equal(read(), -near);
+  move(1, 0);
+  assert.equal(read(), -almost);
+  move(2, 0);
+  move(1);
+  move(0);
+  assert.ok(s.p2.box.open);
+  assert.equal(game.projectForTv(s).balance ?? 0, 0);
+  assert.match(s.players[0].item, /^great/);
+});
+
+test('tribute beam stays latched until weighed and shows the size of each difference', () => {
+  let s = act(calm(serve()), 'scales');
+  s.p1.scales.heavy = 0;
+  const load = (n, pan) => {
+    s = send(s, 'p1', { kind: 'put', n, pan });
+    assert.equal(game.projectForTv(s).balance ?? 0, 0);
+  };
+  const weigh = () => {
+    s = send(s, 'p1', { kind: 'weigh' });
+    const tilt = phone(s).act.log.at(-1).tilt;
+    assert.equal(game.projectForTv(s).balance, tilt);
+    return tilt;
+  };
+  load(1, 1);
+  load(2, 2);
+  assert.equal(weigh(), 0);
+  load(1, 0);
+  load(0, 1);
+  const slight = weigh();
+  load(3, 1);
+  const larger = weigh();
+  assert.ok(-1 < larger && larger < slight && slight < 0);
+  for (let n = 1; n < 9; n++) if (n !== 2 && n !== 3) load(n, 1);
+  assert.equal(weigh(), -1);
+  assert.deepEqual(phone(s).act.log.map(entry => entry.tilt), [slight, larger, -1]);
 });
